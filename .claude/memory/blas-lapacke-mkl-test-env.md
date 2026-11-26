@@ -1,6 +1,6 @@
 ---
 name: blas-lapacke-mkl-test-env
-description: "How to run BLAS device tests under the lapacke feature and against MKL on this machine: conda OpenBLAS 0.3.34 symlink dir on LD_LIBRARY_PATH, MKL 2026.1 env vars, RSTSR_DEV=1 -- --test-threads=1; BLIS/AOCL/KML are check-only"
+description: "How to run BLAS device tests under the lapacke feature and against MKL and AOCL on this machine: conda OpenBLAS 0.3.34 symlink dir on LD_LIBRARY_PATH, MKL 2026.1 env vars, AOCL_ROOT + lib_LP64 on LD_LIBRARY_PATH, RSTSR_DEV=1 -- --test-threads=1; BLIS/KML are check-only"
 metadata:
   type: reference
 ---
@@ -19,8 +19,13 @@ failure output short.
   `MKL_THREADING_LAYER=GNU`,
   `LD_LIBRARY_PATH=$HOME/intel/oneapi/mkl/2026.1/lib:$HOME/intel/oneapi/compiler/2026.1/lib`,
   `-p rstsr-mkl --features "rstsr/backtrace"` (optionally `+ lapacke`).
-- BLIS, AOCL, KML: `cargo check --all-targets --features "rstsr/backtrace"`
-  only; their libraries are not on the linker path.
+- BLIS, KML: `cargo check --all-targets --features "rstsr/backtrace"` only;
+  their libraries are not on the linker path.
+- AOCL 5.3.0 runs tests since 2026-11-26 (LU subsets):
+  `AOCL_ROOT=$HOME/aocl/5.3.0/gcc/MT` lets the build script link, and
+  `LD_LIBRARY_PATH=$AOCL_ROOT/lib_LP64` is needed at run time (the test
+  binary loads `libaoclutils.so` and `libblis-mt.so` from there; without it
+  exit 127 "cannot open shared object file").
 - Known pre-existing failure: MKL `lapacke`
   `driver_impl::f64::gelsd::test_dgelsd_relations`, whose
   `DGESDD(compute_uv = false)` oracle reports "illegal argument in argument
