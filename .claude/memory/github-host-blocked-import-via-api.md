@@ -1,6 +1,6 @@
 ---
 name: github-host-blocked-import-via-api
-description: "On this machine github.com is unreachable (campus DNS maps it to a middlebox; every GitHub IP:22 answers a fake SSH banner and stalls KEX; HTTPS to github.com times out), so git fetch/push/ls-remote hang. api.github.com, codeload.github.com and objects.githubusercontent.com still work, which is enough to read the true remote tip and import missing commits byte-exactly with git hash-object/commit-tree."
+description: "On this machine github.com is unreachable (campus DNS maps it to a middlebox; every GitHub IP:22 answers a fake SSH banner and stalls KEX; HTTPS to github.com times out), so git fetch/push/ls-remote hang. api.github.com, codeload.github.com and objects.githubusercontent.com still work, which is enough to read the true remote tip and import missing commits byte-exactly with git hash-object/commit-tree. Intermittent: it cleared by 22:00 the same day (SSH fetch/ls-remote worked, DNS back to a GitHub address), so start every sync with a capped git probe and use the API route only when it stalls."
 metadata:
   type: reference
 ---
@@ -58,3 +58,13 @@ Unauthenticated rate limit is 60 req/h; fetch only blobs that
   `git diff-tree -r --diff-filter=D` over the replayed range.
 - Before any `git push --force-with-lease=<ref>:<sha>`, pin the lease to the
   API-verified remote SHA so a stale/stale-remote push is rejected.
+
+## Update 2026-11-26 22:00 CST: intermittent, probe first
+
+`git ls-remote`, `git fetch` and SSH auth all worked again on the same
+network: `getent hosts github.com` -> `20.6.7.17` (a GitHub address) and
+`ssh -T git@github.com` answers the normal `Hi <user>! ... authenticated`.
+The 16:00-16:30 sample was a blocked window, not a permanent state. Start
+every sync with a capped probe, e.g. `timeout 25 git ls-remote origin
+refs/heads/main`; go to the API route only when it stalls. In both cases
+cross-check the tip against `api.github.com` before rebasing.
