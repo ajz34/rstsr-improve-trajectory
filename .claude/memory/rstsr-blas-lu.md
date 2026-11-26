@@ -1,13 +1,15 @@
 ---
 name: rstsr-blas-lu
-description: "lu / lu_factor / lu_solve on the BLAS devices implemented (branch 261126/blas-lu, 2026-11-26, uncommitted): SciPy semantics with p_indices=True, GETRF::run_with_info, packed + explicit factor forms of lu_solve incl. the nested ((lu, piv), b) form; green on OpenBLAS lapack/lapacke, MKL, AOCL"
+description: "lu / lu_factor / lu_solve on the BLAS devices implemented (branch 261126/blas-lu, 2026-11-26, commits 0ab8e69..b5bf5dd, not pushed): SciPy semantics with p_indices=True, GETRF::run_with_info, packed + explicit factor forms of lu_solve incl. the nested ((lu, piv), b) form; green on OpenBLAS lapack/lapacke, MKL, AOCL"
 metadata:
   type: project
 ---
 
 2026-11-26. `lu`, `lu_factor`, `lu_solve` implemented in
-`/home/a/rstsr_pack/rstsr` on branch `261126/blas-lu` (off `68f4891`, working
-tree only — no auto-commit in rstsr). Decisions D1–D23 and the plan are in
+`/home/a/rstsr_pack/rstsr` on branch `261126/blas-lu` (off `68f4891`), committed
+on the owner's instruction as `0ab8e69..b5bf5dd` (driver, types/traits,
+entries, tests, docs — each builds alone); not pushed, no PR yet. Decisions
+D1–D23 and the plan are in
 `2026-11-26-blas-lu/DECISIONS.md` / `PLAN.md`; what landed, the verification
 matrix and the deviations in `2026-11-26-blas-lu/README.md`.
 
@@ -37,5 +39,5 @@ Facts worth keeping:
 Verification: OpenBLAS `lapack` and `lapacke` 94 / 136 / 26 green; MKL 2026.1
 and AOCL 5.3.0 LU subsets green under `lapack` and `lapacke` (MKL); BLIS /
 KML / OpenBLAS `ilp64` compile-checked; clippy, fmt, docs and the rstsr
-umbrella tests clean. Untracked symlink files must be `git add`ed with the
-sources.
+umbrella tests clean. The per-device symlinks are tracked files (mode
+120000), staged like sources.

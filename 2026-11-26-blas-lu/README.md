@@ -3,10 +3,12 @@
 `rt::linalg::lu`, `rt::linalg::lu_factor` and `rt::linalg::lu_solve` for the
 five BLAS/LAPACK device crates (SciPy semantics, `p_indices=True`).
 
-- rstsr: `68f4891` (`main`), branch `261126/blas-lu` — **working tree only,
-  nothing committed** (no auto-commit in rstsr). 18 files modified, 60 new
-  (10 sources + 50 tracked-by-design symlinks, 10 per device), all to be
-  `git add`ed together.
+- rstsr: `68f4891` (`main`), branch `261126/blas-lu` — committed on the
+  owner's go-ahead as five commits, `0ab8e69` (driver) → `4d47f71` (types,
+  traits, composition) → `32aafe3` (entries + device wiring) → `67d59ea`
+  (tests + validators) → `b5bf5dd` (docs); 18 files modified, 60 new (10
+  sources + 50 tracked symlinks, 10 per device). Not pushed, no PR yet.
+  Every commit builds and passes on its own (checked by checking each out).
 - rstsr-agents: `skills/lapacke-translation/SKILL.md` §3 gained the
   "info > 0 valid result" exception (D14), also uncommitted.
 - environment: `RSTSR_DEV=1`, `--test-threads=1`, BLAS at the pool's thread
@@ -107,8 +109,8 @@ plus `LD_LIBRARY_PATH=$AOCL_ROOT/lib_LP64` (the test binaries need
 
 ## Open
 
-- Commit in rstsr and the PR: on instruction (D23). Suggested split: driver
-  `run_with_info`, types + traits, composition + entries, tests, docs.
+- Push to the fork remote `ajz34` and open the PR against `RESTGroup/rstsr`:
+  on instruction (D23).
 - `det` / `slogdet` / `inv` error on a singular matrix (pre-existing NumPy
   divergence, out of scope here).
 - faer `lu` (faer 0.24.4 `partial_piv_lu`) and the permutation-matrix form
