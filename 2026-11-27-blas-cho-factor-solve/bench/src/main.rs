@@ -1,15 +1,11 @@
-//! Timing harness for the rstsr `cholesky` / `cho_factor` / `cho_solve`
-//! before/after record (D24): 1024x1024 SPD, best of 5 after one warmup,
-//! row-major (the flipped-call case) and column-major (the control) device
-//! orders, against the rstsr checkout this crate points at.
-//!
-//! `cargo run --release`                -> cholesky only (usable pre-change)
-//! `cargo run --release --features cho` -> also cho_factor/cho_solve
+//! Probe: time cholesky's pieces separately — the entry conversion, the
+//! POTRF driver call, and the tril/triu zeroing — per device order, to find
+//! where the col-major device loses ~3 ms against the row-major one.
 use std::time::Instant;
 use rstsr::prelude::*;
+use rstsr_blas_traits::lapack_solve::*;
+use rstsr_core::prelude_dev::*;
 
-/// Strictly diagonally dominant symmetric matrix with positive diagonal:
-/// SPD by Gershgorin, deterministic, cheap to build.
 fn spd(n: usize) -> Vec<f64> {
     (0..n * n)
         .map(|k| {
@@ -24,58 +20,78 @@ fn spd(n: usize) -> Vec<f64> {
         .collect()
 }
 
-fn bench_cholesky(device: &DeviceBLAS, data: &[f64], n: usize, label: &str) {
-    let a = rt::asarray((data.to_vec(), [n, n].c(), device));
-    let c = rt::linalg::cholesky(a.view()); // warmup + spot check
-    let check: f64 = c.i((0, 0)).to_scalar() + c.i((n - 1, n - 1)).to_scalar();
-    drop(c);
+fn best<F: FnMut()>(mut f: F, rounds: usize) -> f64 {
+    f(); // warmup
     let mut best = f64::INFINITY;
-    for _ in 0..5 {
+    for _ in 0..rounds {
         let t = Instant::now();
-        let c = rt::linalg::cholesky(a.view());
-        let dt = t.elapsed().as_secs_f64() * 1e3;
-        best = best.min(dt);
-        drop(c);
+        f();
+        best = best.min(t.elapsed().as_secs_f64() * 1e3);
     }
-    println!("cholesky {label}: best of 5 = {best:8.2} ms   (c[0,0]+c[n-1,n-1] = {check:.6})");
-}
-
-#[cfg(feature = "cho")]
-fn bench_cho_solve(device: &DeviceBLAS, data: &[f64], n: usize, label: &str, stored: FlagOrder) {
-    // factor once in the given storage order, solve with K = n rhs
-    let a = rt::asarray((data.to_vec(), [n, n].c(), device));
-    let (stored_a, order_tag) = if stored == device.default_order() {
-        (a.view().into_owned(), "in-order")
-    } else {
-        (a.view().to_contig_f(stored).unwrap().into_owned(), "off-order")
-    };
-    let factors = rt::linalg::cho_factor(&stored_a);
-    let b = rt::asarray((data.to_vec(), [n, n].c(), device)); // any rhs
-    let _ = rt::linalg::cho_solve((&factors, &b)); // warmup
-    let mut best = f64::INFINITY;
-    for _ in 0..5 {
-        let t = Instant::now();
-        let x = rt::linalg::cho_solve((&factors, &b));
-        let dt = t.elapsed().as_secs_f64() * 1e3;
-        best = best.min(dt);
-        drop(x);
-    }
-    println!("cho_solve {label} {order_tag} factor: best of 5 = {best:8.2} ms");
+    best
 }
 
 fn main() {
     let n = 1024usize;
-    println!("rstsr cholesky bench, n = {n}");
     let data = spd(n);
     for order in [RowMajor, ColMajor] {
         let mut device = DeviceBLAS::default();
         device.set_default_order(order);
-        let tag = if order == RowMajor { "row-major" } else { "col-major" };
-        bench_cholesky(&device, &data, n, tag);
-        #[cfg(feature = "cho")]
-        {
-            bench_cho_solve(&device, &data, n, tag, order);
-            bench_cho_solve(&device, &data, n, tag, if order == RowMajor { ColMajor } else { RowMajor });
-        }
+        let dev = if order == RowMajor { "row" } else { "col" };
+        let base = rt::asarray((data.clone(), [n, n].c(), &device)).into_dim::<Ix2>();
+        let base_f = base.view().to_contig_f(ColMajor).unwrap().into_owned().into_dim::<Ix2>();
+
+        // (1) the POTRF driver builder on the device-order-native buffer
+        let t_potrf = best(
+            || {
+                let c = DPOTRF::default().a(base.view()).build().unwrap().run().unwrap();
+                drop(c.clone_to_mut());
+            },
+            5,
+        );
+        let t_potrf_f = best(
+            || {
+                let c = DPOTRF::default().a(base_f.view()).build().unwrap().run().unwrap();
+                drop(c.clone_to_mut());
+            },
+            5,
+        );
+
+        // (2) the entry-level conversion of a c-contig view
+        let t_conv = best(
+            || {
+                let c = base.view().to_dyn().into_contig_f(order)
+                    .unwrap();
+                drop(c);
+            },
+            5,
+        );
+
+        // (3) the zeroing quadrants: {tril, triu} x {c-contig, f-contig}
+        let mut buf_c = base.clone();
+        let mut buf_f = base_f.clone();
+        let t_tril_c = best(|| { tril(buf_c.view_mut()); }, 5);
+        let t_triu_c = best(|| { triu(buf_c.view_mut()); }, 5);
+        let t_tril_f = best(|| { tril(buf_f.view_mut()); }, 5);
+        let t_triu_f = best(|| { triu(buf_f.view_mut()); }, 5);
+        let mut buf_c2 = base.clone();
+        let t_tril_c2 = best(|| { tril(buf_c2.view_mut().t().into_dim::<Ix2>()); }, 5);
+
+        // (4) the bare driver call on a raw vec buffer (no rstsr wrappers)
+        let mut raw = data.clone();
+        let t_raw = best(
+            || {
+                let ptr = raw.as_mut_ptr();
+                let info = unsafe {
+                    <DeviceBLAS as POTRFDriverAPI<f64>>::driver_potrf(ColMajor, Upper, n, ptr, n)
+                };
+                assert_eq!(info, 0);
+            },
+            5,
+        );
+
+        println!(
+            "{dev} device: potrf(c) {t_potrf:5.2} | potrf(f) {t_potrf_f:5.2} | conv {t_conv:5.2} | raw {t_raw:5.2} || tril/c {t_tril_c:5.2} | triu/c {t_triu_c:5.2} | tril/f {t_tril_f:5.2} | triu/f {t_triu_f:5.2} | tril/reversed-view {t_tril_c2:5.2} ms"
+        );
     }
 }

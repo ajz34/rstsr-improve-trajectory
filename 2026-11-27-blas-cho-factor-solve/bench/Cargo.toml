@@ -6,6 +6,9 @@ edition = "2021"
 [dependencies]
 rstsr = { path = "../../../rstsr/rstsr", features = ["openblas", "linalg"] }
 rstsr-linalg-traits = { path = "../../../rstsr/rstsr-linalg-traits" }
+rstsr-blas-traits = { path = "../../../rstsr/rstsr-blas-traits" }
+rstsr-core = { path = "../../../rstsr/rstsr-core" }
+rstsr-openblas = { path = "../../../rstsr/crates-device/rstsr-openblas" }
 
 [features]
 cho = []

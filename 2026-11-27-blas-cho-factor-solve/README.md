@@ -42,9 +42,31 @@ best of 5 across runs; harness `bench/`, `OMP_NUM_THREADS` as listed)
 | `cho_solve` row-major, K = 1024, in-order / off-order factor | — | 2.91–3.23 / 2.90–3.18 ms |
 | `cho_solve` col-major, K = 1024, in-order / off-order factor | — | 4.01–4.06 / 4.01–4.07 ms |
 
-The two transposes of the row-major `?POTRF` bridge are the whole gap; the
-control confirms noise ±2 %. Off-order ≈ in-order for `cho_solve` — the flip
-table's zero-copy promise, now visible in the timings.
+Off-order ≈ in-order for `cho_solve` — the flip table's zero-copy promise,
+now visible in the timings.
+
+### Where the remaining row/col gap lives (piece-by-piece probe)
+
+`cholesky` col-major (5.5 ms) vs row-major (2.2 ms) is **not** the factorization
+and **not** the entry conversion (0.1 ms) — the `dpotrf('U')` driver call costs
+the same on both device orders (raw call 1.9 ms both; on the col device the
+native f-contig buffer is even *faster*, 1.89 vs 2.74 ms). The whole gap is the
+result zeroing:
+
+| `tril` / `triu` on 1024² | c-contig layout | f-contig layout |
+|--|--|--|
+| either function | **0.11 ms** | **3.2 ms** |
+
+rstsr's triangular-zeroing fast path only handles c-contig layouts (contiguous
+row runs); an f-prefer layout falls back to the generic per-element masked
+path. The row device's result buffer is c-contig (fast), the col device's is
+f-contig (slow) — a pure layout asymmetry in `tril` / `triu`, not anything
+intrinsic to column-major. Follow-up: specialize the f-prefer zeroing
+(per-column contiguous runs, or route through the parallel assign family);
+after that col-major should match or beat row-major (its `dpotrf` is already
+the faster one). `cho_solve`'s smaller gap (2.9 vs 4.0 ms) has no zeroing —
+the TRSM kernel asymmetries ('L'/'U', flipped views) are the next thing to
+look at there.
 
 ## Gotchas (for the next implementer)
 
