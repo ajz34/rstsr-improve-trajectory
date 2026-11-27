@@ -1,6 +1,6 @@
 ---
 name: rstsr-blas-norm-rank-power
-description: "2026-11-27: matrix_norm / vector_norm / matrix_rank / matrix_power IMPLEMENTED on the five BLAS devices — branch 261127/blas-norm-rank-power, five commits a729ed7..84e04f6 (not pushed) + six review follow-up commits c5bb45a..234c183 (51 tests green on OpenBLAS lapack+lapacke / MKL / AOCL, faer 70/70). Key mechanics: pinned TOut/Raw device-op bounds, in-place matrix_power via TensorMutable, singular base n<0 errors (GETRF info>0) and leaves an in-place input unspecified."
+description: "2026-11-27: matrix_norm / vector_norm / matrix_rank / matrix_power IMPLEMENTED on the five BLAS devices — branch 261127/blas-norm-rank-power, twelve commits a729ed7..db10133, pushed to ajz34, PR RESTGroup/rstsr#175 open with CI 12/12 (51 tests green on OpenBLAS lapack+lapacke / MKL / AOCL, faer 70/70). Key mechanics: pinned TOut/Raw device-op bounds, in-place matrix_power via TensorMutable, singular base n<0 errors (GETRF info>0) and leaves an in-place input unspecified; first CI head failed clippy's --all-targets --all-features build on a bare &[] shape assert."
 metadata:
   type: project
 ---
@@ -8,8 +8,10 @@ metadata:
 Implemented 2026-11-27 (Asia/Shanghai). rstsr branch `261127/blas-norm-rank-power`
 off `main` @ `2a19a51`, five commits `a729ed7` (norm entries),
 `1c3d511` (rank + power entries), `9e3bc22` (order-notice doc fixes),
-`ea1c43c` (tests + validators), `84e04f6` (cheatsheet bullet + lint). **Not
-pushed**; PR `RESTGroup/rstsr` on the owner's word. Plan: see
+`ea1c43c` (tests + validators), `84e04f6` (cheatsheet bullet + lint), then
+six review follow-ups `c5bb45a..234c183` and the CI fix `db10133`. Pushed to
+`ajz34`; PR `RESTGroup/rstsr#175` open (CI 12/12 on `db10133`), not merged by
+the agent. Plan: see
 [[rstsr-blas-norm-rank-power-plan]], task dir `2026-11-27-blas-norm-rank-power/`.
 
 ## What landed
@@ -51,7 +53,7 @@ pushed**; PR `RESTGroup/rstsr` on the owner's word. Plan: see
 - Reduction-sum fingerprints over 1e6 elements: `1e-6` tolerance where NumPy
   folds differently; SVD-based goldens stay at `1e-8`.
 
-## Review follow-up (2026-11-27, six commits `c5bb45a..234c183`, not pushed)
+## Review follow-up (2026-11-27, six commits `c5bb45a..234c183`)
 
 Owner: "fix all the parts you feel confident; not auto commit", then
 "You can git commit" (six commits: rank validation, `power_of` view, docs,
@@ -71,3 +73,13 @@ lapacke/MKL/AOCL, faer 70/70, cheatsheet 13/13. `cargo doc --deny warnings`
 fails only on pre-existing `main` lints (`pinv` redundant link,
 `rayon_auto_impl` `DeviceFaer` links). Open: same rtol-shape gap in
 `faer_impl/matrix_rank.rs`.
+
+## PR and CI (2026-11-27)
+
+PR `RESTGroup/rstsr#175` (owner: "make PR, do not auto merge, track CI").
+First head `234c183`: clippy red, `E0282` on the bare `&[]` shape asserts in
+`test_norm_overloads`, on all five devices — CI clippy is
+`--all-targets --all-features` ([[rstsr-ci-clippy-all-targets-all-features]]).
+Fix `db10133` (`&[] as &[usize]`) → 12/12 green, merge state `CLEAN`, no
+auto-merge. Bisect side effect: a stash/pop pair in the rstsr clone released
+an old owner stash (recovered, rule in [[no-git-stash-in-rstsr]]).

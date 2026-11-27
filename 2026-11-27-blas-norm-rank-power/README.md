@@ -84,9 +84,11 @@ all five backends get all four entries through the same shared trees.
 ## Delivery state
 
 Implemented 2026-11-27 (Asia/Shanghai) on rstsr branch
-`261127/blas-norm-rank-power` off `main` @ `2a19a51`; eleven commits (five of
-the original delivery + six review follow-ups), **not pushed** (fork remote `ajz34`; PR against `RESTGroup/rstsr` `main` on the
-owner's word only).
+`261127/blas-norm-rank-power` off `main` @ `2a19a51`; twelve commits (five of
+the original delivery, six review follow-ups, one CI fix), pushed to the fork
+remote `ajz34`; PR `RESTGroup/rstsr#175` open against `main`
+(https://github.com/RESTGroup/rstsr/pull/175), CI 12/12 on `db10133`, **not
+merged** (the owner merges).
 
 | commit | content |
 |--|--|
@@ -101,6 +103,7 @@ owner's word only).
 | `1194528` | `rstsr`: cheatsheet bullet moved below the `cho_solve` sub-bullet (review) |
 | `420a86d` | `rstsr-blas-traits`: write-back path tested, error kinds asserted, validator goldens asserted (review) |
 | `234c183` | `rstsr-blas-traits`: c64 Hermitian rank + `(1+i)·I` power-ladder cells (review, plan B4 leftovers) |
+| `db10133` | `rstsr-blas-traits (test)`: the two empty-shape asserts typed `&[] as &[usize]` (CI clippy fix) |
 
 ## Verification matrix (all green)
 
@@ -152,7 +155,7 @@ owner's word only).
 - Clippy `-D warnings` rejects `vec![c64!(0.0); 0]` (macro in a zero-length
   repeat) — use `Vec::<c64>::new()`.
 
-## Review follow-up (2026-11-27, six commits `c5bb45a..234c183` on top of `84e04f6`, not pushed)
+## Review follow-up (2026-11-27, six commits `c5bb45a..234c183` on top of `84e04f6`)
 
 A two-axis code review (standards + spec, per the `code-review` skill) plus an
 independent correctness pass found **no wrong-number, panic, aliasing or
@@ -190,3 +193,36 @@ clean.)
 Left as follow-up, outside this branch's scope: the same rtol-shape gap in
 `faer_impl/matrix_rank.rs`; an `intentional` entry for the empty-norm
 divergence (both devices) in `rstsr-core/tests/tracking/numpy_differences.md`.
+
+## PR and CI (2026-11-27)
+
+On the owner's word ("You can make PR, do not auto merge. Track CI status"):
+branch pushed to `ajz34`, PR `RESTGroup/rstsr#175` opened in the `pr-writeup`
+shape (title `feat: add matrix_norm, vector_norm, matrix_rank and
+matrix_power on the BLAS devices`; Changes = New features ×2 + Documentation
+×3; Details = empty-norm design, `power_of` view, faer files doc-only,
+pre-existing `cargo doc --deny warnings`, follow-ups, one test line).
+
+First head `234c183`: 11/12 checks green, **clippy red** — `E0282` at
+`assert_eq!(rt::linalg::vector_norm((v.view(), (2, AxesIndex::Val(0)))).shape(), &[])`
+in `func_f64/norm.rs`, on **all five** device crates. CI clippy runs
+`cargo clippy --all-targets --all-features -- -D warnings`, which compiles
+every test target under the workspace-wide full feature set; the per-device
+default-feature `cargo test` builds accept the bare `&[]` (and the isolated
+snippet compiles), and no single device feature (`ilp64`, `faer`, `lapacke`,
+`sci`) reproduces it — the trigger is the combined set (not isolated).
+Fix `db10133`: both empty-shape asserts spell `&[] as &[usize]` (the core
+tests' idiom); the exact CI command clean locally, norm tests 17/17 on
+OpenBLAS lapack + lapacke. Second head: **12/12 green**, merge state
+`CLEAN`, no auto-merge request.
+
+Gate lesson: run `cargo clippy --all-targets --all-features -- -D warnings`
+before a push; the ten-config per-crate gate does not compile the test
+targets under the full feature set.
+
+Mishap during the bisect: a `git stash`/`pop` pair in the rstsr clone — the
+tree was clean (the fix was already committed), so the stash saved nothing and
+the pop released the owner's old `261008/rem-edits` stash into the tree with
+two conflicts. Recovered with `git reset --hard HEAD`; the stash list verified
+identical before/after (the entry is kept on conflict). Rule: never stash in
+the owner's rstsr clone.
