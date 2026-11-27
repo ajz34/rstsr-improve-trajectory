@@ -8,7 +8,8 @@ metadata:
 # cho_factor / cho_solve campaign state (2026-11-27)
 
 Implemented on rstsr branch `261127/blas-cho-factor-solve` off `1c9ae54`,
-**not committed** (owner's word pending; five commit messages in PLAN.md B0–B5).
+committed as five commits `9ee7906..4c7f305` (each boundary stash-checked);
+nothing pushed, PR only on instruction.
 Grill + decisions + plan in `2026-11-27-blas-cho-factor-solve/`; README records
 results, timings, gotchas.
 

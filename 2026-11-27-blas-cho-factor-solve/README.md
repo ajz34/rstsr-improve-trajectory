@@ -107,6 +107,17 @@ look at there.
 
 ## Delivery state
 
-Five planned commits are **not made** (no auto-commit in rstsr); the working
-tree holds the whole campaign on `261127/blas-cho-factor-solve`. The PR is
-opened only on instruction.
+Committed 2026-11-27 on `261127/blas-cho-factor-solve` (off `1c9ae54`), five
+commits, each boundary `cargo check`ed via a stash round-trip:
+
+| commit | content |
+|--|--|
+| `9ee7906` | `rstsr-blas-traits (perf)`: POTRF transposed-view call + driver layout tests |
+| `238ba6b` | `rstsr-linalg-traits`: ChoFactorResult, the two API tables, ref impls, `trsm_in_place` extraction (+ conj rewrite) |
+| `d1916a7` | `rstsr-linalg-traits`: the two entries + ten device symlinks + `mod.rs` lines |
+| `56e964c` | `rstsr-blas-traits`: 26 linalg tests + validator sections + 30 test symlinks |
+| `4c7f305` | `rstsr`: the two doc notes |
+
+Nothing pushed; the PR is opened only on instruction. rstsr-agents'
+`lapacke-translation` §2b sentence remains uncommitted there (the LU
+session's §3 edit shares that file).
