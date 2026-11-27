@@ -54,3 +54,4 @@ merged). Branch to create on the go: `261127/blas-cho-factor-solve`.
   TRSM is not LAPACKE and gets no skill row (no cblas translation skill is
   planned); fingerprint cases 2–5 per function and dtype; the LAPACKE
   translation files stay literal even when the driver call avoids them.
+- Status update (same day): implemented on `261127/blas-cho-factor-solve` (uncommitted); see `rstsr-blas-cho-factor-solve.md`.

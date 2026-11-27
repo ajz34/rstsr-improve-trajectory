@@ -1,0 +1,14 @@
+[package]
+name = "cho-bench"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rstsr = { path = "../../../rstsr/rstsr", features = ["openblas", "linalg"] }
+rstsr-linalg-traits = { path = "../../../rstsr/rstsr-linalg-traits" }
+
+[features]
+cho = []
+
+[profile.release]
+debug = false

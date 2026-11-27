@@ -1,0 +1,90 @@
+# `cho_factor` / `cho_solve` on the BLAS devices, zero-copy `?POTRF`
+
+Implemented 2026-11-27 (Asia/Shanghai). rstsr branch
+`261127/blas-cho-factor-solve` off `main` @ `1c9ae54`; rstsr-ffi `83efe50`;
+**nothing is committed in rstsr yet** (the owner gives the word; the plan
+carries five commit messages). Decisions: `DECISIONS.md` (D1–D25), plan:
+`PLAN.md` (B0–B5). rstsr-agents `skills/lapacke-translation/SKILL.md` §2b
+gained the sanctioned sentence (edit only; the LU session's uncommitted §3
+edit is untouched).
+
+## What landed
+
+| batch | content |
+|--|--|
+| B1 | `POTRF_::internal_run` (`rstsr-blas-traits/src/lapack_solve/potrf.rs`) calls the driver **column-major always**: a c-prefer buffer is factored through its transposed view with `uplo` flipped, same pointer, same leading dimension. The thunks (`driver_impl/{lapack,lapacke}/solve/potrf.rs`) are untouched. `test_dpotrf_layout` (six layouts × two device orders × n ∈ {1,2,3,5,6} × L/U), relations, non-PD (`info = 2`) and zero-size tests added to the driver suite. `cholesky` inherits the saving. |
+| B2 | `ChoFactorResult { c, uplo }` ↔ `(C, FlagUpLo)`, `ChoFactorAPI` / `ChoSolveAPI` rows in the three `duplicate_item` tables, prelude wiring; `ref_impl_cho_factor_f` / `ref_impl_cho_solve_f`; the `step` closure of `lu_solve_in_place` extracted into the shared `trsm_in_place` (lu_solve unchanged in behaviour). **The D15 conj rewrite is applied**: an off-order factor with the `ConjTrans` step runs as the conjugated `Trans` solve inside `trsm_in_place` — bit-equal, and it saves the builder's `n²` conj-transposed copy. |
+| B3 | `blas_impl/{cho_factor,cho_solve}.rs` entries (four input kinds, SciPy nested form, result-struct delegations) + 10 device symlinks + `mod.rs` lines ×5. The `rstsr` facade needs no code edit (`rt::linalg` globs the prelude). |
+| B4 | 26 linalg tests (`func_{f64,c64}/{cho_factor,cho_solve}.rs`): fingerprints (SciPy 1.18.1 literals), D21 relations, the 32-cell situation grid with the **off-order bit-equality gate**, batch/broadcast parity, in-place/off-order/padded cells, overloads, errors, zero size. Validator sections `# ### cho_factor` / `# ### cho_solve` appended to `func_validation_{f64,c64}.py`. |
+| B5 | `DeviceFaer` backend-notes bullet (cheatsheet_linalg.md), RSTSR-extension note (array_api_standard_extension.md), fmt/clippy/doc green, cheatsheet test green. |
+
+## Verification matrix (all green)
+
+| gate | result |
+|--|--|
+| OpenBLAS `lapack` (system 0.3.32) | full linalg suite **197/197** (171 + 26 new), driver potrf 5/5, zero-size 27/27 |
+| OpenBLAS `lapacke` (conda 0.3.34) | cho 26/26, driver potrf 5/5 |
+| MKL 2026.1 | cho 26/26 (situations bit-equality included) |
+| AOCL 5.3.0 | cho 26/26 (situations bit-equality included) |
+| BLIS / KML | `cargo check --all-targets` clean |
+| OpenBLAS `ilp64` | `cargo check --all-targets` clean |
+| Validators | `func_validation_{f64,c64}.py` exit 0 |
+| fmt / clippy / doc / cheatsheet test | clean |
+
+## D24 timings (1024×1024 f64, system OpenBLAS 0.3.32 OpenMP, release,
+best of 5 across runs; harness `bench/`, `OMP_NUM_THREADS` as listed)
+
+| timing | before | after |
+|--|--|--|
+| `cholesky` row-major, 8 threads | 7.18 ms | **2.19 ms** (3.3×) |
+| `cholesky` row-major, 1 thread | 8.81 ms | **4.90 ms** (1.8×) |
+| `cholesky` col-major (control), 8T / 1T | 5.53 / 8.41 ms | 5.46 / 8.55 ms (unchanged) |
+| `cho_solve` row-major, K = 1024, in-order / off-order factor | — | 2.91–3.23 / 2.90–3.18 ms |
+| `cho_solve` col-major, K = 1024, in-order / off-order factor | — | 4.01–4.06 / 4.01–4.07 ms |
+
+The two transposes of the row-major `?POTRF` bridge are the whole gap; the
+control confirms noise ±2 %. Off-order ≈ in-order for `cho_solve` — the flip
+table's zero-copy promise, now visible in the timings.
+
+## Gotchas (for the next implementer)
+
+- **ColMajor-order test fixtures must place slot data at the C-order
+  positions of shape `stacked(batch, inner, order)`** (=`[inner, batch]`).
+  Slot-major data (the RowMajor habit) builds transposed, non-Hermitian
+  slots — `?POTRF` then fails with `info > 0` and it looks like a code bug.
+  The `stack_data` helper in the cho test files does this; the LDL / LU tests
+  never noticed because they only assert per-slot parity of self-consistent
+  data. The existing `test_cholesky_nd` covers the RowMajor device only —
+  the new cho nd tests cover both device orders × both storage orders.
+- `rt::allclose(a, b, Some(x))` sets **rtol**, not atol (atol stays 1e-8) —
+  write absolute assertions as `|a-b| <= tol + tol·|ref|` (the
+  `check_factor_triangle` helper) or expect the rtol semantics.
+- `TensorView::conj()` takes `self` by value — name the tensor first
+  (`let lc = l.view().conj(); let lh = lc.t();`).
+- A heterogeneous-device call does not type-check (the entries pin one
+  backend per tuple), so "device mismatch" cannot be written as a Rust test;
+  the `same_device` checks in the ref impls are defence in depth.
+- The `cho_factor` bare call resolves `uplo` by device order; inside an
+  explicit-uplo test loop, pin it (`cho_factor((owned, uplo))`) or the
+  ColMajor iterations compare different triangles.
+- A mutable input may only be consumed once: the second
+  `cho_factor(a_m.view_mut(), Upper)` in the overloads test needed a fresh
+  clone of `a`.
+- `uninitialized_vec`-gathered work buffers are fine (POTRF overwrites the
+  called triangle; the write-back restores the input's other triangle).
+
+## Follow-ups recorded
+
+- The same uplo-flip applies to `?SYTRF` / `?HETRF` / `?SYSV` / `?SYEV`
+  (triangle-only outputs; D2 follow-up, unchanged by this campaign).
+- `?POTRS` remains untranslated (the two-TRSM composition is bit-identical
+  and now shared with `lu_solve` via `trsm_in_place`).
+- The `bench/` crate points at `../../../rstsr/rstsr` and switches behaviour
+  with `--features cho`; rerun it on the pre-flip commit for an independent
+  before-timing.
+
+## Delivery state
+
+Five planned commits are **not made** (no auto-commit in rstsr); the working
+tree holds the whole campaign on `261127/blas-cho-factor-solve`. The PR is
+opened only on instruction.
