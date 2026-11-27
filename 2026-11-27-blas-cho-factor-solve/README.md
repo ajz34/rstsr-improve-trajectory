@@ -121,3 +121,40 @@ commits, each boundary `cargo check`ed via a stash round-trip:
 Nothing pushed; the PR is opened only on instruction. rstsr-agents'
 `lapacke-translation` §2b sentence remains uncommitted there (the LU
 session's §3 edit shares that file).
+
+### Review fix-up (2026-11-27, after a three-axis `/code-review`; uncommitted in rstsr)
+
+The review found no bug; the fix-up applies the validated points:
+
+- Docs: `ref_impl_cho_factor_f` docstring corrected (in place for any c- or
+  f-prefer mutable input after the POTRF flip; a work buffer only for a
+  strided one); the `cho_factor` module doc states the `(c, uplo)`
+  `.into()`; cheatsheet: the non-PD sentence moved from the `cho_solve` `b`
+  bullet to `cho_factor`.
+- Tests: the relations tests build their owned / in-place / padded inputs in
+  the device order (the former `.c()` buffer took the write-back path on a
+  col-major device, so the in-place f-contig POTRF path was never exercised
+  there); the dead `a_vec` loads and the duplicated `cho_factor(a.clone())`
+  call (now the `(Tensor, None)` tuple form) are gone; every `rt::allclose`
+  in the cho tests passes an explicit `(rtol, atol)` pair (the former
+  `Some(t)` was rtol with atol fixed at 1e-8).
+- Driver test: the "transposed" layout cell was the c-contig layout in
+  disguise; it is now the matrix stored as its transpose in an **offset**
+  window of a padded Fortran buffer, read through a reversed-axes view
+  (c-prefer, `ld = n + 4`, non-zero offset).
+- rstsr-agents ADR-0009: dated Amendment appended (the rejected "scipy
+  Cholesky uplo-flip" is narrowed to an interface-layer POTRF decision; the
+  driver tree keeps full-matrix bridges). Uncommitted there with the §2b
+  skill edit.
+
+Verification after the fix-up: POTRF driver 5/5 (OpenBLAS lapack and
+lapacke); cho linalg 31/31 on OpenBLAS lapack, lapacke, MKL and AOCL;
+clippy `-D warnings` on blas-traits, linalg-traits and the five device
+crates; SciPy validators exit 0.
+
+New gotcha (cost one failing round): `rt::asarray((v, shape.f(), device))`
+consumes `v` in **memory order** (rstsr doctest: `vec![1..6]` with
+`[2, 3].f()` gives `[[1, 3, 5], [2, 4, 6]]`), so an `.f()` creation of
+row-major data is the transpose — invisible for the real symmetric fixtures,
+fatal for the Hermitian ones (the factor comes out conjugated). Build C-order
+and `to_contig_f(order)` instead (`stack_tensor` already does).

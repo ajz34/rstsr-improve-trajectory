@@ -1,6 +1,6 @@
 ---
 name: rstsr-blas-cho-factor-solve
-description: "cho_factor/cho_solve IMPLEMENTED on rstsr 261127/blas-cho-factor-solve (uncommitted): POTRF zero-copy flip also fixed cholesky (row-major 7.2->2.2 ms @8T), D15 conj rewrite applied and bit-exact on OpenBLAS/MKL/AOCL, 26 tests + validators green on 4 libraries; ColMajor test-fixture gotcha and allclose-rtol gotcha recorded"
+description: "cho_factor/cho_solve IMPLEMENTED on rstsr 261127/blas-cho-factor-solve (five commits, unpushed): POTRF zero-copy flip also fixed cholesky (row-major 7.2->2.2 ms @8T), D15 conj rewrite applied and bit-exact on OpenBLAS/MKL/AOCL, 26 tests + validators green on 4 libraries; review fix-up 2026-11-27 uncommitted (in-order fixtures, explicit allclose tolerances, offset-window driver cell, ADR-0009 Amendment); ColMajor test-fixture and allclose-rtol gotchas recorded"
 metadata:
   type: project
 ---
@@ -28,12 +28,23 @@ results, timings, gotchas.
   fmt/clippy/doc/cheatsheet green.
 - D24 `cho_solve` 1024² K=1024: off-order ≈ in-order (2.9 vs 2.9 ms row-major)
   — the zero-copy flip table confirmed by timing.
+- **Review fix-up 2026-11-27 (uncommitted in rstsr)**: no bug found; docs
+  corrected (ref-impl docstring, `.into()` note, cheatsheet non-PD sentence),
+  relations tests build in the device order (the `.c()` buffer took the
+  write-back path on col-major devices), explicit `(rtol, atol)` allclose,
+  dead loads/duplicate call removed, driver "transposed" cell now an offset
+  window of a padded Fortran buffer; ADR-0009 Amendment appended in
+  rstsr-agents (uncommitted). POTRF driver 5/5 + cho 31/31 on OpenBLAS
+  lapack/lapacke, MKL, AOCL; clippy clean.
 
 Gotchas learned (see task README):
 - **ColMajor-order test fixtures**: slot data must be placed at the C-order
   positions of shape `[inner, batch]`; slot-major data builds transposed
   non-Hermitian slots and `?POTRF` fails with info > 0 (looks like a code
   bug, is a fixture bug). `test_cholesky_nd` covers RowMajor devices only.
+  Underlying rule: `rt::asarray` consumes the Vec in **memory order**, so an
+  `.f()` creation of row-major data is the transpose (see
+  `rstsr-asarray-consumes-vec-in-memory-order`).
 - `rt::allclose(a, b, Some(x))` sets **rtol** (atol stays 1e-8), not atol.
 - `TensorView::conj()` takes self by value; heterogeneous-device calls do not
   type-check (device mismatch is not testable in Rust).
