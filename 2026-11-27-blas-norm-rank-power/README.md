@@ -83,5 +83,65 @@ all five backends get all four entries through the same shared trees.
 
 ## Delivery state
 
-Not started. Branch to create on the go: `261127/blas-norm-rank-power` off
-`main`; one PR, five commits (B1–B5 of `PLAN.md`); fork remote `ajz34`.
+Implemented 2026-11-27 (Asia/Shanghai) on rstsr branch
+`261127/blas-norm-rank-power` off `main` @ `2a19a51`; five commits, **not
+pushed** (fork remote `ajz34`; PR against `RESTGroup/rstsr` `main` on the
+owner's word only).
+
+| commit | content |
+|--|--|
+| `a729ed7` | `rstsr-linalg-traits`: `blas_impl/norm.rs` (both norms) + 10 device symlinks + `mod.rs` lines |
+| `1c3d511` | `rstsr-linalg-traits`: `blas_impl/{matrix_rank, matrix_power}.rs` + 10 device symlinks |
+| `9e3bc22` | `rstsr-linalg-traits (docs)`: the two inverted order-notice fixes |
+| `ea1c43c` | `rstsr-blas-traits`: 49 linalg tests + validator sections + 30 test symlinks |
+| `84e04f6` | `rstsr`: the cheatsheet backend-notes bullet + lint fixes |
+
+## Verification matrix (all green)
+
+| gate | result |
+|--|--|
+| OpenBLAS `lapack` (system 0.3.32) | new subsets **49/49**, full linalg suite **245/245** (196 + 49) |
+| OpenBLAS `lapacke` (conda 0.3.34) | new subsets 49/49 |
+| MKL 2026.1 | new subsets 49/49 |
+| AOCL 5.3.0 | new subsets 49/49 |
+| BLIS / KML | `cargo check --all-targets` clean |
+| OpenBLAS `ilp64` | `cargo check --all-targets` clean |
+| faer suite (`rstsr-linalg-traits --test mod`, feature `faer`) | 70/70 (doc-only change) |
+| Validators | `func_validation_{f64,c64}.py` exit 0 |
+| fmt / clippy `-D warnings` / doc / cheatsheet test | clean (blas-traits, linalg-traits ±faer, five devices, facade) |
+
+## Gotchas found while implementing (for the next implementer)
+
+- **Device-op trait bounds must pin associated types.** The core reductions
+  and elementwise ops return `Tensor<B::TOut, B, IxD>` over
+  `Storage<DataOwned<B::Raw>, ..>`; for a generic `T: BlasFloat` those do not
+  normalize against `DeviceBLAS`. The working form (see `blas_impl/norm.rs`):
+  declare `DeviceAPI<T::Real, Raw = Vec<T::Real>>` plus each op trait with
+  `TOut = ..` — `OpL2NormAPI<T, IxD, TOut = T::Real>`,
+  `OpSumAPI<T::Real, IxD, TOut = T::Real>`, `OpPowAPI<T::Real, T::Real, IxD,
+  TOut = T::Real>` … Note the two trait families: arithmetic binaries carry
+  the output as a generic (`OpMulAPI<TA, TB, TC, D>`), the duplicate-generated
+  ones carry `type TOut` (`OpPowAPI`, `OpGreaterAPI`, `OpAbsAPI`).
+- **Stacked col-device tests index the batch axis by its position**: under
+  RowMajor the batch leads (`nd.i(k)`), under ColMajor it trails
+  (`nd.i((.., .., k))`). The first layouts draft indexed rows of slot 0
+  instead of slots.
+- **`stack_tensor` data is C-order of the logical stacked shape**: for a
+  ColMajor-order stack the slots must be placed at position
+  `r·n_cols·n_batch + c·n_batch + k`, not slot-major (the cho-factor gotcha,
+  now re-learned in the norm/rank/power layouts tests). The `full` suite's
+  `nd_colmajor` tests avoid it by `asarray` with a plain shape (device-order
+  fill).
+- **`rt::eye` needs a result-type annotation** (`let eye: Tensor<T, B, Ix2> =
+  rt::eye((4, &device)).into_dim::<Ix2>()`) — the dispatch marker `Inp` does
+  not infer from the argument tuple alone.
+- **`allclose` args are a bare tuple** `(rtol, atol)`, not `Some((rtol,
+  atol))` — `IsCloseArgs` has no `From<Option<(f64, f64)>>`.
+- An in-place raised input cannot be asserted twice against the same
+  `expected`: the second `view_mut()` call squares the already-squared data
+  (the overloads test compares the second call against `a⁴`).
+- Reduction-sum fingerprints over 1e6 elements fold in a different order than
+  NumPy's pairwise summation — the large sums (vector `1`, `fro`) carry a
+  `1e-6` tolerance; singular-value-based goldens stay at the house `1e-8`.
+- Clippy `-D warnings` rejects `vec![c64!(0.0); 0]` (macro in a zero-length
+  repeat) — use `Vec::<c64>::new()`.
