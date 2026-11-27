@@ -1,6 +1,6 @@
 ---
 name: rstsr-blas-norm-rank-power
-description: "2026-11-27: matrix_norm / vector_norm / matrix_rank / matrix_power IMPLEMENTED on the five BLAS devices — branch 261127/blas-norm-rank-power, five commits a729ed7..84e04f6, not pushed; 49 new tests green on OpenBLAS lapack+lapacke / MKL / AOCL, faer suite 70/70, clippy -D clean. Key mechanics: pinned TOut/Raw device-op bounds, in-place matrix_power via TensorMutable, singular base n<0 errors (GETRF info>0)."
+description: "2026-11-27: matrix_norm / vector_norm / matrix_rank / matrix_power IMPLEMENTED on the five BLAS devices — branch 261127/blas-norm-rank-power, five commits a729ed7..84e04f6 (not pushed) + five review follow-up commits c5bb45a..420a86d (50 tests green on OpenBLAS lapack+lapacke / MKL / AOCL, faer 70/70). Key mechanics: pinned TOut/Raw device-op bounds, in-place matrix_power via TensorMutable, singular base n<0 errors (GETRF info>0) and leaves an in-place input unspecified."
 metadata:
   type: project
 ---
@@ -19,13 +19,16 @@ pushed**; PR `RESTGroup/rstsr` on the owner's word. Plan: see
   `Tensor<usize, ..>`; `matrix_power` on `TensorMutable`: one
   `overwritable_convert_with_order`, `n < 0` inverted by
   `blas_impl_inv_f(converted.view_mut().into())?.clone_to_mut()`, squaring on
-  `converted.view().into_owned()`, result `assign_f`'d back → owned/mutable
-  inputs raised **in place**). 15 impl symlinks + 30 test symlinks.
+  `converted.view()` (a `TensorView`; the base is copied only for odd
+  `|n| >= 5`), result `assign_f`'d back → owned/mutable inputs raised
+  **in place**). 15 impl symlinks + 30 test symlinks.
 - Semantics: faer parity everywhere except the decided divergence — singular
   base with `n < 0` errors (`GETRF` `info > 0` → `InvalidValue`; faer NaN,
   NumPy raises), locked by the `[[1,2],[2,4]]` test; a nearly singular base
-  succeeds.
-- Tests 49/49 on OpenBLAS lapack + lapacke, MKL, AOCL; faer suite 70/70
+  succeeds. The error leaves an in-place input unspecified
+  ([[blas-inplace-error-leaves-input-unspecified]]).
+- Tests 48/48 (the "49" first recorded was off by one) on OpenBLAS lapack +
+  lapacke, MKL, AOCL; faer suite 70/70
   (`cargo test -p rstsr-linalg-traits --features faer --test mod` — the
   target is named `mod`, a bare `cargo test` runs nothing). Fingerprints from
   new validator sections; the NumPy 4×4 `matrix_power` constants equal the
@@ -47,3 +50,23 @@ pushed**; PR `RESTGroup/rstsr` on the owner's word. Plan: see
   an in-place consumed input must not be re-asserted against the original.
 - Reduction-sum fingerprints over 1e6 elements: `1e-6` tolerance where NumPy
   folds differently; SVD-based goldens stay at `1e-8`.
+
+## Review follow-up (2026-11-27, five commits `c5bb45a..420a86d`, not pushed)
+
+Owner: "fix all the parts you feel confident; not auto commit", then
+"You can git commit" (five commits: rank validation, `power_of` view, docs,
+cheatsheet, tests + validators). No
+wrong-number/panic/aliasing bug; fixes (table in the task README): in-place
+failure semantics documented + tested; `matrix_rank` rtol shape asserted to
+equal the batch shape before the SVD; the on-order "off-order" in-place cells
+replaced by real off-order + strided cells
+([[blas-off-order-fixture-vs-device-order]]); cheatsheet bullet moved out of
+the `cho_solve` sub-list; NumPy empty-norm sentence corrected in both
+`norm.rs` module docs ([[numpy-empty-norm-orders]]); validators assert their
+goldens; `test_matrix_rank_overloads` / `_rtol_shape` added
+([[rstsr-linalg-dynamic-dim-outputs]]); `power_of` takes a view. Gate: fmt,
+clippy `-D warnings` ×10 configs, OpenBLAS 247/247 full, 50/50 new subsets on
+lapacke/MKL/AOCL, faer 70/70, cheatsheet 13/13. `cargo doc --deny warnings`
+fails only on pre-existing `main` lints (`pinv` redundant link,
+`rayon_auto_impl` `DeviceFaer` links). Open: same rtol-shape gap in
+`faer_impl/matrix_rank.rs`.
