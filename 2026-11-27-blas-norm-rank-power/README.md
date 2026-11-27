@@ -84,8 +84,8 @@ all five backends get all four entries through the same shared trees.
 ## Delivery state
 
 Implemented 2026-11-27 (Asia/Shanghai) on rstsr branch
-`261127/blas-norm-rank-power` off `main` @ `2a19a51`; ten commits (five of
-the original delivery + five review follow-ups), **not pushed** (fork remote `ajz34`; PR against `RESTGroup/rstsr` `main` on the
+`261127/blas-norm-rank-power` off `main` @ `2a19a51`; eleven commits (five of
+the original delivery + six review follow-ups), **not pushed** (fork remote `ajz34`; PR against `RESTGroup/rstsr` `main` on the
 owner's word only).
 
 | commit | content |
@@ -100,6 +100,7 @@ owner's word only).
 | `4c7175c` | `rstsr-linalg-traits (docs)`: empty-norm NumPy notice (BLAS + faer), in-place failure of `matrix_power` (review) |
 | `1194528` | `rstsr`: cheatsheet bullet moved below the `cho_solve` sub-bullet (review) |
 | `420a86d` | `rstsr-blas-traits`: write-back path tested, error kinds asserted, validator goldens asserted (review) |
+| `234c183` | `rstsr-blas-traits`: c64 Hermitian rank + `(1+i)·I` power-ladder cells (review, plan B4 leftovers) |
 
 ## Verification matrix (all green)
 
@@ -151,7 +152,7 @@ owner's word only).
 - Clippy `-D warnings` rejects `vec![c64!(0.0); 0]` (macro in a zero-length
   repeat) — use `Vec::<c64>::new()`.
 
-## Review follow-up (2026-11-27, five commits `c5bb45a..420a86d` on top of `84e04f6`, not pushed)
+## Review follow-up (2026-11-27, six commits `c5bb45a..234c183` on top of `84e04f6`, not pushed)
 
 A two-axis code review (standards + spec, per the `code-review` skill) plus an
 independent correctness pass found **no wrong-number, panic, aliasing or
@@ -168,18 +169,18 @@ owner's word ("fix all the parts you feel confident"), then committed on
 | **P1** the cheatsheet bullet split the `cho_solve` bullet from its `b` sub-bullet | bullet moved below it |
 | **P2** the `norm.rs` module doc (BLAS **and faer**) misstated NumPy's empty-input behaviour — right for `(0, N)` only: NumPy 2.5.4 gives `(0, N)`: `-1` → 0, `-2`/`-inf` raise; `(M, 0)`: `-inf` → 0, `-1`/`-2` raise; vector `-inf` raises, `-1`/`-3` → `inf` | sentence rewritten in both files; the `vector_norm` sentence names the `±inf` max/min arms |
 | **P3** the validator sections only printed goldens (house style asserts them); the c64 tests cited four headers the validator did not have | every golden asserted (`np.isclose`, rank `== 512`); the c64 header split into the four cited ones |
-| **P3** plan-B4 gaps: no `test_matrix_rank_overloads`, off-order storage checked `fro` only, error kinds only `is_err()` | `test_matrix_rank_overloads` (all receiver kinds, `IxD` output pinned); all eight orders on the off-order stack; `InvalidValue` (GETRF) / `InvalidLayout` asserted in f64 + c64 |
+| **P3** plan-B4 gaps: no `test_matrix_rank_overloads`, off-order storage checked `fro` only, error kinds only `is_err()` | `test_matrix_rank_overloads` (all receiver kinds, `IxD` output pinned); all eight orders on the off-order stack; `InvalidValue` (GETRF) / `InvalidLayout` asserted in f64 + c64; the c64 Hermitian rank cells (spectrum 3, 1 with `rtol`; the rank-1 projector) and the exact `(1+i)·I` power ladder (`234c183`) |
 | **P4** `power_of` copied the whole stack for every \|n\| ≥ 2 and assigned back (plan D8: one gather at most) | takes a `TensorView`; the base is copied only for odd \|n\| ≥ 5 |
 | **P4** plan B4 expected a 0-D `vector_norm` → `InvalidLayout`; the entry returns `Ok(\|x\|)` (0-D), as NumPy and faer do — the plan was wrong, and nothing pinned it | 0-D cell in `test_norm_overloads` |
 
 Record corrections: the new subsets were **48** tests (`--list`), not 49 as
-first recorded; the full suite was 245 = 197 + 48. With the two rank tests
-added here the subsets are **50** and the full suite **247**.
+first recorded; the full suite was 245 = 197 + 48. With the three tests
+added here the subsets are **51** and the full suite **248**.
 
 Verification of the follow-up: fmt clean; clippy `-D warnings` on the ten
 configs (blas-traits, linalg-traits ±faer, five devices, facade, OpenBLAS
-`ilp64`); OpenBLAS `lapack` full suite 247/247 and new subsets 50/50, OpenBLAS
-`lapacke` / MKL / AOCL new subsets 50/50; faer suite 70/70; cheatsheet test
+`ilp64`); OpenBLAS `lapack` full suite 248/248 and new subsets 51/51, OpenBLAS
+`lapacke` / MKL / AOCL new subsets 51/51; faer suite 70/70; cheatsheet test
 13/13; both validators exit 0 with the goldens asserted. (`cargo doc
 --deny warnings` fails on pre-existing `main` rustdoc lints — the `pinv`
 redundant link in `traits_def.rs` and `DeviceFaer` links in the symlinked

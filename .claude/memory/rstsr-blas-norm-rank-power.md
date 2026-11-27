@@ -1,6 +1,6 @@
 ---
 name: rstsr-blas-norm-rank-power
-description: "2026-11-27: matrix_norm / vector_norm / matrix_rank / matrix_power IMPLEMENTED on the five BLAS devices — branch 261127/blas-norm-rank-power, five commits a729ed7..84e04f6 (not pushed) + five review follow-up commits c5bb45a..420a86d (50 tests green on OpenBLAS lapack+lapacke / MKL / AOCL, faer 70/70). Key mechanics: pinned TOut/Raw device-op bounds, in-place matrix_power via TensorMutable, singular base n<0 errors (GETRF info>0) and leaves an in-place input unspecified."
+description: "2026-11-27: matrix_norm / vector_norm / matrix_rank / matrix_power IMPLEMENTED on the five BLAS devices — branch 261127/blas-norm-rank-power, five commits a729ed7..84e04f6 (not pushed) + six review follow-up commits c5bb45a..234c183 (51 tests green on OpenBLAS lapack+lapacke / MKL / AOCL, faer 70/70). Key mechanics: pinned TOut/Raw device-op bounds, in-place matrix_power via TensorMutable, singular base n<0 errors (GETRF info>0) and leaves an in-place input unspecified."
 metadata:
   type: project
 ---
@@ -51,11 +51,12 @@ pushed**; PR `RESTGroup/rstsr` on the owner's word. Plan: see
 - Reduction-sum fingerprints over 1e6 elements: `1e-6` tolerance where NumPy
   folds differently; SVD-based goldens stay at `1e-8`.
 
-## Review follow-up (2026-11-27, five commits `c5bb45a..420a86d`, not pushed)
+## Review follow-up (2026-11-27, six commits `c5bb45a..234c183`, not pushed)
 
 Owner: "fix all the parts you feel confident; not auto commit", then
-"You can git commit" (five commits: rank validation, `power_of` view, docs,
-cheatsheet, tests + validators). No
+"You can git commit" (six commits: rank validation, `power_of` view, docs,
+cheatsheet, tests + validators, c64 Hermitian-rank + `(1+i)·I` power
+cells). No
 wrong-number/panic/aliasing bug; fixes (table in the task README): in-place
 failure semantics documented + tested; `matrix_rank` rtol shape asserted to
 equal the batch shape before the SVD; the on-order "off-order" in-place cells
@@ -65,7 +66,7 @@ the `cho_solve` sub-list; NumPy empty-norm sentence corrected in both
 `norm.rs` module docs ([[numpy-empty-norm-orders]]); validators assert their
 goldens; `test_matrix_rank_overloads` / `_rtol_shape` added
 ([[rstsr-linalg-dynamic-dim-outputs]]); `power_of` takes a view. Gate: fmt,
-clippy `-D warnings` ×10 configs, OpenBLAS 247/247 full, 50/50 new subsets on
+clippy `-D warnings` ×10 configs, OpenBLAS 248/248 full, 51/51 new subsets on
 lapacke/MKL/AOCL, faer 70/70, cheatsheet 13/13. `cargo doc --deny warnings`
 fails only on pre-existing `main` lints (`pinv` redundant link,
 `rayon_auto_impl` `DeviceFaer` links). Open: same rtol-shape gap in
