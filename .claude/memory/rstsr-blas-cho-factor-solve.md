@@ -1,6 +1,6 @@
 ---
 name: rstsr-blas-cho-factor-solve
-description: "cho_factor/cho_solve IMPLEMENTED on rstsr 261127/blas-cho-factor-solve (five commits, unpushed): POTRF zero-copy flip also fixed cholesky (row-major 7.2->2.2 ms @8T), D15 conj rewrite applied and bit-exact on OpenBLAS/MKL/AOCL, 26 tests + validators green on 4 libraries; review fix-up 2026-11-27 uncommitted (in-order fixtures, explicit allclose tolerances, offset-window driver cell, ADR-0009 Amendment); ColMajor test-fixture and allclose-rtol gotchas recorded"
+description: "cho_factor/cho_solve IMPLEMENTED on rstsr 261127/blas-cho-factor-solve, PR RESTGroup/rstsr#174 opened 2026-11-27 (five commits + three review fix-ups, pushed to fork ajz34): POTRF zero-copy flip also fixed cholesky (row-major 7.2->2.2 ms @8T), D15 conj rewrite applied and bit-exact on OpenBLAS/MKL/AOCL, tests + validators green on 4 libraries; rstsr-agents 7b46224 unpushed; ColMajor test-fixture and allclose-rtol gotchas recorded"
 metadata:
   type: project
 ---
@@ -8,8 +8,11 @@ metadata:
 # cho_factor / cho_solve campaign state (2026-11-27)
 
 Implemented on rstsr branch `261127/blas-cho-factor-solve` off `1c9ae54`,
-committed as five commits `9ee7906..4c7f305` (each boundary stash-checked);
-nothing pushed, PR only on instruction.
+committed as five commits `9ee7906..4c7f305` (each boundary stash-checked)
+plus three review fix-up commits `29c4674`/`8966b0b`/`3ebd2aa`; pushed to
+the fork `ajz34`, PR `RESTGroup/rstsr#174` opened 2026-11-27 against `main`.
+rstsr-agents: `7b46224` on `main` (ADR-0009 Amendment + skill §2b), **not
+pushed** — `main` is also ahead with the LU session's `664995f`.
 Grill + decisions + plan in `2026-11-27-blas-cho-factor-solve/`; README records
 results, timings, gotchas.
 
@@ -28,14 +31,15 @@ results, timings, gotchas.
   fmt/clippy/doc/cheatsheet green.
 - D24 `cho_solve` 1024² K=1024: off-order ≈ in-order (2.9 vs 2.9 ms row-major)
   — the zero-copy flip table confirmed by timing.
-- **Review fix-up 2026-11-27 (uncommitted in rstsr)**: no bug found; docs
+- **Review fix-up 2026-11-27** (`29c4674`/`8966b0b`/`3ebd2aa`, in PR #174):
+  no bug found; docs
   corrected (ref-impl docstring, `.into()` note, cheatsheet non-PD sentence),
   relations tests build in the device order (the `.c()` buffer took the
   write-back path on col-major devices), explicit `(rtol, atol)` allclose,
   dead loads/duplicate call removed, driver "transposed" cell now an offset
-  window of a padded Fortran buffer; ADR-0009 Amendment appended in
-  rstsr-agents (uncommitted). POTRF driver 5/5 + cho 31/31 on OpenBLAS
-  lapack/lapacke, MKL, AOCL; clippy clean.
+  window of a padded Fortran buffer; ADR-0009 Amendment + skill §2b
+  committed in rstsr-agents as `7b46224` (unpushed). POTRF driver 5/5 +
+  cho 31/31 on OpenBLAS lapack/lapacke, MKL, AOCL; clippy clean.
 
 Gotchas learned (see task README):
 - **ColMajor-order test fixtures**: slot data must be placed at the C-order

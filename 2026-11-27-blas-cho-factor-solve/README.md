@@ -118,11 +118,13 @@ commits, each boundary `cargo check`ed via a stash round-trip:
 | `56e964c` | `rstsr-blas-traits`: 26 linalg tests + validator sections + 30 test symlinks |
 | `4c7f305` | `rstsr`: the two doc notes |
 
-Nothing pushed; the PR is opened only on instruction. rstsr-agents'
-`lapacke-translation` §2b sentence remains uncommitted there (the LU
-session's §3 edit shares that file).
+Pushed 2026-11-27 to the fork `ajz34`; PR `RESTGroup/rstsr#174` opened
+against `main` (8 commits: the five above + the three fix-up commits below).
+rstsr-agents' `lapacke-translation` §2b sentence and the ADR-0009 Amendment
+are committed there as `7b46224` on `main` (not pushed; `main` is also
+ahead with the LU session's `664995f`).
 
-### Review fix-up (2026-11-27, after a three-axis `/code-review`; uncommitted in rstsr)
+### Review fix-up (2026-11-27, after a three-axis `/code-review`; committed as `29c4674` linalg-traits docs, `8966b0b` blas-traits tests, `3ebd2aa` rstsr docs)
 
 The review found no bug; the fix-up applies the validated points:
 
@@ -144,8 +146,8 @@ The review found no bug; the fix-up applies the validated points:
   (c-prefer, `ld = n + 4`, non-zero offset).
 - rstsr-agents ADR-0009: dated Amendment appended (the rejected "scipy
   Cholesky uplo-flip" is narrowed to an interface-layer POTRF decision; the
-  driver tree keeps full-matrix bridges). Uncommitted there with the §2b
-  skill edit.
+  driver tree keeps full-matrix bridges). Committed there as `7b46224`
+  together with the §2b skill edit.
 
 Verification after the fix-up: POTRF driver 5/5 (OpenBLAS lapack and
 lapacke); cho linalg 31/31 on OpenBLAS lapack, lapacke, MKL and AOCL;
