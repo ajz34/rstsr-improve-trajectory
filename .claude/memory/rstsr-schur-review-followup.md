@@ -34,7 +34,25 @@ Still uncommitted in rstsr (owner's word), same 21 + 27 file set.
 - The Fortran thunk is deterministic and the RowMajor bridge is at bit parity
   with the direct FFI call for n = 2 (probed); `zgees` `rwork` really is
   `dimension (N)` (netlib), D16 is right.
-- Open for the owner: **D17 (GETRF shape, `clone_to_mut()` every layout) vs
-  D18 + builder docstring (GEEV shape, in-order only)** — the code follows
-  GEEV; §3b generic message (D6), D7's third slot and the D23 skill notices
-  are deliberate, untouched.
+- **D17 settled by the owner: `clone_to_mut()` is the rule.** Shown on a
+  strided `view_mut()` (strides `[24, 2]` — the only driver-tier input that
+  becomes `ToBeCloned`; contiguous inputs pick the call order by preference
+  and are always in order): GETRF writes back into the caller's block and
+  returns it (`Mut`); GEES left the block as raw A and returned a
+  `ToBeCloned` (T readable from the copy — a different contract, not
+  corruption). Owner: "Apply, and fix clone_to_mut if other lapack functions
+  also forget to clone_to_mut."
+- **Audit rule: every builder that returns the converted input buffer must
+  return `it.clone_to_mut()` on every path (zero-size included).** Census:
+  getrf, geqrf, orgqr, getri, gesv, sysv, sytrf, syev(d), sygv(d), trsm
+  (main) do; geev, ggev, gesvd, gesdd, gelsd do not return the buffer (not
+  omissions). Found and fixed: `GEES`, `POTRF` (its driver test had encoded
+  the omission — `assert_eq!(is_buffer, inplace)` plus a manual
+  `c.clone_to_mut()` inside the test — and the cholesky / cho_factor
+  compositions patched around it with their own `clone_to_mut()`, now
+  no-ops), and `TRSM`'s empty-B early return (variant only). Tell-tale sign
+  of the omission: a `clone_to_mut()` in a *test or composition* rather than
+  the builder. `raw().as_ptr()` is the storage start (offset-blind), so
+  buffer-identity asserts work for offset/padded views.
+- Still deliberate, untouched: §3b generic message (D6), D7's third slot,
+  the D23 skill notices.

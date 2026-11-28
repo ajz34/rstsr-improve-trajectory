@@ -167,6 +167,13 @@ implemented; `PLAN.md` is the hand-off.
   fingerprints (D19) and the relations. No `info > 0` case (QR
   non-convergence is not reachable from test input). `gees_empty` in the
   OpenBLAS `tests/zero_size/lapack.rs` harness.
+  - *Erratum (2026-11-28, after review, owner's word):* "in place exactly
+    when the layout is in order, input untouched otherwise" copied the GEEV
+    test shape; D17 is the rule — a mutable input is written through for
+    **every** layout (off-order from a work buffer) and the result is the
+    caller's buffer. The builder and the driver test follow D17 now; see
+    `PLAN.md` § "D17 settled" (the same omission was found and fixed in
+    `POTRF`, plus `TRSM`'s empty-`B` return).
 - **D19** Linalg fingerprints — the usual `test_schur` with SciPy-referenced
   values, **build-portable because they are the spectrum** (the only
   quantity of the factors that agrees across OpenBLAS / MKL / AOCL,

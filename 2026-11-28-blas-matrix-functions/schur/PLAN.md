@@ -134,12 +134,6 @@ MKL / AOCL / BLIS / KML not re-run (the edits are in the shared trees).
 
 **Open for the owner (not touched):**
 
-- **D17 vs D18 contradict each other.** D17 says the builder writes through
-  a mutable input for *every* layout via `clone_to_mut()` (the GETRF /
-  GEQRF shape); D18 and the builder's own docstring say "in place exactly
-  when in order, untouched otherwise" (the GEEV shape — GEEV has no
-  `clone_to_mut()` either). The code follows GEEV/D18. One-line fix either
-  way; matters for the Schur-family functions consuming `GEES_` directly.
 - §3b per-routine `info > 0` message (D6 chose the generic one), D7's
   third generic slot, D23's four skill gap notices (still to be pasted
   into `lapacke-translation` by the owner's word).
@@ -148,3 +142,34 @@ Test-design lessons (memory `rstsr-schur-review-followup`): `make_case`
 gives every layout case a *different* logical matrix (no cross-case
 parity); a row-major loop fed to `.f()` is the transpose; a reference made
 under a switched default order fails `same_device` in `allclose`.
+
+### D17 settled (2026-11-28, owner's word): `clone_to_mut()` is the rule
+
+Shown to the owner on a strided `view_mut()` (strides `[24, 2]`, the only
+driver-tier input that becomes `ToBeCloned` — contiguous inputs pick the
+call order by preference and are always in order): GETRF writes the
+factors back into the caller's block (30/36 changed, padding intact,
+result *is* the caller's buffer); GEES left the block as raw `A` and
+returned a `ToBeCloned` (`T` still readable from the copy — a different
+contract, not corruption). Owner: *"Apply, and fix clone_to_mut if other
+lapack functions also forget to clone_to_mut."*
+
+Audit of every builder that converts a mutable input (census in the
+memory note): all buffer-returning builders cloned **except**:
+
+- `GEES` (both returns) — fixed; docstring in the GETRF wording.
+- `POTRF` (both returns) — same omission; its driver test *encoded* it
+  (`assert_eq!(is_buffer, inplace)` + a manual `c.clone_to_mut()` in the
+  test) and the cholesky / cho_factor compositions patched around it with
+  their own `clone_to_mut()` (lines 31 / 61, now no-ops, left in place).
+  Builder fixed; test now asserts buffer identity unconditionally.
+- `TRSM` empty-`B` early return returned the bare converted `b` while the
+  main path cloned — variant inconsistency only; fixed with
+  `.map(|b| b.clone_to_mut())`.
+
+Not omissions (do not return the converted buffer): geev, ggev, gesvd,
+gesdd, gelsd (fresh `b_work` / `x`). D18's "input untouched otherwise"
+is an erratum (see DECISIONS.md); the GEES layout test now asserts
+write-through for every layout + buffer identity. Entry level unchanged
+(entries slice the converted stack's copy, so builders see in-order
+`Mut` slices there).
