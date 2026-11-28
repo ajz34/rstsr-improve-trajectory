@@ -11,7 +11,15 @@ record: `DISCUSSION.md` (+ addendum). Owner rules: BLAS devices only, no
 faer; **no PR until the matrix functions are implemented** — commits, pushes
 and PRs are the owner's call at each step; no rstsr edit before the word.
 
-## `schur` (unsorted) — decided 2026-11-28, planned, not implemented
+## `schur` (unsorted) — IMPLEMENTED 2026-11-28, uncommitted (owner word pending)
+
+- Batches B1–B5 per `schur/PLAN.md`; verification matrix green: OpenBLAS
+  lapack 110+260+28, lapacke 110+260, MKL lapack 110+260 (lapacke gees 7),
+  AOCL 110+260, BLIS/KML/ilp64 check, validators, clippy/fmt/doc/cheatsheet.
+- Fingerprint gotcha: the validator sorts each quantity ascending
+  independently (`np.sort`); sorting eigenvalues by (re, im) then taking
+  `|im|` gives a different fingerprint. `w` is read from T: 2x2 blocks give
+  `a ± sqrt(-b·c) i`.
 
 - rstsr branch `261128/blas-matrix-functions` from `main` `e1edfc8` (#176,
   the bounds refactor — so builders use `BlasDriverBaseAPI<T> +

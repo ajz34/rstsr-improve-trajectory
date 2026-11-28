@@ -1,0 +1,96 @@
+# PLAN — `schur` (unsorted) on the BLAS devices
+
+Executed 2026-11-28 on rstsr `261128/blas-matrix-functions` (from `main`
+`e1edfc8`), following `DECISIONS.md` D1–D24. Five batches, matching the
+commit plan; nothing committed in rstsr yet (owner's word pending).
+
+## Batches as implemented
+
+- **B1 driver** — `rstsr-blas-traits/src/lapack_eig/gees.rs` (trait +
+  builder), `driver_impl/lapack/eig/gees.rs` (LAPACKE-translation thunk),
+  `driver_impl/lapacke/eig/gees.rs` (passthrough); registered
+  `+ GEESDriverAPI<T>` in the `LapackDriverAPI` bundle, `pub mod gees;` in
+  the three `eig/mod.rs` files. All five devices pick the thunks up through
+  the existing directory symlinks (OpenBLAS included — its `driver_impl`
+  dirs are symlinks, not copies).
+- **B2 builder** — folded into B1's `gees.rs`; `GEES_ { a, vectors: bool }`,
+  `run()` = `internal_run()` → `(TensorMutable2` (`T`),
+  `ComplexEigvals<B, T>` (`w`), `Option<Tensor<T, B, Ix2>>` (`Z`,
+  dtype-preserving)`)`; zero-size synthesis; `map_lapack_info(info, "Lapack
+  GEES")`.
+- **B3 types / entry / wiring** — `SchurResult<T, Z, Sdim>` +
+  conversions in `traits_def.rs` (`#region schur` after qr), `[SchurAPI]
+  [schur] [schur_f]` in the three `duplicate_item` tables, prelude
+  `rstsr_traits` / `rstsr_funcs` / `rstsr_structs`;
+  `ref_impl_schur_simple_f` in `ref_impl_blas.rs` (the `qr_simple` shape,
+  `with_blas_num_threads`); entry `blas_impl/schur.rs` (symlink ×5 + real
+  `mod.rs` lines ×5).
+- **B4 tests** — driver `blas_tests_impl/driver_impl/f64/gees.rs` (7 tests,
+  symlink ×5, `# ### gees` in `driver_validation_f64.py`), linalg
+  `linalg_func/func_{f64,c64}/schur.rs` (6 + 6 tests, symlink ×5,
+  `# ### schur` in both validators), `gees_empty` in the OpenBLAS
+  `tests/zero_size/lapack.rs` (28/28).
+- **B5 docs** — `SchurResult` rustdoc, `blas_impl/schur.rs` module doc,
+  "DeviceFaer backend notes" bullet in `cheatsheet_linalg.md`, bullet in
+  `array_api_standard_extension.md`; no cheat-sheet table row / test (the
+  LU / ldl precedent). `cargo doc` adds no new warnings; cheat-sheet test
+  13/13.
+
+## Verification matrix (all green)
+
+| gate | result |
+|--|--|
+| OpenBLAS `lapack` (system 0.3.32) | driver 110/110, linalg 260/260, zero_size 28/28 |
+| OpenBLAS `lapacke` (conda 0.3.34) | driver 110/110, linalg 260/260 |
+| MKL 2026.1 `lapack` | driver 110/110, linalg 260/260 |
+| MKL 2026.1 `lapacke` | driver gees 7/7 |
+| AOCL 5.3.0 | driver 110/110, linalg 260/260 |
+| BLIS / KML | `cargo check --all-targets` clean |
+| ilp64 | `cargo check --all-targets` clean |
+| validators | `func_validation_{f64,c64}.py`, `driver_validation_f64.py` assert at full precision (SciPy 1.18.1) |
+| lint / docs | clippy `-D warnings` clean on all touched crates (`--all-targets`), `cargo fmt --check`, `cargo doc`, cheat-sheet test 13/13 |
+
+## Fingerprints (SciPy 1.18.1, tolerance `1e-8`)
+
+| case | value |
+|--|--|
+| f64 `a-f64` @1024 `fp(sort(re w))` | `-36.38065213199079` |
+| f64 `a-f64` @1024 `fp(sort(\|im w\|))` | `-19.62391280169458` |
+| f64 docstring 3×3 `fp(T)` / `fp(Z)` | `5.3445529165032655` / `-0.11951807934842779` |
+| c64 `a-c64` @1024 `fp(sort(\|w\|))` | `-31.210756124388425` |
+| c64 `a-c64` @1024 `fp(sort(re w))` / `fp(sort(im w))` | `-53.51484095090815` / `-50.617189909624344` |
+
+(`w` is read from `T` in the test: 1×1 blocks and standardized 2×2 blocks
+`a ± sqrt(-b·c) i`; c64 `w` is the diagonal of the triangular `T`.)
+
+## Gotchas hit (worth a memory note)
+
+1. **`vec![...]` inside a `duplicate_item` body breaks the macro's table
+   parsing** — rustc then reports the raw table rows (`[Complex<f32>]`)
+   as "comparison operators cannot be chained". Allocate via
+   `std::vec::from_elem(..)` instead.
+2. **`LAPACKE_dgees` writes through `sdim`** — the passthrough must pass a
+   valid `&mut sdim`, never null (SIGSEGV otherwise).
+3. **LAPACKE `?gees_work` checks `ldvs >= n` unconditionally**, even with
+   `jobvs = 'N'` (GEEV's checks are conditional on the job). With
+   `vectors = false` the lapacke passthrough hands a scratch `VS` of
+   `n × n` and passes `ldvs = MAX(1, n)`. The Fortran `lapack` thunk is
+   unaffected (its checks follow the Fortran indices `-6` / `-11` / `-10`
+   and are conditional).
+4. **The builder's `Z` slot is `Tensor<T, B, Ix2>` (dtype-preserving), not
+   `ComplexEigvecs`** — the plan's `Option<ComplexEigvecs>` first draft
+   misinterpreted a real `Z` (LAPACK writes `n·n` reals into a buffer the
+   complex tensor reads as `n²/2` complex values). The `vs: *mut T` slot of
+   the driver trait was already right.
+5. Fingerprint conventions: the validator sorts each quantity ascending
+   independently (`np.sort`), not "sort by (re, im) then take im" — the
+   two orders give different fingerprints for `|im w|`.
+
+## Delivery state
+
+- Working tree: 48 files (21 modified, 27 new incl. 15 symlinks). Nothing
+  committed in rstsr — the five-commit split (driver → types/traits/
+  composition → entry + device wiring → tests + validators → docs) is
+  staged conceptually; commits happen on the owner's word, per commit with
+  the `git-commit-coauthor` trailers.
+- No push, no PR (campaign rule).
