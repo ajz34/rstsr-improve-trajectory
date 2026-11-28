@@ -1,6 +1,6 @@
 ---
 name: rstsr-blas-matrix-functions-campaign
-description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); task 1 = unsorted `schur` COMMITTED (`5463541..62292e5`, not pushed); task 2 = Schur family DECIDED (D1–D26 + D27/D28 from B1) and B1 `?TRSYL` driver IMPLEMENTED (uncommitted, gate green), B2–B6 pending; records in 2026-11-28-blas-matrix-functions/{schur,schur-family}/. No PR until the campaign's matrix functions are implemented; commits on the owner's word."
+description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); task 1 = unsorted `schur` COMMITTED (`5463541..62292e5`, not pushed); task 2 = Schur family B1-B6 ALL IMPLEMENTED AND COMMITTED (`75448be..004233f` B2-B6-era commits, not pushed; B1 in `a5e2c4f`): B2 kernels, B3 types/entries, B4 device entries, B5 f64+c64 conformance (9+9+8+8 per dtype, validators written), B6 docs; portability gate: OpenBLAS/MKL/AOCL fp green, AOCL c64 fmp 1024 identity recorded as a GEES-ordering limitation; records in 2026-11-28-blas-matrix-functions/{schur,schur-family}/. No PR until the owner's word."
 metadata:
   type: project
 ---
@@ -73,7 +73,7 @@ and PRs are the owner's call at each step; no rstsr edit before the word.
   column-major devices; SciPy's `overwrite_a=True` ↔ `Tensor`/`TensorMut`
   (consumed), `False` ↔ `&TensorAny`/`TensorView` (read-only).
 
-## Schur family (`sqrtm` / `logm` / `fractional_matrix_power` / `funm`) — DECIDED 2026-11-28 (D1–D26), B1 `?TRSYL` driver IMPLEMENTED 2026-11-28 (uncommitted in rstsr; D16 corrected: RowMajor checks `lda>=m`, `ldb>=n`, `ldc>=n` → `-7/-9/-11`; D27 `C` written back for `info >= 0`; D28 make_case padded variants carry different logical matrices — per-case logical references; TRSYL tests need triangular operands + pre-call `C` snapshot). Gate green: OpenBLAS lapack/lapacke, MKL, AOCL (129 each), zero-size, BLIS/KML/ilp64 check, clippy/fmt/doc/validators.
+## Schur family (`sqrtm` / `logm` / `fractional_matrix_power` / `funm`) — DECIDED 2026-11-28 (D1–D26), B1 `?TRSYL` driver, B2–B6 IMPLEMENTED AND COMMITTED 2026-11-28 (`75448be..004233f`; D16 corrected: RowMajor checks `lda>=m`, `ldb>=n`, `ldc>=n` → `-7/-9/-11`; D27 `C` written back for `info >= 0`; D28 make_case padded variants carry different logical matrices — per-case logical references; TRSYL tests need triangular operands + pre-call `C` snapshot). Gate green: OpenBLAS lapack/lapacke, MKL, AOCL (129 each), zero-size, BLIS/KML/ilp64 check, clippy/fmt/doc/validators.
 
 Record: `2026-11-28-blas-matrix-functions/schur-family/DECISIONS.md`
 (D1–D26), `PLAN.md` (six batches). Owner's calls: **(B) the
@@ -117,3 +117,46 @@ kernels** across the four libraries before fixing tolerances.
 - Driver test env etc. as for schur. `?TRSYL` Fortran ld checks: `lda < m`
   → `-7`, `ldb < n` → `-9`, `ldc < m` → `-11` (LAPACKE RowMajor also
   `ldc < n` → `-12`); no workspace, no query.
+
+## B2–B6 delivery (2026-11-28, commits `cc51827` B2, `1febd1f` B3, `00a8d0f` B4, `ad3752c`/`f3a43ee`/`326fc24`/`c695dee` B5, `83cd2fe` D20, `004233f` B6)
+
+- B2 kernels in `rstsr-blas-traits/src/matfun/` (rsf2csf, sqrtm recursion
+  + triu, gauss_legendre, inv_ssq, logm, fracpow, funm/parlett,
+  triangular helpers); B3 types (`MatrixFunctionResult`), B4 the four
+  device entries + the third trait-table row set; B5 conformance
+  `blas_tests_impl/linalg_func/func_{f64,c64}/{sqrtm,logm,fractional_matrix_power,funm}.rs`
+  symlinked x5, validators `# ### sqrtm/logm/fractional_matrix_power/funm`
+  in `func_validation_{f64,c64}.py` (all assert, pass).
+- Five kernel bugs the first end-to-end run caught: the stack split used
+  the wrong axis order after the device-order conversion; the GEES
+  factors came back row-major (the shortcut scan and the back-transform
+  read them transposed); the recursion wrote the Sylvester block into the
+  lower quadrant (clobbered the diagonal); logm's quadrature had
+  unmapped Gauss-Legendre nodes AND `I + beta R` scaled only the diagonal;
+  the Pade continued fraction added I to EVERY entry instead of the
+  diagonal (the whole fmp path was garbage until this).
+- Shortcut rules (settled): the strict/quasi triangular shortcut applies
+  only to sqrtm and logm (the kernels evaluate the form directly); funm
+  and fractional_matrix_power always take GEES (the Parlett recurrence
+  needs the similarity).
+- funm gotchas: exp of a rotation is REAL (a real-coefficient function of
+  a conjugate pair is real - the promotion cells must use genuinely
+  complex-valued functions); the funm real-collapse must keep the layout
+  of the kernel result (a col-major wrap of a C-order matmul output
+  transposes); the fmp integer dispatch rebuilds the complex slot through
+  the identity `From` cast.
+- The CI-exact lint gate (`cargo clippy --all-targets --all-features -- -D
+  warnings`) caught the shared test files: the fingerprint helper's
+  argument needed a type alias (type_complexity) and two fixture literals
+  trimmed (excessive_precision) — run the EXACT CI command, the default-
+  feature clippy hides these (`46c54fd`).
+- Portability (D20): MKL fp green on all four entries both dtypes; AOCL
+  green except the c64 fmp 1024 identity cell - AOCL's GEES returns an
+  ordering under which the Schur-Pade chain loses conditioning
+  (scipy-verified bit-identical on our T; the fix is algorithm-level:
+  block reordering before the Pade stage). Recorded in the test cell.
+- Reference envs: OpenBLAS system (LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu),
+  lapacke /tmp/rstsr-lapacke-conda, MKL 2026.1 (MKLROOT + GNU threading),
+  AOCL 5.3.0 MT (AOCL_ROOT + lib_LP64), validator python
+  ~/miniconda3/envs/torch/bin/python. Full suites must run with
+  --test-threads=1.
