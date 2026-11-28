@@ -335,11 +335,46 @@ a faer `expm` would be possible later without Schur; Family B is not (faer
 
 ---
 
+## Addendum (same day) — which Schur form Family B needs
+
+Owner direction in the discussion: no full `schur` for now; an unsorted
+`?GEES` ("`schur_unsorted`") serves Family B. Question: beyond `sort`,
+SciPy's `schur` has `output = 'real' | 'complex'` — do we need only the
+real form, or also the complex one? Answer from the source: **the
+dtype-preserving real form for both dtypes, plus `rsf2csf`; never the
+complexify-first `output='complex'` path.**
+
+| function | real input | complex input | real → complex triangular |
+|--|--|--|--|
+| `sqrtm` (C kernel) | real `?GEES`, unsorted, `jobvs='V'` → quasi-triangular `T`, `Z`, **`wr`, `wi`**; if some `wr < 0 && wi == 0`, the kernel rotates the 2×2 blocks in place and runs the complex recursion; otherwise the real recursion (2×2 blocks by `?LANV2`) | complex `?GEES` | in-kernel, only when needed |
+| `logm` (`_logm`) | `schur(A)` real → `rsf2csf(T, Z)` iff `T` has 2×2 blocks | `schur(A, output='complex')` — `output` is ignored for complex input, so this is just the complex `?GEES` | `rsf2csf` |
+| `funm` / `signm` | `schur(A)` real → `rsf2csf` always | complex `?GEES` | `rsf2csf` |
+| `fractional_matrix_power` (`_remainder_matrix_power`) | `schur(A)` real → `rsf2csf` iff 2×2 blocks | complex `?GEES` | `rsf2csf` |
+
+- `schur(a, output='complex')` on a real `a` casts to complex and runs the
+  complex `?GEES` (`_decomp_schur.py`); no Family B function takes that path.
+  They keep the QR iteration in real arithmetic for real input and convert
+  the *form* through `rsf2csf` only when the data requires it.
+- `schur_unsorted` contract implied: `?GEES(JOBVS='V', SORT='N')`, real and
+  complex; returns `T`, `Z`, and the eigenvalues (`wr, wi` / `w` — the
+  `sqrtm` check needs them; keep them in the builder's raw result); plus a
+  `rsf2csf` helper (Givens rotations, O(n²); SciPy's version calls `eigvals`
+  per 2×2 block, the C kernel uses a closed-form rotation). No callbacks,
+  no `sdim`, no `BWORK` logic.
+- This is the `?GEES` translation minus the sort thunks; a later user-facing
+  `schur` with `SchurSort` is additive on the same builder. `sort=None` is
+  SciPy's default, so a public `schur_unsorted(a)` equals `scipy.linalg.schur(a)`
+  without the option; expose it as `schur_unsorted`, as `schur` now (sort
+  overloads later), or keep it internal — a naming / sequence choice. Exposing
+  `schur` early would commit the result type before shelved Q2 / Q4 are
+  answered.
+
+---
+
 ## References
 
 - Al-Mohy & Higham (2009), *A new scaling and squaring algorithm for the
-  matrix exponential*, SIAM J. Matrix Anal. Appl. 31(3):970–989.
-- Higham (2005), *The scaling and squaring method for the matrix exponential
+  matrix exponential*, SIAM J. Matrix Anal. Appl. 31(3):970–989.- Higham (2005), *The scaling and squaring method for the matrix exponential
   revisited*, SIAM J. Matrix Anal. Appl. 26(4):1179–1193.
 - Higham (2008), *Functions of Matrices: Theory and Computation*, SIAM.
 - Higham & Al-Mohy (2010), *Computing matrix functions and the Fréchet

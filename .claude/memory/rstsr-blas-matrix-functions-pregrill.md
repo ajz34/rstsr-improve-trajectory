@@ -43,3 +43,18 @@ plumbing in the linalg entry); per-slice `(m, s)`; exact 1-norm first; include
 the triangular shortcuts; hard-fail only on non-existence; no Newton-type
 Schur-free alternatives as default; no Hermitian overloads (document the
 `eigh` composition instead).
+
+## Owner direction (discussion, 2026-11-28)
+
+- No full `schur` now: an **unsorted `?GEES` ("`schur_unsorted`")** serves
+  Family B; the sorted user-facing entry stays deferred (additive later on the
+  same builder).
+- `output='real'|'complex'` question answered from the SciPy source: Family B
+  never uses the complexify-first `output='complex'` path. It needs the
+  **dtype-preserving real form for both dtypes** (real `?GEES` for real input,
+  complex `?GEES` for complex input) **plus `rsf2csf`**: `logm` / `funm` /
+  fractional power convert iff 2×2 blocks exist (funm: always); `sqrtm`
+  converts in-kernel only on a negative real eigenvalue and needs `wr, wi`
+  from the driver. Keep the eigenvalues in the builder's raw result.
+- Public `schur_unsorted` (= SciPy default `schur(a)` minus `sort`) vs `schur`
+  now vs internal: not decided (owner's naming/sequence call).
