@@ -82,6 +82,25 @@ and `lapacke`; MKL / AOCL the same; BLIS / KML `cargo check`.
 > --all-targets`, clippy `--all-targets --all-features -- -D warnings`
 > (0 errors), `cargo fmt --check`, `cargo doc` (one pre-existing orgqr
 > warning), `driver_validation_f64.py` (exit 0).
+>
+> **Review follow-up (2026-11-28, two-axis review of the test commit,
+> P1 items only, uncommitted):** D19's ld-check item is **unreachable
+> through the builder** (`lapack_eig/trsyl.rs` tightens `A`/`B`/`C` by
+> `into_contig_f` / `overwritable_convert_with_order` before
+> `testify_ld`), so it is covered on the raw driver instead:
+> `test_dtrsyl_driver_ld_checks` calls `DeviceBLAS::driver_trsyl`
+> RowMajor with `lda < m` / `ldb < n` / `ldc < n` → `-7` / `-9` / `-11`
+> on the translation layer, LAPACKE's own 1-based positions `-8` / `-10` /
+> `-12` under the `lapacke` feature (OpenBLAS and MKL agree). The flag gap
+> is closed by `test_dtrsyl_flags` / `test_ztrsyl_flags`: `op(A) X + isgn
+> X op(B) = scale C` residual for `T` (real) and `C` (complex) × `isgn =
+> ±1`, `FlagTrans::CN` rejected. Two facts learned: LAPACK's complex
+> `?TRSYL` accepts no `trana = 'T'` (illegal argument 1), and `isgn = -1`
+> needs `A`/`B` spectra apart — operands from the same data pool share
+> diagonal entries and give a singular pair. Gate re-run green: OpenBLAS
+> lapack / lapacke, MKL lapack / lapacke, AOCL (11 TRSYL tests each),
+> `trsyl_empty`, BLIS / KML / ilp64 check, clippy `-D warnings` on the
+> five device crates, fmt.
 
 ### B2 — the `matfun/` kernels (D14, D17, D22)
 
