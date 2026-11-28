@@ -176,3 +176,19 @@ Design points it adds to this task (recommended, part of the "yes"):
 - After your answers: `DECISIONS.md` (D1–Dn) and `PLAN.md` in this
   subfolder; the task-dir README and the memory note updated; no rstsr
   edit until your word.
+
+---
+
+## Round 2 answers (agent transcription of the on-screen answers, verbatim)
+
+> Q14: I suggest the (B) way.
+> Q15: Good. Try that.
+
+So **Q14 = (B)**, the `#[non_exhaustive]` `Real` / `Complex` result enum —
+in the shape recommended for it: the entry returns the enum, with
+`into_complex()` (unwraps `Real` by zero-filling the imaginary part) and
+`into_real() -> Result` (an `InvalidValue` when the result is complex) so
+that callers who want one type get it without a `match`. **Q15 = yes**,
+`funm` is the fourth entry of this task. Nothing else of round 1 changes.
+`DECISIONS.md` and `PLAN.md` follow in this subfolder; no rstsr edit until
+the owner's word.

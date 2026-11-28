@@ -1,6 +1,6 @@
 ---
 name: rstsr-blas-matrix-functions-campaign
-description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); task 1 = unsorted `schur` (SciPy default, name `schur`, no output/sort) DECIDED (D1–D24), IMPLEMENTED, REVIEWED and COMMITTED (six commits, not pushed); task 2 = Schur family `sqrtm`/`logm`/`fractional_matrix_power` grill round 1 ISSUED (Q1–Q13, no decisions yet); records in 2026-11-28-blas-matrix-functions/{schur,schur-family}/. No PR until the campaign's matrix functions are implemented; commits on the owner's word."
+description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); task 1 = unsorted `schur` COMMITTED (`5463541..62292e5`, not pushed); task 2 = Schur family `sqrtm`/`logm`/`fractional_matrix_power`/`funm` DECIDED (D1–D26: Real/Complex enum result, matfun kernels + TRSYL driver, no LANV2) and PLANNED, not implemented; records in 2026-11-28-blas-matrix-functions/{schur,schur-family}/. No PR until the campaign's matrix functions are implemented; commits on the owner's word."
 metadata:
   type: project
 ---
@@ -73,17 +73,25 @@ and PRs are the owner's call at each step; no rstsr edit before the word.
   column-major devices; SciPy's `overwrite_a=True` ↔ `Tensor`/`TensorMut`
   (consumed), `False` ↔ `&TensorAny`/`TensorView` (read-only).
 
-## Schur family (`sqrtm` / `logm` / `fractional_matrix_power`) — R1 ISSUED 2026-11-28 (no decisions yet)
+## Schur family (`sqrtm` / `logm` / `fractional_matrix_power` / `funm`) — DECIDED 2026-11-28 (D1–D26), not implemented
 
-Record: `2026-11-28-blas-matrix-functions/schur-family/GRILL-R1-QUESTIONS.md`
-(Q1–Q13; the fact tables and probes in `GRILL-INIT-PROMPT.md`). Recommended:
-always-complex result for real input (the `eig` rule, real branch run
-internally); errors where no value exists, value (`inf` included) where one
-exists; silent accuracy channel; kernels in a new `rstsr-blas-traits/src/
-matfun/` + tensor plumbing in `rstsr-linalg-traits`; no `?LANV2` (closed
-form `a ± sqrt(-bc) i`); `rsf2csf` internal; triangular-input shortcuts;
-a `TRSYL` driver/builder in the `GEES` shape; 4 + 2 fingerprints; the
-`funm` fallback deferred.
+Record: `2026-11-28-blas-matrix-functions/schur-family/DECISIONS.md`
+(D1–D26), `PLAN.md` (six batches). Owner's calls: **(B) the
+`#[non_exhaustive]` `MatrixFunctionResult<Real, Complex>` enum for a real
+input** (plain tensor for a complex input; `into_complex()` /
+`into_real()` convenience; one variant per batch); **`funm` in this round**
+(four entries; `signm` deferred); errors where no value exists (`logm`
+singular → `InvalidValue`, no SciPy `1e-20` fudge), the value where one
+exists (`sqrtm` singular → `inf` as SciPy); silent accuracy channel
+("re-check `logm` once `expm` exists"); `rsf2csf` internal, raw in-order
+buffers only (owner: "be careful on matrix/tensor stride"). Kernels in a
+new `rstsr-blas-traits/src/matfun/` + tensor plumbing in
+`rstsr-linalg-traits`; `TRSYL` driver/builder with the `GETRF`
+`run_with_info` / `run` pair (`info > 0` valid); no `?LANV2` (closed form
+`a ± sqrt(-bc) i`); triangular-input shortcuts; exact 1-norm instead of
+SciPy's estimator; fingerprints 4 (f64) + 2 (c64), the complex-branch 1024
+case self-validated; portability of the six values to be **measured on the
+kernels** across the four libraries before fixing tolerances.
 
 - Bindings: `[sdcz]trsyl_` everywhere; `[sd]lanv2_` **only** in the MKL and
   AOCL ffi crates (netlib `lapack.h` is generated from LAPACKE wrappers, no
@@ -100,11 +108,12 @@ a `TRSYL` driver/builder in the `GEES` shape; 4 + 2 fingerprints; the
   - 213.45771536075338i`.
 - ctypes gotcha: declare `argtypes` (scalars as `POINTER(c_int)` / `c_void_p`
   for `select`), or the Fortran ABI is mis-called (SIGSEGV).
-- **R2 issued** (`GRILL-R2-QUESTIONS.md`): R1 answers — Q1 (enum result?)
-  and Q11 (`funm` now?) open; Q2/3/5/6/8/9/10/12/13 accepted; Q4 silent
-  + "re-check `logm` once `expm` exists"; Q7 `rsf2csf` internal with a
-  stride caution. Q14 compares always-complex vs `Real`/`Complex` enum
-  (recommends always-complex; enum needs `into_complex`/`into_real`);
-  Q15 recommends `funm` in this round (Parlett recurrence, closure on
-  **complex** scalars for real input since `rsf2csf` runs always; silent
-  wrong value on defective matrices in SciPy; `signm` deferred).
+- `funm` facts: the callable sees **complex** scalars for a real input
+  (`rsf2csf` always, then `_maybe_real` with tol `eps·1e6` for f64); the
+  Parlett recurrence gives a silently **wrong** value on defective matrices
+  (`funm([[1,1],[0,1]], exp)` → `e·I`); value agrees with `expm` to `6e-15`.
+  `fractional_matrix_power`'s `funm` fallback (singular, `t > 0`) exists
+  from day one.
+- Driver test env etc. as for schur. `?TRSYL` Fortran ld checks: `lda < m`
+  → `-7`, `ldb < n` → `-9`, `ldc < m` → `-11` (LAPACKE RowMajor also
+  `ldc < n` → `-12`); no workspace, no query.
