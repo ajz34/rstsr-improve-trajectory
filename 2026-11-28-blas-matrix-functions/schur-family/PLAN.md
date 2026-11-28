@@ -67,6 +67,22 @@ Files (the `gees.rs` shape, `rstsr-blas-traits`):
 Gate: `cargo test -p rstsr-openblas --test tests_driver_impl` under `lapack`
 and `lapacke`; MKL / AOCL the same; BLIS / KML `cargo check`.
 
+> **Delivered 2026-11-28** (uncommitted in rstsr, branch
+> `261128/blas-matrix-functions`), against D16 as corrected (see D27/D28 in
+> DECISIONS): the user-side RowMajor checks are `lda >= m`, `ldb >= n`,
+> `ldc >= n` (`-7` / `-9` / `-11`); the plan's drafted "`ldc < m` → `-11`,
+> LAPACKE adds `ldc < n` → `-12`" was wrong. `C` is written back for
+> `info >= 0`. Tests as planned plus `test_ztrsyl_1x1_closed_form`
+> (`A = [i]`, `B = [2i]`, `C = [1]` → `x = -i/3`) and
+> `test_ztrsyl_residual` (Schur-form operands, `C` snapshotted); the layout
+> matrices use `(m, n) ∈ {(1, 1), (2, 3), (3, 2), (5, 6), (6, 5)}` with
+> per-case logical references (D28). Full gate green: OpenBLAS
+> lapack/lapacke, MKL, AOCL driver suites (129 tests each), `trsyl_empty`
+> zero-size harness (lapack + lapacke), BLIS / KML / ilp64 `cargo check
+> --all-targets`, clippy `--all-targets --all-features -- -D warnings`
+> (0 errors), `cargo fmt --check`, `cargo doc` (one pre-existing orgqr
+> warning), `driver_validation_f64.py` (exit 0).
+
 ### B2 — the `matfun/` kernels (D14, D17, D22)
 
 `rstsr-blas-traits/src/matfun/` (`pub mod matfun;` in `lib.rs`; **not**

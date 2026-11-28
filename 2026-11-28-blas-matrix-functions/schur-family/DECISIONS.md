@@ -263,9 +263,12 @@ implemented; `PLAN.md` is the hand-off.
   Thunk `driver_impl/lapack/eig/trsyl.rs` (the LAPACKE translation: no
   workspace, no query — the `getrf` shape; `RowMajor` → the three operands
   transposed in (`A`, `B` read-only) and `C` back, in the `xxx_work` two-tier
-  form; the Fortran checks `lda < m`, `ldb < n`, `ldc < m` → indices `-7`,
-  `-9`, `-11` — LAPACKE's RowMajor branch additionally checks `ldc < n`
-  (LAPACKE `-12`), kept as in its source) and passthrough `driver_impl/lapacke/eig/trsyl.rs`
+  form; the user-side RowMajor checks `lda < m`, `ldb < n`, `ldc < n` → indices
+  `-7`, `-9`, `-11` (row-major strides: `lda >= m`, `ldb >= n`, `ldc >= n`;
+  corrected 2026-11-28 during B1 — the drafted "ldc < m → -11, LAPACKE
+  adds ldc < n → -12" was wrong: `ldc < m` has no RowMajor meaning, and
+  LAPACKE's own `ldc < n` check is the -11 one here, reported in the
+  Fortran numbering per house convention)) and passthrough `driver_impl/lapacke/eig/trsyl.rs`
   (high-level `LAPACKE_?trsyl`; OpenBLAS and MKL only). Registered `+
   TRSYLDriverAPI<T>` in the `LapackDriverAPI` bundle (`trait_def.rs`, the
   `// lapack_eig` group); `pub mod trsyl;` in `lapack_eig/mod.rs` and the
@@ -430,3 +433,19 @@ implemented; `PLAN.md` is the hand-off.
 - `signm`: `funm` + the Newton fallback; its own grill.
 - A public `rsf2csf` and the sorted `schur` (D18).
 - The Schur-family skill gaps (D26) when the owner edits the skill.
+
+- **D27** (2026-11-28, from B1) `?TRSYL` write-back: the RowMajor bridge
+  transposes `C` back for `info >= 0` (a singular pair, `info = 1`, is a
+  valid result and `C` holds the scaled solution — the `getrf` exception
+  rule); `info < 0` skips the write-back (LAPACKE diverges by writing back
+  unconditionally; unobservable through the builder, which maps `info < 0`
+  to an `Err` first).
+- **D28** (2026-11-28, from B1) test-authoring: `blas_tests_impl`'s
+  `make_case` padded variants ("f-padded", "c-padded", "non-contig") carry
+  *different logical matrices* than the tight variants (the pool is filled
+  with the padded stride), so a parity reference must be built per case
+  from the case's own logical elements — the `gees.rs` pattern (extract,
+  rebuild tight, run) — never from the tight variant's fixture. Residual
+  tests on `?TRSYL` operands need quasi-triangular inputs (Schur forms or
+  made triangular): the solver reads only the upper triangles, and `C`
+  must be snapshotted before the in-place call.
