@@ -1,13 +1,13 @@
 ---
 name: rstsr-blas-matrix-functions-campaign
-description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); task 1 = unsorted `schur` (SciPy default, name `schur`, no output/sort) DECIDED (D1–D24), IMPLEMENTED, REVIEWED and COMMITTED (six commits, not pushed); records in 2026-11-28-blas-matrix-functions/schur/. No PR until the campaign's matrix functions are implemented; commits on the owner's word."
+description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); task 1 = unsorted `schur` (SciPy default, name `schur`, no output/sort) DECIDED (D1–D24), IMPLEMENTED, REVIEWED and COMMITTED (six commits, not pushed); task 2 = Schur family `sqrtm`/`logm`/`fractional_matrix_power` grill round 1 ISSUED (Q1–Q13, no decisions yet); records in 2026-11-28-blas-matrix-functions/{schur,schur-family}/. No PR until the campaign's matrix functions are implemented; commits on the owner's word."
 metadata:
   type: project
 ---
 
 Task directory `2026-11-28-blas-matrix-functions/`; one grill subfolder per
-task (`schur/` done; `expm/`, the Schur family, `funm/` to open). Pre-grill
-record: `DISCUSSION.md` (+ addendum). Owner rules: BLAS devices only, no
+task (`schur/` done; `schur-family/` round 1 issued; `expm/`, `funm/` to
+open). Pre-grill record: `DISCUSSION.md` (+ addendum). Owner rules: BLAS devices only, no
 faer; **no PR until the matrix functions are implemented** — commits, pushes
 and PRs are the owner's call at each step; no rstsr edit before the word.
 
@@ -72,3 +72,31 @@ and PRs are the owner's call at each step; no rstsr edit before the word.
 - Slices are `(..., N, N)` under row-major and `(N, N, ...)` under
   column-major devices; SciPy's `overwrite_a=True` ↔ `Tensor`/`TensorMut`
   (consumed), `False` ↔ `&TensorAny`/`TensorView` (read-only).
+
+## Schur family (`sqrtm` / `logm` / `fractional_matrix_power`) — R1 ISSUED 2026-11-28 (no decisions yet)
+
+Record: `2026-11-28-blas-matrix-functions/schur-family/GRILL-R1-QUESTIONS.md`
+(Q1–Q13; the fact tables and probes in `GRILL-INIT-PROMPT.md`). Recommended:
+always-complex result for real input (the `eig` rule, real branch run
+internally); errors where no value exists, value (`inf` included) where one
+exists; silent accuracy channel; kernels in a new `rstsr-blas-traits/src/
+matfun/` + tensor plumbing in `rstsr-linalg-traits`; no `?LANV2` (closed
+form `a ± sqrt(-bc) i`); `rsf2csf` internal; triangular-input shortcuts;
+a `TRSYL` driver/builder in the `GEES` shape; 4 + 2 fingerprints; the
+`funm` fallback deferred.
+
+- Bindings: `[sdcz]trsyl_` everywhere; `[sd]lanv2_` **only** in the MKL and
+  AOCL ffi crates (netlib `lapack.h` is generated from LAPACKE wrappers, no
+  `dlanv2`); exported by OpenBLAS 0.3.32 / MKL / AOCL libflame.
+- Probes: `?TRSYL` residual `1.4–1.7e-13` on 4 libs but its result is not
+  build-portable (fed by build-dependent Schur forms); `?LANV2` identical
+  on 4 libs. SciPy dtype rule: negative real eigenvalue → complex for all
+  three; 2x2 blocks alone → complex **only for `fractional_matrix_power`**
+  (via `rsf2csf`); batch promotes as a whole. `logm((0,0))` raises in SciPy
+  (its own argmax bug). Candidate fingerprints: f64 `b-f64` (SPD, real
+  branch) `sqrtm -4.459635448230355`, `logm -3.1371817220735885`; docstring
+  2x2 `sqrtm -0.659624506145561`, `logm -1.217333263132545`; c64 `a-c64`
+  `sqrtm 56.186398698750224 - 310.4350579856976i`, `logm 80.04527596449307
+  - 213.45771536075338i`.
+- ctypes gotcha: declare `argtypes` (scalars as `POINTER(c_int)` / `c_void_p`
+  for `select`), or the Fortran ABI is mis-called (SIGSEGV).
