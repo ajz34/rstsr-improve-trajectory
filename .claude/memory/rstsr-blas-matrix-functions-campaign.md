@@ -100,3 +100,11 @@ a `TRSYL` driver/builder in the `GEES` shape; 4 + 2 fingerprints; the
   - 213.45771536075338i`.
 - ctypes gotcha: declare `argtypes` (scalars as `POINTER(c_int)` / `c_void_p`
   for `select`), or the Fortran ABI is mis-called (SIGSEGV).
+- **R2 issued** (`GRILL-R2-QUESTIONS.md`): R1 answers — Q1 (enum result?)
+  and Q11 (`funm` now?) open; Q2/3/5/6/8/9/10/12/13 accepted; Q4 silent
+  + "re-check `logm` once `expm` exists"; Q7 `rsf2csf` internal with a
+  stride caution. Q14 compares always-complex vs `Real`/`Complex` enum
+  (recommends always-complex; enum needs `into_complex`/`into_real`);
+  Q15 recommends `funm` in this round (Parlett recurrence, closure on
+  **complex** scalars for real input since `rsf2csf` runs always; silent
+  wrong value on defective matrices in SciPy; `signm` deferred).
