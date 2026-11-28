@@ -1,12 +1,12 @@
 ---
 name: rstsr-schur-review-followup
-description: "2026-11-28 two-axis review of the uncommitted `schur` (GEES) tree and the confident fixes applied: lapacke-feature clippy break (deprecated from_elem, redundant macro column), the missing D18 layout matrix, a misnamed complex test, D19/D20 gaps; D17-vs-D18 clone_to_mut contradiction left to the owner. Test-design lessons for layout parity."
+description: "2026-11-28 two-axis review of the `schur` (GEES) tree and the confident fixes applied (then committed, six commits): lapacke-feature clippy break (deprecated from_elem, redundant macro column), the missing D18 layout matrix, a misnamed complex test, D19/D20 gaps; D17-vs-D18 clone_to_mut contradiction left to the owner. Test-design lessons for layout parity."
 metadata:
   type: project
 ---
 
 Record: `2026-11-28-blas-matrix-functions/schur/PLAN.md` § "Review follow-up".
-Still uncommitted in rstsr (owner's word), same 21 + 27 file set.
+Committed on the owner's word as six commits `5463541..62292e5` (fix first, then driver → types → entry → tests → docs); not pushed.
 
 - **The plan's "clippy clean" was feature-scoped.** `driver_impl/lapacke/eig/gees.rs`
   compiled only under `lapacke`, where `-D warnings` gave 6 errors (CI's

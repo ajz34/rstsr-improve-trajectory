@@ -1,9 +1,13 @@
 # 2026-11-28 — Matrix functions (`expm` / `logm` / ...) on the BLAS devices
 
 - **Status**: campaign open. Pre-grill discussion done
-  ([`DISCUSSION.md`](DISCUSSION.md) + addendum). Task 1, `schur`, **decided
-  and planned, not implemented** ([`schur/`](schur/)). Nothing in rstsr
-  edited yet; no commit, no push, no PR without the owner's word.
+  ([`DISCUSSION.md`](DISCUSSION.md) + addendum). Task 1, `schur`,
+  **implemented, reviewed and committed 2026-11-28 on the owner's word**
+  ([`schur/`](schur/)): six commits `5463541..62292e5` on
+  `261128/blas-matrix-functions` (POTRF/TRSM `clone_to_mut` fix, then
+  driver → types → entry → tests → docs), not pushed. The later tasks
+  (`expm` family, Schur family, `funm`) are not started; no push / PR
+  without the owner's word.
 - **Branch**: rstsr `261128/blas-matrix-functions`, forked from `main`
   `e1edfc8` (#176) on 2026-11-28 — one branch for the whole campaign (3–4
   tasks: `schur`, the expm family, the Schur-family matrix functions,
@@ -21,14 +25,13 @@
 
 | item | value |
 |--|--|
-| rstsr | branch `261128/blas-matrix-functions` @ `e1edfc8` (= `origin/main`, #176, 2026-11-28); rstsr-ffi `main` @ `83efe50` |
+| rstsr | branch `261128/blas-matrix-functions` @ `62292e5` (six schur commits on top of `e1edfc8` = `origin/main`, #176; 2026-11-28); rstsr-ffi `main` @ `83efe50` |
 | SciPy | 1.18.1, sources at `~/Git-Others/scipy` (`scipy/linalg/`) |
 | related | `2026-11-25-blas-linalg-gap/` (coverage survey), `2026-11-26-blas-schur-ldl/` (`schur` deferred; backup R1 + portability probe), memory `rstsr-blas-matrix-functions-campaign.md` |
 
 ## Next steps
 
-1. `schur`: implement per `schur/PLAN.md` on the owner's word (five commits,
-   driver → types / traits / composition → entry and device wiring → tests
-   and validators → docs; verification matrix in `schur/DECISIONS.md` D20).
+1. `schur`: done (committed `5463541..62292e5`; see `schur/PLAN.md` §
+   "Delivery state" and § "Review follow-up"). Push / PR: owner's word.
 2. Open the next grill (expm family first, per the pre-grill leaning) in its
    own subfolder when the owner asks.

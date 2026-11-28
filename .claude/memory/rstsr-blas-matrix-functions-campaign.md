@@ -1,6 +1,6 @@
 ---
 name: rstsr-blas-matrix-functions-campaign
-description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); task 1 = unsorted `schur` (SciPy default, name `schur`, no output/sort) DECIDED (D1–D24) and planned, not implemented; records in 2026-11-28-blas-matrix-functions/schur/. No PR until the campaign's matrix functions are implemented; commits on the owner's word."
+description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); task 1 = unsorted `schur` (SciPy default, name `schur`, no output/sort) DECIDED (D1–D24), IMPLEMENTED, REVIEWED and COMMITTED (six commits, not pushed); records in 2026-11-28-blas-matrix-functions/schur/. No PR until the campaign's matrix functions are implemented; commits on the owner's word."
 metadata:
   type: project
 ---
@@ -11,7 +11,7 @@ record: `DISCUSSION.md` (+ addendum). Owner rules: BLAS devices only, no
 faer; **no PR until the matrix functions are implemented** — commits, pushes
 and PRs are the owner's call at each step; no rstsr edit before the word.
 
-## `schur` (unsorted) — IMPLEMENTED 2026-11-28, uncommitted (owner word pending)
+## `schur` (unsorted) — COMMITTED 2026-11-28 on the owner's word (six commits `5463541..62292e5` on `261128/blas-matrix-functions`, not pushed, no PR)
 
 - Batches B1–B5 per `schur/PLAN.md`; verification matrix green: OpenBLAS
   lapack 110+260+28, lapacke 110+260, MKL lapack 110+260 (lapacke gees 7),
@@ -20,7 +20,8 @@ and PRs are the owner's call at each step; no rstsr edit before the word.
   `schur/PLAN.md` § "Review follow-up" and memory
   `rstsr-schur-review-followup`: the "clippy clean" above did NOT cover the
   `lapacke` feature (6 CI-breaking errors, now fixed); driver tests 7 → 18
-  (layout matrix), linalg D19/D20 gaps closed. Still uncommitted. D17
+  (layout matrix), linalg D19/D20 gaps closed. Committed after the owner's
+  word (fix commit first, then driver / types / entry / tests / docs). D17
   settled by the owner (`clone_to_mut()` is the rule; GEES, POTRF and
   TRSM's empty-B path fixed, D18 erratum recorded).
 - Fingerprint gotcha: the validator sorts each quantity ascending

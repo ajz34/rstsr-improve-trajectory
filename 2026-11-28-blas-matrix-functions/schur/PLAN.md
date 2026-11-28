@@ -88,11 +88,23 @@ commit plan; nothing committed in rstsr yet (owner's word pending).
 
 ## Delivery state
 
-- Working tree: 48 files (21 modified, 27 new incl. 15 symlinks). Nothing
-  committed in rstsr — the five-commit split (driver → types/traits/
-  composition → entry + device wiring → tests + validators → docs) is
-  staged conceptually; commits happen on the owner's word, per commit with
-  the `git-commit-coauthor` trailers.
+- **Committed 2026-11-28 on the owner's word** ("Okay. You can git
+  commit."), branch `261128/blas-matrix-functions`, on top of `e1edfc8`;
+  six commits, nothing pushed, no PR (campaign rule):
+
+  | commit | content |
+  |--|--|
+  | `5463541` | `rstsr-blas-traits (fix)`: POTRF / TRSM `clone_to_mut` (the audit fix, first so the series is purely additive) |
+  | `0535166` | `rstsr-blas-traits`: the GEES driver (`GEESDriverAPI`, `GEES_` builder, lapack thunk, lapacke passthrough, bundle registration) |
+  | `92ed8b5` | `rstsr-linalg-traits`: `SchurAPI` / `SchurResult` / `schur[_f]` rows, preludes, `ref_impl_schur_simple_f` |
+  | `81fec94` | `rstsr-linalg-traits`: the `schur` entry + five `linalg_auto_impl` symlinks and `mod.rs` lines |
+  | `ee1d877` | `rstsr-blas-traits`: driver + linalg tests, validators, 15 test symlinks, `gees_empty` |
+  | `62292e5` | `rstsr`: the two doc bullets |
+
+  Each with the two co-author trailers (DeepSeek Harness / glm-5.4).
+  Commit-message gotcha: a heredoc under `LC_ALL=C` turned `Zᴴ` into
+  `Zá´`; commit 3 was redone (`git reset --soft` to commit 2, re-add in
+  the same three groups — tree byte-identical), messages are ASCII now.
 - No push, no PR (campaign rule).
 
 ## Review follow-up (2026-11-28, after a two-axis code review)
