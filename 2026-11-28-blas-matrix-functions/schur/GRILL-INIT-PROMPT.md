@@ -93,3 +93,14 @@ edited until the grill closes; no commit in rstsr without the owner's word
   `ComplexSchur` marker, `SchurSort`, `sdim` in the result, the callback
   presets. What remains: the result type, the driver-tier shape, the test
   design under non-portable factors, docs and delivery.
+
+## Amendment after round 1 (2026-11-28, on screen; verbatim)
+
+> Q1: Pull from main, and fork from main.
+
+- `origin/main` had moved to `e1edfc8` (#176: the bounds refactor, squash).
+  `main` fast-forwarded; **`261128/blas-matrix-functions` created from `main`
+  @ `e1edfc8`**, not pushed. The R1/Q1 stacking cost is gone: the new code
+  uses the short bounds from the start. `261128/blas-base-trait-bounds` @
+  `2428d3f` is merged upstream and left for the owner to delete.
+- Answers: `GRILL-R2-QUESTIONS.md` (transcribed there).
