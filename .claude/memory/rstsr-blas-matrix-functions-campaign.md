@@ -1,6 +1,6 @@
 ---
 name: rstsr-blas-matrix-functions-campaign
-description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); task 1 = unsorted `schur` COMMITTED (`5463541..62292e5`, not pushed); task 2 = Schur family `sqrtm`/`logm`/`fractional_matrix_power`/`funm` DECIDED (D1–D26: Real/Complex enum result, matfun kernels + TRSYL driver, no LANV2) and PLANNED, not implemented; records in 2026-11-28-blas-matrix-functions/{schur,schur-family}/. No PR until the campaign's matrix functions are implemented; commits on the owner's word."
+description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); task 1 = unsorted `schur` COMMITTED (`5463541..62292e5`, not pushed); task 2 = Schur family DECIDED (D1–D26 + D27/D28 from B1) and B1 `?TRSYL` driver IMPLEMENTED (uncommitted, gate green), B2–B6 pending; records in 2026-11-28-blas-matrix-functions/{schur,schur-family}/. No PR until the campaign's matrix functions are implemented; commits on the owner's word."
 metadata:
   type: project
 ---
@@ -73,7 +73,7 @@ and PRs are the owner's call at each step; no rstsr edit before the word.
   column-major devices; SciPy's `overwrite_a=True` ↔ `Tensor`/`TensorMut`
   (consumed), `False` ↔ `&TensorAny`/`TensorView` (read-only).
 
-## Schur family (`sqrtm` / `logm` / `fractional_matrix_power` / `funm`) — DECIDED 2026-11-28 (D1–D26), not implemented
+## Schur family (`sqrtm` / `logm` / `fractional_matrix_power` / `funm`) — DECIDED 2026-11-28 (D1–D26), B1 `?TRSYL` driver IMPLEMENTED 2026-11-28 (uncommitted in rstsr; D16 corrected: RowMajor checks `lda>=m`, `ldb>=n`, `ldc>=n` → `-7/-9/-11`; D27 `C` written back for `info >= 0`; D28 make_case padded variants carry different logical matrices — per-case logical references; TRSYL tests need triangular operands + pre-call `C` snapshot). Gate green: OpenBLAS lapack/lapacke, MKL, AOCL (129 each), zero-size, BLIS/KML/ilp64 check, clippy/fmt/doc/validators.
 
 Record: `2026-11-28-blas-matrix-functions/schur-family/DECISIONS.md`
 (D1–D26), `PLAN.md` (six batches). Owner's calls: **(B) the
