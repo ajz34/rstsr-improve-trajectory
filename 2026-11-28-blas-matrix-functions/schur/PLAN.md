@@ -94,3 +94,57 @@ commit plan; nothing committed in rstsr yet (owner's word pending).
   staged conceptually; commits happen on the owner's word, per commit with
   the `git-commit-coauthor` trailers.
 - No push, no PR (campaign rule).
+
+## Review follow-up (2026-11-28, after a two-axis code review)
+
+Owner: "fix code where you feel confident". Applied in the rstsr working
+tree (still uncommitted; same file set, 21 + 27):
+
+1. **CI-breaking clippy** (`cargo clippy --all-targets --all-features`,
+   the CI command): the `lapacke` passthrough had 6 errors — deprecated
+   `std::vec::from_elem` (Gotcha #1's workaround; **wrong premise**, lines
+   29–30 of the same `duplicate_item` body already used `vec![..; n]`) and
+   `unnecessary_cast` from a redundant `wr_t ≡ T` table column. Fixed:
+   column dropped (`Vec<T>`, the `geev.rs` shape), `vec![..]`, no-op
+   re-binding removed. Gotcha #1 is retracted.
+2. **D18 / §4.2 layout matrix** was absent: added 10 driver tests
+   (`test_{d,z}gees_layout_{f_contig,f_padded,c_contig,c_padded,non_contig}`)
+   on `geev.rs`'s `make_case` / `assert_untouched` /
+   `assert_destroyed_in_place`: immutable view untouched, mutable view
+   destroyed in place iff in order (n ≥ 3), padding intact, relations, and
+   **parity of `T`, `Z`, `w` against a direct-FFI reference** (same logical
+   matrix, column-major device). "transposed" of a square matrix is a
+   contiguous order — covered by the contiguous cases.
+3. `test_zgees_vectors_off` ran **DGEES on f64** (misnamed): now a real
+   ZGEES/c64 test; `test_dgees_vectors_off` added. The complex
+   `jobvs = 'N'` path (the `vs_scratch` branch) is now exercised.
+4. **D19**: c64 Rust tests assert all three fingerprints (`|w|`, `re w`,
+   `im w`), linalg and driver; `driver_validation_f64.py` pins the two
+   added values.
+5. **D20**: f64 1024 relations; the owned-`Tensor` and `&TensorAny` input
+   kinds (both dtypes); c64 empty batch + `z` batch parity.
+6. Docs: "Overloads" paragraph in `blas_impl/schur.rs` (D9);
+   `SchurResult` title "Schur decomposition result" (D7).
+
+Verification (system OpenBLAS 0.3.32, `RSTSR_DEV=1`): driver 18/18,
+linalg 12/12, zero_size gees; clippy `-D warnings` clean for OpenBLAS
+default **and `+lapacke`**, `rstsr-blas-traits`, `rstsr-linalg-traits`;
+`cargo fmt --check` clean; validators at full precision (SciPy 1.18.1).
+MKL / AOCL / BLIS / KML not re-run (the edits are in the shared trees).
+
+**Open for the owner (not touched):**
+
+- **D17 vs D18 contradict each other.** D17 says the builder writes through
+  a mutable input for *every* layout via `clone_to_mut()` (the GETRF /
+  GEQRF shape); D18 and the builder's own docstring say "in place exactly
+  when in order, untouched otherwise" (the GEEV shape — GEEV has no
+  `clone_to_mut()` either). The code follows GEEV/D18. One-line fix either
+  way; matters for the Schur-family functions consuming `GEES_` directly.
+- §3b per-routine `info > 0` message (D6 chose the generic one), D7's
+  third generic slot, D23's four skill gap notices (still to be pasted
+  into `lapacke-translation` by the owner's word).
+
+Test-design lessons (memory `rstsr-schur-review-followup`): `make_case`
+gives every layout case a *different* logical matrix (no cross-case
+parity); a row-major loop fed to `.f()` is the transpose; a reference made
+under a switched default order fails `same_device` in `allclose`.

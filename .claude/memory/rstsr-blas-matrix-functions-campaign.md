@@ -16,6 +16,12 @@ and PRs are the owner's call at each step; no rstsr edit before the word.
 - Batches B1–B5 per `schur/PLAN.md`; verification matrix green: OpenBLAS
   lapack 110+260+28, lapacke 110+260, MKL lapack 110+260 (lapacke gees 7),
   AOCL 110+260, BLIS/KML/ilp64 check, validators, clippy/fmt/doc/cheatsheet.
+- **Reviewed 2026-11-28** (two-axis) and fixed where confident — see
+  `schur/PLAN.md` § "Review follow-up" and memory
+  `rstsr-schur-review-followup`: the "clippy clean" above did NOT cover the
+  `lapacke` feature (6 CI-breaking errors, now fixed); driver tests 7 → 18
+  (layout matrix), linalg D19/D20 gaps closed. Still uncommitted. Open for
+  the owner: D17 vs D18 (`clone_to_mut` every layout vs in-order only).
 - Fingerprint gotcha: the validator sorts each quantity ascending
   independently (`np.sort`); sorting eigenvalues by (re, im) then taking
   `|im|` gives a different fingerprint. `w` is read from T: 2x2 blocks give
