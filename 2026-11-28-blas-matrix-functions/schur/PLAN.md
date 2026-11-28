@@ -65,10 +65,11 @@ commit plan; nothing committed in rstsr yet (owner's word pending).
 
 ## Gotchas hit (worth a memory note)
 
-1. **`vec![...]` inside a `duplicate_item` body breaks the macro's table
-   parsing** — rustc then reports the raw table rows (`[Complex<f32>]`)
-   as "comparison operators cannot be chained". Allocate via
-   `std::vec::from_elem(..)` instead.
+1. ~~`vec![...]` inside a `duplicate_item` body breaks the macro~~ —
+   **disproven in review**: the real culprit was the deferred-init pattern
+   (`let mut vs_scratch;` + assignment in a branch) confusing the macro's
+   table scanner; the committed code uses `vs.is_null().then(|| vec![..])`
+   and compiles fine.
 2. **`LAPACKE_dgees` writes through `sdim`** — the passthrough must pass a
    valid `&mut sdim`, never null (SIGSEGV otherwise).
 3. **LAPACKE `?gees_work` checks `ldvs >= n` unconditionally**, even with

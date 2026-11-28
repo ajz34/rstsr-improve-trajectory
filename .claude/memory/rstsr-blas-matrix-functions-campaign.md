@@ -28,6 +28,13 @@ and PRs are the owner's call at each step; no rstsr edit before the word.
   independently (`np.sort`); sorting eigenvalues by (re, im) then taking
   `|im|` gives a different fingerprint. `w` is read from T: 2x2 blocks give
   `a ± sqrt(-b·c) i`.
+- LAPACKE `?gees_work` checks `ldvs >= n` unconditionally (jobvs-independent,
+  unlike GEEV): with `vectors = false` the lapacke passthrough hands a
+  scratch VS of `n × n` and `ldvs = MAX(1, n)`. `LAPACKE_dgees` writes
+  through `sdim` — never pass null.
+- ~~`vec![]` inside a `duplicate_item` body breaks the macro~~ disproven:
+  the real trigger was deferred init (`let mut x;` + branch assignment);
+  `x.is_null().then(|| vec![..])` is fine.
 
 - rstsr branch `261128/blas-matrix-functions` from `main` `e1edfc8` (#176,
   the bounds refactor — so builders use `BlasDriverBaseAPI<T> +
