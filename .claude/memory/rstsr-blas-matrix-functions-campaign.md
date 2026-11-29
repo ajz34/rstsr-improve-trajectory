@@ -166,3 +166,8 @@ absorb, `into_scalar_keep_real` free fn, redundant `BlasDriverBaseAPI`
 dropped — it is the first supertrait of `LapackDriverAPI`). `expm` grill R1
 written to `expm-family/GRILL-R1-QUESTIONS.md` (init record
 `GRILL-INIT-PROMPT.md`); awaiting the owner's answers; no rstsr edit for expm.
+
+2026-11-29 later: `expm` grill R1 answered "all recommended"; DECISIONS.md
+D1–D17 + PLAN.md E2–E6 written in `expm-family/`. **NOT implemented — the
+owner said "write the plan, not implement now".** Start = E2 kernel
+`rstsr-blas-traits/src/matfun/expm.rs` when the owner gives the word.
