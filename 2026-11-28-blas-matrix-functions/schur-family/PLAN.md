@@ -171,17 +171,11 @@ pure-scalar kernels (`triangular.rs`, `rsf2csf.rs`, the scalar helpers of
 paragraphs; `blas_impl_*_f<T>(a: TensorReference<IxD>, …) -> Result<…>`;
 the `duplicate_item` block of the four input kinds with `type Out`):
 
-- `sqrtm`: `blas_impl_sqrtm_f(a) -> Result<MatrixFunctionResult<Tensor<T,
-  IxD>, Tensor<Complex<T::Real>, IxD>>>` for a real `T` and
-  `Result<Tensor<T, IxD>>` for a complex `T` — two impl blocks per input
-  kind: one for `T = f32 / f64` (`Out` = the enum), one for `T =
-  Complex<f32> / Complex<f64>` (`Out` = the plain tensor), both calling
-  the same generic body (which returns the enum for any `T`); the
-  complex-input impl unwraps the enum into the tensor (`Real` cannot occur
-  there — a complex input has no real branch — so that arm is
-  `unreachable!`). The `duplicate_item` tables gain a dtype column
-  (`[f32] [f64]` / `[Complex<f32>] [Complex<f64>]`), doubling the four
-  input-kind rows to eight per entry.
+- `sqrtm` (and the three others): `blas_impl_*_f(a) -> Result<MatrixFunctionResult<
+  Tensor<T, IxD>, Tensor<Complex<T::Real>, IxD>>>` for every dtype through
+  one `T: BlasFloat` impl per input kind; for a complex input the `Real`
+  arm is unreachable (`into_complex()` hands out the tensor). No dtype
+  column in the `duplicate_item` tables (D3 as amended 2026-11-29).
 - `logm`: same shape; the singular check (`InvalidValue`) before the
   kernel.
 - `fractional_matrix_power`: `blas_impl_fractional_matrix_power_f(a, t:

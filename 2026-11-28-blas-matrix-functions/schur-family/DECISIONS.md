@@ -49,12 +49,16 @@ implemented; `PLAN.md` is the hand-off.
     Result<Tensor<T, B, D>>` (the `Complex` arm → `InvalidValue` "the
     matrix function is complex for this input"; the `Real` arm returns the
     tensor). The enum itself stays generic over its two payloads.
-  - Every real-input form of the four entries returns
+  - Every form of the four entries, real or complex input, returns
     `MatrixFunctionResult<Tensor<T, DeviceBLAS, D>, Tensor<Complex<T::Real>,
-    DeviceBLAS, D>>`; every complex-input form returns the plain
-    `Tensor<T, DeviceBLAS, D>` (there is no real alternative to choose —
-    `Complex<T::Real> == T` for a complex `T`, so the enum would have two
-    identical arms). The `Out` type therefore differs by input dtype, as
+    DeviceBLAS, D>>` through one generic impl per input kind
+    (`T: BlasFloat`); for a complex input the `Real` arm is unreachable and
+    `into_complex()` hands out the tensor. (Amended 2026-11-29 after the
+    review: a dtype-dependent `Out` — the plain tensor for the complex
+    dtypes, by dtype columns or a marker — needs the dtype known before the
+    call, so `asarray((vec![1.0, ..], ..))` followed by `sqrtm(&a)` no
+    longer infers; the single generic impl keeps the usual `{float}`
+    fallback.)
     `eig`'s does by marker; the trait rows are shared (one impl per input
     kind, `T: BlasFloat`, the enum appearing through `Complex<T::Real>`).
   - `#[non_exhaustive]`: an `Integer`-style extra variant (if ever) is
@@ -350,8 +354,10 @@ implemented; `PLAN.md` is the hand-off.
     off-order mutable input untouched), zero-size (`(0, 0)`, `(2, 0, 0)`,
     an empty batch), `ndim < 2`, non-square.
   - The branch cells: `diag(1, -2, 3)` → `Complex` for all four;
-    `[[0, 1], [-1, 0]]` (rotation) → `sqrtm`/`logm` `Real`, `fmp` and
-    `funm(exp)` **`Complex`** (the `rsf2csf` branch — probed); a
+    `[[0, 1], [-1, 0]]` (rotation) → `sqrtm`/`logm` `Real`, `fmp`
+    **`Complex`** (SciPy keeps the dtype of the branch taken), `funm(exp)`
+    `Real` (SciPy's `_maybe_real`: `exp(J) = cos(1) I + sin(1) J`;
+    corrected 2026-11-29 — the cell was listed as `Complex`); a
     positive-spectrum non-symmetric real matrix → `Real` for all; the
     batch `[2I, diag(-2, 3)]` → `Complex` as a whole.
   - The shortcut cells: the triangular `[[1, 1], [0, -1]]` → `logm`
