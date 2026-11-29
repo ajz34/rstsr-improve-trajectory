@@ -83,3 +83,36 @@ cut at sizes 1/2/3/5/10, the 1024 Gaussians, a 2x2 rotation (θ = 0.7), a
 diagonal matrix with mixed-sign entries, a nilpotent 3-chain (all six
 closed forms), the docstring 2x2 `[[1, 3], [1, 4]]`, and complex-spelled
 variants for the `func_c64` files.
+
+## Delivery state (2026-11-29, same day)
+
+Implemented as TR2–TR5 + a fmt fixup, six commits
+`06800ee..1d43bf0` on `261128/blas-matrix-functions` (compositions, entries,
+tests, fmt, docs), not pushed, no PR.
+
+- Verification matrix green: OpenBLAS lapack 401/401, lapacke 401/401, MKL
+  401/401, AOCL 401/401 — **all four libraries with the same tolerances, no
+  per-library adjustment** (the trig family is fully portable, unlike the
+  schur-family c64 `fractional_matrix_power` cell); `tests_zero_size` 29/29;
+  BLIS / KML / ilp64 check; CI-exact clippy, workspace fmt, doc (with and
+  without `linalg`), cheat-sheet integration tests; both validators
+  assert-clean.
+- **Deviations from the plan worth remembering**:
+  - `tanm` / `tanhm` carry **no 1024 cell**: `tan(A)` at the manifest norm is
+    pole-ill-conditioned — SciPy itself warns `rcond ~ 1e-19` and a `1e-15`
+    input perturbation moves the value by ~100% (measured), so the large-n
+    value is not portable. The small-size tables, rotation cells and
+    identities carry the correctness. The validator records the same.
+  - No singular-`tanm` error cell: an exactly-singular cosine is
+    unreachable in floating point (`cos(pi/2) = 6.1e-17`), and SciPy's own
+    `solve` succeeds there with a huge value; the singular case is
+    documented in the entries' module docs, mirroring `expm`'s error cells.
+  - No `_maybe_real`-collapse cell: the collapse is data-dependent and
+    fragile to demonstrate; the complex-input-keeps-complex divergence is
+    documented in the entry module docs and the cheat sheet.
+  - The f64 `coshm` diagonal fixture initially had 5 entries for a `[2, 2]`
+    shape; rstsr silently takes the first 4 (no size check on
+    `asarray(shape)`), which masked the `[1, 1]` entry — caught by the test
+    run, fixed to 4 entries.
+  - Dead `fp_tanm` / `fp_tanhm` helpers (no 1024 cell left) are omitted in
+    the f64 files; the c64 files keep theirs (the sym3 fingerprint).

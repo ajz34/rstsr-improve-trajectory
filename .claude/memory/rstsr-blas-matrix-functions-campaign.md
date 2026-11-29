@@ -1,6 +1,6 @@
 ---
 name: rstsr-blas-matrix-functions-campaign
-description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); task 1 = unsorted `schur` COMMITTED (`5463541..62292e5`, not pushed); task 2 = Schur family B1-B6 ALL IMPLEMENTED AND COMMITTED (`75448be..004233f` B2-B6-era commits, not pushed; B1 in `a5e2c4f`): B2 kernels, B3 types/entries, B4 device entries, B5 f64+c64 conformance (9+9+8+8 per dtype, validators written), B6 docs; portability gate: OpenBLAS/MKL/AOCL fp green, AOCL c64 fmp 1024 identity recorded as a GEES-ordering limitation; records in 2026-11-28-blas-matrix-functions/{schur,schur-family}/. No PR until the owner's word."
+description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); tasks 1-4 ALL COMMITTED (not pushed): schur `5463541..62292e5`, Schur family `75448be..7f69dda`, expm `a597b1e..ae187d6`, trig/hyperbolic family `06800ee..1d43bf0` (2026-11-29); the branch carries the full SciPy matfun surface except signm / expm_frechet / expm_cond; portability: expm+trig cells identical tolerances on all four libraries (tanm/tanhm have NO 1024 cell: pole-ill-conditioned, ~100% fp shift under 1e-15 perturbation); records in 2026-11-28-blas-matrix-functions/{schur,schur-family,expm-family,trig-family}/. No PR until the owner's word."
 metadata:
   type: project
 ---
@@ -189,3 +189,31 @@ bound does not resolve unqualified); `.f()`-creation of row-major data is
 the transpose, so a layout-parity fixture must feed the transposed memory
 order; the workspace `cargo fmt --check` reflows what a `-p` fmt pass
 missed (run the workspace one before committing).
+
+## Trig / hyperbolic family (task 4) — IMPLEMENTED AND COMMITTED 2026-11-29 (`06800ee..1d43bf0`, TR2–TR5 + fmt)
+
+- Owner: "tier 1 is okay, all wanted", "implement directly" — no grill;
+  decisions T1–T9 written as a record in `trig-family/DECISIONS.md`.
+- Composition over `expm_kernel` only, never funm/Schur: real input
+  `cosm` = `Re expm(iA)`, `sinm` = `Im expm(iA)` (one complex kernel call,
+  re/im extracted); complex input adds `expm(-iA)` and the half sums;
+  `tanm`/`tanhm` = GESV(cos, sin). One shared parameterized stack walk
+  (`ref_impl_matfun_trig_stack_f`) replaces six copies of the expm
+  plumbing.
+- The `Complex<T> -> T` collapse goes through `into_scalar_keep_real`
+  (reads `re` for real dtypes, identity for complex); `sinm` real reads
+  `im` via the reflexive `T: From<T::Real>` (holds for all four dtypes:
+  num gives `Complex<U>: From<U>`).
+- **tanm/tanhm 1024 cells do NOT exist**: `tan(A)` at the manifest norm is
+  pole-ill-conditioned — scipy warns rcond ~ 1e-19 and a 1e-15 input
+  perturbation moves the fingerprint by ~100% (measured 0.94 for tanm,
+  0.32 for tanhm). cosm/sinm/coshm/sinhm 1024 fingerprints are portable
+  and pass on all four libraries at the same tolerance.
+- No singular-tanm error cell: cos(pi/2) = 6.1e-17, an exactly-singular
+  cosine is unreachable; scipy's own solve succeeds with a huge value.
+- Gotcha: `asarray((vec, [2,2]))` with 5 entries silently takes the first
+  4 (no size check) — a 5-entry diagonal fixture masked `[1,1]` and the
+  closed-form cell caught it.
+- Result dtype is always the input dtype (`Tensor<T>` out, no enum); a
+  complex input NEVER collapses to real (the `_maybe_real` divergence is
+  documented in the entry module docs and the cheat sheet bullet).
