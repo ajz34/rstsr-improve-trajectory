@@ -25,6 +25,13 @@ on 2026-11-29 for the CUDA einsum grill (`2026-11-27-cuda-einsum-cutensor/GRILL-
   operand still needs (labels only these two have and the output drops are summed in that step =
   cuTENSOR's rule), ordered by first appearance in `in1 ++ in2`; the last step's `out` is the
   user's output subscript. `ContractionType { indices, idx_rm, einsum_str, remaining, do_blas }`.
+- Step bookkeeping (verified against `contract_path` output 2026-11-29): `ContractionType.indices`
+  are ASCENDING operand indices into the shrinking operand list, and the step's subscript terms
+  are ALSO ascending (contract_path removes right-to-left then reverses `tmp_inputs` to normal
+  order before building `einsum_str`) — an executor removes `indices` right-to-left, reverses, and
+  pairs `terms[i]` with `taken[i]`. opt_einsum-path PANICS (`.unwrap()` in find_output_shape) when
+  an output label occurs in no input for multi-operand cases; its parser rejects those outright
+  anyway, so the NumPy-only broadcast-up form (`i->ij`) is unservable through it.
 - `typing: SizeLimitType { None, MaxInput, Size(f64) }` with `From<bool /* true = MaxInput */>`,
   `From<f64>`, `From<Option<f64>>`; `PathOptimizer` is implemented for `bool`, `&str`,
   `OptimizeKind`, `PathType` (an explicit path), `Auto`, `AutoHq`, `Greedy`, `Optimal`,
