@@ -6,12 +6,12 @@ audit. **No PR was opened, pushed, or created.**
 
 ## Recommendation
 
-**Do not open the upstream PR yet.** Fix B1-B3, B5, and B6 first; B4 is deferred by owner
-(known limitation to disclose); decide B7 (release) before the first release that includes
-the crate. After that, one PR is defensible: the CUDA crate is large but
-coherent, 340/341 hardware tests pass, and the host-side argument/plan logic is careful. The
-current state would land a red required CI job, a red docs.rs page, a safe-API UB hole, and a
-red hardware test on the maintainer's own GPU.
+**Do not open the upstream PR yet.** Fix B1-B3 and B6 first; B5 is fixed in the working tree
+(commit it); B4 is deferred by owner (known limitation to disclose); decide B7 (release)
+before the first release that includes the crate. After that, one PR is defensible: the CUDA
+crate is large but coherent, 341/341 hardware tests pass, and the host-side argument/plan
+logic is careful. The current state would land a red required CI job, a red docs.rs page, and
+a safe-API UB hole.
 
 The branch is also not pushed: local `261021/cuda` is 34 commits ahead of the fork remote
 `ajz34/261021/cuda` @ `e80cf67`. Opening the PR needs an explicit push and permission.
@@ -120,14 +120,104 @@ that selects an explicit cudarc version (e.g. `cudarc/cuda-12060`) and point doc
 that also needs a docs.rs metadata entry for `rstsr-cuda`. Do not ship a docs.rs config that
 is known to fail.
 
-### B5 — Red hardware test: `regression_linspace_bitwise`
+### B6 — Default `rstsr` features + `cuda` cannot transfer from `DeviceFaer`
+
+**Where.** `rstsr/Cargo.toml:43`:
+
+```toml
+faer = ["rstsr-core/faer", "rstsr-linalg-traits?/faer", "rstsr-sci-traits?/faer",
+        "rstsr-openblas?/faer", "rstsr-mkl?/faer", "rstsr-blis?/faer",
+        "rstsr-aocl?/faer", "rstsr-kml?/faer"]
+```
+
+No `"rstsr-cuda?/faer"`. `rstsr`'s default features include `faer` and `faer_as_default`, so
+the default CPU device is `DeviceFaer`; the CUDA crate implements
+`DeviceChangeAPI<DeviceCuda>` for `DeviceFaer` only under its own `faer` feature
+(`crates-device/rstsr-cuda/src/conversion.rs:105`). The facade's `cuda` feature enables
+`rstsr-cuda` but not `rstsr-cuda/faer`.
+
+**What a user sees** with the natural dependency:
+
+```toml
+rstsr = { version = "...", features = ["cuda"] }   # default features on
+```
+
+```rust
+let a = rt::arange_f((0.0, 5.0, 1.0, &DeviceFaer::default())).unwrap();
+let d = rt::cuda::device_f(0).unwrap();
+let g = a.to_device(&d);   // E0277: DeviceFaer: DeviceChangeAPI<DeviceCuda, ...> not satisfied
+```
+
+Probe result (verbatim):
+
+```
+error[E0277]: the trait bound `DeviceFaer: DeviceChangeAPI<'_, DeviceCuda, DataOwned<_>, f64, _>` is not satisfied
+```
+
+Adding `rstsr-cuda = { ..., features = ["faer"] }` makes the same probe compile; the missing
+piece is only the facade feature edge.
+
+**Why it blocks.** It breaks the default-feature first-use path: `rstsr` + `cuda` is the
+advertised way to use the backend, and the default CPU device cannot hand a tensor to it.
+The branch's own facade CI uses `--no-default-features`, so it never sees this.
+
+**Fix.** Add `"rstsr-cuda?/faer"` to the facade `faer` feature (or make `cuda` imply
+`rstsr-cuda/faer`, but the optional-weak edge in `faer` is the correct shape). Add a facade
+test that builds with default features + `cuda` and moves a `DeviceFaer` tensor to CUDA; the
+current CI command should gain a second variant with default features (at least `--no-run`
+without a GPU).
+
+### B7 — Release path: `rstsr-cuda` is publishable but not buildable on docs.rs/release runners
+
+**Where.** `crates-device/rstsr-cuda/Cargo.toml` has no `publish = false`; no
+`[package.metadata.docs.rs]`; cudarc's `cuda-version-from-build-system` is always on
+(`:27`). `release-plz.toml` does not exclude it; `.github/workflows/release-plz*.yml` run on
+`ubuntu-latest` without `CUDARC_CUDA_VERSION` or a toolkit. `rstsr/Cargo.toml` makes
+`rstsr-cuda` an optional dependency of the facade, so the crate must be on crates.io for the
+facade to publish with the `cuda` feature; `publish = false` alone is not a solution.
+
+**What.**
+- A fresh `cargo package -p rstsr-cuda --allow-dirty` on a no-CUDA runner runs cudarc's build
+  script and panics (B2), so `cargo publish` verification fails.
+- docs.rs for `rstsr-cuda` fails for the same reason; there is no metadata to pin a cudarc
+  version.
+- `cargo package` verification in this checkout additionally fails against the **published**
+  `rstsr-core 0.10.4` with 13 errors (`E0050` on `var_all`/`var_axes`/`std_all`/`std_axes`,
+  `E0425 cannot find var_correction_factor`, `format_tensor_with_getter`, plus an unused
+  `opt-einsum-path`). That part is normal version skew — the branch's core changes are not
+  published — but it means the crate cannot be independently verified/published until the
+  workspace version bump; it is also direct evidence of the API break in S3.
+
+**Why it matters.** Merging a new publishable workspace member without a docs.rs/release plan
+breaks the next release. This is a release blocker, not a merge blocker: the PR can land with
+the plan documented, but the plan must exist before `crate-publish` runs.
+
+**Fix (choose with the maintainer).**
+- Add a `docs`/`docsrs` cargo feature that enables an explicit cudarc version feature
+  (`cudarc/cuda-12060`) and set `[package.metadata.docs.rs] features = ["docs"]` for both
+  `rstsr-cuda` and the facade; verify cudarc prefers the explicit version over
+  `cuda-version-from-build-system`.
+- Or set `CUDARC_CUDA_VERSION` in the release workflow and accept a `rstsr-cuda` docs.rs page
+  that fails (not great for a published crate).
+- Or drop the facade's `cuda` feature from published `rstsr` until the CUDA crate has a
+  docs/release story; that is a product decision, not a code fix.
+- Add a `README.md`/`readme = "README.md"` to `rstsr-cuda` while touching the manifest; the
+  crates.io page is currently bare.
+
+## Resolved
+
+### B5 — Resolved: linspace test now compares within a few ulps
+
+**Status (2026-11-29): fixed in the working tree, uncommitted.** The bitwise assertion is
+replaced by a 4-epsilon bound with exact start/endpoint checks; `regression_linspace_close`
+passes and the full hardware suite is 341/341. The analysis below is the original finding.
 
 **Where.** `crates-device/rstsr-cuda/tests/test_ops_wave.rs:1081-1096`; the crate docs' claim
 at `crates-device/rstsr-cuda/src/lib.rs:100` that the tests use `assert_close`/ATOL; the CPU
 implementation's comment at `rstsr-core/src/device_cpu_serial/creation.rs:112-115`; the CUDA
 kernel comment at `crates-device/rstsr-cuda/src/kernels_ops.rs:525-526`.
 
-**What fails.** The only red test in the 341-test hardware suite:
+**Original failure.** Before the fix, the only red test in the 341-test hardware suite:
 
 ```
 $ cargo test -p rstsr-cuda --features "faer cutensor" \
@@ -213,9 +303,9 @@ flags.
 | **C** force the CPU `linspace` to round separately | use `#[inline(never)]` multiply/add helpers (or `black_box`) in `linspace_impl` | makes the current test pass and the CPU comment true for these flags; adds a codegen barrier to a creation path and does not protect against a user's `-ffast-math`; not worth it for this test |
 | **D** drop the test / ignore it | remove the bitwise claim | loses coverage of the endpoint and shape logic; not recommended |
 
-I recommend **A**. It keeps the CUDA kernel untouched, tests the real contract (same formula,
-endpoint exact, agreement within a few ulps), and makes the suite match the docs. Patch sketch
-for the test:
+**A was chosen** (2026-11-29). It keeps the CUDA kernel untouched, tests the real contract
+(same formula, endpoint exact, agreement within a few ulps), and makes the suite match the
+docs. Patch sketch for the test:
 
 ```rust
 let close = |a: &[f64], b: &[f64]| {
@@ -233,93 +323,15 @@ its doc). Also correct the two comments that assert CPU separation (CPU `creatio
 and CUDA `kernels_ops.rs:525-526`) and the `lib.rs:100` sentence if it is not accurate for
 every test.
 
+**Applied fix (2026-11-29).** `regression_linspace_close` now compares with
+`4 * eps * max(1, |x|, |y|)` for both f64 and f32, asserts the first/last elements bitwise,
+and the CPU/CUDA comments plus the `lib.rs` sentence were corrected. The test passes on the
+RTX 5070, and the full suite is 341/341. The change is uncommitted on `261021/cuda`; it must
+be committed before the PR.
+
 **If bitwise CPU↔CUDA equality is a real requirement** (it is not stated in the API docs),
 then the fix is C or a workspace-wide `-fp-contract=off`, which conflicts with the repo's
 performance policy; that is a separate decision, not a blocker for this PR.
-
-### B6 — Default `rstsr` features + `cuda` cannot transfer from `DeviceFaer`
-
-**Where.** `rstsr/Cargo.toml:43`:
-
-```toml
-faer = ["rstsr-core/faer", "rstsr-linalg-traits?/faer", "rstsr-sci-traits?/faer",
-        "rstsr-openblas?/faer", "rstsr-mkl?/faer", "rstsr-blis?/faer",
-        "rstsr-aocl?/faer", "rstsr-kml?/faer"]
-```
-
-No `"rstsr-cuda?/faer"`. `rstsr`'s default features include `faer` and `faer_as_default`, so
-the default CPU device is `DeviceFaer`; the CUDA crate implements
-`DeviceChangeAPI<DeviceCuda>` for `DeviceFaer` only under its own `faer` feature
-(`crates-device/rstsr-cuda/src/conversion.rs:105`). The facade's `cuda` feature enables
-`rstsr-cuda` but not `rstsr-cuda/faer`.
-
-**What a user sees** with the natural dependency:
-
-```toml
-rstsr = { version = "...", features = ["cuda"] }   # default features on
-```
-
-```rust
-let a = rt::arange_f((0.0, 5.0, 1.0, &DeviceFaer::default())).unwrap();
-let d = rt::cuda::device_f(0).unwrap();
-let g = a.to_device(&d);   // E0277: DeviceFaer: DeviceChangeAPI<DeviceCuda, ...> not satisfied
-```
-
-Probe result (verbatim):
-
-```
-error[E0277]: the trait bound `DeviceFaer: DeviceChangeAPI<'_, DeviceCuda, DataOwned<_>, f64, _>` is not satisfied
-```
-
-Adding `rstsr-cuda = { ..., features = ["faer"] }` makes the same probe compile; the missing
-piece is only the facade feature edge.
-
-**Why it blocks.** It breaks the default-feature first-use path: `rstsr` + `cuda` is the
-advertised way to use the backend, and the default CPU device cannot hand a tensor to it.
-The branch's own facade CI uses `--no-default-features`, so it never sees this.
-
-**Fix.** Add `"rstsr-cuda?/faer"` to the facade `faer` feature (or make `cuda` imply
-`rstsr-cuda/faer`, but the optional-weak edge in `faer` is the correct shape). Add a facade
-test that builds with default features + `cuda` and moves a `DeviceFaer` tensor to CUDA; the
-current CI command should gain a second variant with default features (at least `--no-run`
-without a GPU).
-
-### B7 — Release path: `rstsr-cuda` is publishable but not buildable on docs.rs/release runners
-
-**Where.** `crates-device/rstsr-cuda/Cargo.toml` has no `publish = false`; no
-`[package.metadata.docs.rs]`; cudarc's `cuda-version-from-build-system` is always on
-(`:27`). `release-plz.toml` does not exclude it; `.github/workflows/release-plz*.yml` run on
-`ubuntu-latest` without `CUDARC_CUDA_VERSION` or a toolkit. `rstsr/Cargo.toml` makes
-`rstsr-cuda` an optional dependency of the facade, so the crate must be on crates.io for the
-facade to publish with the `cuda` feature; `publish = false` alone is not a solution.
-
-**What.**
-- A fresh `cargo package -p rstsr-cuda --allow-dirty` on a no-CUDA runner runs cudarc's build
-  script and panics (B2), so `cargo publish` verification fails.
-- docs.rs for `rstsr-cuda` fails for the same reason; there is no metadata to pin a cudarc
-  version.
-- `cargo package` verification in this checkout additionally fails against the **published**
-  `rstsr-core 0.10.4` with 13 errors (`E0050` on `var_all`/`var_axes`/`std_all`/`std_axes`,
-  `E0425 cannot find var_correction_factor`, `format_tensor_with_getter`, plus an unused
-  `opt-einsum-path`). That part is normal version skew — the branch's core changes are not
-  published — but it means the crate cannot be independently verified/published until the
-  workspace version bump; it is also direct evidence of the API break in S3.
-
-**Why it matters.** Merging a new publishable workspace member without a docs.rs/release plan
-breaks the next release. This is a release blocker, not a merge blocker: the PR can land with
-the plan documented, but the plan must exist before `crate-publish` runs.
-
-**Fix (choose with the maintainer).**
-- Add a `docs`/`docsrs` cargo feature that enables an explicit cudarc version feature
-  (`cudarc/cuda-12060`) and set `[package.metadata.docs.rs] features = ["docs"]` for both
-  `rstsr-cuda` and the facade; verify cudarc prefers the explicit version over
-  `cuda-version-from-build-system`.
-- Or set `CUDARC_CUDA_VERSION` in the release workflow and accept a `rstsr-cuda` docs.rs page
-  that fails (not great for a published crate).
-- Or drop the facade's `cuda` feature from published `rstsr` until the CUDA crate has a
-  docs/release story; that is a product decision, not a code fix.
-- Add a `README.md`/`readme = "README.md"` to `rstsr-cuda` while touching the manifest; the
-  crates.io page is currently bare.
 
 ## Deferred by owner
 
@@ -530,9 +542,9 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 
 ## What is healthy (avoid over-correcting)
 
-- **Hardware suite**: 340/341 pass; 152/152 lib tests, plus 26 cutensor-wrapper, 23 einsum,
-  54 kernel, 13 device-basic, 12 pinned, and the matmul form/mode/naive/tiled suites. The one
-  failure is B5.
+- **Hardware suite**: 341/341 pass with the B5 fix (340/341 before); 152/152 lib tests, plus
+  26 cutensor-wrapper, 23 einsum, 54 kernel, 13 device-basic, 12 pinned, and the matmul
+  form/mode/naive/tiled suites.
 - **Host suite**: `rstsr-core` lib 198/198; `entry_row_cpu` 669/669; `cargo fmt --check`
   clean.
 - **Clippy**: full workspace `--all-targets --all-features -D warnings` passes with
@@ -556,8 +568,9 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 2. Fix B2 (CI env) and B3 (docs.rs feature list); confirm clippy and docs on a no-toolkit
    container.
 3. Fix B6 (facade `faer` edge) and add the default-feature facade test.
-4. Fix B5 (linspace test). For the deferred B4, add the one-line docs correction and the
-   refusal-pinning test if you want the PR self-documenting; otherwise put it in the PR body.
+4. B5 is fixed in the working tree; commit it. For the deferred B4, add the one-line docs
+   correction and the refusal-pinning test if you want the PR self-documenting; otherwise put
+   it in the PR body.
 5. Decide B7 (docs.rs/release plan for the publishable crate) before the release, not
    necessarily before the PR.
 6. Do S1/S2/S4/S5/S6/S9 in the same pass if time allows; they are the likely review
@@ -571,7 +584,9 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 
 | command | result |
 |---|---|
-| `cargo test -p rstsr-cuda --features "faer cutensor" --tests --release -- --test-threads=1` (with libcutensor 2.7.0 on the test path) | 340/341; only `regression_linspace_bitwise` fails |
+| `cargo test -p rstsr-cuda --features "faer cutensor" --tests --release -- --test-threads=1` (with libcutensor 2.7.0 on the test path) | 340/341 before B5; 341/341 after |
+| `... --test test_ops_wave --release regression_linspace_close` | 1/1 passes (f64 + f32) |
+| `cargo clippy -p rstsr-cuda --tests --features "faer cutensor" -- -D warnings` | 0 |
 | `cargo test -p rstsr-cuda --lib` | 152/152 |
 | `cargo test -p rstsr-core --lib --release` | 198/198 |
 | `cargo test -p rstsr-core --test entry_row_cpu --release` | 669/669 |

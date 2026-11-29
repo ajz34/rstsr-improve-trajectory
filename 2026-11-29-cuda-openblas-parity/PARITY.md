@@ -40,7 +40,7 @@ what compiles and runs on `DeviceCuda` today; "⚠️" is defined in the note.
 | `empty`, `zeros`, `ones`, `full`, `uninit` | ✅ | ✅ | kernel fill for every supported dtype, complex included |
 | `from_vec`, `from_scalar`, `to_vec`, `to_scalar` | ✅ | ✅ | host readback synchronizes; `to_vec` is 1-D only, as on CPU |
 | `arange` | ✅ | ✅ | same NumPy `_calc_length` semantics; int/float/half paths tested |
-| `linspace` | ✅ | ⚠️ | CUDA matches NumPy; the CPU reference under the repo's `-fp-contract=fast` fuses and differs by ulps. The branch's bitwise test is red — see B5 |
+| `linspace` | ✅ | ✅ | CUDA matches NumPy; the CPU reference under the repo's `-fp-contract=fast` fuses and differs by ulps, so the test compares within 4 eps (B5 fixed) |
 | `eye` | ✅ | ✅ | |
 | `tril`, `triu` | ✅ | ❌ | `DeviceCreationTriAPI` absent; `rt::tril` fails to compile |
 | `meshgrid`, `diag`, `atleast_nd`, `concat`, `stack` | ✅ | ✅ | composed from implemented primitives; not directly exercised on CUDA |
@@ -177,7 +177,7 @@ what compiles and runs on `DeviceCuda` today; "⚠️" is defined in the note.
 | casts | float→int C conversion (documented divergence) |
 | `i128`/`u128` | no `CudaDType` (no portable CUDA C type); host round-trip paths only |
 | layout | cuTENSOR `einsum`/`tensordot` always C-order; ColMajor default is ignored there (S1). Other allocation paths follow the device default order |
-| exactness | elementwise bit-identical to CPU (single IEEE op); reductions deterministic but reordered; transcendentals differ; `linspace` CPU FMA caveat (B5) |
+| exactness | elementwise bit-identical to CPU (single IEEE op); reductions deterministic but reordered; transcendentals differ; `linspace` CPU FMA caveat (B5, fixed test) |
 
 ## 2. Device-trait inventory
 
