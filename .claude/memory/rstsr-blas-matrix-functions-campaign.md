@@ -171,3 +171,21 @@ written to `expm-family/GRILL-R1-QUESTIONS.md` (init record
 D1–D17 + PLAN.md E2–E6 written in `expm-family/`. **NOT implemented — the
 owner said "write the plan, not implement now".** Start = E2 kernel
 `rstsr-blas-traits/src/matfun/expm.rs` when the owner gives the word.
+
+2026-11-29 (later): `expm` IMPLEMENTED through E2–E6 on `261128/blas-matrix-functions`
+(`a597b1e` kernel, `d2a54ca` plumbing, `7447edd` entries x5 symlinks,
+`a5ae1f0` tests+validators, `e49b555` docs, `ae187d6` fmt fixup; not
+pushed). Verification: OpenBLAS lapack/lapacke, MKL, AOCL all 350/350;
+BLIS/KML/ilp64 check; workspace clippy `-D warnings` + fmt + doc green;
+both validators assert-clean. Portability: the 1024 relative fingerprints
+hold on all four libraries with NO per-library tolerance (same (m, s)).
+Deviations from the plan worth remembering: (1) D14 kernel unit tests are
+device-free only (no dev-deps in rstsr-blas-traits) — the degree arms and
+pade_uv are validated through the E5 device cells; (2) the constant lifts
+use `T: num::FromPrimitive` (`from_f64`), not `From<T::Real>`; (3) the
+complex refresh division is Smith's algorithm (`sinch_div`), not num's
+naive `/`. Gotchas hit: `T::Real::zero()` needs `Zero` imported (assoc-type
+bound does not resolve unqualified); `.f()`-creation of row-major data is
+the transpose, so a layout-parity fixture must feed the transposed memory
+order; the workspace `cargo fmt --check` reflows what a `-p` fmt pass
+missed (run the workspace one before committing).
