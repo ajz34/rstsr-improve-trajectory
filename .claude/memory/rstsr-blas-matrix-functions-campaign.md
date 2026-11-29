@@ -6,8 +6,8 @@ metadata:
 ---
 
 Task directory `2026-11-28-blas-matrix-functions/`; one grill subfolder per
-task (`schur/` done; `schur-family/` round 1 issued; `expm/`, `funm/` to
-open). Pre-grill record: `DISCUSSION.md` (+ addendum). Owner rules: BLAS devices only, no
+task (`schur/` done; `schur-family/` round 1 issued; `expm-family/` grill R1 issued 2026-11-29 — nine questions,
+recommendations marked; `funm/` not opened). Pre-grill record: `DISCUSSION.md` (+ addendum). Owner rules: BLAS devices only, no
 faer; **no PR until the matrix functions are implemented** — commits, pushes
 and PRs are the owner's call at each step; no rstsr edit before the word.
 
@@ -160,3 +160,9 @@ kernels** across the four libraries before fixing tolerances.
   AOCL 5.3.0 MT (AOCL_ROOT + lib_LP64), validator python
   ~/miniconda3/envs/torch/bin/python. Full suites must run with
   --test-threads=1.
+
+2026-11-29: review fixes committed through `c65e199` (bounds fold, BlasFloat
+absorb, `into_scalar_keep_real` free fn, redundant `BlasDriverBaseAPI`
+dropped — it is the first supertrait of `LapackDriverAPI`). `expm` grill R1
+written to `expm-family/GRILL-R1-QUESTIONS.md` (init record
+`GRILL-INIT-PROMPT.md`); awaiting the owner's answers; no rstsr edit for expm.
