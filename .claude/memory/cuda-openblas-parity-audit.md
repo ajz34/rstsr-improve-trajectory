@@ -1,36 +1,40 @@
 ---
 name: cuda-openblas-parity-audit
-description: 2026-11-29 CUDA-branch vs OpenBLAS parity/PR-readiness audit at 7780d50 — four open merge blockers (pinned-host uninit UB, no-nvcc clippy/docs.rs, facade faer edge) plus one release blocker (publish/docs.rs plan); rank-3 middle-axis reduction refusal is deferred; linspace bitwise test fixed with a tolerance; 106 OpenBLAS-only device traits.
+description: 2026-11-29 CUDA-branch vs OpenBLAS parity/PR-readiness audit, now at 50a1a08 — fixed pinned-host uninit UB, no-nvcc clippy/docs.rs, facade faer edge, linspace tolerance, and CUDA docs/release packaging; rank-3 middle-axis reduction refusal deferred; 106 OpenBLAS-only device traits; 341/341 hardware tests.
 metadata:
   type: project
 ---
 
-Audit of rstsr `261021/cuda` @ `7780d50` vs `origin/main` @ `57e07ba`
+Audit of rstsr `261021/cuda` @ `50a1a08` vs `origin/main` @ `57e07ba`
 (2026-11-29), in `2026-11-29-cuda-openblas-parity/` (`README.md`, `PARITY.md`,
-`PR-READINESS.md`, `data/trait-diff.md`). Verdict: not ready as-is; four open merge blockers, one
-release blocker, one deferred limitation, and one resolved test fix.
+`PR-READINESS.md`, `data/trait-diff.md`). Verdict: known merge/release blockers are fixed;
+B4 is a deferred owner-accepted limitation; should-fix items remain. No PR was pushed/opened.
 
 - Trait surface: OpenBLAS 272 unique (247 non-std/auto), CUDA 171 (143), 141 common,
   106 OpenBLAS-only (13 host/alias, 26 BLAS/LAPACK driver, 38 linalg, 29 core ops),
   2 CUDA-only (`CudaSyncAPI`, `DeviceExtTensordotAPI`).
-- Open blockers: (1) safe `PinnedBuffer::alloc`/`to_vec` read uninit (`bool` UB); (2) upstream
-  `clippy.yml` runs `--all-features` with no `CUDARC_CUDA_VERSION` and cudarc panics
-  without nvcc (fix: env `12060`; full workspace clippy then passes); (3) `rstsr` docs.rs
-  features add `cuda`/`cutensor` → same panic (drop them); (4) default `rstsr` (faer) +
-  `cuda` cannot `DeviceFaer -> DeviceCuda` because `rstsr/Cargo.toml` `faer` omits
-  `rstsr-cuda?/faer`; release blocker (5) `rstsr-cuda` publishable but no docs.rs/no-nvcc plan.
-- Resolved (2026-11-29, uncommitted on `261021/cuda`): `regression_linspace_bitwise` was red
-  under repo `-fp-contract=fast`: CPU fuses `start + i*step`, CUDA uses separate
-  `__dadd_rn`/`__dmul_rn` and matches NumPy 33/33; 13/33 f64 and 14/33 f32 differed (max
-  abs 4.44e-16 / 2.38e-7). Replaced with a 4-epsilon bound + exact endpoints; full suite
-  341/341.
-- Deferred by owner (2026-11-29): rank-3 middle-axis reduction geometry
-  (`sum(axis=1)` on `[2,3,4]` refused by `reduce_plan.rs:315`, docs claim axes work);
-  implementation out of this PR, but the limitation still needs disclosure/test.
+- Fixed in `355cb25` (B1): `PinnedBuffer::new_f`/`with_flags_f`,
+  `DeviceCudaPinned::alloc_f`/`alloc` are now `unsafe fn` with initialization contracts;
+  `zeros_f`/`full_f`/`from_vec_f` remain safe. This is a public API break; old safe API read
+  uninitialized `Copy` values (e.g. `bool` -> UB). Pinned tests 12/12.
+- Fixed in `47127c8` (B2/B3/B6): clippy job pins `CUDARC_CUDA_VERSION=12060`; facade docs.rs
+  drops `cuda`/`cutensor`; facade `faer` adds `rstsr-cuda?/faer`, plus a default-feature
+  `DeviceFaer <-> DeviceCuda` facade test and CI run. No-nvcc clippy and docs pass.
+- Fixed in `ad9c01b` (B5): linspace test compares with 4 eps + exact endpoints; CUDA still
+  matches NumPy 33/33, CPU fuses under `-fp-contract=fast`; full suite 341/341.
+- Fixed in `50a1a08` (B7): `rstsr-cuda` readme; `docs` feature pins cudarc CUDA 12.6;
+  `build.rs` honours `CARGO_FEATURE_DOCS`; docs.rs metadata; release workflows pin
+  `CUDARC_CUDA_VERSION=12060`. CUDA docs build without nvcc. Full `cargo package` verification
+  still hits published-core version skew until the release bumps/publishes core first.
+- Deferred by owner: rank-3 middle-axis reduction geometry (`sum(axis=1)` on `[2,3,4]`
+  refused by `reduce_plan.rs:315`, docs claim axes work); implementation out of this PR, but
+  the limitation still needs disclosure/test.
 - Should-fix highlights: ColMajor einsum hardcodes C-order; `set_index` writes on the
   allocation stream without ordering; `var/std` device-trait signature break (no changelog);
-  doctests 9/14 without libcutensor and not in CI; `test_cuda_prelude` panics on GPU without
-  libcutensor; absent `neg`/`array_index`/`mask_fill`/`allclose`/linalg not in the absent
-  list; ADR-0012 `tests/README.md` missing.
-- Healthy: 340/341 hardware tests; 152 lib, core 198, entry_row 669; fmt clean; clippy with
-  the pin; matmul arg derivation/cuTENSOR RAII careful.
+  doctests 9/14 without libcutensor and not in CI; `test_cuda_prelude` still needs a cutensor
+  gate when a GPU is present but libcutensor is absent; absent
+  `neg`/`array_index`/`mask_fill`/`allclose`/linalg not in the absent list; ADR-0012
+  `tests/README.md` missing.
+- Verification after fixes: 341/341 hardware, 152 lib, facade default 2/2, pinned 12/12;
+  fmt clean; full workspace clippy with nvcc hidden; docs without nvcc. Branch is 38 commits
+  ahead of fork `ajz34/261021/cuda` @ `e80cf67`; no push/PR.

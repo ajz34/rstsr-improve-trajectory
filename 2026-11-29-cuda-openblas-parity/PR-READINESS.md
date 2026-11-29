@@ -1,24 +1,39 @@
 # PR readiness: `261021/cuda` → `main`
 
-Assessment of `rstsr` `261021/cuda` @ `7780d50` against `origin/main` @ `57e07ba`, on
+Assessment of `rstsr` `261021/cuda` @ `50a1a08` against `origin/main` @ `57e07ba`, on
 2026-11-29. The parity data is in [PARITY.md](PARITY.md); this file is the merge/release
 audit. **No PR was opened, pushed, or created.**
 
 ## Recommendation
 
-**Do not open the upstream PR yet.** Fix B1-B3 and B6 first; B5 is fixed in the working tree
-(commit it); B4 is deferred by owner (known limitation to disclose); decide B7 (release)
-before the first release that includes the crate. After that, one PR is defensible: the CUDA
-crate is large but coherent, 341/341 hardware tests pass, and the host-side argument/plan
-logic is careful. The current state would land a red required CI job, a red docs.rs page, and
-a safe-API UB hole.
+**The known blocking defects are fixed; the branch is ready to request upstream review.**
+B1-B3, B6, and B5 were fixed on the branch; B7's docs.rs/release packaging now has a
+toolkit-free path. B4 (rank-3 middle-axis reductions) remains deferred by owner, so the PR
+must disclose that limitation and ideally pin its refusal with a test. The should-fix list
+(S1-S9) does not individually block a merge, but several are cheap and will be review
+comments.
 
-The branch is also not pushed: local `261021/cuda` is 34 commits ahead of the fork remote
+Before opening the PR: decide the B4 disclosure, accept or address the should-fix items, and
+let upstream CI run. Note that B1 is a breaking public API change (uninitialized pinned
+constructors are now `unsafe`); put it in the PR's "Changed" section.
+
+The branch is not pushed: local `261021/cuda` is 38 commits ahead of the fork remote
 `ajz34/261021/cuda` @ `e80cf67`. Opening the PR needs an explicit push and permission.
 
-## Blockers
+## Resolved blockers
 
-### B1 — Safe pinned-memory API reads uninitialized memory (UB)
+These were the five merge/release blockers in the original audit. The evidence below is kept
+for review; each section starts with the applied fix and its commit.
+
+### B1 — Resolved: safe pinned-memory API no longer returns uninitialized memory (was UB)
+
+**Applied fix (`355cb25`).** `PinnedBuffer::new_f`/`with_flags_f` and
+`DeviceCudaPinned::alloc_f`/`alloc` are now `unsafe fn` with explicit initialization
+contracts; `zeros_f`/`full_f`/`from_vec_f` remain the safe constructors. Internal conversion
+paths and the tests/benchmark were updated to initialize before reading. The pinned suite is
+12/12. This is a breaking public API change and belongs in the PR's "Changed" section.
+
+#### Original evidence
 
 **Where.** `crates-device/rstsr-cuda/src/pinned/buffer.rs:44-71` (`new_f`, `with_flags_f`),
 `:139-180` (`as_slice_f`, `as_mut_slice_f`, `as_slice`, `as_mut_slice`, `to_vec_f`),
@@ -57,7 +72,11 @@ kind of thing an upstream reviewer must reject.
 Add a test (or a compile-fail doc test) that the safe path cannot observe uninitialized
 bytes.
 
-### B2 — Upstream `clippy.yml` is red: cudarc panics without `nvcc`
+### B2 — Resolved: upstream `clippy.yml` no longer panics without `nvcc`
+
+**Applied fix (`47127c8`).** The clippy job sets `CUDARC_CUDA_VERSION: "12060"`. With
+`nvcc` hidden from `PATH`, whole-workspace
+`cargo clippy --all-targets --all-features -- -D warnings` now passes.
 
 **Where.** `.github/workflows/clippy.yml:26` runs
 
@@ -96,7 +115,11 @@ With `PATH` hiding `nvcc`, `CUDARC_CUDA_VERSION=12060 cargo clippy --all-targets
 only a build-time header/version selection; the job never runs a kernel. A comment in the
 workflow should say why the pin is there.
 
-### B3 — `rstsr` docs.rs build is red: cuda/cutensor features added without a toolkit
+### B3 — Resolved: `rstsr` docs.rs no longer enables CUDA on a no-toolkit builder
+
+**Applied fix (`47127c8`).** `"cuda"` and `"cutensor"` were dropped from the facade docs.rs
+feature list. Building the exact docs.rs feature list without `nvcc` passes. CUDA docs are
+handled separately by the `rstsr-cuda` docs feature (B7).
 
 **Where.** `rstsr/Cargo.toml:101-103`:
 
@@ -120,7 +143,12 @@ that selects an explicit cudarc version (e.g. `cudarc/cuda-12060`) and point doc
 that also needs a docs.rs metadata entry for `rstsr-cuda`. Do not ship a docs.rs config that
 is known to fail.
 
-### B6 — Default `rstsr` features + `cuda` cannot transfer from `DeviceFaer`
+### B6 — Resolved: default `rstsr` features + `cuda` can transfer from `DeviceFaer`
+
+**Applied fix (`47127c8`).** The facade `faer` feature now includes `"rstsr-cuda?/faer"`; the
+facade test covers `DeviceFaer -> DeviceCuda -> DeviceFaer`, and `tier3-cuda.yml` adds a
+default-feature facade run. The default-feature facade test passes 2/2 (with the cuTENSOR
+library path set on this machine).
 
 **Where.** `rstsr/Cargo.toml:43`:
 
@@ -167,7 +195,15 @@ test that builds with default features + `cuda` and moves a `DeviceFaer` tensor 
 current CI command should gain a second variant with default features (at least `--no-run`
 without a GPU).
 
-### B7 — Release path: `rstsr-cuda` is publishable but not buildable on docs.rs/release runners
+### B7 — Resolved (packaging): `rstsr-cuda` has a toolkit-free docs.rs/release path
+
+**Applied fix (`50a1a08`).** Added the crate readme, a `docs` feature that pins
+`cudarc/cuda-12060`, a `CARGO_FEATURE_DOCS` branch in `build.rs`, `[package.metadata.docs.rs]`,
+and `CUDARC_CUDA_VERSION=12060` in both release-plz workflows. `cargo doc -p rstsr-cuda
+--features "docs cutensor"` with `nvcc` hidden passes and generates the `cutensor_wrap` pages;
+`cargo package --allow-dirty --no-verify` succeeds. Full `cargo package` verification still
+fails against the published `rstsr-core 0.10.4` because the branch's core/device-trait changes
+are unpublished (S3); that is release sequencing, not a merge blocker.
 
 **Where.** `crates-device/rstsr-cuda/Cargo.toml` has no `publish = false`; no
 `[package.metadata.docs.rs]`; cudarc's `cuda-version-from-build-system` is always on
@@ -208,9 +244,9 @@ the plan documented, but the plan must exist before `crate-publish` runs.
 
 ### B5 — Resolved: linspace test now compares within a few ulps
 
-**Status (2026-11-29): fixed in the working tree, uncommitted.** The bitwise assertion is
-replaced by a 4-epsilon bound with exact start/endpoint checks; `regression_linspace_close`
-passes and the full hardware suite is 341/341. The analysis below is the original finding.
+**Status (2026-11-29): fixed and committed (`ad9c01b`).** The bitwise assertion is replaced
+by a 4-epsilon bound with exact start/endpoint checks; `regression_linspace_close` passes and
+the full hardware suite is 341/341. The analysis below is the original finding.
 
 **Where.** `crates-device/rstsr-cuda/tests/test_ops_wave.rs:1081-1096`; the crate docs' claim
 at `crates-device/rstsr-cuda/src/lib.rs:100` that the tests use `assert_close`/ATOL; the CPU
@@ -323,11 +359,10 @@ its doc). Also correct the two comments that assert CPU separation (CPU `creatio
 and CUDA `kernels_ops.rs:525-526`) and the `lib.rs:100` sentence if it is not accurate for
 every test.
 
-**Applied fix (2026-11-29).** `regression_linspace_close` now compares with
+**Applied fix (2026-11-29, `ad9c01b`).** `regression_linspace_close` now compares with
 `4 * eps * max(1, |x|, |y|)` for both f64 and f32, asserts the first/last elements bitwise,
 and the CPU/CUDA comments plus the `lib.rs` sentence were corrected. The test passes on the
-RTX 5070, and the full suite is 341/341. The change is uncommitted on `261021/cuda`; it must
-be committed before the PR.
+RTX 5070, and the full suite is 341/341.
 
 **If bitwise CPU↔CUDA equality is a real requirement** (it is not stated in the API docs),
 then the fix is C or a workspace-wide `-fp-contract=off`, which conflicts with the repo's
@@ -534,7 +569,7 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 - **N5 — Multi-GPU / peer access untested**: the registry is per-ordinal, but only one GPU
   was exercised. `DeviceCuda::same_device` compares ordinal+flags+order and not the stream;
   cross-device copies are not part of this audit.
-- **N6 — PR size/reviewability**: 117 files, 38k lines, plus a core API break. The user chose
+- **N6 — PR size/reviewability**: 122 files, 38k lines, plus a core API break. The user chose
   one PR; keep the commit story readable (CUDA core, matmul, cuTENSOR/einsum, facade/CI,
   core/CPU deltas) and put the scope table in the body. Upstream squash-merges, so the 11
   `DEBUG:`/`temp` subject commits are not a history blocker, but the PR description must not
@@ -542,7 +577,7 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 
 ## What is healthy (avoid over-correcting)
 
-- **Hardware suite**: 341/341 pass with the B5 fix (340/341 before); 152/152 lib tests, plus
+- **Hardware suite**: 341/341 pass after the B5 and B1 fixes; 152/152 lib tests, plus
   26 cutensor-wrapper, 23 einsum, 54 kernel, 13 device-basic, 12 pinned, and the matmul
   form/mode/naive/tiled suites.
 - **Host suite**: `rstsr-core` lib 198/198; `entry_row_cpu` 669/669; `cargo fmt --check`
@@ -550,8 +585,8 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 - **Clippy**: full workspace `--all-targets --all-features -D warnings` passes with
   `CUDARC_CUDA_VERSION=12060` on a no-`nvcc` PATH (the B2 fix).
 - **Rustdoc**: `RUSTDOCFLAGS="-D warnings" cargo doc -p rstsr-cuda --no-deps` passes;
-  `cargo doc -p rstsr --features "cuda cutensor"` passes on a machine with a toolkit (the
-  docs.rs failure is environmental, not a rustdoc warning).
+  `cargo doc -p rstsr-cuda --features "docs cutensor"` passes with `nvcc` hidden, including
+  the `cutensor_wrap` pages; the facade's exact docs.rs feature list builds without `nvcc`.
 - **Matmul argument derivation**: the cuBLAS `ld`/transpose/batch/stride derivation, beta/k=0
   guards, cuBLASLt plan cache, and the driver fallback chain are carefully written and
   tested; the review did not find a numeric bug there.
@@ -564,42 +599,44 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 
 ## Suggested path to the PR
 
-1. Fix B1 (unsafe/zeroed pinned allocation) and add the safe-API test.
-2. Fix B2 (CI env) and B3 (docs.rs feature list); confirm clippy and docs on a no-toolkit
-   container.
-3. Fix B6 (facade `faer` edge) and add the default-feature facade test.
-4. B5 is fixed in the working tree; commit it. For the deferred B4, add the one-line docs
-   correction and the refusal-pinning test if you want the PR self-documenting; otherwise put
-   it in the PR body.
-5. Decide B7 (docs.rs/release plan for the publishable crate) before the release, not
-   necessarily before the PR.
-6. Do S1/S2/S4/S5/S6/S9 in the same pass if time allows; they are the likely review
-   comments. Add the ADR-0012 `tests/README.md` (S7) and the changelog/API-break note (S3).
-7. Rebase/merge `origin/main` once more, run the hardware suite and the no-toolkit clippy,
-   then open **one** PR from the fork with the scope/absence table from `PARITY.md` and the
-   test matrix. Do not open it as a "draft with red CI"; that wastes the reviewer's first
+1. ~~Fix B1 (unsafe/zeroed pinned allocation)~~ — done in `355cb25`; pinned tests 12/12.
+2. ~~Fix B2 (CI env) and B3 (docs.rs feature list)~~ — done in `47127c8`; clippy and docs
+   pass with `nvcc` hidden.
+3. ~~Fix B6 (facade `faer` edge)~~ — done in `47127c8`; default-feature facade test 2/2.
+4. ~~Commit B5~~ — done in `ad9c01b`; full hardware suite 341/341.
+5. ~~B7 docs.rs/release plan~~ — packaging done in `50a1a08`; the release still has to bump
+   and publish core before `rstsr-cuda`, which is normal sequencing (S3).
+6. Remaining before opening: add the one-line B4 docs correction and refusal-pinning test if
+   the PR should be self-documenting; address the cheap should-fix items (S1/S2/S4/S5/S6/S9),
+   the ADR-0012 `tests/README.md` (S7), and the changelog/API-break note (S3) as time allows.
+7. Rebase/merge `origin/main` once more, run the hardware suite and no-toolkit clippy, then
+   open **one** PR from the fork with the scope/absence table from `PARITY.md` and the test
+   matrix. Do not open it as a "draft with red CI"; that wastes the reviewer's first
    impression.
 
 ## Verification log (2026-11-29)
 
 | command | result |
 |---|---|
-| `cargo test -p rstsr-cuda --features "faer cutensor" --tests --release -- --test-threads=1` (with libcutensor 2.7.0 on the test path) | 340/341 before B5; 341/341 after |
-| `... --test test_ops_wave --release regression_linspace_close` | 1/1 passes (f64 + f32) |
-| `cargo clippy -p rstsr-cuda --tests --features "faer cutensor" -- -D warnings` | 0 |
+| `cargo test -p rstsr-cuda --features "faer cutensor" --tests --release -- --test-threads=1` (libcutensor 2.7.0 on the test path) | **341/341 pass** |
+| `cargo test -p rstsr-cuda --test test_pinned --features "faer cutensor" --release` | 12/12 |
+| `cargo test -p rstsr --features "cuda backtrace row_major" --lib` (default features, libcutensor path set) | 2/2, including `DeviceFaer -> DeviceCuda -> DeviceFaer` |
+| `cargo test -p rstsr-cuda --test test_ops_wave --release regression_linspace_close` | 1/1 (f64 + f32) |
 | `cargo test -p rstsr-cuda --lib` | 152/152 |
 | `cargo test -p rstsr-core --lib --release` | 198/198 |
 | `cargo test -p rstsr-core --test entry_row_cpu --release` | 669/669 |
 | `cargo fmt --all -- --check` | 0 |
 | `PATH` without `nvcc`, `CUDARC_CUDA_VERSION=12060`, `cargo clippy --all-targets --all-features -- -D warnings` | 0 (full workspace) |
-| `PATH` without `nvcc`, no `CUDARC_CUDA_VERSION`, `cargo check -p rstsr-cuda --lib` | cudarc build-script panic |
-| `cargo test -p rstsr-cuda --doc --release` | 9 passed, 5 failed (all einsum; libcutensor absent) |
-| `cargo test -p rstsr --features "cuda backtrace row_major" --no-default-features --lib` | 1 passed, 1 failed (`test_cuda_prelude`, libcutensor absent) |
-| `cargo package -p rstsr-cuda --allow-dirty` | fails against published core 0.10.4 (13 errors; expected version skew) |
-| reduction probe on `[2, 3, 4]` | axes 0, 2, [1,2] ok; axis 1 and [0,2] `UnImplemented` (deferred) |
+| `PATH` without `nvcc`, no `CUDARC_CUDA_VERSION`, `cargo check -p rstsr-cuda --lib` | original B2 repro: cudarc build-script panic |
+| `PATH` without `nvcc`, no `CUDARC_CUDA_VERSION`, `cargo doc -p rstsr-cuda --no-deps --features "docs cutensor"` | pass; `cutensor_wrap` pages generated |
+| `PATH` without `nvcc`, facade docs.rs features (`default openblas linalg sci tblis dlpack`) | pass |
+| `cargo package -p rstsr-cuda --allow-dirty --no-verify` with `CUDARC_CUDA_VERSION=12060` | packagable; 104 files, readme included |
+| `cargo package -p rstsr-cuda --allow-dirty` (full verification) | still fails against published `rstsr-core 0.10.4` (13 errors; expected version skew, S3) |
+| `cargo test -p rstsr-cuda --doc --release` | 9 passed, 5 failed without libcutensor (S4; pre-existing, not a regression) |
+| reduction probe on `[2, 3, 4]` | axes 0, 2, [1,2] ok; axis 1 and [0,2] `UnImplemented` (B4, deferred) |
 | `linspace(-2.5, 3.7, 33)` f64 CPU vs CUDA | 13/33 bit-differ; max abs 4.44e-16; CPU fuses, CUDA = NumPy 2.4.6 33/33 |
-| same, f32 | 14/33 bit-differ; max abs 2.38e-7; f64 fails first, so the test never reaches this loop |
+| same, f32 | 14/33 bit-differ; max abs 2.38e-7 |
 | minimal `start + i*step` built `-fp-contract=off` vs `fast` | `off` = NumPy/CUDA; `fast` = CPU; 13 diffs |
 | `-a` / `allclose` / `tril` compile probes | `OpNegAPI` / `OpAllCloseAPI` / `DeviceCreationTriAPI` missing |
-| `rstsr` default features + `cuda`, `DeviceFaer -> DeviceCuda` probe | E0277 unless `rstsr-cuda/faer` is added |
-| CUDA 11.8 + `rstsr/cutensor` probe | E0432 unresolved `cutensor_wrap` |
+| `rstsr` default features + `cuda`, `DeviceFaer -> DeviceCuda` probe | fixed by `47127c8`; 2/2 facade test |
+| CUDA 11.8 + `rstsr/cutensor` probe | E0432 unresolved `cutensor_wrap` (S8) |

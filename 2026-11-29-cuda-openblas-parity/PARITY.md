@@ -1,6 +1,6 @@
 # CUDA ↔ OpenBLAS parity
 
-Pinned: `rstsr` `261021/cuda` @ `7780d50`; reference `origin/main` @ `57e07ba`.
+Pinned: `rstsr` `261021/cuda` @ `50a1a08`; reference `origin/main` @ `57e07ba`.
 Reference device: `DeviceOpenBLAS`, default features (`linalg`, `openmp`), built from the
 same checkout (so it includes `SchurAPI` and the SciPy matrix functions from #177).
 
@@ -160,8 +160,8 @@ what compiles and runs on `DeviceCuda` today; "⚠️" is defined in the note.
 |---|---|---|---|
 | `Display`, `Debug`, `format`, `to_string` | ✅ | ✅ | staged D2H copy; the full tensor is materialized on the host |
 | CPU serial ↔ CUDA `to_device` | ✅ | ✅ | |
-| `DeviceFaer` ↔ CUDA `to_device` | ✅ (same CPU) | ⚠️ | works only when `rstsr-cuda/faer` is enabled; the facade's default `faer` feature does **not** enable it (B6). A default `rstsr` + `cuda` build cannot move a `DeviceFaer` tensor to CUDA |
-| pinned host memory (`DeviceCudaPinned`, `PinnedBuffer`) | n/a | ⚠️ | CUDA-only; **safe API has uninitialized-read UB (B1)** |
+| `DeviceFaer` ↔ CUDA `to_device` | ✅ (same CPU) | ✅ | the facade `faer` feature now enables `rstsr-cuda?/faer`; default-feature facade test covers both directions |
+| pinned host memory (`DeviceCudaPinned`, `PinnedBuffer`) | n/a | ✅ | CUDA-only; uninitialized constructors (`new_f`, `with_flags_f`, `alloc_f`, `alloc`) are `unsafe`, while `zeros_f`/`full_f`/`from_vec_f` are the safe paths |
 | streams, events, `synchronize`, cross-stream ordering | n/a | ✅ | CUDA-only; see S2 for a scalar-index ordering gap |
 | runtime flags (`CudaRuntimeFlags`), per-call compute modes | n/a | ✅ | CUDA-only |
 | CUDA graphs, memory pool/allocator config | n/a | ❌ | not implemented; also not in the PR scope |
@@ -177,7 +177,7 @@ what compiles and runs on `DeviceCuda` today; "⚠️" is defined in the note.
 | casts | float→int C conversion (documented divergence) |
 | `i128`/`u128` | no `CudaDType` (no portable CUDA C type); host round-trip paths only |
 | layout | cuTENSOR `einsum`/`tensordot` always C-order; ColMajor default is ignored there (S1). Other allocation paths follow the device default order |
-| exactness | elementwise bit-identical to CPU (single IEEE op); reductions deterministic but reordered; transcendentals differ; `linspace` CPU FMA caveat (B5, fixed test) |
+| exactness | elementwise bit-identical to CPU (single IEEE op); reductions deterministic but reordered; transcendentals differ; `linspace` CPU FMA caveat (B5; test now uses a 4-epsilon bound) |
 
 ## 2. Device-trait inventory
 
@@ -291,7 +291,7 @@ helper. These have no OpenBLAS counterpart (OpenBLAS is a single CPU device).
 - Trait counts and lists: `data/trait-diff.md` (regenerate with `python3 scripts/trait_inventory.py`).
 - Compile failures: `-a` → `DeviceCuda` does not implement `OpNegAPI<f64, f64, Vec<usize>>`;
   `allclose` → `OpAllCloseAPI` not implemented; `tril` → `DeviceCreationTriAPI` not
-  implemented; default `DeviceFaer -> DeviceCuda` → `DeviceChangeAPI` not implemented unless
-  `rstsr-cuda/faer` is on.
+  implemented. `DeviceFaer -> DeviceCuda` now works through the facade's `faer` edge (B6
+  fixed); a direct `rstsr-cuda` dependency still needs its own `faer` feature.
 - Reduction geometry: hardware probe transcript in `PR-READINESS.md` §D1.
 - The test suite and environment: `README.md`.
