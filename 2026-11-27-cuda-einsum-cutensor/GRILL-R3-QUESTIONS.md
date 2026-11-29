@@ -319,3 +319,20 @@ green; commits only on your instruction, as in the wrap session; no PR.
 - (b) A new branch `261129/cuda-einsum` off `261021/cuda`.
 
 ➡️ (a), the wrap's branch.
+
+---
+
+## Resolution of round 3 (owner, on screen, 2026-11-29; agent transcription)
+
+- **Q1**: "Okay. Just note that on mode, `_with_mode` function will override the device's own flags.
+  But user can also set the device's flags, or directly set the default flags, to override mode
+  either." -> (a) flags only; the note is recorded for the day `_with_mode` entries are asked for
+  (precedence: per-call mode > device flags > default flags).
+- **Q2**: "Okay." -> (a).
+- **Q3**: "I suggest that we call tensordot with cutensor engine only. Current tensordot
+  implementation is going to be substituted." -> **neither (a) nor (b)**: no driver set, no
+  view-GEMM fallback, no pack tier; the `linalg.rs` impl is replaced by the engine-backed one.
+- **Q4-Q8, Q10, Q11**: "Okay." -> the recommendations.
+- **Q9**: "Okay but note Q3." -> the matrix without tier pinning (one engine).
+
+The frontier is empty; the decisions are consolidated in `DECISIONS.md`, the batches in `PLAN.md`.
