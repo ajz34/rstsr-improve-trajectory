@@ -1,6 +1,6 @@
 ---
 name: rstsr-blas-matrix-functions-campaign
-description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); tasks 1-4 ALL COMMITTED (not pushed): schur `5463541..62292e5`, Schur family `75448be..7f69dda`, expm `a597b1e..ae187d6`, trig/hyperbolic family `06800ee..1d43bf0` (2026-11-29); the branch carries the full SciPy matfun surface except signm / expm_frechet / expm_cond; portability: expm+trig cells identical tolerances on all four libraries (tanm/tanhm have NO 1024 cell: pole-ill-conditioned, ~100% fp shift under 1e-15 perturbation); records in 2026-11-28-blas-matrix-functions/{schur,schur-family,expm-family,trig-family}/. No PR until the owner's word."
+description: "2026-11-28 campaign: matrix functions on the BLAS devices on branch 261128/blas-matrix-functions (from main e1edfc8); tasks 1-4 ALL COMMITTED, PUSHED to ajz34 and opened as RESTGroup/rstsr#177 on 2026-11-29 (one PR, all 48 commits 5463541..67b70eb, no auto-merge): schur `5463541..62292e5`, Schur family `75448be..7f69dda`, expm `a597b1e..ae187d6`, trig/hyperbolic family `06800ee..1d43bf0` (2026-11-29); the branch carries the full SciPy matfun surface except signm / expm_frechet / expm_cond; portability: expm+trig cells identical tolerances on all four libraries (tanm/tanhm have NO 1024 cell: pole-ill-conditioned, ~100% fp shift under 1e-15 perturbation); records in 2026-11-28-blas-matrix-functions/{schur,schur-family,expm-family,trig-family}/. PR #177 awaits review and CI; signm / expm_frechet / expm_cond and sorted schur are follow-up branches."
 metadata:
   type: project
 ---
@@ -8,8 +8,10 @@ metadata:
 Task directory `2026-11-28-blas-matrix-functions/`; one grill subfolder per
 task (`schur/` done; `schur-family/` round 1 issued; `expm-family/` grill R1 issued 2026-11-29 — nine questions,
 recommendations marked; `funm/` not opened). Pre-grill record: `DISCUSSION.md` (+ addendum). Owner rules: BLAS devices only, no
-faer; **no PR until the matrix functions are implemented** — commits, pushes
-and PRs are the owner's call at each step; no rstsr edit before the word.
+faer; **no PR until the matrix functions are implemented** (superseded
+2026-11-29: PR #177 opened on the owner's word with the core surface, the
+three open entries as follow-ups) — commits, pushes and PRs are the owner's
+call at each step; no rstsr edit before the word.
 
 ## `schur` (unsorted) — COMMITTED 2026-11-28 on the owner's word (six commits `5463541..62292e5` on `261128/blas-matrix-functions`, not pushed, no PR)
 
@@ -232,3 +234,15 @@ missed (run the workspace one before committing).
 - Gotcha: in c64 test files, `asarray((vec![4.0, ...], ...))` builds an
   **f64** tensor (dtype comes from the Vec) — the c64 `batch_and_layout`
   cells silently tested f64 until the review; write `c64::new(re, im)`.
+
+## PR — 2026-11-29 (evening)
+
+On the owner's word the branch was pushed to `ajz34` and opened as
+**RESTGroup/rstsr#177** (one PR for all 48 commits `5463541..67b70eb`, no
+auto-merge, CI tracked). The owner chose one PR over a stack (the review
+fix-ups are interleaved across the commit ranges); `signm`, `expm_frechet`,
+`expm_cond` and the sorted `schur` are therefore follow-up branches (start
+from `main` after #177 merges). The owner wants PR bodies terse: Changes
+bullets one line each, nuance only under Details. PR footer format (as
+#176; not written in the skill): `PR summarized by` / `- Agent: DeepSeek
+Harness` / `- Model: glm-5.4`.
