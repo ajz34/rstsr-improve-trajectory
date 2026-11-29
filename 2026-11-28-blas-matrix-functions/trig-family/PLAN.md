@@ -6,7 +6,7 @@ driver). The `expm` batches (E2–E6) are the template; machine facts (test
 env, MKL / AOCL variables, `RSTSR_DEV=1`, `--test-threads=1`, validators via
 `~/miniconda3/envs/torch/bin/python`) are in the schur `PLAN.md`. Reference:
 SciPy `_matfuncs.py` `cosm`/`sinm`/`tanm`/`coshm`/`sinhm`/`tanhm` (the
-`expm(±iA)` compositions and `_maybe_real`).
+`expm(±iA)` compositions; `_maybe_real` is a no-op there).
 
 ## Batches
 
@@ -107,12 +107,50 @@ tests, fmt, docs), not pushed, no PR.
     unreachable in floating point (`cos(pi/2) = 6.1e-17`), and SciPy's own
     `solve` succeeds there with a huge value; the singular case is
     documented in the entries' module docs, mirroring `expm`'s error cells.
-  - No `_maybe_real`-collapse cell: the collapse is data-dependent and
-    fragile to demonstrate; the complex-input-keeps-complex divergence is
-    documented in the entry module docs and the cheat sheet.
+  - No `_maybe_real`-collapse cell: not needed. The review found that
+    `_maybe_real(A, B)` keys on `isrealobj(A)` — it never collapses a
+    *complex* input, and for a real input all six are already real — so the
+    "complex input keeps complex" behaviour is SciPy's own, not a
+    divergence. The earlier divergence wording (entries, cheat sheet, T5,
+    the c64 test headers, memory) was corrected.
   - The f64 `coshm` diagonal fixture initially had 5 entries for a `[2, 2]`
     shape; rstsr silently takes the first 4 (no size check on
     `asarray(shape)`), which masked the `[1, 1]` entry — caught by the test
     run, fixed to 4 entries.
   - Dead `fp_tanm` / `fp_tanhm` helpers (no 1024 cell left) are omitted in
     the f64 files; the c64 files keep theirs (the sym3 fingerprint).
+
+## Review follow-up (2026-11-29, same day)
+
+Three-axis review (SciPy-fidelity, standards, test adequacy) of
+`06800ee..1d43bf0`, every sub-agent finding re-checked in the main session.
+
+- **Correctness bug, inherited from `expm` and reproduced on OpenBLAS**: a
+  batched stack of `1 x 1` slices evaluated slice 0's entry for every
+  slice (`cosm` / `expm` / `coshm` of a `[3, 1, 1]` stack `2, 5, 9` → three
+  times `f(2)`; `inv`, `eigvals`, `sqrtm` on the same stack were correct).
+  Mechanism: the slice helpers trusted `f_prefer()` and handed `raw()` to
+  the kernel, but `raw()` is the whole parent storage (`as_ptr()` adds the
+  layout offset itself) and `stack_slice_at` builds slice `i ≥ 1` at a
+  nonzero offset. Size-1 layouts are trivially f-preferred; slices with
+  `n ≥ 2` come out neither F- nor C-preferred and were rescued by the
+  `to_contig_f` copy, non-tight F-preferred views by the stack conversion.
+  The batch cells compared slice 0 only, so no test could see it.
+  Fix: `matfun_slice_is_tight_at_origin` (`f_contig() && offset == 0`)
+  guards the raw fast path in `ref_impl_matfun_expm_slice_f` and
+  `ref_impl_matfun_trig_slice_f`; regression cells `[3, 1, 1]` on every
+  slice in f64 `expm`, f64 `cosm`, c64 `cosm`. `schur_prepare_f` has the
+  same `f_prefer()` guard but is rescued by its own downstream copy
+  (probed), left as is.
+- Tests: the six c64 `batch_and_layout` cells built f64 tensors from plain
+  float literals (now `c64::new` entries, the `expm` c64 precedent); the
+  c64 `sinhm` nilpotent cell was a zeros matrix asserting `sinh(0) = 0`
+  (now a real 3-chain); stale "re/im extraction" comments and "1024" headers
+  fixed.
+- Docs: `_maybe_real` divergence removed (see above); the "not consumed
+  (read-only)" sentence replaced by the `expm` wording (the walk is
+  identical); the matrix-axes sentence and the SciPy 1.18.1 singular error
+  text added to the six entries; cheat-sheet bullet aligned.
+- Kept as is (judgement): "trig"-named helpers shared with the hyperbolic
+  trio; the shared walk duplicating `expm`'s walk body (a follow-up could
+  make `expm` delegate); `fixture_5x5`'s unused `eye`.

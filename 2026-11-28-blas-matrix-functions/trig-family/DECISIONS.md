@@ -30,29 +30,31 @@ word, auto-commit per batch on `261128/blas-matrix-functions`.
 - **T4** Result dtype is always the input dtype (`type Out = Tensor<T, ..>`,
   plain, no `MatrixFunctionResult`): real in → real out for all six
   (SciPy's `.real`/`.imag` extraction), complex in → complex out.
-- **T5** One documented divergence: SciPy's `_maybe_real` may collapse a
-  *complex* input's `tanm`/`tanhm` (and `coshm`/`sinhm`) to real when the
-  imaginary part is negligible. That is data-dependent, which a static
-  `Tensor<T>` cannot express; rstsr keeps complex out for complex in,
-  always (the same choice the Schur-family grill made for `logm`).
+- **T5** Result dtype follows SciPy 1.18.1 exactly, no divergence (corrected
+  in review): `_maybe_real(A, B)` collapses only when `A` is *real*, and
+  for a real input all six are already real (`.real` / `.imag`, or `expm`
+  of a real matrix); a *complex* input is never collapsed. Real in → real
+  out, complex in → complex out is SciPy's own behaviour.
 - **T6** Bounds: `coshm`/`sinhm`/`tanhm` mirror `expm`
   (`T: BlasFloat + num::FromPrimitive`, `T::Real: num::Float`,
   `DeviceBLAS: LapackDriverAPI<T>`); `cosm`/`sinm`/`tanm` additionally
   carry `Complex<T::Real>: BlasFloat + From<T>` and
   `DeviceBLAS: LapackDriverAPI<Complex<T::Real>>` (the complex kernel
   runs for a real input too).
-- **T7** Inputs are read-only (an owned input is not consumed — both
-  `expm` evaluations read the original buffer; the stack conversion is
-  the only scratch), the accuracy channel is silent (no `errest`), and
-  there are no diagonal/triangular shortcuts beyond what `expm_kernel`
-  itself applies.
+- **T7** Inputs are read-only: no kernel writes into the input (both
+  `expm` evaluations read the original buffer, GESV copies); an in-order
+  owned input is borrowed as the stack-conversion scratch exactly as in
+  `expm` (the `Tensor` overload moves it), an out-of-order input is
+  copied. The accuracy channel is silent (no `errest`), and there are no
+  diagonal/triangular shortcuts beyond what `expm_kernel` itself applies.
 - **T8** Tests: identity oracles that port across libraries (Euler
   `expm(iA) = cosm + i·sinm` on the complex side, `cosm² + sinm² = I`,
   `coshm² − sinhm² = I`, `tanm = sinm · inv(cosm)`, `tanhm = sinhm ·
-  inv(coshm)`), entry-wise SciPy tables at sizes 1/2/3/5/10, structural
-  closed forms (diagonal input, 2x2 rotation, nilpotent), 1024
-  relative-tolerance fingerprints (`cosm` f64 + c64, `coshm` f64), the
-  batch/layout parity and zero-size cells, per the `expm` shape.
+  inv(coshm)`), the SciPy docstring 2x2 entry-wise (plus the 1x1 table on
+  c64 and the f64 `coshm` diagonal), structural closed forms (nilpotent,
+  2x2 rotation, general 5x5 identities), 1024 relative-tolerance
+  fingerprints (`cosm` f64 + c64, `coshm` f64), the batch/layout parity
+  and zero-size cells, per the `expm` shape.
 - **T9** Exports/rows: six `duplicate_item` rows in the three
   `traits_def.rs` tables, the `rstsr_traits`/`rstsr_funcs` prelude lists,
   six `blas_impl/` entry files symlinked ×5, module docs stating the

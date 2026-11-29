@@ -214,6 +214,21 @@ missed (run the workspace one before committing).
 - Gotcha: `asarray((vec, [2,2]))` with 5 entries silently takes the first
   4 (no size check) — a 5-entry diagonal fixture masked `[1,1]` and the
   closed-form cell caught it.
-- Result dtype is always the input dtype (`Tensor<T>` out, no enum); a
-  complex input NEVER collapses to real (the `_maybe_real` divergence is
-  documented in the entry module docs and the cheat sheet bullet).
+- Result dtype is always the input dtype (`Tensor<T>` out, no enum), which
+  is exactly SciPy 1.18.1's behaviour: `_maybe_real(A, B)` keys on
+  `isrealobj(A)` and never collapses a complex input; for a real input the
+  six are already real. (An earlier "divergence" claim was wrong and is
+  corrected in the entries, cheat sheet, T5 and the c64 test headers.)
+- **Gotcha (review find, fixed): `TensorView::raw()` is the whole parent
+  storage, not offset-adjusted** (`as_ptr()` adds `layout().offset()`
+  itself); `stack_slice_at` builds batch slice `i >= 1` at a nonzero
+  offset, and size-1 layouts are trivially `f_prefer()`/`f_contig()`. A
+  slice helper that hands `raw()` to a buffer kernel after only an
+  `f_prefer()` check reads slice 0 for every `1 x 1` slice of a batch
+  (n >= 2 slices are neither F- nor C-preferred and get copied by
+  `to_contig_f`). Guard with `f_contig() && offset == 0`
+  (`matfun_slice_is_tight_at_origin`). Batch test cells must check every
+  slice, not just slice 0.
+- Gotcha: in c64 test files, `asarray((vec![4.0, ...], ...))` builds an
+  **f64** tensor (dtype comes from the Vec) — the c64 `batch_and_layout`
+  cells silently tested f64 until the review; write `c64::new(re, im)`.
