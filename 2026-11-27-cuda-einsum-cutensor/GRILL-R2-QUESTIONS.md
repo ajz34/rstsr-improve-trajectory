@@ -1,5 +1,9 @@
 # Round 2 questions — cuTENSOR-backed `tensordot` / `einsum` on `DeviceCuda`
 
+> **Status (2026-11-29): never answered — superseded by `GRILL-R3-QUESTIONS.md`** (the re-grill on
+> top of `cutensor_wrap`: conjugate entries dropped, standalone cuTENSOR flags). Kept as the record
+> of what was asked.
+
 ## Background: round-1 answers as received on screen (agent transcription, 2026-11-27)
 
 - Owner declined the wave 1 / wave 2 split: **everything is designed now**; batches may order the
