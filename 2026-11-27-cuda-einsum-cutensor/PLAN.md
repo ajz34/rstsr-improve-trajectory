@@ -76,3 +76,47 @@ files fmt-clean · the facade's `test_cuda_prelude` path check once the prelude 
 Conjugate entries; `_with_mode` entries; a driver set or fallback engine for either entry; a pack
 tier; native mixed-dtype cuTENSOR rows; `contract_trinary` steps; an algorithm / JIT flag;
 environment variables; an allocator or caching for the temporaries.
+
+---
+
+## Outcome (2026-11-29)
+
+All four batches implemented and committed on `261021/cuda`: B1 `b69a302` (flags + parse; the
+repo-wide rustfmt normalization of the working tree landed separately as `47155ab`), B2 `5156818`
+(tensordot on the engine; the view-GEMM impl substituted), B3 `423239d` (einsum path engine,
+single-operand families, entries), B4 `596cd7b` (plan cache + `Plan: Send + Sync` + bench + docs).
+Gates at the tip: full suite 345 passed on hardware (cuTENSOR 2.7.0), clippy `--all-targets` 0,
+`cargo doc -D warnings` clean, fmt clean; the facade `test_cuda_prelude` pins
+`rt::cuda::einsum` / `rt::cuda::tensordot`.
+
+Bench (`benches/bench_einsum.rs`, RTX 5070 Laptop sm_120, cuTENSOR 2.7.0, median of 5):
+
+| family | dtype | shape | path | median ms |
+|---|---|---|---|---|
+| gemm | f64 | 1024^3 | einsum cached / tensordot / cuBLAS chain | 6.643 / 6.655 / 6.636 |
+| gemm | f32 | 1024^3 | einsum cached / tensordot / cuBLAS chain | 0.180 / 0.186 / 0.184 |
+| gemm | f64 | 2048^3 | einsum cached / tensordot / cuBLAS chain | 53.09 / 53.25 / 53.28 |
+| gemm | c64 | 1024^3 | einsum cached / tensordot / cuBLAS chain | 20.71 / 20.75 / 20.71 |
+| non-gemm | f64 | 64x(256,256)x(256,256) | pnk,pkm->pnm | 6.35 |
+| non-gemm | f64 | (16,16,16)^2 | abc,cbd->ad | 0.017 |
+| non-gemm | f64 | nao=32 | μi,νa,μνκλ,κj,λb->iajb | 0.876 |
+| reduce | f64 | 4096x4096 | ij->j | 0.412 (325.6 GB/s) |
+| host-cost | f64 | 64^3 | cold plan / warm cache hit | 249 us / 28 us |
+
+Acceptance D13 met: every GEMM cell is within 0.3 % of the cuBLAS chain (bound: 10 %). The f64
+cells sit at the laptop card's throttled FP64 rate (~0.3 TFLOP/s), which is why the relative
+placement matters, not the absolute numbers.
+
+Implementation notes (deltas from the plan text):
+- The engine's attempts route through the plan cache from B2 on (not only the last batch): the
+  one-shot wrap entries remain the wrap's public API, but einsum/tensordot execute through cached
+  plans from the first batch that needed them — simpler than switching later and identical in
+  results.
+- Negative strides turned out unreachable: rstsr's `Layout::new` validates strides
+  non-negative, so no operand can arrive needing a flip; the wrap refuses one anyway (defense in
+  depth) and `OperandPlan::needs_copy` was dropped as dead.
+- opt-einsum-path rejects an output label occurring in no input (as the parser's own rule) — the
+  NumPy-only broadcast-up form `i->ij` is therefore not served, matching tblis; documented in the
+  module doc and pinned by a refusal test.
+- The path's per-step terms and operand indices are both ascending, and the removal bookkeeping
+  removes right-to-left then reverses — pinned by the path unit tests.

@@ -193,3 +193,24 @@ crate green; commits only on the owner's instruction, as in the wrap session; no
 
 > owner (R1): no wave 1 / wave 2 split — everything is designed now; batches order the
 > implementation, not the scope.
+
+
+---
+
+## Execution record (2026-11-29, agent-authored)
+
+All decisions implemented as written (verdicts D1-D14 in the review record, `REVIEW.md`), with
+these small settled deltas:
+
+- **D4 strict retry**: resolved through the executor's ladder exactly as written (resolved
+  descriptor, then strict when they differ, then the stride-0 materialization).
+- **D10 plan cache**: the key carries (family, dtype, operand extent / stride / mode facts,
+  output facts, descriptor address, workspace budget); descriptors declared at
+  `size_of::<T>()` alignment; capped at 256 with a clear on overflow; `Plan` is `Send + Sync`
+  (read-only execute) with the four-thread shared-plan hardware test. The cache serves
+  einsum/tensordot from B2 on (see PLAN.md's outcome notes).
+- **D12 tests**: the oracle is the test-local naive einsum (host loops over the parsed
+  subscripts with diagonal, broadcast and implicit-output support) on the f64/c64-quantized
+  operand data; the reduced-precision dtypes compare at their own accumulation tolerance.
+- **Addendum**: no driver tiers exist (D1); the plan text's `tensordot_drivers` flag and pack
+  tier were never built, per the owner's round-3 answer.
