@@ -6,8 +6,9 @@ audit. **No PR was opened, pushed, or created.**
 
 ## Recommendation
 
-**Do not open the upstream PR yet.** Fix B1-B6 first; decide B7 (release) before the first
-release that includes the crate. After that, one PR is defensible: the CUDA crate is large but
+**Do not open the upstream PR yet.** Fix B1-B3, B5, and B6 first; B4 is deferred by owner
+(known limitation to disclose); decide B7 (release) before the first release that includes
+the crate. After that, one PR is defensible: the CUDA crate is large but
 coherent, 340/341 hardware tests pass, and the host-side argument/plan logic is careful. The
 current state would land a red required CI job, a red docs.rs page, a safe-API UB hole, and a
 red hardware test on the maintainer's own GPU.
@@ -119,52 +120,14 @@ that selects an explicit cudarc version (e.g. `cudarc/cuda-12060`) and point doc
 that also needs a docs.rs metadata entry for `rstsr-cuda`. Do not ship a docs.rs config that
 is known to fail.
 
-### B4 — Rank-3 middle-axis reductions are refused; docs claim axes work
-
-**Where.** `crates-device/rstsr-cuda/src/kernels/reduce_plan.rs:270` (contracted part) and
-`:315` (output part); docs at `crates-device/rstsr-cuda/src/lib.rs:49`.
-
-**What.** The reduction planner needs the output part to be one row-major run in shape order.
-For a C-contiguous `[2, 3, 4]` tensor, reducing axis 1 produces `[2, 4]` with strides
-`[12, 1]`; `output_step` returns `None` and the call fails. Hardware transcript (release
-build, probe `[2, 3, 4]` from `arange`):
-
-```
-sum axes [0]    -> ok shape [3, 4]
-sum axes [1]    -> ERR  output part is not a row-major run in shape order
-                        (shape [2, 4], strides [12, 1])
-sum axes [2]    -> ok shape [2, 3]
-sum axes [0, 2] -> ERR  contracted part is not one contiguous block
-sum axes [1, 2] -> ok shape [2]
-mean axes [1]   -> ERR  (same as sum)
-mean axes [0, 2] -> ERR
-```
-
-The same plan backs `prod`, `min`, `max`, `var`, `std`, `l2_norm`, and the arg reductions;
-they inherit the refusal. `sum(axis=1)` is bread-and-butter array code, not an exotic layout.
-The docs say reductions work "all + axes", and the "Absent, and why" list does not mention
-this. The `[0, 2]` refusal is pinned by a unit test; the middle-axis refusal is not.
-
-**Why it blocks.** Under the agreed bar ("partial but honest"), a documented limitation is
-acceptable. The current state is neither complete nor documented: users hit an
-`UnImplemented` on an ordinary call after reading that axes are supported.
-
-**Fix.** Either:
-- implement the missing geometry: stage/pack the output (or the contracted part) into a
-  contiguous scratch buffer, reduce, then scatter back; or
-- document the constraint precisely (which axis patterns are supported), add it to the
-  absent list, add a test pinning the refusal for `sum(axis=1)`, and put the limitation in
-  the PR body. The first is better; the second is acceptable for the first PR if the
-  maintainer agrees.
-
-Also update the `lib.rs` coverage row: "all + axes" is false as written.
-
 ### B5 — Red hardware test: `regression_linspace_bitwise`
 
-**Where.** `crates-device/rstsr-cuda/tests/test_ops_wave.rs:1081-1096`; the docs' claim at
-`crates-device/rstsr-cuda/src/lib.rs:100` that the tests use `assert_close`/ATOL.
+**Where.** `crates-device/rstsr-cuda/tests/test_ops_wave.rs:1081-1096`; the crate docs' claim
+at `crates-device/rstsr-cuda/src/lib.rs:100` that the tests use `assert_close`/ATOL; the CPU
+implementation's comment at `rstsr-core/src/device_cpu_serial/creation.rs:112-115`; the CUDA
+kernel comment at `crates-device/rstsr-cuda/src/kernels_ops.rs:525-526`.
 
-**What.** On this machine:
+**What fails.** The only red test in the 341-test hardware suite:
 
 ```
 $ cargo test -p rstsr-cuda --features "faer cutensor" \
@@ -175,24 +138,104 @@ linspace f64 (-2.5, 3.7, 33)
 test result: FAILED. 0 passed; 1 failed
 ```
 
-The test compares the CUDA `linspace` with the CPU `linspace` **bitwise** for
-`(-2.5, 3.7, 33)`. The repo's checked-in `.cargo/config.toml` sets
-`-C llvm-args=-fp-contract=fast`, so the CPU computes `start + i*step` as an FMA; the CUDA
-kernel uses `__dadd_rn(start, __dmul_rn(step, i))` (separate rounding) and matches NumPy.
-13 of the 33 elements differ; compiling the CPU reference with `-fp-contract=off` makes the
-two bit-identical, confirming the cause is the test oracle, not the CUDA kernel.
+The test computes `rt::linspace((s, e, n, &DeviceCuda))` and
+`rt::linspace((s, e, n, &DeviceCpuSerial))` and asserts that every pair is bitwise equal
+(`x.to_bits() == y.to_bits()`). The first two f64 triples pass; the third f64 triple
+`(-2.5, 3.7, 33)` fails, so the f32 loop never runs in this test. Running the f32 cases
+separately shows that the first two match and the third also differs (14/33, max abs
+`2.38e-7`), so fixing only the f64 assertion would just move the failure.
 
-This is the only failure in the 341-test hardware suite (340 pass). It is still red, and the
-crate docs say tests compare with a tolerance. The test's name and doc comment claim a
-bitwise guarantee that the repository's own flags invalidate.
+**The arithmetic.** `linspace` computes one step on the host,
+`d = (stop - start) / (n - 1)` (`0x3fc8cccccccccccd` here), then one multiply-add per
+element, `x_i = start + i*d`. There are two roundings in the separate form:
 
-**Fix.** Do not assert bitwise equality against a CPU result whose FP contraction is a build
-flag. Either compare with a tight tolerance/ULP bound, compare against a non-fused reference
-(e.g. compute the expected values with `f64::mul_add` disabled or a precomputed NumPy table),
-or remove the bitwise claim and the test. If a bitwise CPU comparison is important, make the
-CPU reference explicit in the test (a small serial loop with separate operations) rather than
-calling `rt::linspace` with whatever flags the build uses. Update the "tests use a tolerance"
-sentence so it is true for every test.
+```
+separate:  x_i = round(round(i*d) + start)
+fused:     x_i = round(i*d + start)        // one rounding, FMA
+```
+
+Both are valid IEEE-754 evaluations of the same expression. The difference is bounded by
+roughly one ulp of the intermediate product (about 1e-16 here), so it is a last-bit
+difference in absolute terms. When cancellation makes the result tiny, that same absolute
+difference is many ulps of the small result (index 13 below), but it is still ~1e-16.
+The repository's checked-in `.cargo/config.toml` sets
+`-C llvm-args=-fp-contract=fast` (and `-C target-cpu=native`, so FMA is available), which
+permits LLVM to contract the CPU expression into `vfmadd...`. The CUDA kernel deliberately
+does **not** contract: it emits `__dadd_rn(start, __dmul_rn(step, i))`
+(`kernels_ops.rs:506`, `:525-528`), the two-rounding form.
+
+**The actual numbers.** I extracted the 33 bit patterns from three paths for
+`(-2.5, 3.7, 33)`:
+
+| path | result |
+|---|---|
+| CUDA `rt::linspace` (read back) | 33/33 bit-equal to NumPy 2.4.6 |
+| NumPy `np.linspace` | reference |
+| CPU `rt::linspace` in the test build (`-fp-contract=fast`, `cuda` feature on) | 13/33 differ from CUDA (f64) |
+| CPU f32 `rt::linspace`, same build | 14/33 differ (max abs `2.38e-7`); the other two f32 triples match |
+
+The 13 differing positions are 9, 12, 13, 14, 15, 17, 18, 19, 21, 23, 26, 28, 31. Most are
+1-4 ulp; the largest absolute difference is `4.44e-16` (at index 21/26/28/31). Index 13 is
+the apparent outlier:
+
+```
+i=9   CPU bfe8333333333333   CUDA bfe8333333333332   1 ulp   1.11e-16
+i=13  CPU 3f93333333333348   CUDA 3f93333333333380   56 ulp  1.94e-16  (x ~ 0.01875)
+i=31  CPU 400c0ccccccccccd   CUDA 400c0cccccccccce   1 ulp   4.44e-16
+```
+
+Index 13 is *not* a bigger error in absolute terms: near zero the exponent is small, so an
+absolute error of ~2e-16 is many ulps of the tiny result. The ULP count is the wrong figure
+of merit there; the absolute error is still at the 1e-16 scale. The endpoint is overwritten
+with `stop` exactly on both paths, so index 32 is identical.
+
+**Why the CPU can contract even though this is generic code.** The CPU `linspace_impl` is
+generic over `T: ComplexFloat`; LLVM contracts after monomorphization/inlining when the
+multiply and add end up in one basic block. Whether it does is sensitive to inlining and
+feature/codegen context: a minimal standalone build of the same expression can round
+separately, while the actual test binary (with `cuda` in the feature graph) contracts. That is
+precisely why a bitwise assertion against a CPU oracle is not a stable contract — the oracle's
+rounding depends on compiler flags and inlining, not on the device.
+
+**Why the CUDA side is not the bug.** It matches NumPy bit-for-bit on all 33 values; the
+explicit non-contracted intrinsics are there to guarantee that. The CPU comment says
+"bit-identical to NumPy for float64", which is false in this build: the CPU is the side that
+leaves NumPy's rounding, and the CUDA side is the one that matches it. The test chose the CPU
+as the oracle and then demanded a property the CPU does not have under the repository's own
+flags.
+
+**Options.**
+
+| option | change | trade-off |
+|---|---|---|
+| **A (recommended)** compare with a tight epsilon bound | replace `to_bits` with `assert!((x-y).abs() <= 4.0 * f64::EPSILON * x.abs().max(y.abs()).max(1.0))` (and the f32 analogue); keep an exact endpoint assertion | small, robust, matches the crate's stated "compare with a tolerance" policy; no production change |
+| **B** compare CUDA to a precomputed NumPy bit table | store the 33 expected `u64`s (or the three cases) in the test | exact oracle for CUDA, independent of CPU flags; more verbose and tied to NumPy's `linspace` implementation |
+| **C** force the CPU `linspace` to round separately | use `#[inline(never)]` multiply/add helpers (or `black_box`) in `linspace_impl` | makes the current test pass and the CPU comment true for these flags; adds a codegen barrier to a creation path and does not protect against a user's `-ffast-math`; not worth it for this test |
+| **D** drop the test / ignore it | remove the bitwise claim | loses coverage of the endpoint and shape logic; not recommended |
+
+I recommend **A**. It keeps the CUDA kernel untouched, tests the real contract (same formula,
+endpoint exact, agreement within a few ulps), and makes the suite match the docs. Patch sketch
+for the test:
+
+```rust
+let close = |a: &[f64], b: &[f64]| {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| {
+            x.to_bits() == y.to_bits()
+                || (x - y).abs() <= 4.0 * f64::EPSILON * x.abs().max(y.abs()).max(1.0)
+        })
+};
+```
+
+Use the `f32` analogue for the second loop, assert `g[n-1].to_bits() == e.to_bits()` for the
+endpoint, and rename the test/comment from "bitwise" to "close" (or keep the name and change
+its doc). Also correct the two comments that assert CPU separation (CPU `creation.rs:112-115`
+and CUDA `kernels_ops.rs:525-526`) and the `lib.rs:100` sentence if it is not accurate for
+every test.
+
+**If bitwise CPU↔CUDA equality is a real requirement** (it is not stated in the API docs),
+then the fix is C or a workspace-wide `-fp-contract=off`, which conflicts with the repo's
+performance policy; that is a separate decision, not a blocker for this PR.
 
 ### B6 — Default `rstsr` features + `cuda` cannot transfer from `DeviceFaer`
 
@@ -277,6 +320,38 @@ the plan documented, but the plan must exist before `crate-publish` runs.
   docs/release story; that is a product decision, not a code fix.
 - Add a `README.md`/`readme = "README.md"` to `rstsr-cuda` while touching the manifest; the
   crates.io page is currently bare.
+
+## Deferred by owner
+
+### D1 — Rank-3 middle-axis reductions (was B4)
+
+**Owner decision (2026-11-29): defer the implementation; not a merge blocker for this PR.**
+
+The evidence is unchanged. The reduction planner needs the output part to be one row-major
+run in shape order (`kernels/reduce_plan.rs:315`); for a C-contiguous `[2, 3, 4]` tensor,
+`sum_axes(1)` produces `[2, 4]` with strides `[12, 1]` and fails:
+
+```
+sum axes [0]     -> ok shape [3, 4]
+sum axes [1]     -> ERR output part is not a row-major run (shape [2, 4], strides [12, 1])
+sum axes [2]     -> ok shape [2, 3]
+sum axes [0, 2]  -> ERR contracted part is not one contiguous block
+sum axes [1, 2]  -> ok shape [2]
+```
+
+The same plan backs `prod`, `min`, `max`, `var`, `std`, `l2_norm`, and the arg reductions.
+Trailing/leading axis patterns work; a middle axis does not. The `[0, 2]` refusal is pinned
+by a unit test; the middle-axis refusal is not.
+
+Implementation (stage/pack the output or contracted part) is deferred. The minimum honesty
+work remains — ideally as a small follow-up in the same PR, not as a blocker:
+- correct the `lib.rs:49` "all + axes" row and add this to the "Absent, and why" list;
+- add a test pinning the `sum(axis=1)` refusal (so the limitation cannot silently change);
+- state the limitation in the PR body.
+
+If even that is out of scope, the PR body must still name the unsupported geometry; otherwise
+the "partial but honest" bar is not met. No implementation work is required for the PR to
+proceed.
 
 ## Should-fix
 
@@ -481,8 +556,8 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 2. Fix B2 (CI env) and B3 (docs.rs feature list); confirm clippy and docs on a no-toolkit
    container.
 3. Fix B6 (facade `faer` edge) and add the default-feature facade test.
-4. Fix B5 (linspace test) and B4 (reduction geometry or a precise documented/tested
-   limitation).
+4. Fix B5 (linspace test). For the deferred B4, add the one-line docs correction and the
+   refusal-pinning test if you want the PR self-documenting; otherwise put it in the PR body.
 5. Decide B7 (docs.rs/release plan for the publishable crate) before the release, not
    necessarily before the PR.
 6. Do S1/S2/S4/S5/S6/S9 in the same pass if time allows; they are the likely review
@@ -506,7 +581,10 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 | `cargo test -p rstsr-cuda --doc --release` | 9 passed, 5 failed (all einsum; libcutensor absent) |
 | `cargo test -p rstsr --features "cuda backtrace row_major" --no-default-features --lib` | 1 passed, 1 failed (`test_cuda_prelude`, libcutensor absent) |
 | `cargo package -p rstsr-cuda --allow-dirty` | fails against published core 0.10.4 (13 errors; expected version skew) |
-| reduction probe on `[2, 3, 4]` | axes 0, 2, [1,2] ok; axis 1 and [0,2] `UnImplemented` |
+| reduction probe on `[2, 3, 4]` | axes 0, 2, [1,2] ok; axis 1 and [0,2] `UnImplemented` (deferred) |
+| `linspace(-2.5, 3.7, 33)` f64 CPU vs CUDA | 13/33 bit-differ; max abs 4.44e-16; CPU fuses, CUDA = NumPy 2.4.6 33/33 |
+| same, f32 | 14/33 bit-differ; max abs 2.38e-7; f64 fails first, so the test never reaches this loop |
+| minimal `start + i*step` built `-fp-contract=off` vs `fast` | `off` = NumPy/CUDA; `fast` = CPU; 13 diffs |
 | `-a` / `allclose` / `tril` compile probes | `OpNegAPI` / `OpAllCloseAPI` / `DeviceCreationTriAPI` missing |
 | `rstsr` default features + `cuda`, `DeviceFaer -> DeviceCuda` probe | E0277 unless `rstsr-cuda/faer` is added |
 | CUDA 11.8 + `rstsr/cutensor` probe | E0432 unresolved `cutensor_wrap` |

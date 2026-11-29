@@ -87,9 +87,9 @@ what compiles and runs on `DeviceCuda` today; "⚠️" is defined in the note.
 | `allclose` | ✅ | ❌ | `OpAllCloseAPI` absent; the crate justifies it by `allclose_axes` being unimplemented on CPU, but plain `allclose` is available on CPU/OpenBLAS |
 | `reduce_custom` | ✅ | ❌ | host closure; impossible by design |
 
-> **Known reduction-geometry hole (B4).** The reduction planner requires the *output* part
-> of the layout to be one row-major run in shape order. For a C-contiguous `[2, 3, 4]`
-> tensor, `sum_axes(1)` leaves output shape `[2, 4]`, strides `[12, 1]`; `output_step`
+> **Known reduction-geometry limitation (B4, deferred by owner).** The reduction planner
+> requires the *output* part of the layout to be one row-major run in shape order. For a
+> C-contiguous `[2, 3, 4]` tensor, `sum_axes(1)` leaves output shape `[2, 4]`, strides `[12, 1]`; `output_step`
 > returns `None` and the call fails with
 > `UnImplemented("cuda reduce: output part is not a row-major run in shape order ...")`
 > (`kernels/reduce_plan.rs:315`). The same applies to `mean`, `prod`, `min`, `max`, `var`,
@@ -107,9 +107,8 @@ what compiles and runs on `DeviceCuda` today; "⚠️" is defined in the note.
 > Trailing-axis and leading-axis reductions work; a middle axis does not. The crate docs
 > say "sum/... (+ dtype variants) ... (raveled, all + axes)" and the absent list does not
 > mention this. The `[0, 2]` refusal is pinned by a unit test; the middle-axis refusal is
-> not. Either implement a staged/packed output, or document the constraint and add a test
-> pinning the refusal (and put it in the PR body). This is the single most important
-> functional gap for everyday array code.
+> not. Implementation is deferred out of this PR (owner decision, 2026-11-29); the limitation
+> must still be listed in the PR body / crate absent list and pinned by a test.
 
 ### Linear algebra
 
@@ -294,5 +293,5 @@ helper. These have no OpenBLAS counterpart (OpenBLAS is a single CPU device).
   `allclose` → `OpAllCloseAPI` not implemented; `tril` → `DeviceCreationTriAPI` not
   implemented; default `DeviceFaer -> DeviceCuda` → `DeviceChangeAPI` not implemented unless
   `rstsr-cuda/faer` is on.
-- Reduction geometry: hardware probe transcript in `PR-READINESS.md` §B4.
+- Reduction geometry: hardware probe transcript in `PR-READINESS.md` §D1.
 - The test suite and environment: `README.md`.

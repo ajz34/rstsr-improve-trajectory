@@ -21,28 +21,29 @@ a CI workflow, and several core/CPU changes. This directory asks two things:
 
 **Not yet as-is.** The branch is substantial and much of it is careful (the host-side
 kernel-plan tests, the cuBLAS argument derivation, the cross-stream publication model, and
-the cuTENSOR RAII layer all hold up under review). But it has seven blockers (six merge, one release) and
+the cuTENSOR RAII layer all hold up under review). But it has six blockers (five merge, one release), plus one deferred limitation, and
 a set of should-fix gaps. The blockers are not "polish"; three are red CI/release paths, one is
-undefined behavior in a safe public API, one is a red hardware test, one breaks the default
-`rstsr` + `cuda` feature combination, and one is a common reduction that is refused while the
-crate docs claim it works.
+undefined behavior in a safe public API, one is a red hardware test, and one breaks the default
+`rstsr` + `cuda` feature combination.
 
 | id | blocker | evidence | fix size |
 |---|---|---|---|
 | B1 | Pinned host `alloc` returns uninitialized memory that safe accessors read as `T` | `pinned/buffer.rs:44-71`, `:139-180`; `pinned/device.rs:59-66` | small (zero-fill or `unsafe`/`MaybeUninit`) |
 | B2 | Upstream `clippy.yml` cannot build the workspace (cudarc panics without `nvcc`) | `.github/workflows/clippy.yml:26`; cudarc probe | one env line |
 | B3 | `rstsr` docs.rs build now enables `cuda`/`cutensor` and fails without a toolkit | `rstsr/Cargo.toml:102`; cudarc panic | one line (drop both features) |
-| B4 | Rank-3 middle-axis reductions (`sum(axis=1)`, `mean`, `min`, ...) are refused, but docs say reductions work on axes and the absent list omits this | hardware probe: `reduce_plan.rs:315`; `lib.rs:49` | document + test now; implementation is a real change |
 | B5 | `regression_linspace_bitwise` is red under the repo's checked-in `-fp-contract=fast`; the crate docs claim tests use a tolerance | `test_ops_wave.rs:1083-1096`; `lib.rs:100` | small (test/reference) |
 | B6 | Default `rstsr` features (`faer`) + `cuda` cannot move a `DeviceFaer` tensor to `DeviceCuda`; the facade's `faer` feature does not enable `rstsr-cuda?/faer` | compile probe; `rstsr/Cargo.toml:43` | one line |
 | B7 | The crate is publishable but `cargo publish` verification builds cudarc on a fresh no-CUDA runner: cudarc panics, and docs.rs for `rstsr-cuda` fails too | `cargo package`/cudarc probe; no `publish=false`; no docs.rs metadata | release decision (pin a cudarc version feature for docs or set the release env) |
 
-`B7` is a release blocker rather than a merge blocker; `B1`-`B6` are merge blockers. The
-branch is not pushed to the fork either: local `261021/cuda` is 34 commits ahead of
+`B7` is a release blocker; `B1`-`B3`, `B5`, and `B6` are the five merge blockers. `B4`
+(rank-3 middle-axis reductions) is **deferred by owner decision** on 2026-11-29: the
+implementation is out of this PR, but the limitation must still be disclosed (and ideally
+pinned by a test). The branch is not pushed to the fork either: local `261021/cuda` is 34 commits ahead of
 `ajz34/261021/cuda` @ `e80cf67`, and no upstream PR exists.
 
 The full blocker/should-fix/note list, with exact commands and logs, is in
-[PR-READINESS.md](PR-READINESS.md). The parity tables are in [PARITY.md](PARITY.md).
+[PR-READINESS.md](PR-READINESS.md); B4 is under "Deferred by owner" there. The parity tables
+are in [PARITY.md](PARITY.md).
 
 ## Deliverables
 
