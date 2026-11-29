@@ -1,0 +1,20 @@
+cuTENSOR runtime version 20700 (decoded 2.7.0); compiled against cudart 13010; cudart now 13020
+GPU: NVIDIA GeForce RTX 5070 Laptop GPU, sm_120, 36 SMs
+workspace: 4194304 B; all extents <= 64 except A8 (1e6)
+[D7x] DIFFERS  create=SUCCESS plan=CUTENSOR_STATUS_INTERNAL_ERROR (not executable)  -- extent-mismatched contraction (k=3 in A, 4 in B) pushed as far as possible without validation (own process)
+[D7x-after] ok  maxabs=4.441e-16  -- valid ij,jk->ij on the same handle after the rejected plan
+[D7g-exec] info  maxabs_vs_A[14i]=0.000e+00 maxabs_vs_A[7i]=1.261e+00 maxabs_vs_A[i]=9.176e-01  -- executed permutation A modes [i,i] strides (7,7) -> D [i]: result equals A[14 i] (the true diagonal) (own process)
+
+### E robustness
+after DIFFERS at D7x: next valid case D7x-after -> ok
+E result: every valid case that followed an error or an invalid probe passed on the same handle
+summary: 1 ok, 0 FAIL, 0 ERR, 1 DIFFERS, 1 info
+allocations: max single 4194304 B, total 4198120 B (incl. 4194304 B workspace)
+
+### markdown table
+
+| check | verdict | max abs error / status | note |
+|---|---|---|---|
+| D7x | DIFFERS | create=SUCCESS plan=CUTENSOR_STATUS_INTERNAL_ERROR (not executable) | extent-mismatched contraction (k=3 in A, 4 in B) pushed as far as possible without validation (own process) |
+| D7x-after | ok | maxabs=4.441e-16 | valid ij,jk->ij on the same handle after the rejected plan |
+| D7g-exec | info | maxabs_vs_A[14i]=0.000e+00 maxabs_vs_A[7i]=1.261e+00 maxabs_vs_A[i]=9.176e-01 | executed permutation A modes [i,i] strides (7,7) -> D [i]: result equals A[14 i] (the true diagonal) (own process) |

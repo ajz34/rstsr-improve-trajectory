@@ -66,3 +66,34 @@ GEMM rate (0.31-0.35 TFLOP/s) and need their 32-36 MiB workspace.
 Loading fact for the Rust side: cudarc's candidate names (`libcutensor.so`, `libcutensor64*.so`,
 `libcutensor.so.{13,12,11,10,9,1}`) do not include the pip package's `libcutensor.so.2`, so a
 `libcutensor.so` symlink in a directory on `LD_LIBRARY_PATH` is required locally.
+
+## Probe 2 (2026-11-27, record completed 2026-11-29): reductions, permutations, contraction semantics
+
+`probe2/PROBE2-REPORT.md` (cuTENSOR 2.7.0, RTX 5070 Laptop sm_120, CUDA 13.2; `results/main.log`
+42 ok / 1 FAIL / 1 ERR / 5 DIFFERS / 1 info, `results/null.log`, `results/d7x.log`).
+
+Correct, against host oracles: reductions with arbitrary input strides and into strided outputs
+(nothing written outside the view), rank-0 output (`numModes = 0`, nullptr arrays), `opA = CONJ` in
+a reduction, permutations (identity = strided copy, broadcast by an omitted extent-1 mode, strided
+and column-major destinations), diagonal-by-view (`ii->i`, `iij->j`, `iij->ij`, `iij,jk->ik`),
+Hadamard / outer / A-only-label contractions, `beta = 0` with C a NaN buffer and with C = D (C is
+not read), in-place accumulate (`beta = 1`, C = D), complex `alpha`, alignment 8 declared on
+256-aligned pointers.
+
+Consequences for the einsum executor:
+- **C must be a valid pointer even at `beta = 0`** (`nullptr` -> `INVALID_VALUE` at
+  `cutensorContract` / `cutensorReduce`; NaN-filled C is fine): pass the output pointer as C —
+  exactly the wrapper's `c = None` (C is D).
+- **An extent mismatch in a contraction is never rejected at create**: `INTERNAL_ERROR` at the
+  workspace estimate and at plan creation -> not executable (reduction / permutation:
+  `INVALID_VALUE` only at plan). The executor's own extent check (the opt-einsum-path parser's)
+  is the gate; the wrapper's check is the second line.
+- **A duplicate label `[i, i]` is accepted silently** and reads a sum-of-strides diagonal
+  (undocumented): repeated subscripts go through an explicit diagonal view, never the label.
+- An output label present in no input is `INVALID_VALUE` at create only when its extent is > 1;
+  an extent-1 label omitted from an input descriptor is accepted with any positive stride.
+- Every valid call after an error passed on the same handle.
+- Numerics: the GPU f64 sum of 1e6 values is 5 ulp from a long-double reference; a sequential
+  host double sum is 52 ulp off.
+- Build gotcha: the probe binary's `NEEDED` entry is the SONAME, so `libcutensor.so.2` must be
+  resolvable at run time, not only `libcutensor.so`.

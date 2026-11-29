@@ -1,0 +1,196 @@
+cuTENSOR runtime version 20700 (decoded 2.7.0); compiled against cudart 13010; cudart now 13020
+GPU: NVIDIA GeForce RTX 5070 Laptop GPU, sm_120, 36 SMs
+workspace: 4194304 B; all extents <= 64 except A8 (1e6)
+[A1] ok  maxabs=8.882e-16 ws=131072/131072B  -- ij->j; A 7x13 every-2nd-row slice stride (26,1); D contig (13)
+[A2] ok  maxabs=8.882e-16 ws=131072/131072B  -- ij->i (trailing mode reduced); A 7x13 slice stride (26,1); D contig (7)
+[A3] ok  maxabs=1.776e-15 ws=131072/131072B  -- ijk->k (two modes reduced); A 5x7x13 slice stride (182,13,1); D contig (13)
+[A4] ok  maxabs=0.000e+00 ws=131072/131072B  -- ijk->ki; D contiguous as (13,5), modeD=[k,i]
+[A5a] ok  maxabs=3.553e-15 ws=131072/131072B  -- ij-> full reduction; rank-0 D (numModes=0, nullptr extent/stride/mode arrays)
+[A6] ok  maxabs=4.578e-16 ws=131072/131072B  -- ij->j c64 with opA=CONJ; D = sum_i conj(A[i,j])
+[A7] ok  maxabs=0.000e+00 ws=131072/131072B  -- A allocated (1,13) described with modes [j] only; reduction is trivial (nothing reduced)
+[A8] info  rel(gpu,hostSeq)=8.529e-15 rel(gpu,hostLD)=9.506e-16 rel(hostSeq,hostLD)=9.480e-15 abs(gpu-hostLD)/sum|x|=5.957e-19 abs(hostSeq-hostLD)/sum|x|=5.940e-18 err_in_ulp(gpu,hostSeq)=5.000e+00,5.200e+01  -- f64 sum of 1e6 uniform[-1,1) values; gpu=-313.2420952529672 hostSeq=-313.24209525296453 hostLD(long double)=-313.24209525296750134; rank-0 D=yes
+[B1] ok  maxabs=0.000e+00  -- ij->ji; A 7x13 slice stride (26,1); D contig (13,7)
+[B2] ok  maxabs=0.000e+00  -- ijk->kij (task wrote 'kia'; read as the 3-way permute); A 5x7x13 slice; D contig (13,5,7)
+[B3] ok  maxabs=0.000e+00  -- i->ij broadcast by omitted mode; D contig (7,13)
+[B4] ok  maxabs=0.000e+00  -- ij->ij identity permutation (strided copy); allowed?
+[B5] ok  maxabs=0.000e+00  -- ij->ji c64 with opA=CONJ; D contig (13,7)
+[B6] ok  maxabs=0.000e+00  -- ij->ji with D a strided view: every 2nd row of a (14,13) buffer, modeD=[j,i] strides (1,26) untouched_ok=yes
+[B7a] ok  maxabs=0.000e+00  -- A allocated (1,13) described with modes [j]; D modes [j]: trivial copy
+[B7b] ok  maxabs=0.000e+00  -- A allocated (7,1) described with modes [i]; D modes [i,j] (7,13): real broadcast
+[B6b] ok  maxabs=2.220e-16 ws=131072/131072B  -- (extra) reduction ij->i into D with stride 2 (every 2nd element of a 14-buffer) untouched_ok=yes
+[B6c] ok  maxabs=8.882e-16  -- (extra) contraction into D strides (10,1): every 2nd row of a (14,5) buffer untouched_ok=yes
+[B6d] ok  maxabs=6.661e-16  -- (extra) contraction ij,jk->ki into D modes [k,i] strides (1,10) in a (14,5) buffer untouched_ok=yes
+[B6e] ok  maxabs=0.000e+00  -- (extra) identity permutation into D strides (26,1): every 2nd row of a (14,13) buffer untouched_ok=yes
+[B6f] ok  maxabs=0.000e+00  -- (extra) permutation ij->ji into a column-major (interleaved, no gaps) D: strides (7,1) untouched_ok=yes
+[C1] ok  maxabs=0.000e+00  -- ii->i diagonal view: A (13,13) row-major, view extent 13 stride 14; D contig (13)
+[C2] ok  maxabs=2.220e-16 ws=131072/131072B  -- iij->j: diagonal view (13,5) strides (70,1) of a (13,13,5) tensor, reduce i; D (5)
+[C3] ok  maxabs=0.000e+00  -- iij->ij: diagonal view (13,5) strides (70,1) copied into contig D (13,5)
+[C4] ok  maxabs=8.882e-16  -- iij,jk->ik: diag view (13,5) strides (70,1) x (5,11); D (13,11); alpha=1.5 beta=0
+[D1] ok  maxabs=1.110e-15  -- ij,jk->ik beta=0; C = separate NaN-filled buffer, D pre-filled NaN: is C read? (alpha=1.5) untouched_ok=yes
+[D1c] ok  maxabs=1.110e-15  -- beta=0 with C = D (same NaN-filled buffer): is D-as-C read? (extra) untouched_ok=yes
+[D2] ok  maxabs=8.882e-16  -- in-place accumulate D = C (same buffer), beta=1: D += 1.5*A@B
+[D3] ok  maxabs=1.776e-15 ws=131072/131072B  -- ij,jk->k: mode i appears only in A (contracted); D (5); alpha=1.5
+[D4a] ok  maxabs=2.220e-16  -- ij,ij->ij Hadamard (zero contracted modes); alpha=1.5
+[D4b] ok  maxabs=1.110e-16  -- ij,k->ikj outer with a free mode (zero contracted modes); D (7,3,13); alpha=1.5
+[D5a] ERR  CUTENSOR_STATUS_INVALID_VALUE @cutensorCreateContraction  -- ik,kn->in with A allocated (1,5) described with modes [k]; D modes [i,n] extent (1,11): mode i is in NO input (alpha=1.5)
+[D5a1] ok  maxabs=4.441e-16  -- (extra) ik,kn->in with A described with the extent-1 mode explicitly: modes [i,k] extents (1,5) strides (5,1)
+[D5a2] ok  maxabs=1.110e-16  -- (extra) as D5a1 but A strides (1,1) for the extent-1 mode
+[D5a3] ok  maxabs=4.441e-16  -- (extra) as D5a1 but A strides (3,1) for the extent-1 mode
+[D5b] ok  maxabs=4.441e-16  -- mk,kn->mn with A allocated (7,1) described with modes [i]; D (7,11): real broadcast; alpha=1.5
+[D6] ok  maxabs=8.882e-16  -- ij,jk->ki: D contiguous as (5,7), modeD=[k,i]; alpha=1.5 beta=0.3 (C=D)
+[D7] DIFFERS  create=SUCCESS/SUCCESS estimate=CUTENSOR_STATUS_INTERNAL_ERROR plan=skipped  -- ij,jk->ik with extent(k)=3 in A and 4 in B (contracted mode); expect INVALID_VALUE at op creation
+[D7c] DIFFERS  create=SUCCESS/SUCCESS estimate=CUTENSOR_STATUS_INTERNAL_ERROR plan=skipped  -- (extra) ij,ij->ij with extent(j)=13 in A and 12 in B (batched mode); expect INVALID_VALUE
+[D7d] DIFFERS  create=SUCCESS/SUCCESS estimate=CUTENSOR_STATUS_INTERNAL_ERROR plan=skipped  -- (extra) ij,jk->ik with extent(i)=7 in A and 6 in D (batched mode vs output); expect INVALID_VALUE
+[D7e] DIFFERS  create=SUCCESS/SUCCESS estimate=SUCCESS plan=CUTENSOR_STATUS_INVALID_VALUE  -- (extra) reduction ij->i with extent(i)=7 in A and 6 in D; expect INVALID_VALUE
+[D7f] DIFFERS  create=SUCCESS/SUCCESS estimate=SUCCESS plan=CUTENSOR_STATUS_INVALID_VALUE  -- (extra) permutation ij->ji with extent(i)=7 in A and 6 in D; expect INVALID_VALUE
+[D7g] FAIL  create=SUCCESS/SUCCESS estimate=SUCCESS plan=SUCCESS  -- (extra) A described with modes [i,i] (duplicate label, both strides 14): rejected? expect INVALID_VALUE
+[D7b] ok  maxabs=1.332e-15  -- valid ij,jk->ik on the same handle right after the mismatch
+[D9] ok  maxabs=1.790e-15  -- (extra) c64 ij,jk->ik with opA=CONJ, complex alpha=(1.5,-0.5)
+[X1a] ok  maxabs=4.441e-16 ws=131072/131072B  -- (extra) ij->j with alignmentRequirement=8 (A base offset by 1 element)
+[X1b] ok  maxabs=0.000e+00  -- (extra) ij->ji with alignmentRequirement=8 for both A and D
+[X1c] ok  maxabs=8.882e-16  -- (extra) ij,jk->ik with alignmentRequirement=8 for A, B and D; alpha=1.5
+[X2] ok  maxabs=2.220e-16 ws=131072/131072B  -- (extra) reduction ij->j with beta=1, C=D in place: D += sum_i A
+[X3] ok  maxabs=8.882e-16 ws=131072/131072B  -- (extra) reduction D = 2*sum_i A + 0.5*C with C a separate buffer
+
+### E robustness
+after ERR at D5a: next valid case D5a1 -> ok
+after DIFFERS at D7: next case D7c -> DIFFERS (itself an error/invalid probe)
+after DIFFERS at D7c: next case D7d -> DIFFERS (itself an error/invalid probe)
+after DIFFERS at D7d: next case D7e -> DIFFERS (itself an error/invalid probe)
+after DIFFERS at D7e: next case D7f -> DIFFERS (itself an error/invalid probe)
+after DIFFERS at D7f: next case D7g -> FAIL (itself an error/invalid probe)
+after FAIL at D7g: next valid case D7b -> ok
+E result: every valid case that followed an error or an invalid probe passed on the same handle
+summary: 42 ok, 1 FAIL, 1 ERR, 5 DIFFERS, 1 info
+allocations: max single 8000000 B, total 12322648 B (incl. 4194304 B workspace)
+
+### markdown table
+
+| check | verdict | max abs error / status | note |
+|---|---|---|---|
+| A1 | ok | maxabs=8.882e-16 ws=131072/131072B | ij->j; A 7x13 every-2nd-row slice stride (26,1); D contig (13) |
+| A2 | ok | maxabs=8.882e-16 ws=131072/131072B | ij->i (trailing mode reduced); A 7x13 slice stride (26,1); D contig (7) |
+| A3 | ok | maxabs=1.776e-15 ws=131072/131072B | ijk->k (two modes reduced); A 5x7x13 slice stride (182,13,1); D contig (13) |
+| A4 | ok | maxabs=0.000e+00 ws=131072/131072B | ijk->ki; D contiguous as (13,5), modeD=[k,i] |
+| A5a | ok | maxabs=3.553e-15 ws=131072/131072B | ij-> full reduction; rank-0 D (numModes=0, nullptr extent/stride/mode arrays) |
+| A6 | ok | maxabs=4.578e-16 ws=131072/131072B | ij->j c64 with opA=CONJ; D = sum_i conj(A[i,j]) |
+| A7 | ok | maxabs=0.000e+00 ws=131072/131072B | A allocated (1,13) described with modes [j] only; reduction is trivial (nothing reduced) |
+| A8 | info | rel(gpu,hostSeq)=8.529e-15 rel(gpu,hostLD)=9.506e-16 rel(hostSeq,hostLD)=9.480e-15 abs(gpu-hostLD)/sum/x/=5.957e-19 abs(hostSeq-hostLD)/sum/x/=5.940e-18 err_in_ulp(gpu,hostSeq)=5.000e+00,5.200e+01 | f64 sum of 1e6 uniform[-1,1) values; gpu=-313.2420952529672 hostSeq=-313.24209525296453 hostLD(long double)=-313.24209525296750134; rank-0 D=yes |
+| B1 | ok | maxabs=0.000e+00 | ij->ji; A 7x13 slice stride (26,1); D contig (13,7) |
+| B2 | ok | maxabs=0.000e+00 | ijk->kij (task wrote 'kia'; read as the 3-way permute); A 5x7x13 slice; D contig (13,5,7) |
+| B3 | ok | maxabs=0.000e+00 | i->ij broadcast by omitted mode; D contig (7,13) |
+| B4 | ok | maxabs=0.000e+00 | ij->ij identity permutation (strided copy); allowed? |
+| B5 | ok | maxabs=0.000e+00 | ij->ji c64 with opA=CONJ; D contig (13,7) |
+| B6 | ok | maxabs=0.000e+00 | ij->ji with D a strided view: every 2nd row of a (14,13) buffer, modeD=[j,i] strides (1,26) untouched_ok=yes |
+| B7a | ok | maxabs=0.000e+00 | A allocated (1,13) described with modes [j]; D modes [j]: trivial copy |
+| B7b | ok | maxabs=0.000e+00 | A allocated (7,1) described with modes [i]; D modes [i,j] (7,13): real broadcast |
+| B6b | ok | maxabs=2.220e-16 ws=131072/131072B | (extra) reduction ij->i into D with stride 2 (every 2nd element of a 14-buffer) untouched_ok=yes |
+| B6c | ok | maxabs=8.882e-16 | (extra) contraction into D strides (10,1): every 2nd row of a (14,5) buffer untouched_ok=yes |
+| B6d | ok | maxabs=6.661e-16 | (extra) contraction ij,jk->ki into D modes [k,i] strides (1,10) in a (14,5) buffer untouched_ok=yes |
+| B6e | ok | maxabs=0.000e+00 | (extra) identity permutation into D strides (26,1): every 2nd row of a (14,13) buffer untouched_ok=yes |
+| B6f | ok | maxabs=0.000e+00 | (extra) permutation ij->ji into a column-major (interleaved, no gaps) D: strides (7,1) untouched_ok=yes |
+| C1 | ok | maxabs=0.000e+00 | ii->i diagonal view: A (13,13) row-major, view extent 13 stride 14; D contig (13) |
+| C2 | ok | maxabs=2.220e-16 ws=131072/131072B | iij->j: diagonal view (13,5) strides (70,1) of a (13,13,5) tensor, reduce i; D (5) |
+| C3 | ok | maxabs=0.000e+00 | iij->ij: diagonal view (13,5) strides (70,1) copied into contig D (13,5) |
+| C4 | ok | maxabs=8.882e-16 | iij,jk->ik: diag view (13,5) strides (70,1) x (5,11); D (13,11); alpha=1.5 beta=0 |
+| D1 | ok | maxabs=1.110e-15 | ij,jk->ik beta=0; C = separate NaN-filled buffer, D pre-filled NaN: is C read? (alpha=1.5) untouched_ok=yes |
+| D1c | ok | maxabs=1.110e-15 | beta=0 with C = D (same NaN-filled buffer): is D-as-C read? (extra) untouched_ok=yes |
+| D2 | ok | maxabs=8.882e-16 | in-place accumulate D = C (same buffer), beta=1: D += 1.5*A@B |
+| D3 | ok | maxabs=1.776e-15 ws=131072/131072B | ij,jk->k: mode i appears only in A (contracted); D (5); alpha=1.5 |
+| D4a | ok | maxabs=2.220e-16 | ij,ij->ij Hadamard (zero contracted modes); alpha=1.5 |
+| D4b | ok | maxabs=1.110e-16 | ij,k->ikj outer with a free mode (zero contracted modes); D (7,3,13); alpha=1.5 |
+| D5a | ERR | CUTENSOR_STATUS_INVALID_VALUE @cutensorCreateContraction | ik,kn->in with A allocated (1,5) described with modes [k]; D modes [i,n] extent (1,11): mode i is in NO input (alpha=1.5) |
+| D5a1 | ok | maxabs=4.441e-16 | (extra) ik,kn->in with A described with the extent-1 mode explicitly: modes [i,k] extents (1,5) strides (5,1) |
+| D5a2 | ok | maxabs=1.110e-16 | (extra) as D5a1 but A strides (1,1) for the extent-1 mode |
+| D5a3 | ok | maxabs=4.441e-16 | (extra) as D5a1 but A strides (3,1) for the extent-1 mode |
+| D5b | ok | maxabs=4.441e-16 | mk,kn->mn with A allocated (7,1) described with modes [i]; D (7,11): real broadcast; alpha=1.5 |
+| D6 | ok | maxabs=8.882e-16 | ij,jk->ki: D contiguous as (5,7), modeD=[k,i]; alpha=1.5 beta=0.3 (C=D) |
+| D7 | DIFFERS | create=SUCCESS/SUCCESS estimate=CUTENSOR_STATUS_INTERNAL_ERROR plan=skipped | ij,jk->ik with extent(k)=3 in A and 4 in B (contracted mode); expect INVALID_VALUE at op creation |
+| D7c | DIFFERS | create=SUCCESS/SUCCESS estimate=CUTENSOR_STATUS_INTERNAL_ERROR plan=skipped | (extra) ij,ij->ij with extent(j)=13 in A and 12 in B (batched mode); expect INVALID_VALUE |
+| D7d | DIFFERS | create=SUCCESS/SUCCESS estimate=CUTENSOR_STATUS_INTERNAL_ERROR plan=skipped | (extra) ij,jk->ik with extent(i)=7 in A and 6 in D (batched mode vs output); expect INVALID_VALUE |
+| D7e | DIFFERS | create=SUCCESS/SUCCESS estimate=SUCCESS plan=CUTENSOR_STATUS_INVALID_VALUE | (extra) reduction ij->i with extent(i)=7 in A and 6 in D; expect INVALID_VALUE |
+| D7f | DIFFERS | create=SUCCESS/SUCCESS estimate=SUCCESS plan=CUTENSOR_STATUS_INVALID_VALUE | (extra) permutation ij->ji with extent(i)=7 in A and 6 in D; expect INVALID_VALUE |
+| D7g | FAIL | create=SUCCESS/SUCCESS estimate=SUCCESS plan=SUCCESS | (extra) A described with modes [i,i] (duplicate label, both strides 14): rejected? expect INVALID_VALUE |
+| D7b | ok | maxabs=1.332e-15 | valid ij,jk->ik on the same handle right after the mismatch |
+| D9 | ok | maxabs=1.790e-15 | (extra) c64 ij,jk->ik with opA=CONJ, complex alpha=(1.5,-0.5) |
+| X1a | ok | maxabs=4.441e-16 ws=131072/131072B | (extra) ij->j with alignmentRequirement=8 (A base offset by 1 element) |
+| X1b | ok | maxabs=0.000e+00 | (extra) ij->ji with alignmentRequirement=8 for both A and D |
+| X1c | ok | maxabs=8.882e-16 | (extra) ij,jk->ik with alignmentRequirement=8 for A, B and D; alpha=1.5 |
+| X2 | ok | maxabs=2.220e-16 ws=131072/131072B | (extra) reduction ij->j with beta=1, C=D in place: D += sum_i A |
+| X3 | ok | maxabs=8.882e-16 ws=131072/131072B | (extra) reduction D = 2*sum_i A + 0.5*C with C a separate buffer |
+=== separate process: null-C group ===
+cuTENSOR runtime version 20700 (decoded 2.7.0); compiled against cudart 13010; cudart now 13020
+GPU: NVIDIA GeForce RTX 5070 Laptop GPU, sm_120, 36 SMs
+workspace: 4194304 B; all extents <= 64 except A8 (1e6)
+[D1b] ERR  CUTENSOR_STATUS_INVALID_VALUE @cutensorContract  -- ij,jk->ik beta=0 with C = nullptr (own process); alpha=1.5
+[R1null] ERR  CUTENSOR_STATUS_INVALID_VALUE @cutensorReduce  -- (extra) ij->j reduction beta=0 with C = nullptr (own process)
+[D1b-after] ok  maxabs=6.661e-16  -- valid contraction after the rejected null-C calls (same process) untouched_ok=yes
+[R1null-after] ok  maxabs=8.882e-16 ws=131072/131072B  -- valid reduction after the rejected null-C call (same process) untouched_ok=yes
+
+### E robustness
+after ERR at D1b: next case R1null -> ERR (itself an error/invalid probe)
+after ERR at R1null: next valid case D1b-after -> ok
+E result: every valid case that followed an error or an invalid probe passed on the same handle
+summary: 2 ok, 0 FAIL, 2 ERR, 0 DIFFERS, 0 info
+allocations: max single 4194304 B, total 4196944 B (incl. 4194304 B workspace)
+
+### markdown table
+
+| check | verdict | max abs error / status | note |
+|---|---|---|---|
+| D1b | ERR | CUTENSOR_STATUS_INVALID_VALUE @cutensorContract | ij,jk->ik beta=0 with C = nullptr (own process); alpha=1.5 |
+| R1null | ERR | CUTENSOR_STATUS_INVALID_VALUE @cutensorReduce | (extra) ij->j reduction beta=0 with C = nullptr (own process) |
+| D1b-after | ok | maxabs=6.661e-16 | valid contraction after the rejected null-C calls (same process) untouched_ok=yes |
+| R1null-after | ok | maxabs=8.882e-16 ws=131072/131072B | valid reduction after the rejected null-C call (same process) untouched_ok=yes |
+=== separate process: D7x (extent-mismatched contraction executed) ===
+cuTENSOR runtime version 20700 (decoded 2.7.0); compiled against cudart 13010; cudart now 13020
+GPU: NVIDIA GeForce RTX 5070 Laptop GPU, sm_120, 36 SMs
+workspace: 4194304 B; all extents <= 64 except A8 (1e6)
+[D7x] DIFFERS  create=SUCCESS plan=CUTENSOR_STATUS_INTERNAL_ERROR (not executable)  -- extent-mismatched contraction (k=3 in A, 4 in B) pushed as far as possible without validation (own process)
+[D7x-after] ok  maxabs=4.441e-16  -- valid ij,jk->ij on the same handle after the rejected plan
+[D7g-exec] info  maxabs_vs_A[14i]=0.000e+00 maxabs_vs_A[7i]=1.261e+00 maxabs_vs_A[i]=9.176e-01  -- executed permutation A modes [i,i] strides (7,7) -> D [i]: result equals A[14 i] (the true diagonal) (own process)
+
+### E robustness
+after DIFFERS at D7x: next valid case D7x-after -> ok
+E result: every valid case that followed an error or an invalid probe passed on the same handle
+summary: 1 ok, 0 FAIL, 0 ERR, 1 DIFFERS, 1 info
+allocations: max single 4194304 B, total 4198120 B (incl. 4194304 B workspace)
+
+### markdown table
+
+| check | verdict | max abs error / status | note |
+|---|---|---|---|
+| D7x | DIFFERS | create=SUCCESS plan=CUTENSOR_STATUS_INTERNAL_ERROR (not executable) | extent-mismatched contraction (k=3 in A, 4 in B) pushed as far as possible without validation (own process) |
+| D7x-after | ok | maxabs=4.441e-16 | valid ij,jk->ij on the same handle after the rejected plan |
+| D7g-exec | info | maxabs_vs_A[14i]=0.000e+00 maxabs_vs_A[7i]=1.261e+00 maxabs_vs_A[i]=9.176e-01 | executed permutation A modes [i,i] strides (7,7) -> D [i]: result equals A[14 i] (the true diagonal) (own process) |
+=== debug dump (B6) ===
+cuTENSOR runtime version 20700 (decoded 2.7.0); compiled against cudart 13010; cudart now 13020
+GPU: NVIDIA GeForce RTX 5070 Laptop GPU, sm_120, 36 SMs
+workspace: 4194304 B; all extents <= 64 except A8 (1e6)
+[B6dbg] D buffer (14 rows x 13 cols); view = even rows; expected view value D[j,i] = A[i,j]; A[i,j] = 1 + 10 i + 100 j
+  row 0 (view, i=0):         1       101       201       301       401       501       601       701       801       901      1001      1101      1201
+  row 1 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+  row 2 (view, i=1):        11       111       211       311       411       511       611       711       811       911      1011      1111      1211
+  row 3 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+  row 4 (view, i=2):        21       121       221       321       421       521       621       721       821       921      1021      1121      1221
+  row 5 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+  row 6 (view, i=3):        31       131       231       331       431       531       631       731       831       931      1031      1131      1231
+  row 7 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+  row 8 (view, i=4):        41       141       241       341       441       541       641       741       841       941      1041      1141      1241
+  row 9 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+  row 10 (view, i=5):        51       151       251       351       451       551       651       751       851       951      1051      1151      1251
+  row 11 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+  row 12 (view, i=6):        61       161       261       361       461       561       661       761       861       961      1061      1161      1261
+  row 13 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+[B6dbg] info  dump printed  -- B6 destination buffer contents (pattern A[i,j] = 1 + 10 i + 100 j)
+
+### E robustness
+E result: every valid case that followed an error or an invalid probe passed on the same handle
+summary: 0 ok, 0 FAIL, 0 ERR, 0 DIFFERS, 1 info
+allocations: max single 4194304 B, total 4197216 B (incl. 4194304 B workspace)
+
+### markdown table
+
+| check | verdict | max abs error / status | note |
+|---|---|---|---|
+| B6dbg | info | dump printed | B6 destination buffer contents (pattern A[i,j] = 1 + 10 i + 100 j) |

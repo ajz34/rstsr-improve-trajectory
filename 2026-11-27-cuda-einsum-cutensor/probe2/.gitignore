@@ -1,0 +1,4 @@
+# Built probe binary and the machine-local cuTENSOR symlink farm (see PROBE2-REPORT.md for the
+# exact build/run commands that recreate both).
+bin/
+lib/
