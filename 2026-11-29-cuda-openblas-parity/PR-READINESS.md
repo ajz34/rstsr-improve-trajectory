@@ -1,23 +1,24 @@
 # PR readiness: `261021/cuda` → `main`
 
-Assessment of `rstsr` `261021/cuda` @ `d042e27` (plus the S1 fix in the working tree)
-against `origin/main` @ `57e07ba`, on 2026-11-30. The parity data is in [PARITY.md](PARITY.md); this file is the merge/release
+Assessment of `rstsr` `261021/cuda` @ `a253e18` against `origin/main` @ `57e07ba`, on
+2026-11-30. The parity data is in [PARITY.md](PARITY.md); this file is the merge/release
 audit. **No PR was opened, pushed, or created.**
 
 ## Recommendation
 
 **The known blocking defects are fixed; the branch is ready to request upstream review.**
 B1-B3, B6, and B5 were fixed on the branch; B7's docs.rs/release packaging now has a
-toolkit-free path. S2 is committed, and S1 is fixed in the working tree. B4 (rank-3
-middle-axis reductions) remains deferred by owner, so the PR must disclose that limitation
-and ideally pin its refusal with a test. The remaining should-fix items (S3-S9) do not
-individually block a merge, but several are cheap and will be review comments.
+toolkit-free path. S1 and S2 are committed; S3 is deferred by the owner (the changelog will
+not be edited). B4 (rank-3 middle-axis reductions) remains deferred by owner, so the PR must
+disclose that limitation and ideally pin its refusal with a test. The remaining should-fix
+items (S4-S9) do not individually block a merge, but several are cheap and will be review
+comments.
 
 Before opening the PR: decide the B4 disclosure, accept or address the should-fix items, and
 let upstream CI run. Note that B1 is a breaking public API change (uninitialized pinned
 constructors are now `unsafe`); put it in the PR's "Changed" section.
 
-The branch is not pushed: local `261021/cuda` is 39 commits ahead of the fork remote
+The branch is not pushed: local `261021/cuda` is 40 commits ahead of the fork remote
 `ajz34/261021/cuda` @ `e80cf67`. Opening the PR needs an explicit push and permission.
 
 ## Resolved blockers
@@ -203,7 +204,7 @@ and `CUDARC_CUDA_VERSION=12060` in both release-plz workflows. `cargo doc -p rst
 --features "docs cutensor"` with `nvcc` hidden passes and generates the `cutensor_wrap` pages;
 `cargo package --allow-dirty --no-verify` succeeds. Full `cargo package` verification still
 fails against the published `rstsr-core 0.10.4` because the branch's core/device-trait changes
-are unpublished (S3); that is release sequencing, not a merge blocker.
+are unpublished; that is release sequencing, not a merge blocker.
 
 **Where.** `crates-device/rstsr-cuda/Cargo.toml` has no `publish = false`; no
 `[package.metadata.docs.rs]`; cudarc's `cuda-version-from-build-system` is always on
@@ -405,7 +406,7 @@ proceed.
 These do not individually block a merge if disclosed, but they will be review comments and
 several are cheap.
 
-### S1 — `einsum`/`tensordot` fresh outputs ignored the device's ColMajor default — **fixed (working tree)**
+### S1 — `einsum`/`tensordot` fresh outputs ignored the device's ColMajor default — **fixed (`a253e18`)**
 
 `crates-device/rstsr-cuda/src/einsum/engine.rs:169-180` now builds every fresh allocation
 through `contig_layout(dev, shape)`, which is `shape.new_contig(None, dev.default_order())`.
@@ -439,21 +440,22 @@ stream after a large D2D copy, without a published write event, then asserts tha
 wins. It fails before the fix (`[-1.0, ...]`) and passes after (`[7.0, ...]`). `test_kernels`
 is 55/55. The fix was committed after this audit update.
 
-### S3 — Public device-trait break for `var`/`std` is undocumented
+### S3 — Public device-trait break for `var`/`std` and CPU `arange` behavior change — **deferred by owner**
 
 `rstsr-core/src/operators/reduction.rs` replaces the definitions behind the existing
 `OpVarAPI`, `OpStdAPI`, `OpVarDtypeAPI`, `OpStdDtypeAPI` names: `var_all`/`var_axes` (and the
 dtype forms) gain a `correction: Option<f64>` parameter. This is a **breaking change for
-third-party device impls**, not an additive trait. `cargo package -p rstsr-cuda` against the
+third-party device impls**, not an additive trait. The existing `VarArgs { correction }` entry
+describes the tensor-layer API from #110, not this layer; the CPU `arange` change in
+`rstsr-native-impl` is also not in the changelog. `cargo package -p rstsr-cuda` against the
 published `rstsr-core 0.10.4` fails with `E0050` parameter-count mismatches and
-`E0425 var_correction_factor`, which is exactly the break. There is no `CHANGELOG.md` entry for the device-trait signature change (the existing
-`VarArgs { correction }` entry describes the tensor-layer API from #110, not this layer), nor
-for the CPU `arange` behavior change in `rstsr-native-impl`.
+`E0425 var_correction_factor`, which is exactly the break.
 
-Fix: add a changelog entry ("device traits: var/std take `correction`; CPU arange now follows
-NumPy `_calc_length` / float arithmetic") and put both in the PR's "Changed" section. If a
-compatibility shim is feasible (defaulted argument is not possible in Rust trait methods), do
-it; otherwise state the break clearly. The arithmetic itself is unchanged for `correction=0`
+**Owner decision (2026-11-30): do not edit `CHANGELOG.md`.** The changelog will not be
+changed; release notes are assembled by the release process. A compatibility shim is not
+feasible: Rust trait methods have no defaulted arguments, and a second trait would not spare
+existing impls. If this break is disclosed in the PR, its Changed section must say so; otherwise
+it remains an accepted release-note gap. The arithmetic itself is unchanged for `correction=0`,
 and a randomized check against NumPy found no value differences.
 
 ### S4 — Doctests are not in CI and five fail without libcutensor
@@ -605,7 +607,7 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
   tested; the review did not find a numeric bug there.
 - **cuTENSOR layer**: the RAII descriptors/plans, per-ordinal plan cache, operand-view
   handling, and the retry ladder (strided assign, materialize) are careful; S1's
-  allocation-order issue is fixed in the working tree.
+  allocation-order issue is fixed in `a253e18`.
 - **Core/CPU deltas**: the NumPy `arange` rework matches NumPy 2.4.6 on 6500 randomized
   triples; the `var`/`std` correction arithmetic is identical for `correction=0`; the format
   getter refactor is internal. The API break is real (S3), but the arithmetic is healthy.
@@ -618,11 +620,11 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 3. ~~Fix B6 (facade `faer` edge)~~ — done in `47127c8`; default-feature facade test 2/2.
 4. ~~Commit B5~~ — done in `ad9c01b`; full hardware suite 341/341.
 5. ~~B7 docs.rs/release plan~~ — packaging done in `50a1a08`; the release still has to bump
-   and publish core before `rstsr-cuda`, which is normal sequencing (S3).
+   and publish core before `rstsr-cuda`, which is normal sequencing.
 6. Remaining before opening: add the one-line B4 docs correction and refusal-pinning test if
    the PR should be self-documenting; address the cheap should-fix items (S4/S5/S6/S9), the
-   ADR-0012 `tests/README.md` (S7), and the changelog/API-break note (S3) as time allows.
-   S2 is committed (`d042e27`) and S1 is done in the working tree.
+   ADR-0012 `tests/README.md` (S7), and the remaining notes as time allows. S2 (`d042e27`)
+   and S1 (`a253e18`) are committed; S3 is deferred by the owner (no changelog edit).
 7. Rebase/merge `origin/main` once more, run the hardware suite and no-toolkit clippy, then
    open **one** PR from the fork with the scope/absence table from `PARITY.md` and the test
    matrix. Do not open it as a "draft with red CI"; that wastes the reviewer's first
@@ -651,7 +653,7 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 | `PATH` without `nvcc`, no `CUDARC_CUDA_VERSION`, `cargo doc -p rstsr-cuda --no-deps --features "docs cutensor"` | pass; `cutensor_wrap` pages generated |
 | `PATH` without `nvcc`, facade docs.rs features (`default openblas linalg sci tblis dlpack`) | pass |
 | `cargo package -p rstsr-cuda --allow-dirty --no-verify` with `CUDARC_CUDA_VERSION=12060` | packagable; 104 files, readme included |
-| `cargo package -p rstsr-cuda --allow-dirty` (full verification) | still fails against published `rstsr-core 0.10.4` (13 errors; expected version skew, S3) |
+| `cargo package -p rstsr-cuda --allow-dirty` (full verification) | still fails against published `rstsr-core 0.10.4` (13 errors; expected version skew, release sequencing) |
 | `cargo test -p rstsr-cuda --doc --release` | 9 passed, 5 failed without libcutensor (S4; pre-existing, not a regression) |
 | reduction probe on `[2, 3, 4]` | axes 0, 2, [1,2] ok; axis 1 and [0,2] `UnImplemented` (B4, deferred) |
 | `linspace(-2.5, 3.7, 33)` f64 CPU vs CUDA | 13/33 bit-differ; max abs 4.44e-16; CPU fuses, CUDA = NumPy 2.4.6 33/33 |

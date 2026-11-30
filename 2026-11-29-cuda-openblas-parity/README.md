@@ -2,13 +2,13 @@
 
 Date: 2026-11-29, updated 2026-11-30 (Asia/Shanghai)
 Repository: `/scratch/rstsr_pack/rstsr`
-Branch: `261021/cuda` @ `d042e27` (+ the S1 fix in the working tree)
+Branch: `261021/cuda` @ `a253e18`
 Reference: `origin/main` @ `57e07ba` ("feat: Schur decomposition and the SciPy matrix functions on the BLAS devices (#177)")
 Comparison device: `DeviceOpenBLAS` from `crates-device/rstsr-openblas`, default features (`linalg`, `openmp`)
 
 ## The question
 
-The branch is 99 commits ahead of `origin/main` (122 files, +38433 / -261; the non-CUDA part is
+The branch is 100 commits ahead of `origin/main` (122 files, +38433 / -261; the non-CUDA part is
 17 files, +659 / -261) and adds a 38k-line `rstsr-cuda` crate, a facade feature, a CI workflow,
 and several core/CPU changes. This directory asks two things:
 
@@ -19,9 +19,10 @@ and several core/CPU changes. This directory asks two things:
 
 ## Verdict
 
-**The known blocking defects are fixed; S1/S2 are fixed, and the branch is ready to ask for
-upstream review once the owner accepts the deferred reduction limitation.** It is not pushed
-and no PR exists: local `261021/cuda` is 39 commits ahead of `ajz34/261021/cuda` @ `e80cf67`.
+**The known blocking defects are fixed; S1/S2 are fixed, S3 is deferred by the owner (the
+changelog will not be edited), and the branch is ready to ask for upstream review once the
+owner accepts the deferred reduction limitation.** It is not pushed
+and no PR exists: local `261021/cuda` is 40 commits ahead of `ajz34/261021/cuda` @ `e80cf67`.
 
 | id | issue | status | commit / evidence |
 |---|---|---|---|
@@ -32,8 +33,9 @@ and no PR exists: local `261021/cuda` is 39 commits ahead of `ajz34/261021/cuda`
 | B7 | `rstsr-cuda` was publishable but had no docs.rs/release no-toolkit plan | **fixed (packaging)** | `50a1a08`: readme, `docs` feature pinning cudarc 12.6, docs.rs metadata, release-workflow env; docs build without `nvcc` |
 | B5 | Bitwise linspace test failed under the repo's `-fp-contract=fast` | **fixed** | `ad9c01b`: 4-epsilon bound with exact endpoints; hardware suite 341/341 |
 | B4 | Rank-3 middle-axis reduction geometry is refused | **deferred by owner** | implementation out of this PR; limitation must be disclosed in the PR body, ideally pinned by a test |
-| S1 | `einsum`/`tensordot` fresh outputs ignored the device's ColMajor default | **fixed in working tree** | `contig_layout` now uses `device.default_order()`; CUDA-entry and zero-fill tests fail before the fix and pass after |
+| S1 | `einsum`/`tensordot` fresh outputs ignored the device's ColMajor default | **fixed** | `a253e18`: `contig_layout` now uses `device.default_order()`; CUDA-entry and zero-fill tests fail before the fix and pass after |
 | S2 | `set_index` scalar H2D ran on the allocation stream without ordering against execution | **fixed** | `d042e27`: `kernel::order_output` before `h2d_scalar`; regression in `test_kernels` fails without the fix and passes with it |
+| S3 | `var`/`std` device-trait break and CPU `arange` behavior change were undocumented | **deferred by owner** | no changelog edit; if disclosed, the PR Changed section must carry it |
 
 B1's fix is a **public API break**: `PinnedBuffer::new_f`/`with_flags_f` and
 `DeviceCudaPinned::alloc_f`/`alloc` now require `unsafe` and an initialization contract. That is
@@ -42,7 +44,7 @@ intentional (the old safe API was UB); mention it in the PR's "Changed" section.
 B7's packaging is fixed, but `cargo package -p rstsr-cuda` still does **not** verify against the
 published `rstsr-core 0.10.4`: the branch's core/device-trait changes (`var`/`std` signatures,
 `var_correction_factor`, `format_tensor_with_getter`) are unpublished. That is normal release
-version skew (S3), not a merge blocker; the release must bump and publish core before the CUDA
+version skew (release sequencing), not a merge blocker; the release must bump and publish core before the CUDA
 crate. With `CUDARC_CUDA_VERSION=12060`, `cargo package --no-verify` succeeds and includes the
 readme.
 
@@ -50,7 +52,7 @@ The full blocker/should-fix/note list, with exact commands and logs, is in
 [PR-READINESS.md](PR-READINESS.md); B4 is under "Deferred by owner". The parity tables are in
 [PARITY.md](PARITY.md).
 
-## Verification (2026-11-30, after the S1 fix in the working tree)
+## Verification (2026-11-30, after the S1 and S2 fixes)
 
 | check | result |
 |---|---|

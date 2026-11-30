@@ -1,6 +1,6 @@
 # CUDA ↔ OpenBLAS parity
 
-Pinned: `rstsr` `261021/cuda` @ `d042e27` (plus the S1 fix in the working tree); reference `origin/main` @ `57e07ba`.
+Pinned: `rstsr` `261021/cuda` @ `a253e18`; reference `origin/main` @ `57e07ba`.
 Reference device: `DeviceOpenBLAS`, default features (`linalg`, `openmp`), built from the
 same checkout (so it includes `SchurAPI` and the SciPy matrix functions from #177).
 
@@ -118,8 +118,8 @@ what compiles and runs on `DeviceCuda` today; "⚠️" is defined in the note.
 | `vecdot` | ✅ | ✅ | cuBLAS dot |
 | `outer` | ✅ | ✅ | |
 | `cross` | ✅ | ✅ | |
-| `tensordot` | ✅ | ⚠️ | cuTENSOR engine only, no fallback: `libcutensor` must be loadable or the call declines by name. Fresh output follows the device default order (S1 fixed in the working tree); docs still say "view-only tier" (stale; S9) |
-| `einsum` | ✅ via `rt::tblis` (feature `tblis`, TBLIS library) | ✅ via `rt::cuda` (CUDA ≥ 12, `libcutensor`) | namespace-specific on both; CUDA has no fallback. Fresh output and intermediates follow the device default order (S1 fixed in the working tree) |
+| `tensordot` | ✅ | ⚠️ | cuTENSOR engine only, no fallback: `libcutensor` must be loadable or the call declines by name. Fresh output follows the device default order (S1 fixed in `a253e18`); docs still say "view-only tier" (stale; S9) |
+| `einsum` | ✅ via `rt::tblis` (feature `tblis`, TBLIS library) | ✅ via `rt::cuda` (CUDA ≥ 12, `libcutensor`) | namespace-specific on both; CUDA has no fallback. Fresh output and intermediates follow the device default order (S1 fixed in `a253e18`) |
 | `ext_tensordot` | ❌ | ✅ | CUDA-only mixed-dtype tensordot |
 | BLAS drivers (`gemm`, `gemv`, `trsm`, `syhemm`, ...) | ✅ | ❌ | driver traits absent |
 | LAPACK drivers (`getrf`, `getri`, `geqrf`, `gesv`, `gesvd`, `geev`, ...) | ✅ | ❌ | driver traits absent |
@@ -176,7 +176,7 @@ what compiles and runs on `DeviceCuda` today; "⚠️" is defined in the note.
 | matmul | all dtypes; cuBLAS drivers for `f32/f64/c32/c64/f16/bf16`, naive kernel otherwise |
 | casts | float→int C conversion (documented divergence) |
 | `i128`/`u128` | no `CudaDType` (no portable CUDA C type); host round-trip paths only |
-| layout | all fresh CUDA allocations, including cuTENSOR `einsum`/`tensordot` outputs and intermediates, follow the device default order (S1 fixed in the working tree) |
+| layout | all fresh CUDA allocations, including cuTENSOR `einsum`/`tensordot` outputs and intermediates, follow the device default order (S1 fixed in `a253e18`) |
 | exactness | elementwise bit-identical to CPU (single IEEE op); reductions deterministic but reordered; transcendentals differ; `linspace` CPU FMA caveat (B5; test now uses a 4-epsilon bound) |
 
 ## 2. Device-trait inventory
