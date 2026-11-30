@@ -246,7 +246,7 @@ the plan documented, but the plan must exist before `crate-publish` runs.
 
 **Status (2026-11-29): fixed and committed (`ad9c01b`).** The bitwise assertion is replaced
 by a 4-epsilon bound with exact start/endpoint checks; `regression_linspace_close` passes and
-the full hardware suite is 341/341. The analysis below is the original finding.
+the full hardware suite was 341/341 at the original audit (342/342 after S2). The analysis below is the original finding.
 
 **Where.** `crates-device/rstsr-cuda/tests/test_ops_wave.rs:1081-1096`; the crate docs' claim
 at `crates-device/rstsr-cuda/src/lib.rs:100` that the tests use `assert_close`/ATOL; the CPU
@@ -362,7 +362,7 @@ every test.
 **Applied fix (2026-11-29, `ad9c01b`).** `regression_linspace_close` now compares with
 `4 * eps * max(1, |x|, |y|)` for both f64 and f32, asserts the first/last elements bitwise,
 and the CPU/CUDA comments plus the `lib.rs` sentence were corrected. The test passes on the
-RTX 5070, and the full suite is 341/341.
+RTX 5070; the full suite was 341/341 at the original audit (342/342 after S2).
 
 **If bitwise CPU↔CUDA equality is a real requirement** (it is not stated in the API docs),
 then the fix is C or a workspace-wide `-fp-contract=off`, which conflicts with the repo's
@@ -415,16 +415,20 @@ default order. On a `DeviceCuda` with `set_default_order(ColMajor)`, `einsum`/`t
 return C-contiguous results. Values are correct; layout is not. Fix `contig_layout` to take
 the device/order and add a ColMajor test (the suite only tests RowMajor).
 
-### S2 — `set_index` writes on the allocation stream without ordering against execution
+### S2 — `set_index` writes on the allocation stream without ordering against execution — **fixed (working tree)**
 
-`crates-device/rstsr-cuda/src/device.rs:275-282` delegates to `transfer::h2d_scalar`
-(`transfer.rs:52-66`), which uses `raw.slice.stream()` (the allocation stream) and
-synchronizes only that stream. A kernel on the device's execution stream can still be writing
-the same buffer; there is no event wait/publish. The `get_index`/`get_index_mut_ptr` paths
-are device pointers (no host sync), so this is specific to the scalar write. Fix by ordering
-the write on `storage.device().stream()` (and publishing a write event), or by making
-`set_index` explicitly single-stream-only in its docs. The comment already calls it
-"debug-grade"; the race is still real.
+`crates-device/rstsr-cuda/src/device.rs:275-286` now calls `kernel::order_output` on the
+device's execution stream before delegating to `transfer::h2d_scalar`; the allocation stream
+waits for prior execution-stream work, and same-stream calls remain a pointer-compare no-op.
+The per-call H2D and its synchronization are unchanged, so the extra cost is one event only
+when the two streams differ. The bounds check is unchanged (one host branch, negligible
+against the H2D driver calls).
+
+Regression: `set_index_orders_against_execution_stream` in
+`crates-device/rstsr-cuda/tests/test_kernels.rs` queues a raw scalar H2D on the execution
+stream after a large D2D copy, without a published write event, then asserts that `set_index`
+wins. It fails before the fix (`[-1.0, ...]`) and passes after (`[7.0, ...]`). `test_kernels`
+is 55/55.
 
 ### S3 — Public device-trait break for `var`/`std` is undocumented
 
@@ -577,8 +581,8 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 
 ## What is healthy (avoid over-correcting)
 
-- **Hardware suite**: 341/341 pass after the B5 and B1 fixes; 152/152 lib tests, plus
-  26 cutensor-wrapper, 23 einsum, 54 kernel, 13 device-basic, 12 pinned, and the matmul
+- **Hardware suite**: 342/342 pass after the B5, B1, and S2 fixes; 152/152 lib tests, plus
+  26 cutensor-wrapper, 23 einsum, 55 kernel, 13 device-basic, 12 pinned, and the matmul
   form/mode/naive/tiled suites.
 - **Host suite**: `rstsr-core` lib 198/198; `entry_row_cpu` 669/669; `cargo fmt --check`
   clean.
@@ -607,21 +611,24 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 5. ~~B7 docs.rs/release plan~~ — packaging done in `50a1a08`; the release still has to bump
    and publish core before `rstsr-cuda`, which is normal sequencing (S3).
 6. Remaining before opening: add the one-line B4 docs correction and refusal-pinning test if
-   the PR should be self-documenting; address the cheap should-fix items (S1/S2/S4/S5/S6/S9),
+   the PR should be self-documenting; address the cheap should-fix items (S1/S4/S5/S6/S9),
    the ADR-0012 `tests/README.md` (S7), and the changelog/API-break note (S3) as time allows.
+   S2 is done in the working tree.
 7. Rebase/merge `origin/main` once more, run the hardware suite and no-toolkit clippy, then
    open **one** PR from the fork with the scope/absence table from `PARITY.md` and the test
    matrix. Do not open it as a "draft with red CI"; that wastes the reviewer's first
    impression.
 
-## Verification log (2026-11-29)
+## Verification log (2026-11-29; S2 follow-up 2026-11-30)
 
 | command | result |
 |---|---|
-| `cargo test -p rstsr-cuda --features "faer cutensor" --tests --release -- --test-threads=1` (libcutensor 2.7.0 on the test path) | **341/341 pass** |
+| `cargo test -p rstsr-cuda --features "faer cutensor" --tests --release -- --test-threads=1` (libcutensor 2.7.0 on the test path) | **341/341 pass** before S2 |
 | `cargo test -p rstsr-cuda --test test_pinned --features "faer cutensor" --release` | 12/12 |
 | `cargo test -p rstsr --features "cuda backtrace row_major" --lib` (default features, libcutensor path set) | 2/2, including `DeviceFaer -> DeviceCuda -> DeviceFaer` |
 | `cargo test -p rstsr-cuda --test test_ops_wave --release regression_linspace_close` | 1/1 (f64 + f32) |
+| `cargo test -p rstsr-cuda --test test_kernels --release -- set_index_orders_against_execution_stream --exact` | 1/1 with the S2 fix; 0/1 without it |
+| full suite after S2: `cargo test -p rstsr-cuda --features "faer cutensor" --tests --release -- --test-threads=1` | **342/342 pass** (152 lib, 26 cutensor, 13 device, 23 einsum, 55 kernels, 6+15+9+5 matmul, 26 ops_wave, 12 pinned) |
 | `cargo test -p rstsr-cuda --lib` | 152/152 |
 | `cargo test -p rstsr-core --lib --release` | 198/198 |
 | `cargo test -p rstsr-core --test entry_row_cpu --release` | 669/669 |

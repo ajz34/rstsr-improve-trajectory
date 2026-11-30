@@ -162,7 +162,7 @@ what compiles and runs on `DeviceCuda` today; "⚠️" is defined in the note.
 | CPU serial ↔ CUDA `to_device` | ✅ | ✅ | |
 | `DeviceFaer` ↔ CUDA `to_device` | ✅ (same CPU) | ✅ | the facade `faer` feature now enables `rstsr-cuda?/faer`; default-feature facade test covers both directions |
 | pinned host memory (`DeviceCudaPinned`, `PinnedBuffer`) | n/a | ✅ | CUDA-only; uninitialized constructors (`new_f`, `with_flags_f`, `alloc_f`, `alloc`) are `unsafe`, while `zeros_f`/`full_f`/`from_vec_f` are the safe paths |
-| streams, events, `synchronize`, cross-stream ordering | n/a | ✅ | CUDA-only; see S2 for a scalar-index ordering gap |
+| streams, events, `synchronize`, cross-stream ordering | n/a | ✅ | CUDA-only; scalar-index ordering fixed in the working tree (S2) |
 | runtime flags (`CudaRuntimeFlags`), per-call compute modes | n/a | ✅ | CUDA-only |
 | CUDA graphs, memory pool/allocator config | n/a | ❌ | not implemented; also not in the PR scope |
 

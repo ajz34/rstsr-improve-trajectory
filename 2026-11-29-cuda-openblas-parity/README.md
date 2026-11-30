@@ -32,6 +32,7 @@ no PR exists: local `261021/cuda` is 38 commits ahead of `ajz34/261021/cuda` @ `
 | B7 | `rstsr-cuda` was publishable but had no docs.rs/release no-toolkit plan | **fixed (packaging)** | `50a1a08`: readme, `docs` feature pinning cudarc 12.6, docs.rs metadata, release-workflow env; docs build without `nvcc` |
 | B5 | Bitwise linspace test failed under the repo's `-fp-contract=fast` | **fixed** | `ad9c01b`: 4-epsilon bound with exact endpoints; hardware suite 341/341 |
 | B4 | Rank-3 middle-axis reduction geometry is refused | **deferred by owner** | implementation out of this PR; limitation must be disclosed in the PR body, ideally pinned by a test |
+| S2 | `set_index` scalar H2D ran on the allocation stream without ordering against execution | **fixed in working tree** | `kernel::order_output` before `h2d_scalar`; regression in `test_kernels` fails without the fix and passes with it |
 
 B1's fix is a **public API break**: `PinnedBuffer::new_f`/`with_flags_f` and
 `DeviceCudaPinned::alloc_f`/`alloc` now require `unsafe` and an initialization contract. That is
@@ -48,11 +49,11 @@ The full blocker/should-fix/note list, with exact commands and logs, is in
 [PR-READINESS.md](PR-READINESS.md); B4 is under "Deferred by owner". The parity tables are in
 [PARITY.md](PARITY.md).
 
-## Verification (2026-11-29, after the fixes)
+## Verification (2026-11-30, after the S2 fix)
 
 | check | result |
 |---|---|
-| hardware suite: `cargo test -p rstsr-cuda --features "faer cutensor" --tests --release -- --test-threads=1` | **341/341 pass** (152 lib, 26 cutensor, 13 device, 23 einsum, 54 kernels, 6+15+9+5 matmul, 26 ops_wave, 12 pinned) |
+| hardware suite: `cargo test -p rstsr-cuda --features "faer cutensor" --tests --release -- --test-threads=1` | **342/342 pass** after S2 (152 lib, 26 cutensor, 13 device, 23 einsum, 55 kernels, 6+15+9+5 matmul, 26 ops_wave, 12 pinned) |
 | pinned tests | 12/12 |
 | facade default features + `cuda` (`cargo test -p rstsr --features "cuda backtrace row_major" --lib`) | 2/2; includes `DeviceFaer -> DeviceCuda -> DeviceFaer` |
 | facade docs.rs features without `nvcc` | pass |
