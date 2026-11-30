@@ -1,6 +1,6 @@
 # CUDA ↔ OpenBLAS parity
 
-Pinned: `rstsr` `261021/cuda` @ `50a1a08`; reference `origin/main` @ `57e07ba`.
+Pinned: `rstsr` `261021/cuda` @ `d042e27` (plus the S1 fix in the working tree); reference `origin/main` @ `57e07ba`.
 Reference device: `DeviceOpenBLAS`, default features (`linalg`, `openmp`), built from the
 same checkout (so it includes `SchurAPI` and the SciPy matrix functions from #177).
 
@@ -118,8 +118,8 @@ what compiles and runs on `DeviceCuda` today; "⚠️" is defined in the note.
 | `vecdot` | ✅ | ✅ | cuBLAS dot |
 | `outer` | ✅ | ✅ | |
 | `cross` | ✅ | ✅ | |
-| `tensordot` | ✅ | ⚠️ | cuTENSOR engine only, no fallback: `libcutensor` must be loadable or the call declines by name. Docs still say "view-only tier" (stale; S9) |
-| `einsum` | ✅ via `rt::tblis` (feature `tblis`, TBLIS library) | ✅ via `rt::cuda` (CUDA ≥ 12, `libcutensor`) | namespace-specific on both; CUDA has no fallback. CUDA always allocates C-order, even on a ColMajor device (S1) |
+| `tensordot` | ✅ | ⚠️ | cuTENSOR engine only, no fallback: `libcutensor` must be loadable or the call declines by name. Fresh output follows the device default order (S1 fixed in the working tree); docs still say "view-only tier" (stale; S9) |
+| `einsum` | ✅ via `rt::tblis` (feature `tblis`, TBLIS library) | ✅ via `rt::cuda` (CUDA ≥ 12, `libcutensor`) | namespace-specific on both; CUDA has no fallback. Fresh output and intermediates follow the device default order (S1 fixed in the working tree) |
 | `ext_tensordot` | ❌ | ✅ | CUDA-only mixed-dtype tensordot |
 | BLAS drivers (`gemm`, `gemv`, `trsm`, `syhemm`, ...) | ✅ | ❌ | driver traits absent |
 | LAPACK drivers (`getrf`, `getri`, `geqrf`, `gesv`, `gesvd`, `geev`, ...) | ✅ | ❌ | driver traits absent |
@@ -162,7 +162,7 @@ what compiles and runs on `DeviceCuda` today; "⚠️" is defined in the note.
 | CPU serial ↔ CUDA `to_device` | ✅ | ✅ | |
 | `DeviceFaer` ↔ CUDA `to_device` | ✅ (same CPU) | ✅ | the facade `faer` feature now enables `rstsr-cuda?/faer`; default-feature facade test covers both directions |
 | pinned host memory (`DeviceCudaPinned`, `PinnedBuffer`) | n/a | ✅ | CUDA-only; uninitialized constructors (`new_f`, `with_flags_f`, `alloc_f`, `alloc`) are `unsafe`, while `zeros_f`/`full_f`/`from_vec_f` are the safe paths |
-| streams, events, `synchronize`, cross-stream ordering | n/a | ✅ | CUDA-only; scalar-index ordering fixed in the working tree (S2) |
+| streams, events, `synchronize`, cross-stream ordering | n/a | ✅ | CUDA-only; scalar-index ordering fixed in `d042e27` (S2) |
 | runtime flags (`CudaRuntimeFlags`), per-call compute modes | n/a | ✅ | CUDA-only |
 | CUDA graphs, memory pool/allocator config | n/a | ❌ | not implemented; also not in the PR scope |
 
@@ -176,7 +176,7 @@ what compiles and runs on `DeviceCuda` today; "⚠️" is defined in the note.
 | matmul | all dtypes; cuBLAS drivers for `f32/f64/c32/c64/f16/bf16`, naive kernel otherwise |
 | casts | float→int C conversion (documented divergence) |
 | `i128`/`u128` | no `CudaDType` (no portable CUDA C type); host round-trip paths only |
-| layout | cuTENSOR `einsum`/`tensordot` always C-order; ColMajor default is ignored there (S1). Other allocation paths follow the device default order |
+| layout | all fresh CUDA allocations, including cuTENSOR `einsum`/`tensordot` outputs and intermediates, follow the device default order (S1 fixed in the working tree) |
 | exactness | elementwise bit-identical to CPU (single IEEE op); reductions deterministic but reordered; transcendentals differ; `linspace` CPU FMA caveat (B5; test now uses a 4-epsilon bound) |
 
 ## 2. Device-trait inventory

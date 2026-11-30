@@ -1,23 +1,23 @@
 # PR readiness: `261021/cuda` → `main`
 
-Assessment of `rstsr` `261021/cuda` @ `50a1a08` against `origin/main` @ `57e07ba`, on
-2026-11-29. The parity data is in [PARITY.md](PARITY.md); this file is the merge/release
+Assessment of `rstsr` `261021/cuda` @ `d042e27` (plus the S1 fix in the working tree)
+against `origin/main` @ `57e07ba`, on 2026-11-30. The parity data is in [PARITY.md](PARITY.md); this file is the merge/release
 audit. **No PR was opened, pushed, or created.**
 
 ## Recommendation
 
 **The known blocking defects are fixed; the branch is ready to request upstream review.**
 B1-B3, B6, and B5 were fixed on the branch; B7's docs.rs/release packaging now has a
-toolkit-free path. B4 (rank-3 middle-axis reductions) remains deferred by owner, so the PR
-must disclose that limitation and ideally pin its refusal with a test. The should-fix list
-(S1-S9) does not individually block a merge, but several are cheap and will be review
-comments.
+toolkit-free path. S2 is committed, and S1 is fixed in the working tree. B4 (rank-3
+middle-axis reductions) remains deferred by owner, so the PR must disclose that limitation
+and ideally pin its refusal with a test. The remaining should-fix items (S3-S9) do not
+individually block a merge, but several are cheap and will be review comments.
 
 Before opening the PR: decide the B4 disclosure, accept or address the should-fix items, and
 let upstream CI run. Note that B1 is a breaking public API change (uninitialized pinned
 constructors are now `unsafe`); put it in the PR's "Changed" section.
 
-The branch is not pushed: local `261021/cuda` is 38 commits ahead of the fork remote
+The branch is not pushed: local `261021/cuda` is 39 commits ahead of the fork remote
 `ajz34/261021/cuda` @ `e80cf67`. Opening the PR needs an explicit push and permission.
 
 ## Resolved blockers
@@ -405,17 +405,26 @@ proceed.
 These do not individually block a merge if disclosed, but they will be review comments and
 several are cheap.
 
-### S1 — `einsum`/`tensordot` ignore the device's ColMajor default
+### S1 — `einsum`/`tensordot` fresh outputs ignored the device's ColMajor default — **fixed (working tree)**
 
-`crates-device/rstsr-cuda/src/einsum/engine.rs:178` (`contig_layout`) hardcodes C-order for
-every fresh output. `rstsr-tblis` passes `device.default_order() == RowMajor` into
-`tblis_einsum_f` (`crates-plugin/rstsr-tblis/src/einsum_impl.rs:177`), so the reference
-honors the default. The `rstsr` order-semantics doc says new results follow the device
-default order. On a `DeviceCuda` with `set_default_order(ColMajor)`, `einsum`/`tensordot`
-return C-contiguous results. Values are correct; layout is not. Fix `contig_layout` to take
-the device/order and add a ColMajor test (the suite only tests RowMajor).
+`crates-device/rstsr-cuda/src/einsum/engine.rs:169-180` now builds every fresh allocation
+through `contig_layout(dev, shape)`, which is `shape.new_contig(None, dev.default_order())`.
+The signature change also covers `alloc_contig` (the final output and every intermediate),
+`zeros_tensor` and the scalar zero-fill source; `contig_layout` is infallible because
+`new_contig` validates the shape itself. The user-provided output paths were already
+arbitrary-stride and are unchanged.
 
-### S2 — `set_index` writes on the allocation stream without ordering against execution — **fixed (working tree)**
+Regression coverage:
+- `einsum_outputs_follow_device_default_order` (`tests/test_einsum.rs`) sets `ColMajor`,
+  checks a pairwise and a three-operand output are F-contiguous and not C-contiguous, checks
+  values against the naive oracle, and covers the zero-fill (`zeros_tensor`) path.
+- `tensordot_col_major_vs_cpu` now calls the CUDA entry `rt::cuda::tensordot` and asserts the
+  fresh `[4, 5, 6]` output is F-contiguous; `tensordot_zero_extents` does the same for the
+  zero-fill path.
+- Before the fix the new assertions fail at the layout check; after it the values and layouts
+  pass. `test_einsum` is 24/24 and `test_kernels` is 55/55.
+
+### S2 — `set_index` writes on the allocation stream without ordering against execution — **fixed (`d042e27`)**
 
 `crates-device/rstsr-cuda/src/device.rs:275-286` now calls `kernel::order_output` on the
 device's execution stream before delegating to `transfer::h2d_scalar`; the allocation stream
@@ -428,7 +437,7 @@ Regression: `set_index_orders_against_execution_stream` in
 `crates-device/rstsr-cuda/tests/test_kernels.rs` queues a raw scalar H2D on the execution
 stream after a large D2D copy, without a published write event, then asserts that `set_index`
 wins. It fails before the fix (`[-1.0, ...]`) and passes after (`[7.0, ...]`). `test_kernels`
-is 55/55.
+is 55/55. The fix was committed after this audit update.
 
 ### S3 — Public device-trait break for `var`/`std` is undocumented
 
@@ -556,8 +565,8 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 
 ## Notes (not blockers)
 
-- **N1 — ColMajor coverage**: no test sets `set_default_order(ColMajor)` before
-  `einsum`/`tensordot`; S1 is therefore untested. Add one.
+- **N1 — ColMajor coverage**: fixed with S1; `einsum_outputs_follow_device_default_order`,
+  `tensordot_col_major_vs_cpu`, and `tensordot_zero_extents` now set `ColMajor`.
 - **N2 — `ld` clamp accepts overlapping layouts**: `matmul/cublas_args.rs:67` and
   `syrk.rs:64` clamp `ld` to the extent. `Layout::new` rejects overlapping strides
   (`layoutbase.rs:265-344`), so safe code cannot reach this; it is a hardening item for
@@ -581,8 +590,8 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 
 ## What is healthy (avoid over-correcting)
 
-- **Hardware suite**: 342/342 pass after the B5, B1, and S2 fixes; 152/152 lib tests, plus
-  26 cutensor-wrapper, 23 einsum, 55 kernel, 13 device-basic, 12 pinned, and the matmul
+- **Hardware suite**: 343/343 pass after the B5, B1, S2, and S1 fixes; 152/152 lib tests,
+  plus 26 cutensor-wrapper, 24 einsum, 55 kernel, 13 device-basic, 12 pinned, and the matmul
   form/mode/naive/tiled suites.
 - **Host suite**: `rstsr-core` lib 198/198; `entry_row_cpu` 669/669; `cargo fmt --check`
   clean.
@@ -595,8 +604,8 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
   guards, cuBLASLt plan cache, and the driver fallback chain are carefully written and
   tested; the review did not find a numeric bug there.
 - **cuTENSOR layer**: the RAII descriptors/plans, per-ordinal plan cache, operand-view
-  handling, and the retry ladder (strided assign, materialize) are careful; the only layout
-  issue is S1.
+  handling, and the retry ladder (strided assign, materialize) are careful; S1's
+  allocation-order issue is fixed in the working tree.
 - **Core/CPU deltas**: the NumPy `arange` rework matches NumPy 2.4.6 on 6500 randomized
   triples; the `var`/`std` correction arithmetic is identical for `correction=0`; the format
   getter refactor is internal. The API break is real (S3), but the arithmetic is healthy.
@@ -611,15 +620,15 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 5. ~~B7 docs.rs/release plan~~ — packaging done in `50a1a08`; the release still has to bump
    and publish core before `rstsr-cuda`, which is normal sequencing (S3).
 6. Remaining before opening: add the one-line B4 docs correction and refusal-pinning test if
-   the PR should be self-documenting; address the cheap should-fix items (S1/S4/S5/S6/S9),
-   the ADR-0012 `tests/README.md` (S7), and the changelog/API-break note (S3) as time allows.
-   S2 is done in the working tree.
+   the PR should be self-documenting; address the cheap should-fix items (S4/S5/S6/S9), the
+   ADR-0012 `tests/README.md` (S7), and the changelog/API-break note (S3) as time allows.
+   S2 is committed (`d042e27`) and S1 is done in the working tree.
 7. Rebase/merge `origin/main` once more, run the hardware suite and no-toolkit clippy, then
    open **one** PR from the fork with the scope/absence table from `PARITY.md` and the test
    matrix. Do not open it as a "draft with red CI"; that wastes the reviewer's first
    impression.
 
-## Verification log (2026-11-29; S2 follow-up 2026-11-30)
+## Verification log (2026-11-29; S2/S1 follow-ups 2026-11-30)
 
 | command | result |
 |---|---|
@@ -629,6 +638,10 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 | `cargo test -p rstsr-cuda --test test_ops_wave --release regression_linspace_close` | 1/1 (f64 + f32) |
 | `cargo test -p rstsr-cuda --test test_kernels --release -- set_index_orders_against_execution_stream --exact` | 1/1 with the S2 fix; 0/1 without it |
 | full suite after S2: `cargo test -p rstsr-cuda --features "faer cutensor" --tests --release -- --test-threads=1` | **342/342 pass** (152 lib, 26 cutensor, 13 device, 23 einsum, 55 kernels, 6+15+9+5 matmul, 26 ops_wave, 12 pinned) |
+| `cargo test -p rstsr-cuda --test test_einsum --release -- einsum_outputs_follow_device_default_order --exact` | 1/1 with the S1 fix; 0/1 without it (layout assertion) |
+| `cargo test -p rstsr-cuda --test test_kernels --release -- tensordot_col_major_vs_cpu --exact` | 1/1 with the S1 fix; 0/1 without it (layout assertion) |
+| `cargo test -p rstsr-cuda --test test_einsum --release -- tensordot_zero_extents --exact` | 1/1 with the S1 fix; 0/1 without it (zero-fill layout) |
+| full suite after S1: `cargo test -p rstsr-cuda --features "faer cutensor" --tests --release -- --test-threads=1` | **343/343 pass** (152 lib, 26 cutensor, 13 device, 24 einsum, 55 kernels, 6+15+9+5 matmul, 26 ops_wave, 12 pinned) |
 | `cargo test -p rstsr-cuda --lib` | 152/152 |
 | `cargo test -p rstsr-core --lib --release` | 198/198 |
 | `cargo test -p rstsr-core --test entry_row_cpu --release` | 669/669 |
