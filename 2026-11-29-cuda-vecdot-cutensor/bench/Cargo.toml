@@ -1,0 +1,20 @@
+[package]
+name = "vecdot-cutensor-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Micro-benchmark of cuTENSOR (through the rstsr-cuda einsum engine, the wrapper's held plan,
+# and the hand vecdot kernel) on vecdot-shaped contractions. Path-depends on the local rstsr
+# checkout, not a workspace member of anything.
+
+[dependencies]
+rstsr = { path = "../../../rstsr/rstsr", features = ["cuda", "cutensor"] }
+rstsr-cuda = { path = "../../../rstsr/crates-device/rstsr-cuda" }
+rstsr-core = { path = "../../../rstsr/rstsr-core" }
+cudarc = { version = "0.19", default-features = false, features = ["std", "driver", "cutensor"] }
+num = "0.4"
+
+[[bin]]
+name = "vecdot_cutensor"
+path = "src/main.rs"

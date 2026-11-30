@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="1180" viewBox="0 0 1180 1180" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <marker id="arrBlue" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#1d4ed8"/>
+    </marker>
+  </defs>
+
+  <text x="590" y="38" text-anchor="middle" font-size="24" font-weight="bold" fill="#0f172a">How einsum picks its compute mode (cuTENSOR compute descriptor)</text>
+  <text x="590" y="62" text-anchor="middle" font-size="14" fill="#475569">example goal: compute an f32 output with TF32 — two supported ways, one documented for the future</text>
+
+  <!-- ============ lane 1: who sets the flag ============ -->
+  <rect x="40" y="90" width="1100" height="150" rx="10" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="60" y="116" font-size="15" font-weight="bold" fill="#1d4ed8">WHERE THE FLAG VALUE COMES FROM (precedence, highest first)</text>
+
+  <rect x="60" y="130" width="330" height="46" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-dasharray="6 4"/>
+  <text x="75" y="149" font-size="13" font-weight="bold" fill="#64748b">(future) per-call _with_mode</text>
+  <text x="75" y="167" font-size="12" fill="#64748b">documented precedence, not built (grill round 3)</text>
+
+  <rect x="415" y="130" width="330" height="46" rx="8" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="430" y="149" font-size="13" font-weight="bold" fill="#1e3a8a">(a) device override — dev.with_flags(flags)</text>
+  <text x="430" y="167" font-size="12" fill="#1e40af">the device the tensors carry decides → flags_override()</text>
+
+  <rect x="770" y="130" width="350" height="46" rx="8" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="785" y="149" font-size="13" font-weight="bold" fill="#1e3a8a">(b) process default — set_default_flags(flags)</text>
+  <text x="785" y="167" font-size="12" fill="#1e40af">every plain device picks it up → CUDA_FLAGS_DEFAULT</text>
+
+  <text x="60" y="205" font-size="13" fill="#334155">dev.flags() merges: override, else the default. No flag is read from the environment.</text>
+
+  <line x1="590" y1="240" x2="590" y2="272" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- ============ lane 2: pick the family ============ -->
+  <rect x="40" y="278" width="1100" height="196" rx="10" fill="#f8fafc" stroke="#334155" stroke-width="1.5"/>
+  <text x="60" y="304" font-size="15" font-weight="bold" fill="#0f172a">ONE OF TWO FAMILIES, CHOSEN BY THE OUTPUT DTYPE  (CudaRuntimeFlags field)</text>
+
+  <rect x="60" y="318" width="520" height="70" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+  <text x="75" y="340" font-size="13" font-weight="bold" fill="#065f46">f32 / c32 output → CutensorCompute32F</text>
+  <text x="75" y="358" font-size="12" fill="#047857">F32 (default) · TF32 · ThreeXTF32 · F16BF · F16F · FourX16F · NineX16BF</text>
+  <text x="75" y="376" font-size="12" fill="#047857">c32 silently downgrades half-width modes to the strict one</text>
+
+  <rect x="600" y="318" width="300" height="70" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+  <text x="615" y="340" font-size="13" font-weight="bold" fill="#065f46">f64 / c64 output → CutensorCompute64F</text>
+  <text x="615" y="358" font-size="12" fill="#047857">F64 (default) · F32 · EightXInt8</text>
+  <text x="615" y="376" font-size="12" fill="#047857">no TF32 here — it is a 32-bit storage format</text>
+
+  <rect x="920" y="318" width="200" height="70" rx="8" fill="#f1f5f9" stroke="#94a3b8" stroke-dasharray="6 4"/>
+  <text x="935" y="340" font-size="13" font-weight="bold" fill="#475569">f16 / bf16 output</text>
+  <text x="935" y="358" font-size="12" fill="#64748b">no flag field (Mode = ())</text>
+  <text x="935" y="376" font-size="12" fill="#64748b">fixed desc_32f, fp32 accumulate</text>
+
+  <text x="60" y="416" font-size="13" fill="#334155">TF32 therefore means: set CutensorCompute32F::TF32 — it only ever applies to f32/c32 outputs.</text>
+  <text x="60" y="448" font-size="13" fill="#334155">The resolved descriptor is ONE enum constant of libcutensor (an address); c64/f64/c32/f32/halves map through the CutensorComputeMode trait.</text>
+
+  <line x1="590" y1="474" x2="590" y2="506" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- ============ lane 3: silent resolution ============ -->
+  <rect x="40" y="512" width="1100" height="92" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
+  <text x="60" y="538" font-size="15" font-weight="bold" fill="#92400e">SILENT RESOLUTION (D4)  —  cutensor_descriptor(mode)</text>
+  <text x="60" y="562" font-size="13" fill="#78350f">If the loaded libcutensor lacks the symbol (version-dependent: 9X16BF ≥ 2.2, 8XINT8 ≥ 2.4, 4X16F ≥ 2.5, …)</text>
+  <text x="60" y="582" font-size="13" fill="#78350f">the request silently resolves to the strict descriptor (32F / 64F). No error, no warning — the trace tells you what ran.</text>
+
+  <line x1="590" y1="604" x2="590" y2="636" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- ============ lane 4: the retry ladder ============ -->
+  <rect x="40" y="642" width="1100" height="290" rx="10" fill="#f8fafc" stroke="#334155" stroke-width="1.5"/>
+  <text x="60" y="668" font-size="15" font-weight="bold" fill="#0f172a">PER CONTRACTION STEP  —  the retry ladder (run_step)</text>
+
+  <rect x="60" y="688" width="310" height="74" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="75" y="710" font-size="13" font-weight="bold" fill="#075985">attempt 1 · resolved descriptor</text>
+  <text x="75" y="728" font-size="12" fill="#0369a1">cached-plan execute</text>
+  <text x="75" y="746" font-size="12" fill="#0369a1">(create the plan on a miss)</text>
+
+  <rect x="435" y="688" width="310" height="74" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="450" y="710" font-size="13" font-weight="bold" fill="#075985">attempt 2 · strict descriptor</text>
+  <text x="450" y="728" font-size="12" fill="#0369a1">only if attempt 1 declined (is_decline)</text>
+  <text x="450" y="746" font-size="12" fill="#0369a1">and resolved ≠ strict — traced</text>
+
+  <rect x="810" y="688" width="310" height="74" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="825" y="710" font-size="13" font-weight="bold" fill="#075985">attempt 3 · materialize + retry</text>
+  <text x="825" y="728" font-size="12" fill="#0369a1">only if a stride-0 operand remains</text>
+  <text x="825" y="746" font-size="12" fill="#0369a1">(old cuTENSOR declines those) — traced</text>
+
+  <line x1="370" y1="725" x2="432" y2="725" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="745" y1="725" x2="807" y2="725" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="372" y="716" font-size="11" fill="#475569">declined</text>
+  <text x="748" y="716" font-size="11" fill="#475569">declined</text>
+
+  <rect x="60" y="782" width="1060" height="60" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+  <text x="75" y="804" font-size="13" font-weight="bold" fill="#065f46">success → one trace line per step (needs trace_einsum = true)</text>
+  <text x="75" y="826" font-size="12" fill="#047857" font-family="monospace">cuda einsum: step [0, 1] x [1, 2] -> [0, 2] [Contract f32 TF32 [2, 2] x [2, 2] -> [2, 2]] planned in 984µs, ws 0 B, ok in 1.14ms</text>
+  <text x="60" y="866" font-size="13" fill="#334155">the trace names the RESOLVED descriptor ("TF32"), not the requested flag value — after a silent fallback you would see "32F".</text>
+  <text x="60" y="890" font-size="13" fill="#334155">execute failures are returned (never silently retried beyond the ladder); planning failures surface as-is.</text>
+
+  <line x1="590" y1="932" x2="590" y2="964" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- ============ lane 5: cache ============ -->
+  <rect x="40" y="970" width="1100" height="96" rx="10" fill="#faf5ff" stroke="#7e22ce" stroke-width="1.5"/>
+  <text x="60" y="996" font-size="15" font-weight="bold" fill="#6b21a8">PLAN CACHE  —  the descriptor identity is part of the cache key</text>
+  <text x="60" y="1020" font-size="13" fill="#581c87">A TF32 plan and an F32 plan for the same shape coexist; flipping flags costs one new plan (once), not a thrash.</text>
+  <text x="60" y="1044" font-size="13" fill="#581c87">Verified on hardware: first call with TF32 "planned in 984µs", second call "hit … ok in 25µs".</text>
+
+  <!-- ============ the two ways, code ============ -->
+  <rect x="40" y="1084" width="540" height="76" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="55" y="1106" font-size="13" font-weight="bold" fill="#1e3a8a">(a) per-device override</text>
+  <text x="55" y="1126" font-size="12" fill="#0f172a" font-family="monospace">let mut flags = default_flags(); flags.cutensor_compute_32f = TF32;</text>
+  <text x="55" y="1144" font-size="12" fill="#0f172a" font-family="monospace">let dev = dev.with_flags(flags);   // tensors created on dev</text>
+
+  <rect x="600" y="1084" width="540" height="76" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="615" y="1106" font-size="13" font-weight="bold" fill="#1e3a8a">(b) process-global default</text>
+  <text x="615" y="1126" font-size="12" fill="#0f172a" font-family="monospace">flags.cutensor_compute_32f = TF32;</text>
+  <text x="615" y="1144" font-size="12" fill="#0f172a" font-family="monospace">set_default_flags(flags);          // every plain device</text>
+
+  <text x="590" y="1176" text-anchor="middle" font-size="12" fill="#64748b">hardware-verified on RTX 5070 Laptop + cuTENSOR 2.7.0 · both routes print [Contract f32 TF32 …] · commit e9645ad + flags docs</text>
+</svg>

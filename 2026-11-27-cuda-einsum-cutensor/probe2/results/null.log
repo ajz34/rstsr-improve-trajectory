@@ -1,0 +1,23 @@
+cuTENSOR runtime version 20700 (decoded 2.7.0); compiled against cudart 13010; cudart now 13020
+GPU: NVIDIA GeForce RTX 5070 Laptop GPU, sm_120, 36 SMs
+workspace: 4194304 B; all extents <= 64 except A8 (1e6)
+[D1b] ERR  CUTENSOR_STATUS_INVALID_VALUE @cutensorContract  -- ij,jk->ik beta=0 with C = nullptr (own process); alpha=1.5
+[R1null] ERR  CUTENSOR_STATUS_INVALID_VALUE @cutensorReduce  -- (extra) ij->j reduction beta=0 with C = nullptr (own process)
+[D1b-after] ok  maxabs=6.661e-16  -- valid contraction after the rejected null-C calls (same process) untouched_ok=yes
+[R1null-after] ok  maxabs=8.882e-16 ws=131072/131072B  -- valid reduction after the rejected null-C call (same process) untouched_ok=yes
+
+### E robustness
+after ERR at D1b: next case R1null -> ERR (itself an error/invalid probe)
+after ERR at R1null: next valid case D1b-after -> ok
+E result: every valid case that followed an error or an invalid probe passed on the same handle
+summary: 2 ok, 0 FAIL, 2 ERR, 0 DIFFERS, 0 info
+allocations: max single 4194304 B, total 4196944 B (incl. 4194304 B workspace)
+
+### markdown table
+
+| check | verdict | max abs error / status | note |
+|---|---|---|---|
+| D1b | ERR | CUTENSOR_STATUS_INVALID_VALUE @cutensorContract | ij,jk->ik beta=0 with C = nullptr (own process); alpha=1.5 |
+| R1null | ERR | CUTENSOR_STATUS_INVALID_VALUE @cutensorReduce | (extra) ij->j reduction beta=0 with C = nullptr (own process) |
+| D1b-after | ok | maxabs=6.661e-16 | valid contraction after the rejected null-C calls (same process) untouched_ok=yes |
+| R1null-after | ok | maxabs=8.882e-16 ws=131072/131072B | valid reduction after the rejected null-C call (same process) untouched_ok=yes |

@@ -1,0 +1,30 @@
+cuTENSOR runtime version 20700 (decoded 2.7.0); compiled against cudart 13010; cudart now 13020
+GPU: NVIDIA GeForce RTX 5070 Laptop GPU, sm_120, 36 SMs
+workspace: 4194304 B; all extents <= 64 except A8 (1e6)
+[B6dbg] D buffer (14 rows x 13 cols); view = even rows; expected view value D[j,i] = A[i,j]; A[i,j] = 1 + 10 i + 100 j
+  row 0 (view, i=0):         1       101       201       301       401       501       601       701       801       901      1001      1101      1201
+  row 1 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+  row 2 (view, i=1):        11       111       211       311       411       511       611       711       811       911      1011      1111      1211
+  row 3 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+  row 4 (view, i=2):        21       121       221       321       421       521       621       721       821       921      1021      1121      1221
+  row 5 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+  row 6 (view, i=3):        31       131       231       331       431       531       631       731       831       931      1031      1131      1231
+  row 7 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+  row 8 (view, i=4):        41       141       241       341       441       541       641       741       841       941      1041      1141      1241
+  row 9 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+  row 10 (view, i=5):        51       151       251       351       451       551       651       751       851       951      1051      1151      1251
+  row 11 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+  row 12 (view, i=6):        61       161       261       361       461       561       661       761       861       961      1061      1161      1261
+  row 13 (OUTSIDE view)     :     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT     SENT
+[B6dbg] info  dump printed  -- B6 destination buffer contents (pattern A[i,j] = 1 + 10 i + 100 j)
+
+### E robustness
+E result: every valid case that followed an error or an invalid probe passed on the same handle
+summary: 0 ok, 0 FAIL, 0 ERR, 0 DIFFERS, 1 info
+allocations: max single 4194304 B, total 4197216 B (incl. 4194304 B workspace)
+
+### markdown table
+
+| check | verdict | max abs error / status | note |
+|---|---|---|---|
+| B6dbg | info | dump printed | B6 destination buffer contents (pattern A[i,j] = 1 + 10 i + 100 j) |
