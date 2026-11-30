@@ -1,6 +1,6 @@
 # PR readiness: `261021/cuda` → `main`
 
-Assessment of `rstsr` `261021/cuda` @ `a253e18` against `origin/main` @ `57e07ba`, on
+Assessment of `rstsr` `261021/cuda` @ `f06bd2c` against `origin/main` @ `57e07ba`, on
 2026-11-30. The parity data is in [PARITY.md](PARITY.md); this file is the merge/release
 audit. **No PR was opened, pushed, or created.**
 
@@ -8,17 +8,18 @@ audit. **No PR was opened, pushed, or created.**
 
 **The known blocking defects are fixed; the branch is ready to request upstream review.**
 B1-B3, B6, and B5 were fixed on the branch; B7's docs.rs/release packaging now has a
-toolkit-free path. S1 and S2 are committed; S3 is deferred by the owner (the changelog will
-not be edited). B4 (rank-3 middle-axis reductions) remains deferred by owner, so the PR must
+toolkit-free path. S1 and S2 are committed; S3 is deferred by owner (no changelog edit), and
+S4/S5 are committed in `f06bd2c`. B4 (rank-3
+middle-axis reductions) remains deferred by owner, so the PR must
 disclose that limitation and ideally pin its refusal with a test. The remaining should-fix
-items (S4-S9) do not individually block a merge, but several are cheap and will be review
+items (S6-S9) do not individually block a merge, but several are cheap and will be review
 comments.
 
 Before opening the PR: decide the B4 disclosure, accept or address the should-fix items, and
 let upstream CI run. Note that B1 is a breaking public API change (uninitialized pinned
 constructors are now `unsafe`); put it in the PR's "Changed" section.
 
-The branch is not pushed: local `261021/cuda` is 40 commits ahead of the fork remote
+The branch is not pushed: local `261021/cuda` is 41 commits ahead of the fork remote
 `ajz34/261021/cuda` @ `e80cf67`. Opening the PR needs an explicit push and permission.
 
 ## Resolved blockers
@@ -445,53 +446,52 @@ is 55/55. The fix was committed after this audit update.
 `rstsr-core/src/operators/reduction.rs` replaces the definitions behind the existing
 `OpVarAPI`, `OpStdAPI`, `OpVarDtypeAPI`, `OpStdDtypeAPI` names: `var_all`/`var_axes` (and the
 dtype forms) gain a `correction: Option<f64>` parameter. This is a **breaking change for
-third-party device impls**, not an additive trait. The existing `VarArgs { correction }` entry
-describes the tensor-layer API from #110, not this layer; the CPU `arange` change in
-`rstsr-native-impl` is also not in the changelog. `cargo package -p rstsr-cuda` against the
+third-party device impls**, not an additive trait. `OpVarAPI`/`OpStdAPI` date from #73;
+`OpVarDtypeAPI`/`OpStdDtypeAPI` date from #110 (`f736987`, released in v0.10.0-v0.10.4), so
+the break is against released public traits. `cargo package -p rstsr-cuda` against the
 published `rstsr-core 0.10.4` fails with `E0050` parameter-count mismatches and
 `E0425 var_correction_factor`, which is exactly the break.
 
-**Owner decision (2026-11-30): do not edit `CHANGELOG.md`.** The changelog will not be
-changed; release notes are assembled by the release process. A compatibility shim is not
-feasible: Rust trait methods have no defaulted arguments, and a second trait would not spare
-existing impls. If this break is disclosed in the PR, its Changed section must say so; otherwise
-it remains an accepted release-note gap. The arithmetic itself is unchanged for `correction=0`,
-and a randomized check against NumPy found no value differences.
+**Owner decision: no changelog edit.** The signature break and the `arange` behavior change
+remain undocumented in `CHANGELOG.md`; if they are disclosed, the PR Changed section must carry
+both and tell third-party device implementors to add `correction` as the last parameter. The
+tensor-level `VarArgs { correction }` API is unchanged, and `correction = None` preserves
+population variance. A compatibility shim is not feasible: Rust trait methods have no defaulted
+arguments, and a second trait would not spare existing impls. The next release should be
+`0.11.0`, not `0.10.5`, with `rstsr-core` published before `rstsr-cuda`. The arithmetic itself is
+unchanged for `correction=0`, and a randomized check against NumPy found no value differences.
 
-### S4 — Doctests are not in CI and five fail without libcutensor
+### S4 — Doctests are not in CI and five fail without libcutensor — **fixed in `f06bd2c`**
 
-`cargo test -p rstsr-cuda --doc --release` here: **9 passed, 5 failed**, all five are the
-`einsum` examples in `src/einsum/mod.rs` (lines 29, 56, 74, 106, 224). They call the
-infallible `einsum` after only checking `cuda::is_available()`, not whether libcutensor is
-loadable:
+`cargo test -p rstsr-cuda --doc --release` on a GPU host without libcutensor: **9 passed, 5
+failed**, all five were the `einsum` examples in `src/einsum/doc.md`. They called the
+infallible `einsum`/`tensordot` after only checking `cuda::is_available()`, not whether
+libcutensor was loadable:
 
 ```
 UnImplemented("cuda einsum: libcutensor is not loadable on this machine (no fallback engine)")
 ```
 
-The docs say "the examples also need libcutensor on the loader's path", but the examples do
-not skip when it is absent. `tier3-cuda.yml` runs `--all-targets --no-run`, which does not
-compile doctests, so this is invisible to CI. Fix: make the examples use `einsum_f` and
-return early on `UnImplemented` (the pattern the module docs describe), or gate them on a
-`cutensor_available` check. Add `cargo test --doc` to the tier3 host job (it passes without a
-GPU, so it catches compile errors on CI).
+**Fix:** every example now probes `cuda::cutensor_wrap::handle::is_available()` and skips before
+the infallible call; the page's prose says so. `tier3-cuda.yml` now has a `cargo test -p
+rstsr-cuda --doc --release` step after the host-side unit tests, so the doctests compile in CI.
+Verified **14/14** without libcutensor, **14/14** with it, **14/14** at the CI pin
+`CUDARC_CUDA_VERSION=12060`, and **14/14** with `CUDA_VISIBLE_DEVICES=''` (no visible device).
 
-### S5 — `test_cuda_prelude` panics on a GPU machine without libcutensor
+### S5 — `test_cuda_prelude` panics on a GPU machine without libcutensor — **fixed in `f06bd2c`**
 
-`rstsr/src/lib.rs:117-166`; the test checks `rt::cuda::is_available()` at line 134 and then
-calls `rt::cuda::einsum` at line 153. On this machine (GPU present, libcutensor not on the
-default path):
+`rstsr/src/lib.rs`'s `test_cuda_prelude` checked `rt::cuda::is_available()` and then called the
+infallible `rt::cuda::einsum`. On a GPU host with no loadable libcutensor:
 
 ```
 test test_cuda_prelude ... FAILED
 RSTSR Error: UnImplemented("cuda einsum: libcutensor is not loadable ...")
-test result: FAILED. 1 passed; 1 failed
 ```
 
-CI passes only because there is no GPU, so the early return fires. This is the same class as
-S4: the test needs a cutensor-availability gate, or should call `einsum_f` and skip on
-`UnImplemented`. The comment at 122-123 ("the accessor is fallible and never panics") is
-about the wrapper, not the einsum call.
+**Fix:** the test calls `rt::cuda::einsum_f`, treats an `UnImplemented` error as a skip
+(printing it), runs the value assertions only when the call succeeds, and still executes the
+facade signature checks. Verified **1/1** without libcutensor (skip) and **1/1** with
+`cuda cutensor` + the library (executes).
 
 ### S6 — Missing everyday ops are not disclosed; some are cheap
 
@@ -622,9 +622,10 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 5. ~~B7 docs.rs/release plan~~ — packaging done in `50a1a08`; the release still has to bump
    and publish core before `rstsr-cuda`, which is normal sequencing.
 6. Remaining before opening: add the one-line B4 docs correction and refusal-pinning test if
-   the PR should be self-documenting; address the cheap should-fix items (S4/S5/S6/S9), the
+   the PR should be self-documenting; address the cheap should-fix items (S6/S9), the
    ADR-0012 `tests/README.md` (S7), and the remaining notes as time allows. S2 (`d042e27`)
-   and S1 (`a253e18`) are committed; S3 is deferred by the owner (no changelog edit).
+   and S1 (`a253e18`) are committed; S3 remains deferred by owner (no changelog edit), and
+   S4/S5 are committed in `f06bd2c`.
 7. Rebase/merge `origin/main` once more, run the hardware suite and no-toolkit clippy, then
    open **one** PR from the fork with the scope/absence table from `PARITY.md` and the test
    matrix. Do not open it as a "draft with red CI"; that wastes the reviewer's first
@@ -654,7 +655,8 @@ Fix the comments/docs; they are the sort of thing a reviewer reads first.
 | `PATH` without `nvcc`, facade docs.rs features (`default openblas linalg sci tblis dlpack`) | pass |
 | `cargo package -p rstsr-cuda --allow-dirty --no-verify` with `CUDARC_CUDA_VERSION=12060` | packagable; 104 files, readme included |
 | `cargo package -p rstsr-cuda --allow-dirty` (full verification) | still fails against published `rstsr-core 0.10.4` (13 errors; expected version skew, release sequencing) |
-| `cargo test -p rstsr-cuda --doc --release` | 9 passed, 5 failed without libcutensor (S4; pre-existing, not a regression) |
+| `cargo test -p rstsr-cuda --doc --release` | **14/14** without libcutensor, with it, at `CUDARC_CUDA_VERSION=12060`, and with `CUDA_VISIBLE_DEVICES=''` |
+| `cargo test -p rstsr --features "cuda backtrace row_major" --lib test_cuda_prelude` | **1/1** without libcutensor (skip) and **1/1** with `cuda cutensor` + the library (executes) |
 | reduction probe on `[2, 3, 4]` | axes 0, 2, [1,2] ok; axis 1 and [0,2] `UnImplemented` (B4, deferred) |
 | `linspace(-2.5, 3.7, 33)` f64 CPU vs CUDA | 13/33 bit-differ; max abs 4.44e-16; CPU fuses, CUDA = NumPy 2.4.6 33/33 |
 | same, f32 | 14/33 bit-differ; max abs 2.38e-7 |

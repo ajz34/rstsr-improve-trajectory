@@ -2,13 +2,13 @@
 
 Date: 2026-11-29, updated 2026-11-30 (Asia/Shanghai)
 Repository: `/scratch/rstsr_pack/rstsr`
-Branch: `261021/cuda` @ `a253e18`
+Branch: `261021/cuda` @ `f06bd2c`
 Reference: `origin/main` @ `57e07ba` ("feat: Schur decomposition and the SciPy matrix functions on the BLAS devices (#177)")
 Comparison device: `DeviceOpenBLAS` from `crates-device/rstsr-openblas`, default features (`linalg`, `openmp`)
 
 ## The question
 
-The branch is 100 commits ahead of `origin/main` (122 files, +38433 / -261; the non-CUDA part is
+The branch is 101 commits ahead of `origin/main` (122 files, +38527 / -261; the non-CUDA part is
 17 files, +659 / -261) and adds a 38k-line `rstsr-cuda` crate, a facade feature, a CI workflow,
 and several core/CPU changes. This directory asks two things:
 
@@ -19,10 +19,10 @@ and several core/CPU changes. This directory asks two things:
 
 ## Verdict
 
-**The known blocking defects are fixed; S1/S2 are fixed, S3 is deferred by the owner (the
-changelog will not be edited), and the branch is ready to ask for upstream review once the
-owner accepts the deferred reduction limitation.** It is not pushed
-and no PR exists: local `261021/cuda` is 40 commits ahead of `ajz34/261021/cuda` @ `e80cf67`.
+**The known blocking defects are fixed; S1/S2 are committed, S3 is deferred by the owner (no
+changelog edit), S4/S5 are committed in `f06bd2c`, and the branch is ready to ask for upstream
+review once the owner accepts the deferred reduction limitation.** It is not pushed
+and no PR exists: local `261021/cuda` is 41 commits ahead of `ajz34/261021/cuda` @ `e80cf67`.
 
 | id | issue | status | commit / evidence |
 |---|---|---|---|
@@ -35,7 +35,9 @@ and no PR exists: local `261021/cuda` is 40 commits ahead of `ajz34/261021/cuda`
 | B4 | Rank-3 middle-axis reduction geometry is refused | **deferred by owner** | implementation out of this PR; limitation must be disclosed in the PR body, ideally pinned by a test |
 | S1 | `einsum`/`tensordot` fresh outputs ignored the device's ColMajor default | **fixed** | `a253e18`: `contig_layout` now uses `device.default_order()`; CUDA-entry and zero-fill tests fail before the fix and pass after |
 | S2 | `set_index` scalar H2D ran on the allocation stream without ordering against execution | **fixed** | `d042e27`: `kernel::order_output` before `h2d_scalar`; regression in `test_kernels` fails without the fix and passes with it |
-| S3 | `var`/`std` device-trait break and CPU `arange` behavior change were undocumented | **deferred by owner** | no changelog edit; if disclosed, the PR Changed section must carry it |
+| S3 | `var`/`std` device-trait break and CPU `arange` behavior change were undocumented | **deferred by owner** | no changelog edit; if disclosed, the PR Changed section must carry the break and `arange` change; next release `0.11.0` |
+| S4 | Five einsum doctests panicked without libcutensor; doctests absent from CI | **fixed** | `f06bd2c`: examples gate on cutensor availability; tier3 `--doc` step; 14/14 with/without libcutensor and with no visible device |
+| S5 | `test_cuda_prelude` panicked on GPU/no-libcutensor hosts | **fixed** | `f06bd2c`: `einsum_f` skips on `UnImplemented`; 1/1 skip without libcutensor and 1/1 executing with it |
 
 B1's fix is a **public API break**: `PinnedBuffer::new_f`/`with_flags_f` and
 `DeviceCudaPinned::alloc_f`/`alloc` now require `unsafe` and an initialization contract. That is
@@ -52,7 +54,7 @@ The full blocker/should-fix/note list, with exact commands and logs, is in
 [PR-READINESS.md](PR-READINESS.md); B4 is under "Deferred by owner". The parity tables are in
 [PARITY.md](PARITY.md).
 
-## Verification (2026-11-30, after the S1 and S2 fixes)
+## Verification (2026-11-30, after the S1/S2/S4/S5 fixes)
 
 | check | result |
 |---|---|
