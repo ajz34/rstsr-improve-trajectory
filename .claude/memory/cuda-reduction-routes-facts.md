@@ -43,3 +43,12 @@ Protocol pitfalls: no `nvidia-smi -lgc` permission; short configs after idle do 
 memory-bound configs; the clock trace must be kept. A background load cannot be used (it steals SMs).
 Python `make_host` originally ignored the dtype and made every "f32" row f64 - check that the
 f32 benchmark actually allocates f32 host data before trusting f32 comparisons.
+
+Follow-up implemented on `261201/cuda-reduce-korder` (uncommitted): K-order `KeepMap` output matching
+`layout_for_array_copy(lm, K)`, cross-block split with deterministic combine, warp combine for
+`n_out <= 8`, lanes on the coalesced side, `U=4` only when `chunk >= 4*lanes`. Old-vs-new medians
+(f64 base, 3 rounds): full 10.552 -> 0.484 (21.8x), f32 full 4.227 -> 0.250 (16.9x), C ax0 0.612 ->
+0.463, F ax1 0.799 -> 0.462, C3D/F3D/stride2 refused -> 0.461/0.451/0.459, var ax0 0.589 -> 0.473,
+argmax ax0 0.562 -> 0.524, small 0.0076 -> 0.0038. New is 3-8% behind CUB on f64 full and 2-11% on
+the roof rows; f32 full 0.250 vs CUB 0.225/torch 0.213; short ax1 f32 regressed 0.390 -> 0.446.
+Full detail in `2026-12-01-cuda-reduction-routes/notes/improve-plan.md`.

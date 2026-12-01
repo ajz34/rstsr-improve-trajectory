@@ -15,6 +15,55 @@ kernel language; it is the normalization the CPU-rayon path already does:
 **enumerate the output in K order, describe each side as one unit run plus
 a few outer offsets, and split the contraction when the output is short.**
 
+## Follow-up: implemented and measured
+
+The projected patch is implemented on branch `261201/cuda-reduce-korder` (main repo,
+uncommitted): `ReducePlanK` builds a by-value `KeepMap`, the output is the dense
+`layout_for_array_copy(&lm, K)` buffer, and the kernel enumerates that buffer in K
+order. Unary, pair (`var`/`std`) and arg reductions all use the same plan. The
+contracted run is split across CTAs when the output is short, with a deterministic
+second-stage combine; a warp-per-output combine is used when `n_out <= 8`.
+
+Measured old binary versus new binary, same idle/base-clock protocol, median of
+3 rounds (f64 unless noted; ms):
+
+| case | old | new | speedup |
+|---|---:|---:|---:|
+| `sum_full` | 10.552 | **0.484** | 21.8x |
+| `sum_full` f32 | 4.227 | **0.250** | 16.9x |
+| C ax0 / F ax1 | 0.612 / 0.799 | **0.463 / 0.462** | 1.32x / 1.73x |
+| C ax1 / F ax0 | 0.474 / 0.450 | **0.446 / 0.442** | 1.06x / 1.02x |
+| C 3-D middle / F 3-D middle | refused | **0.461 / 0.451** | now runs |
+| stride-2 middle | refused | **0.459** | now runs |
+| `var_ax0` | 0.589 | **0.473** | 1.25x |
+| `argmax_ax0` / `argmax_ax1` | 0.562 / 0.511 | **0.524 / 0.479** | 1.07x / 1.07x |
+| `sum_ax1_c2d_short` | 1.052 | **1.050** | parity |
+| `sum_ax1_small` (256^2) | 0.0076 | **0.0038** | 2.0x |
+
+Against the pre-patch baseline table below, the new binary is within 3% of CUB on
+`sum_ax1` (0.446 vs 0.434) and within 3-11% of CUB (or faster) on the other
+roof-bound rows; `sum_full` f64 is 0.484 vs torch 0.468 / CUB 0.448, and f32 is
+0.250 vs 0.213 / 0.225. It is still 11-17% behind CUB on the f32 full reduction, and
+`sum_ax1_c2d_short` f32 regressed from 0.390 to 0.446 (the f64 short row is at
+parity). Those two are the remaining tuning rows, not correctness gaps.
+
+Two implementation details are worth recording because the plan predicted
+otherwise:
+
+- `U = 4` accumulators help long slices but hurt the 16-element slice (one element
+  per lane), so the kernel is compiled with `U = 4` only when
+  `chunk >= 4 * lanes`, otherwise `U = 1`; the old simple loop is what the short row
+  needs to stay at parity.
+- The rank-3 middle rows have 256 contracted elements and 65K total work, below the
+  split gate; they reach 0.46 ms with one CTA per output group and `lanes = 1`, so
+  no split is needed. The plan's split-2 estimate was pessimistic.
+
+Remaining functional limits: a contracted part that is not one constant-step block
+is still refused; arg reductions still require the contracted block to be in logical
+C order; keep rank is capped at 32 axes; there is no packing pass. The full
+implementation and line map is in `notes/improve-plan.md`; the raw three-round
+data is in `results/korder/`.
+
 ## What is here
 
 | path | contents |
@@ -22,16 +71,17 @@ a few outer offsets, and split the contraction when the output is short.**
 | `notes/source-map.md` | file/line map of every route (rstsr-cuda, CuPy generic/CUB/CCCL, PyTorch, CPU rayon) |
 | `notes/routes.md` | the algorithms side by side, the plan each case gets, and why each measured anomaly happens |
 | `notes/efficiency.md` | protocol, full f64/f32 tables, per-case analysis, boost-clock sensitivity, fairness caveats |
-| `notes/design.md` | the proposed design, expected gains, patch shape, risks, test plan |
+| `notes/design.md` | the original proposed design, expected gains, patch shape, risks, test plan |
+| `notes/improve-plan.md` | implemented plan, final geometry table, measured results and remaining limits |
 | `bench/` | Rust harness against rstsr-cuda (release build) |
 | `bench_py/` | PyTorch and CuPy harness with the identical case matrix |
 | `scripts/` | `run_matrix_base.sh` (primary), `run_matrix.sh` (boost window), `analyze.py` |
-| `results/` | `summary.md`/`summary.csv` (primary), `raw/`, `raw_boost/` + `boost/summary.md`, `env/` clock traces |
+| `results/` | `summary.md`/`summary.csv` (primary), `raw/`, `raw_boost/` + `boost/summary.md`, `env/` clock traces, `korder/` (final old-vs-new rounds + medians) |
 
 ## Environment
 
-- `rstsr` at `6e37343` ("rstsr-cuda (feat): add the CUDA device backend"),
-  branch `main`, no local changes.
+- `rstsr` baseline at `6e37343` ("rstsr-cuda (feat): add the CUDA device backend"),
+  branch `main`; the follow-up patch lives on `261201/cuda-reduce-korder`.
 - CuPy checkout `8f7a35d16` (2026-10-19) for reading; **benchmark runs use
   the installed 14.1.1 wheel**, which has no `cuda_compute` accelerator and
   no 128-element CUB threshold. PyTorch checkout `ff4f371`; installed
@@ -63,7 +113,7 @@ repeats of a 20 ms budget. Every library allocates its output per call; no
 ideal bytes / time (a two-pass var shows half its real bandwidth;
 `actual_bytes` in `summary.csv` is the real traffic).
 
-## Headline numbers (f64, base clock, ms)
+## Headline numbers (pre-patch baseline, f64, base clock, ms)
 
 | case | torch | cupy_cub | cupy_generic | rstsr | note |
 |---|---:|---:|---:|---:|---|
@@ -93,7 +143,7 @@ f32 headline: `sum_full` 4.37 / 0.213 (20x), `sum_ax1_c2d` 0.226/0.229
 CuPy 0.605), `count_nonzero` 0.227/1.222 (5.4x faster). Full tables in
 `notes/efficiency.md`.
 
-## Conclusions
+## Conclusions (pre-patch)
 
 1. **Contiguous contractions are a solved problem** — 0.45 ms f64 / 0.23 ms
    f32, 294/297 GB/s, within noise of torch and CUB.
@@ -164,6 +214,6 @@ Knobs: `RED_BENCH_TIME`, `RED_BENCH_REPEAT`, `RED_BENCH_TRIALS` (Rust);
   checkout, not measured).
 - `prod`/`min`/`max`/`l2_norm`/`std`/`all` as separate rows (same geometry
   as the rows above; `std` adds a sqrt, `all` is the `int` fold).
-- A patch to rstsr itself. This directory records the analysis and the
-  projected design; the main repo receives a patch only with explicit
-  permission.
+- A committed patch to rstsr itself. The follow-up implementation is present
+  locally on `261201/cuda-reduce-korder`; the main repo is not committed by the
+  agent without an explicit instruction.
