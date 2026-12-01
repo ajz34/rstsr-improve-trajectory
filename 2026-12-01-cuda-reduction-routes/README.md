@@ -74,6 +74,7 @@ data is in `results/korder/`. The handoff diff is
 | `notes/efficiency.md` | protocol, full f64/f32 tables, per-case analysis, boost-clock sensitivity, fairness caveats |
 | `notes/design.md` | the original proposed design, expected gains, patch shape, risks, test plan |
 | `notes/improve-plan.md` | implemented plan, final geometry table, measured results and remaining limits |
+| `notes/comparison-torch-cupy.md` | final RSTSR vs torch/CuPy CUB/generic tables (no rerun; existing base-clock data) |
 | `patch/` | `korder-reduce.patch` + porting notes for the main-repo implementation |
 | `bench/` | Rust harness against rstsr-cuda (release build) |
 | `bench_py/` | PyTorch and CuPy harness with the identical case matrix |
