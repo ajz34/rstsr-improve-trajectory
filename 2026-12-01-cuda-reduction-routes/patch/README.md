@@ -1,11 +1,11 @@
 # Porting notes
 
-`korder-reduce.patch` is the main-repo diff for branch
-`261201/cuda-reduce-korder`, based on `6e37343` / `main`. It is a plain
-`git diff`, not a commit: the main repo policy forbids the agent from
-committing without an explicit instruction.
+`korder-reduce.patch` is the baseline diff for branch
+`261201/cuda-reduce-korder`, based on `6e37343` / `main`. The implementation is
+committed as **`6bc956a`** on that branch; the patch is kept for replay and for
+viewing the change as one diff.
 
-Apply from a clean main-repo checkout:
+To replay from a clean baseline checkout:
 
 ```bash
 git checkout 6e37343

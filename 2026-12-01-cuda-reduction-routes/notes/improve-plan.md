@@ -1,6 +1,6 @@
 # Plan and implementation: K-order reduction kernels for rstsr-cuda
 
-Status: **implemented** on `261201/cuda-reduce-korder` (main repo, uncommitted).
+Status: **implemented** on `261201/cuda-reduce-korder`, commit `6bc956a`.
 Pre-patch baseline numbers are the base-clock matrix in `../results/summary.md`;
 the analysis is in `routes.md` / `design.md`. Measured old-versus-new numbers
 below use the same idle/base-clock protocol.
