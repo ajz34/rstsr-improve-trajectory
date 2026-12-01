@@ -21,37 +21,69 @@ index ebb6d35..942c050 100644
      // SAFETY: the kernel writes all `n_out` elements (or there are none), which is what
      // `empty_impl` asks the caller to guarantee before the buffer is read.
 diff --git a/crates-device/rstsr-cuda/src/kernels/reduce_arg.rs b/crates-device/rstsr-cuda/src/kernels/reduce_arg.rs
-index 21d47b0..bf8c7fe 100644
+index 21d47b0..46becb2 100644
 --- a/crates-device/rstsr-cuda/src/kernels/reduce_arg.rs
 +++ b/crates-device/rstsr-cuda/src/kernels/reduce_arg.rs
-@@ -60,7 +60,7 @@
+@@ -60,8 +60,10 @@
  //! against the layout's innermost stride as a second, independent guard: two derivations of the
  //! same number, so a mismatch is a bug in one of them and not a silently wrong index.
  
 -use super::reduce_plan::ReducePlan;
+-use super::reduce_unary::{reduce_unary_function, render as render_for, MAX_WARPS_PER_BLOCK as MAX_WARPS};
 +use super::reduce_plan::{ReducePlanK, KEEP_MAP_STRUCT};
- use super::reduce_unary::{reduce_unary_function, render as render_for, MAX_WARPS_PER_BLOCK as MAX_WARPS};
++use super::reduce_unary::{
++    combine_geometry, reduce_unary_function, render as render_for, MAX_WARPS_PER_BLOCK as MAX_WARPS,
++};
  use crate::dtype::CudaDType;
  use crate::prelude_dev::*;
-@@ -118,6 +118,7 @@ impl ArgOp {
- /// contraction — and travels through the tree beside the value in every stage, which is the whole
- /// difference from the pair kernel.
- const REDUCE_ARG_ENTRY: &str = r#"
-+@KEEP_MAP@
+ 
+@@ -112,12 +114,9 @@ impl ArgOp {
+     }
+ }
+ 
+-/// The kernel. `@NAME@` per policy so a profiler shows which one is running.
+-///
+-/// The accumulator is a struct of `(value, index)`. The index is `rstsr_usz` — wide enough for any
+-/// contraction — and travels through the tree beside the value in every stage, which is the whole
+-/// difference from the pair kernel.
+-const REDUCE_ARG_ENTRY: &str = r#"
++/// `rstsr_argacc`, its empty state and its combine. The per-lane fold, the tree and both combine
++/// kernels all call `rstsr_arg_comb`, so "better" cannot mean two things in two places.
++const ARG_ACC_PREAMBLE: &str = r#"
  struct rstsr_argacc {
      @TIN@ v;
      rstsr_usz i;
-@@ -135,16 +136,33 @@ __device__ __forceinline__ rstsr_argacc rstsr_arg_comb(rstsr_argacc a, rstsr_arg
+@@ -125,8 +124,6 @@ struct rstsr_argacc {
+ 
+ #define RSTSR_ARG_NONE ((rstsr_usz)(~(rstsr_usz)0))
+ 
+-// The one rule. Both the per-lane fold and the tree call this, so "better" cannot mean two
+-// different things in the two places.
+ __device__ __forceinline__ rstsr_argacc rstsr_arg_comb(rstsr_argacc a, rstsr_argacc b) {
+     @NAN_GUARD@
+     if (a.i == RSTSR_ARG_NONE) { return b; }
+@@ -134,17 +131,44 @@ __device__ __forceinline__ rstsr_argacc rstsr_arg_comb(rstsr_argacc a, rstsr_arg
+     if ((b.v @CMP@ a.v) || (b.v == a.v && b.i < a.i)) { return b; }
      return a;
  }
- 
++"#;
++
++/// The kernel. `@NAME@` per policy so a profiler shows which one is running.
++///
++/// The accumulator is a struct of `(value, index)`. The index is `rstsr_usz` — wide enough for any
++/// contraction — and travels through the tree beside the value in every stage, which is the whole
++/// difference from the pair kernel.
++const REDUCE_ARG_ENTRY: &str = r#"
++@KEEP_MAP@
++@ARG_ACC@
++
 +#define RSTSR_STORE(V) do { \
 +    if (j < n_out) { \
 +        if (split == 1) c[j] = (@TOUT@)((V).i == RSTSR_ARG_NONE ? n_contract : (V).i); \
 +        else { pval[cta * n_out + j] = (V).v; pidx[cta * n_out + j] = (V).i; } \
 +    } \
 +} while (0)
-+
+ 
  extern "C" __global__ void @NAME@(
      @TOUT@* __restrict__ c,
 +    @TIN@* __restrict__ pval,
@@ -77,7 +109,7 @@ index 21d47b0..bf8c7fe 100644
  
      // Out-of-range threads keep an empty accumulator and still reach the shuffles: the combine has
      // no identity, so "empty" has to be an explicit state rather than a value.
-@@ -152,9 +170,9 @@ extern "C" __global__ void @NAME@(
+@@ -152,9 +176,9 @@ extern "C" __global__ void @NAME@(
      acc.v = (@TIN@)0;
      acc.i = RSTSR_ARG_NONE;
  
@@ -90,7 +122,7 @@ index 21d47b0..bf8c7fe 100644
              rstsr_argacc t;
              t.v = ap[(rstsr_isz)m * step];
              t.i = m;                       // the logical index: enumeration order is C-order
-@@ -193,13 +211,98 @@ extern "C" __global__ void @NAME@(
+@@ -193,13 +217,72 @@ extern "C" __global__ void @NAME@(
                  o.i = __shfl_down_sync(__activemask(), v.i, off);
                  v = ((((int)tl + off) < nw) ? rstsr_arg_comb(v, o) : v);
              }
@@ -108,20 +140,7 @@ index 21d47b0..bf8c7fe 100644
 +
 +/// Combine the per-slice `(value, index)` partials in CTA order, then write the index.
 +const REDUCE_ARG_COMBINE: &str = r#"
-+struct rstsr_argacc {
-+    @TIN@ v;
-+    rstsr_usz i;
-+};
-+
-+#define RSTSR_ARG_NONE ((rstsr_usz)(~(rstsr_usz)0))
-+
-+__device__ __forceinline__ rstsr_argacc rstsr_arg_comb(rstsr_argacc a, rstsr_argacc b) {
-+    @NAN_GUARD@
-+    if (a.i == RSTSR_ARG_NONE) { return b; }
-+    if (b.i == RSTSR_ARG_NONE) { return a; }
-+    if ((b.v @CMP@ a.v) || (b.v == a.v && b.i < a.i)) { return b; }
-+    return a;
-+}
++@ARG_ACC@
 +
 +extern "C" __global__ void @NAME@(
 +    @TOUT@* __restrict__ c,
@@ -148,20 +167,7 @@ index 21d47b0..bf8c7fe 100644
 +
 +/// Warp-per-output combine for a short split output.
 +const REDUCE_ARG_COMBINE_WARP: &str = r#"
-+struct rstsr_argacc {
-+    @TIN@ v;
-+    rstsr_usz i;
-+};
-+
-+#define RSTSR_ARG_NONE ((rstsr_usz)(~(rstsr_usz)0))
-+
-+__device__ __forceinline__ rstsr_argacc rstsr_arg_comb(rstsr_argacc a, rstsr_argacc b) {
-+    @NAN_GUARD@
-+    if (a.i == RSTSR_ARG_NONE) { return b; }
-+    if (b.i == RSTSR_ARG_NONE) { return a; }
-+    if ((b.v @CMP@ a.v) || (b.v == a.v && b.i < a.i)) { return b; }
-+    return a;
-+}
++@ARG_ACC@
 +
 +extern "C" __global__ void @NAME@(
 +    @TOUT@* __restrict__ c,
@@ -192,7 +198,7 @@ index 21d47b0..bf8c7fe 100644
  }
  "#;
  
-@@ -224,7 +327,7 @@ pub(crate) fn contracted_is_logical(las: &Layout<IxD>) -> Option<isize> {
+@@ -224,7 +307,7 @@ pub(crate) fn contracted_is_logical(las: &Layout<IxD>) -> Option<isize> {
      live.last().map(|k| stride[*k])
  }
  
@@ -201,7 +207,7 @@ index 21d47b0..bf8c7fe 100644
  pub(crate) fn reduce_arg_launch<TIn, TOut>(
      device: &DeviceCuda,
      op: ArgOp,
-@@ -232,13 +335,13 @@ pub(crate) fn reduce_arg_launch<TIn, TOut>(
+@@ -232,13 +315,13 @@ pub(crate) fn reduce_arg_launch<TIn, TOut>(
      lc: &Layout<IxD>,
      a: &CudaBuffer<TIn>,
      las: &Layout<IxD>,
@@ -217,7 +223,7 @@ index 21d47b0..bf8c7fe 100644
  
      if n_out == 0 || n_contract == 0 {
          return Ok(());
-@@ -252,7 +355,7 @@ where
+@@ -252,7 +335,7 @@ where
      // A contraction of one element has no order to check (`contracted_is_logical` returns `None`
      // when there is nothing to order), and its index is `0` regardless of how the strides fall.
      let logical_step = if n_contract <= 1 {
@@ -226,7 +232,7 @@ index 21d47b0..bf8c7fe 100644
      } else {
          match contracted_is_logical(las) {
              Some(s) => s,
-@@ -267,13 +370,13 @@ where
+@@ -267,13 +350,13 @@ where
              )?,
          }
      };
@@ -242,15 +248,16 @@ index 21d47b0..bf8c7fe 100644
              logical_step
          )?;
      }
-@@ -306,6 +409,7 @@ where
+@@ -306,6 +389,8 @@ where
  
      let f = reduce_unary_function(device, &name, &disc, &includes, || {
          render_for(REDUCE_ARG_ENTRY, &[
++            ("@ARG_ACC@", ARG_ACC_PREAMBLE),
 +            ("@KEEP_MAP@", KEEP_MAP_STRUCT),
              ("@NAN_GUARD@", op.nan_guard()),
              ("@NAME@", name.as_str()),
              ("@CMP@", op.cmp()),
-@@ -323,16 +427,56 @@ where
+@@ -323,16 +408,53 @@ where
      let c_typed: &mut CudaBuffer<TOut> =
          unsafe { &mut *(c as *mut CudaBuffer<MaybeUninit<TOut>> as *mut CudaBuffer<TOut>) };
  
@@ -279,12 +286,13 @@ index 21d47b0..bf8c7fe 100644
          .launch()?;
  
 +    if let (Some(pv), Some(pi)) = (partial_v.as_ref(), partial_i.as_ref()) {
-+        let warp_combine = n_out <= 8 && split > 32;
++        let (combine_blocks, combine_threads, warp_combine) = combine_geometry(op.name(), n_out, split)?;
 +        let name2 = format!("{}_combine", op.name());
 +        let disc2 = format!("{name2}|{}|{}|B{block}|{}", TIn::CNAME, TOut::CNAME, if warp_combine { "W" } else { "T" });
 +        let f2 = reduce_unary_function(device, &name2, &disc2, &includes, || {
 +            let template = if warp_combine { REDUCE_ARG_COMBINE_WARP } else { REDUCE_ARG_COMBINE };
 +            render_for(template, &[
++                ("@ARG_ACC@", ARG_ACC_PREAMBLE),
 +                ("@NAN_GUARD@", op.nan_guard()),
 +                ("@NAME@", name2.as_str()),
 +                ("@CMP@", op.cmp()),
@@ -292,10 +300,6 @@ index 21d47b0..bf8c7fe 100644
 +                ("@TOUT@", TOut::CNAME),
 +            ])
 +        })?;
-+        let (combine_blocks, combine_threads) = if warp_combine { (n_out, 32) } else { (n_out.div_ceil(256), 256) };
-+        if combine_blocks > u32::MAX as usize {
-+            rstsr_raise!(UnImplemented, "cuda {}: combine grid exceeds u32", op.name())?;
-+        }
 +        crate::kernel::FlatLaunch::new(exec, &f2, combine_blocks)
 +            .arg_ptr(c_typed, lc.offset())
 +            .arg_ptr(pv, 0)
@@ -310,12 +314,13 @@ index 21d47b0..bf8c7fe 100644
      let _go = crate::kernel::order_output(c, exec)?;
      Ok(())
  }
-@@ -384,7 +528,18 @@ mod tests {
+@@ -384,7 +506,19 @@ mod tests {
      /// fails at launch, on hardware, not here.
      #[test]
      fn every_token_is_substituted() {
 -        let subs = ["@NAN_GUARD@", "@NAME@", "@CMP@", "@TIN@", "@TOUT@", "@LANES@", "@LOG2_LANES@", "@OPB@", "@MAXW@"];
 +        let subs = [
++            "@ARG_ACC@",
 +            "@KEEP_MAP@",
 +            "@NAN_GUARD@",
 +            "@NAME@",
@@ -330,44 +335,50 @@ index 21d47b0..bf8c7fe 100644
          let bytes = REDUCE_ARG_ENTRY.as_bytes();
          let mut i = 0;
          while i < bytes.len() {
-@@ -416,6 +571,7 @@ mod tests {
+@@ -416,6 +550,8 @@ mod tests {
              (ArgOp::NanMin, "<", "if (b.v != b.v) { return a; }"),
          ] {
              let src = render_for(REDUCE_ARG_ENTRY, &[
++                ("@ARG_ACC@", ARG_ACC_PREAMBLE),
 +                ("@KEEP_MAP@", KEEP_MAP_STRUCT),
                  ("@NAN_GUARD@", op.nan_guard()),
                  ("@NAME@", &format!("rstsr_{}", op.name())),
                  ("@CMP@", op.cmp()),
-@@ -437,6 +593,16 @@ mod tests {
+@@ -437,6 +573,19 @@ mod tests {
              let def = src.find("#define RSTSR_ARG_NONE").unwrap();
              let first_use = src.find("acc.i = RSTSR_ARG_NONE").unwrap();
              assert!(def < first_use, "{}: RSTSR_ARG_NONE used before it is defined", op.name());
 +
-+            let combine = render_for(REDUCE_ARG_COMBINE, &[
++            let subs = [
++                ("@ARG_ACC@", ARG_ACC_PREAMBLE),
 +                ("@NAN_GUARD@", op.nan_guard()),
 +                ("@NAME@", &format!("rstsr_{}_combine", op.name())),
 +                ("@CMP@", op.cmp()),
 +                ("@TIN@", "double"),
 +                ("@TOUT@", "unsigned long long"),
-+            ]);
-+            assert!(!combine.contains('@'), "{}: unsubstituted token in combine", op.name());
-+            assert!(combine.contains("cta < split"), "{}: combine loop", op.name());
++            ];
++            for template in [REDUCE_ARG_COMBINE, REDUCE_ARG_COMBINE_WARP] {
++                assert!(!render_for(template, &subs).contains('@'), "{}: unsubstituted token in combine", op.name());
++            }
++            assert!(render_for(REDUCE_ARG_COMBINE, &subs).contains("cta < split"), "{}: combine loop", op.name());
          }
      }
  }
 diff --git a/crates-device/rstsr-cuda/src/kernels/reduce_pair.rs b/crates-device/rstsr-cuda/src/kernels/reduce_pair.rs
-index 9507580..c3d0089 100644
+index 9507580..b7db835 100644
 --- a/crates-device/rstsr-cuda/src/kernels/reduce_pair.rs
 +++ b/crates-device/rstsr-cuda/src/kernels/reduce_pair.rs
-@@ -47,7 +47,7 @@ use std::sync::Arc;
+@@ -47,8 +47,8 @@ use std::sync::Arc;
  
  use cudarc::driver::CudaFunction;
  
 -use super::reduce_plan::{ReducePlan, BLOCK};
+-use super::reduce_unary::{reduce_unary_function, AccSpec};
 +use super::reduce_plan::{ReducePlanK, BLOCK, KEEP_MAP_STRUCT};
- use super::reduce_unary::{reduce_unary_function, AccSpec};
++use super::reduce_unary::{combine_geometry, reduce_unary_function, AccSpec};
  use crate::dtype::CudaDType;
  use crate::prelude_dev::*;
+ 
 @@ -122,6 +122,7 @@ impl PairOp {
  }
  
@@ -611,7 +622,7 @@ index 9507580..c3d0089 100644
          ])
      })?;
  
-@@ -283,16 +380,73 @@ where
+@@ -283,16 +380,59 @@ where
      let c_typed: &mut CudaBuffer<TOut> =
          unsafe { &mut *(c as *mut CudaBuffer<MaybeUninit<TOut>> as *mut CudaBuffer<TOut>) };
  
@@ -639,7 +650,7 @@ index 9507580..c3d0089 100644
          .launch()?;
  
 +    if let Some(pbuf) = partial.as_ref() {
-+        let warp_combine = n_out <= 8 && split > 32;
++        let (combine_blocks, combine_threads, warp_combine) = combine_geometry(op.name(), n_out, split)?;
 +        let name2 = format!("{}_combine", op.name());
 +        let disc2 = format!(
 +            "{name2}|{}|{}|{}|B{block}|{}",
@@ -649,32 +660,18 @@ index 9507580..c3d0089 100644
 +            if warp_combine { "W" } else { "T" }
 +        );
 +        let f2 = reduce_unary_function(device, &name2, &disc2, &includes, || {
-+            if warp_combine {
-+                render(REDUCE_PAIR_COMBINE_WARP, &[
-+                    ("@NAME@", name2.as_str()),
-+                    ("@COMB@", op.comb()),
-+                    ("@COMB2@", op.comb2()),
-+                    ("@POST@", op.post()),
-+                    ("@INIT@", init),
-+                    ("@INIT2@", init),
-+                    ("@TACC@", acc.cname),
-+                    ("@TOUT@", TOut::CNAME),
-+                ])
-+            } else {
-+                render(REDUCE_PAIR_COMBINE, &[
-+                    ("@NAME@", name2.as_str()),
-+                    ("@COMB@", op.comb()),
-+                    ("@COMB2@", op.comb2()),
-+                    ("@POST@", op.post()),
-+                    ("@TACC@", acc.cname),
-+                    ("@TOUT@", TOut::CNAME),
-+                ])
-+            }
++            let template = if warp_combine { REDUCE_PAIR_COMBINE_WARP } else { REDUCE_PAIR_COMBINE };
++            render(template, &[
++                ("@NAME@", name2.as_str()),
++                ("@COMB@", op.comb()),
++                ("@COMB2@", op.comb2()),
++                ("@POST@", op.post()),
++                ("@INIT@", init),
++                ("@INIT2@", init),
++                ("@TACC@", acc.cname),
++                ("@TOUT@", TOut::CNAME),
++            ])
 +        })?;
-+        let (combine_blocks, combine_threads) = if warp_combine { (n_out, 32) } else { (n_out.div_ceil(256), 256) };
-+        if combine_blocks > u32::MAX as usize {
-+            rstsr_raise!(UnImplemented, "cuda {}: combine grid exceeds u32", op.name())?;
-+        }
 +        crate::kernel::FlatLaunch::new(exec, &f2, combine_blocks)
 +            .arg_ptr(c_typed, lc.offset())
 +            .arg_ptr(pbuf, 0)
@@ -688,7 +685,7 @@ index 9507580..c3d0089 100644
      let _go = crate::kernel::order_output(c, exec)?;
      Ok(())
  }
-@@ -362,6 +516,7 @@ mod tests {
+@@ -362,6 +502,7 @@ mod tests {
      fn every_token_is_substituted() {
          let acc = AccSpec { cname: "double", pos_inf: "", neg_inf: "" };
          let src = render(REDUCE_PAIR_ENTRY, &[
@@ -696,7 +693,7 @@ index 9507580..c3d0089 100644
              ("@NAME@", "k"),
              ("@FOLD@", PairOp::Var.fold()),
              ("@FOLD2@", PairOp::Var.fold2()),
-@@ -377,8 +532,18 @@ mod tests {
+@@ -377,8 +518,18 @@ mod tests {
              ("@LOG2_LANES@", "5"),
              ("@OPB@", "8"),
              ("@MAXW@", "8"),
@@ -716,7 +713,7 @@ index 9507580..c3d0089 100644
      }
  }
 diff --git a/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs b/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs
-index 5c9697d..ae30018 100644
+index 5c9697d..9a52989 100644
 --- a/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs
 +++ b/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs
 @@ -1,8 +1,11 @@
@@ -733,7 +730,7 @@ index 5c9697d..ae30018 100644
  //!
  //! # Two knobs, one equation
  //!
-@@ -113,8 +116,265 @@ pub(crate) struct ReducePlan {
+@@ -113,8 +116,256 @@ pub(crate) struct ReducePlan {
      pub(crate) out_step_b: isize,
  }
  
@@ -747,9 +744,8 @@ index 5c9697d..ae30018 100644
 +/// K-order output map, passed to the reduction kernels **by value**.
 +///
 +/// `shape`/`stride` are in the order the output buffer is laid out (fastest first); `stride` is
-+/// the *input* keep-part stride, so a broadcast axis contributes 0. The kernel reconstructs the
-+/// input base of output `j` with one div/mod per axis, which is also exactly the CPU-rayon
-+/// enumeration (both start from `layout_for_array_copy(&lm, K)`).
++/// the *input* keep-part stride, so a broadcast axis contributes 0. The enumeration is the
++/// CPU-rayon one (both start from `layout_for_array_copy(&lm, K)`).
 +///
 +/// Every field is 64-bit: no padding, and the C struct in `KEEP_MAP_STRUCT` has the same layout.
 +#[repr(C)]
@@ -786,38 +782,30 @@ index 5c9697d..ae30018 100644
 +    long long stride[32];
 +};
 +
-+// Input base of K-order output `j`. A one-axis keep part is a multiply (its shape is `n_out`);
-+// for more axes the div/mod loop runs once per lane group, then broadcasts, so the cost is per
-+// output rather than per lane.
++// Input offset of K-order output `j` over a keep part of more than one axis.
++__device__ __forceinline__ rstsr_isz rstsr_keep_offset(rstsr_usz j, rstsr_keep_map keep) {
++    rstsr_isz base = 0;
++    for (rstsr_usz i = 0; i < keep.ndim; ++i) {
++        const rstsr_usz s = keep.shape[i];
++        base += (rstsr_isz)(j % s) * keep.stride[i];
++        j /= s;
++    }
++    return base;
++}
++
++// Input base of K-order output `j`. A one-axis keep part is a multiply; for more axes the
++// leader of each lane group computes the offset and broadcasts it, so the cost is per output.
 +__device__ __forceinline__ rstsr_isz rstsr_keep_base(rstsr_usz j, rstsr_keep_map keep, rstsr_usz lanes) {
 +    if (keep.ndim == 0) return 0;
 +    if (keep.ndim == 1) return (rstsr_isz)j * keep.stride[0];
 +
-+    rstsr_isz base = 0;
++    // Lane groups never straddle a warp, so a group of 32 or more lanes is led by warp lane 0.
 +    const unsigned ws = (unsigned)warpSize;
-+    if (lanes <= 32) {
-+        if (((unsigned)threadIdx.x & ((unsigned)lanes - 1u)) == 0u) {
-+            rstsr_usz r = j;
-+            for (rstsr_usz i = 0; i < keep.ndim; ++i) {
-+                const rstsr_usz s = keep.shape[i];
-+                base += (rstsr_isz)(r % s) * keep.stride[i];
-+                r /= s;
-+            }
-+        }
-+        const int src = (int)(((unsigned)threadIdx.x & (ws - 1u)) & ~((unsigned)lanes - 1u));
-+        base = __shfl_sync(0xffffffffu, base, src);
-+    } else {
-+        if (((unsigned)threadIdx.x & (ws - 1u)) == 0u) {
-+            rstsr_usz r = j;
-+            for (rstsr_usz i = 0; i < keep.ndim; ++i) {
-+                const rstsr_usz s = keep.shape[i];
-+                base += (rstsr_isz)(r % s) * keep.stride[i];
-+                r /= s;
-+            }
-+        }
-+        base = __shfl_sync(0xffffffffu, base, 0);
-+    }
-+    return base;
++    const unsigned grp = ((unsigned)lanes < ws) ? (unsigned)lanes : ws;
++    const unsigned t = (unsigned)threadIdx.x;
++    rstsr_isz base = 0;
++    if ((t & (grp - 1u)) == 0u) base = rstsr_keep_offset(j, keep);
++    return __shfl_sync(0xffffffffu, base, (int)((t & (ws - 1u)) & ~(grp - 1u)));
 +}
 +"#;
 +
@@ -1000,7 +988,7 @@ index 5c9697d..ae30018 100644
      pub(crate) fn grid_blocks(&self) -> usize {
          let opb = self.outputs_per_block as usize;
          self.n_out.div_ceil(opb)
-@@ -732,3 +992,140 @@ mod tests {
+@@ -732,3 +983,140 @@ mod tests {
          }
      }
  }
@@ -1086,6 +1074,8 @@ index 5c9697d..ae30018 100644
 +        assert_eq!(p.con_step, 2);
 +        assert_eq!((p.keep.shape[0], p.keep.stride[0]), (1024, 16384));
 +        assert_eq!(geometry(&p), (32, 8, 128, 4, 2048));
++        // The GPU fixture in `reduce_korder_split_and_layout_vs_cpu`: stride-2 and split.
++        assert_eq!(geometry(&plan(&[512, 4096], &[8192, 2], 1, 8)), (32, 8, 64, 8, 512));
 +    }
 +
 +    #[test]
@@ -1114,11 +1104,9 @@ index 5c9697d..ae30018 100644
 +    #[test]
 +    fn k_order_is_required() {
 +        let la = layout(&[4, 8, 8], &[64, 1, 8]);
-+        let (_, lm) = la.dim_split_axes(&[1, 2]).unwrap();
 +        let wrong = layout(&[4], &[2]);
 +        let e = classify_reduce_k(&la, &wrong, &[1, 2], 8).unwrap_err();
 +        assert!(format!("{e}").contains("not K-order"), "{e}");
-+        let _ = lm;
 +    }
 +
 +    #[test]
@@ -1142,7 +1130,7 @@ index 5c9697d..ae30018 100644
 +    }
 +}
 diff --git a/crates-device/rstsr-cuda/src/kernels/reduce_unary.rs b/crates-device/rstsr-cuda/src/kernels/reduce_unary.rs
-index ee3eab6..a2944a1 100644
+index ee3eab6..80e693e 100644
 --- a/crates-device/rstsr-cuda/src/kernels/reduce_unary.rs
 +++ b/crates-device/rstsr-cuda/src/kernels/reduce_unary.rs
 @@ -64,7 +64,7 @@
@@ -1251,7 +1239,7 @@ index ee3eab6..a2944a1 100644
  
      // Stage 1: within a warp. `__syncwarp()` forces reconvergence after the divergent guard, which
      // is what makes `__activemask()` meaningful here.
-@@ -286,12 +335,65 @@ extern "C" __global__ void @NAME@(
+@@ -286,12 +335,63 @@ extern "C" __global__ void @NAME@(
                  @TACC@ o = __shfl_down_sync(__activemask(), v, off);
                  v = (((int)tl + off < nw) ? RSTSR_COMB(v, o) : v);
              }
@@ -1266,10 +1254,9 @@ index ee3eab6..a2944a1 100644
 +}
 +"#;
 +
-+/// Warp-per-output combine for a short output: one warp sums the `split` partials (`split > 32`),
-+/// instead of one thread walking them serially. Used only when `n_out` is small enough that the
-+/// warp count still fills the device.
++/// Warp-per-output combine; [`combine_geometry`] decides when it is used.
 +const REDUCE_UNARY_COMBINE_WARP: &str = r#"
++@PREAMBLE@
 +#define RSTSR_INIT        (@INIT@)
 +#define RSTSR_COMB(A, B)  (@COMB@)
 +#define RSTSR_POST(V)     (@POST@)
@@ -1295,10 +1282,9 @@ index ee3eab6..a2944a1 100644
 +}
 +"#;
 +
-+/// Second stage for a split reduction: combine the `split` partials of each output in CTA order.
-+/// The sum order is fixed, so the result is deterministic; the partial pass is `split * n_out`
-+/// elements, negligible against the contracted traffic.
++/// Combine the `split` partials of each output in CTA order: a fixed, deterministic sum order.
 +const REDUCE_UNARY_COMBINE: &str = r#"
++@PREAMBLE@
 +#define RSTSR_COMB(A, B)  (@COMB@)
 +#define RSTSR_POST(V)     (@POST@)
 +
@@ -1319,16 +1305,27 @@ index ee3eab6..a2944a1 100644
  }
  "#;
  
-@@ -335,7 +437,7 @@ pub(super) fn reduce_unary_function(
+@@ -335,7 +435,18 @@ pub(super) fn reduce_unary_function(
      Ok(f)
  }
  
 -/// Launch a unary reduction for a plan produced by [`super::reduce_plan::classify_reduce`].
++/// Second stage of a split reduction: a warp per output when the output is short and the split
++/// long, else one thread per output. Returns `(blocks, threads, warp_per_output)`.
++pub(super) fn combine_geometry(op: &str, n_out: usize, split: u32) -> Result<(usize, u32, bool)> {
++    if n_out <= 8 && split > 32 {
++        return Ok((n_out, 32, true));
++    }
++    let blocks = n_out.div_ceil(BLOCK);
++    rstsr_assert!(blocks <= u32::MAX as usize, UnImplemented, "cuda {op}: combine grid exceeds u32")?;
++    Ok((blocks, BLOCK as u32, false))
++}
++
 +/// Launch a unary reduction for a plan produced by [`super::reduce_plan::classify_reduce_k`].
  ///
  /// `c` is the caller's output buffer, already sized to `plan.n_out`; `a` is the operand and `las`
  /// its contracted part (only for the base offset — all addressing comes from `plan`).
-@@ -352,13 +454,13 @@ pub(crate) fn reduce_unary_launch<TIn, TOut>(
+@@ -352,13 +463,13 @@ pub(crate) fn reduce_unary_launch<TIn, TOut>(
      lc: &Layout<IxD>,
      a: &CudaBuffer<TIn>,
      las: &Layout<IxD>,
@@ -1344,7 +1341,7 @@ index ee3eab6..a2944a1 100644
  
      if n_out == 0 || n_contract == 0 {
          return Ok(());
-@@ -376,7 +478,8 @@ where
+@@ -376,7 +487,8 @@ where
      let _ga = crate::kernel::order_input(a, exec)?;
  
      let name = format!("rstsr_reduce_{}", op.name());
@@ -1354,7 +1351,7 @@ index ee3eab6..a2944a1 100644
      let init = op.init(acc.cname, acc.pos_inf, acc.neg_inf);
  
      // A mixed-dtype instantiation may need both types' includes; the same-dtype case is a no-op.
-@@ -391,17 +494,19 @@ where
+@@ -391,17 +503,19 @@ where
      let lanes_s = lanes.to_string();
      let log2_s = lanes.trailing_zeros().to_string();
      let maxw_s = MAX_WARPS_PER_BLOCK.to_string();
@@ -1377,7 +1374,7 @@ index ee3eab6..a2944a1 100644
              ("@INIT@", init.as_str()),
              ("@TIN@", TIn::CNAME),
              ("@TACC@", acc.cname),
-@@ -410,6 +515,7 @@ where
+@@ -410,6 +524,7 @@ where
              ("@LOG2_LANES@", log2_s.as_str()),
              ("@OPB@", opb.as_str()),
              ("@MAXW@", maxw_s.as_str()),
@@ -1385,7 +1382,7 @@ index ee3eab6..a2944a1 100644
          ])
      })?;
  
-@@ -418,23 +524,77 @@ where
+@@ -418,23 +533,65 @@ where
      let c_typed: &mut CudaBuffer<TOut> =
          unsafe { &mut *(c as *mut CudaBuffer<MaybeUninit<TOut>> as *mut CudaBuffer<TOut>) };
  
@@ -1413,7 +1410,7 @@ index ee3eab6..a2944a1 100644
          .launch()?;
  
 +    if let Some(pbuf) = partial.as_ref() {
-+        let warp_combine = n_out <= 8 && split > 32;
++        let (combine_blocks, combine_threads, warp_combine) = combine_geometry(op.name(), n_out, split)?;
 +        let name2 = format!("{}_combine", op.name());
 +        let disc2 = format!(
 +            "{name2}|{}|{}|{}|B{block}|{}",
@@ -1423,29 +1420,17 @@ index ee3eab6..a2944a1 100644
 +            if warp_combine { "W" } else { "T" }
 +        );
 +        let f2 = reduce_unary_function(device, &name2, &disc2, &includes, || {
-+            if warp_combine {
-+                render(REDUCE_UNARY_COMBINE_WARP, &[
-+                    ("@NAME@", name2.as_str()),
-+                    ("@COMB@", op.comb()),
-+                    ("@POST@", op.post()),
-+                    ("@INIT@", init.as_str()),
-+                    ("@TACC@", acc.cname),
-+                    ("@TOUT@", TOut::CNAME),
-+                ])
-+            } else {
-+                render(REDUCE_UNARY_COMBINE, &[
-+                    ("@NAME@", name2.as_str()),
-+                    ("@COMB@", op.comb()),
-+                    ("@POST@", op.post()),
-+                    ("@TACC@", acc.cname),
-+                    ("@TOUT@", TOut::CNAME),
-+                ])
-+            }
++            let template = if warp_combine { REDUCE_UNARY_COMBINE_WARP } else { REDUCE_UNARY_COMBINE };
++            render(template, &[
++                ("@PREAMBLE@", op.preamble()),
++                ("@NAME@", name2.as_str()),
++                ("@COMB@", op.comb()),
++                ("@POST@", op.post()),
++                ("@INIT@", init.as_str()),
++                ("@TACC@", acc.cname),
++                ("@TOUT@", TOut::CNAME),
++            ])
 +        })?;
-+        let (combine_blocks, combine_threads) = if warp_combine { (n_out, 32) } else { (n_out.div_ceil(256), 256) };
-+        if combine_blocks > u32::MAX as usize {
-+            rstsr_raise!(UnImplemented, "cuda {}: combine grid exceeds u32", op.name())?;
-+        }
 +        crate::kernel::FlatLaunch::new(exec, &f2, combine_blocks)
 +            .arg_ptr(c_typed, lc.offset())
 +            .arg_ptr(pbuf, 0)
@@ -1467,7 +1452,7 @@ index ee3eab6..a2944a1 100644
      use super::*;
  
      /// Every row of the table, so a new op cannot be added without the checks below seeing it.
-@@ -503,11 +663,13 @@ mod tests {
+@@ -503,11 +660,13 @@ mod tests {
          // The substitution list, in the order the launcher applies it. Kept in one place so the
          // ordering assertion below is about the real order, not a copy of it.
          let order = [
@@ -1481,7 +1466,7 @@ index ee3eab6..a2944a1 100644
              "@INIT@",
              "@TIN@",
              "@TACC@",
-@@ -516,10 +678,11 @@ mod tests {
+@@ -516,10 +675,11 @@ mod tests {
              "@LOG2_LANES@",
              "@OPB@",
              "@MAXW@",
@@ -1494,20 +1479,20 @@ index ee3eab6..a2944a1 100644
                  for t in tokens(text) {
                      assert!(order.contains(&t), "{op:?}: {t} has no substitution");
                  }
-@@ -528,6 +691,12 @@ mod tests {
+@@ -528,6 +688,12 @@ mod tests {
          for t in tokens(REDUCE_UNARY_ENTRY) {
              assert!(order.contains(&t), "template uses {t}, which is not substituted");
          }
 +        for t in tokens(REDUCE_UNARY_COMBINE) {
 +            assert!(
-+                matches!(t, "@NAME@" | "@COMB@" | "@POST@" | "@TOUT@"),
++                matches!(t, "@PREAMBLE@" | "@NAME@" | "@COMB@" | "@POST@" | "@TOUT@"),
 +                "combine template uses {t}, which is not substituted"
 +            );
 +        }
  
          // A token whose replacement text contains another token must come first.
          for producer in ["@FOLD@", "@COMB@", "@POST@"] {
-@@ -565,26 +734,24 @@ mod tests {
+@@ -565,26 +731,24 @@ mod tests {
          assert_eq!(UnaryOp::Mean.init("double", "P", "N"), "(double)0");
      }
  
@@ -1543,7 +1528,7 @@ index ee3eab6..a2944a1 100644
          for (shape, want_lanes) in [(&[100usize, 1024][..], 256u32), (&[64][..], 64), (&[3, 4, 5][..], 64)] {
              let n: usize = shape.iter().product();
              let stride: Vec<isize> =
-@@ -593,14 +760,18 @@ mod tests {
+@@ -593,14 +757,28 @@ mod tests {
              let lc = layout(&[], &[], 0);
              let axes: Vec<isize> = (0..shape.len() as isize).collect();
  
@@ -1558,13 +1543,23 @@ index ee3eab6..a2944a1 100644
 -            );
 +            assert_eq!(plan.split, 1, "small full reductions must not pay a second launch");
 +            assert_eq!(plan.lanes, want_lanes);
-         }
++        }
 +
 +        let la = layout(&[4096, 4096], &[4096, 1], 0);
 +        let lc = layout(&[], &[], 0);
 +        let plan = classify_reduce_k(&la, &lc, &[0, 1], 8).unwrap();
 +        assert_eq!((plan.n_contract, plan.lanes, plan.split, plan.chunk), (16_777_216, 256, 512, 32768));
 +        assert_eq!(plan.grid_blocks(), 1);
++    }
++
++    /// `@COMB@`/`@POST@` text may use a macro only `preamble()` defines. The combine kernels are
++    /// separate NVRTC modules, so each must carry the preamble first, or only the split path fails.
++    #[test]
++    fn combine_templates_carry_the_preamble() {
++        assert!(UnaryOp::Max.comb().contains("RSTSR_MAX"), "fixture: max combine needs the preamble");
++        for t in [REDUCE_UNARY_COMBINE, REDUCE_UNARY_COMBINE_WARP] {
++            assert!(t.trim_start().starts_with("@PREAMBLE@"), "combine template must define the preamble first");
+         }
      }
  }
 diff --git a/crates-device/rstsr-cuda/src/reduce_ops.rs b/crates-device/rstsr-cuda/src/reduce_ops.rs
@@ -1636,7 +1631,7 @@ index 702a67e..07abb56 100644
      })
  }
 diff --git a/crates-device/rstsr-cuda/tests/test_kernels.rs b/crates-device/rstsr-cuda/tests/test_kernels.rs
-index 17bee9a..70de3ac 100644
+index 17bee9a..f89291f 100644
 --- a/crates-device/rstsr-cuda/tests/test_kernels.rs
 +++ b/crates-device/rstsr-cuda/tests/test_kernels.rs
 @@ -949,6 +949,8 @@ fn reduce_bool_family() {
@@ -1648,7 +1643,32 @@ index 17bee9a..70de3ac 100644
      assert_eq!(b.sum(), b_cpu.sum(), "sum over bool (TensorSumBoolAPI)");
  
      // axes form: the `usize` output travels through `@TOUT@` and the store cast
-@@ -1669,6 +1671,14 @@ fn arg_reductions_vs_cpu() {
+@@ -998,6 +1000,24 @@ fn reduce_min_max_nan_and_signed_zero() {
+     }
+ }
+ 
++/// `min`/`max` on the split path. The combine kernel is a second NVRTC module; it compiles only
++/// when the `RSTSR_MIN`/`RSTSR_MAX` preamble reaches it, and no small fixture can show that it
++/// did. 2^20 elements trips the split gate: the full reduction takes the warp combine, and both
++/// axis forms the one-thread-per-output combine.
++#[test]
++fn min_max_split_path_vs_cpu() {
++    require_cuda!();
++    let d = DeviceCuda::new(0);
++    let dcpu = DeviceCpuSerial::default();
++    let a_cpu: Tensor<f64, DeviceCpuSerial, _> = rt::asarray((probe_data(1 << 20, 21), &dcpu)).into_shape([1024, 1024]);
++    let a = a_cpu.to_device(&d);
++
++    assert_eq!(rt::max(&a), rt::max(&a_cpu), "max over every axis (warp combine)");
++    assert_eq!(rt::min(&a), rt::min(&a_cpu), "min over every axis (warp combine)");
++    assert_eq!(host_nd(&rt::max_axes(&a, 0)), host_nd(&rt::max_axes(&a_cpu, 0)), "max axis 0 (thread combine)");
++    assert_eq!(host_nd(&rt::min_axes(&a, 1)), host_nd(&rt::min_axes(&a_cpu, 1)), "min axis 1 (thread combine)");
++}
++
+ /// Empty input: the launcher returns without writing, so the caller must have filled the output
+ /// with the identity. `sum([]) == 0` reading uninitialised device memory that happens to look like
+ /// zero is exactly the bug this catches.
+@@ -1669,6 +1689,14 @@ fn arg_reductions_vs_cpu() {
          host_nd(&rt::argmax_axes(&big_cpu, 1)),
          "argmax across the multi-warp stage"
      );
@@ -1663,7 +1683,7 @@ index 17bee9a..70de3ac 100644
  }
  
  /// The index is raveled over the **logical** C-order of the contracted axes, so a contraction whose
-@@ -2004,4 +2014,117 @@ fn foreign_stream_temporary_kernel_input_ordered() {
+@@ -2004,4 +2032,130 @@ fn foreign_stream_temporary_kernel_input_ordered() {
      dev_s2.synchronize();
  }
  
@@ -1778,6 +1798,19 @@ index 17bee9a..70de3ac 100644
 +    let bc = rt::broadcast_to(&base, vec![4usize, 3]);
 +    assert_eq!(host_nd(&bc.sum_axes(0)), host_nd(&bc_cpu.sum_axes(0)), "sum over a broadcast contracted axis");
 +    assert_eq!(host_nd(&bc.sum_axes(1)), host_nd(&bc_cpu.sum_axes(1)), "sum with a broadcast keep axis");
++
++    // Stride-2 view: neither side is unit-stride, which the old plan refused. The contracted axis
++    // is the cheaper side (2 elements per sector against 4), so the lanes sit on it and the run
++    // splits 8 ways.
++    let wide_cpu: Tensor<f64, DeviceCpuSerial, _> =
++        rt::asarray((exact_data(512 * 4096 * 2, 15), &dcpu)).into_shape([512, 4096, 2]);
++    let wide = wide_cpu.to_device(&d);
++    let (v_cpu, v) = (wide_cpu.i((.., .., 0)), wide.i((.., .., 0)));
++    assert_eq!(v.layout().stride(), &[8192isize, 2], "fixture: stride-2 view");
++    let (g, w) = (v.sum_axes(1), v_cpu.sum_axes(1));
++    assert_eq!(host_nd(&g), host_nd(&w), "sum over a stride-2 contracted axis");
++    assert_eq!(g.layout().stride(), w.layout().stride(), "stride-2 output stride");
++    assert_close(&host_nd(&rt::var_axes(&v, 1)), &host_nd(&rt::var_axes(&v_cpu, 1)), "var over a stride-2 axis");
 +}
 +
  /* #endregion */

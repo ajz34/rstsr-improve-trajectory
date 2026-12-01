@@ -2,8 +2,9 @@
 
 `korder-reduce.patch` is the baseline diff for branch
 `261201/cuda-reduce-korder`, based on `6e37343` / `main`. The implementation is
-committed as **`6bc956a`** on that branch; the patch is kept for replay and for
-viewing the change as one diff.
+committed on that branch as `6bc956a` (feature) followed by the review commits
+`05de2bf` (min/max split fix), `7f26f71` (stride-2 GPU test), `83e1f11` and
+`187c16a` (dedup); the patch is the whole branch as one diff, kept for replay.
 
 To replay from a clean baseline checkout:
 
@@ -25,8 +26,8 @@ The patch touches seven files:
 
 The contraction path (`classify_reduce`/`ReducePlan`/`vecdot`) is not
 changed. `test_kernels` still has three environment-only failures on this
-machine because `libcutensor` is not loadable; all 52 other tests pass, plus
-`test_ops_wave` 26, `test_device_basic` 13, `test_einsum` 24 and the 162
+machine because `libcutensor` is not loadable; all 53 other tests pass, plus
+`test_ops_wave` 26, `test_device_basic` 13, `test_einsum` 24 and the 163
 crate-library tests.
 
 Known limits: a contracted part that is not one constant-step block, arg on a

@@ -1,6 +1,7 @@
 # Plan and implementation: K-order reduction kernels for rstsr-cuda
 
-Status: **implemented** on `261201/cuda-reduce-korder`, commit `6bc956a`.
+Status: **implemented** on `261201/cuda-reduce-korder`, commits `6bc956a`..`187c16a`
+(review outcome in `review-261201.md`).
 Pre-patch baseline numbers are the base-clock matrix in `../results/summary.md`;
 the analysis is in `routes.md` / `design.md`. Measured old-versus-new numbers
 below use the same idle/base-clock protocol.
@@ -23,8 +24,9 @@ values within tolerance **and** `out.stride()` matches CPU-rayon `out.stride()`.
 
 - Criterion 1: met for the accepted cases. `reduce_axes_setup_k` allocates
   `layout_for_array_copy(&lm, K)` and every kernel writes `c[j]` in that flat order.
-  CPU strides are compared for sum, mean, var, std, l2, arg and bool family in
-  `reduce_korder_split_and_layout_vs_cpu`.
+  CPU strides are compared for sum, var and argmax (one per launcher family:
+  unary, pair, arg) in `reduce_korder_split_and_layout_vs_cpu`; every op of a
+  family shares that family's setup, so per-op stride asserts would repeat.
 - Criterion 2: met except the full reduction is 0.484 ms (target 0.45-0.50) and the
   f32 short-axis row is 0.446 vs the old 0.390. Rank-3 middle, F middle and stride-2
   now run; C 3-D 0.461, F 3-D 0.451, stride-2 0.459 ms.
@@ -206,15 +208,18 @@ binary.
 
 ## Tests
 
-- Host: 162 lib tests pass, including 10 new K-plan tests (C/F 2-D/rank-3,
-  stride-2, broadcast keep, empty sides, plan invariants, K-order requirement).
-- GPU: `test_kernels` 52 pass / 3 environment-only failures (`libcutensor is not
+- Host: 163 lib tests pass, including 10 new K-plan tests (C/F 2-D/rank-3,
+  stride-2, broadcast keep, empty sides, plan invariants, K-order requirement)
+  and a guard that the split combine templates carry the preamble.
+- GPU: `test_kernels` 53 pass / 3 environment-only failures (`libcutensor is not
   loadable` in the tensordot rows). `test_ops_wave`, `test_device_basic` and
   `test_einsum` pass.
 - New GPU coverage: full/axis split f64 and f32, f32 mean/var split, std, l2,
-  rank-3 C/F all axes + stride, keepdims, bool any/all/count split, broadcast
-  contracted and keep axes, ragged split `[100000,32]`, output strides versus CPU,
-  full arg ties across a split, and a copy-free 256^2 small case.
+  rank-3 C/F all axes, a stride-2 view that splits 8 ways, keepdims, bool
+  any/all/count split, broadcast contracted and keep axes, ragged split
+  `[100000,32]`, output strides versus CPU, full arg ties across a split, and
+  min/max past the split gate on both combine variants. (The 256^2 case is
+  benchmark-only.)
 - Benchmark: 21.8x full f64, 16.9x full f32, the refusals now run, and the
   remaining gap is the f32 short-axis row.
 

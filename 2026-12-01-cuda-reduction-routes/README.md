@@ -17,8 +17,9 @@ a few outer offsets, and split the contraction when the output is short.**
 
 ## Follow-up: implemented and measured
 
-The projected patch is implemented on branch `261201/cuda-reduce-korder`, commit
-`6bc956a`: `ReducePlanK` builds a by-value `KeepMap`, the output is the dense
+The projected patch is implemented on branch `261201/cuda-reduce-korder`, commits
+`6bc956a`..`187c16a` (feature, then a two-axis review's fix/test/refactor commits; see
+`notes/review-261201.md`): `ReducePlanK` builds a by-value `KeepMap`, the output is the dense
 `layout_for_array_copy(&lm, K)` buffer, and the kernel enumerates that buffer in K
 order. Unary, pair (`var`/`std`) and arg reductions all use the same plan. The
 contracted run is split across CTAs when the output is short, with a deterministic
@@ -80,6 +81,7 @@ data is in `results/korder/`. The handoff diff is
 | `notes/design.md` | the original proposed design, expected gains, patch shape, risks, test plan |
 | `notes/improve-plan.md` | implemented plan, final geometry table, measured results and remaining limits |
 | `notes/comparison-torch-cupy.md` | final RSTSR vs torch/CuPy CUB/generic tables (no rerun; existing base-clock data) |
+| `notes/review-261201.md` | two-axis review of the branch: findings, verdicts, the four follow-up commits |
 | `patch/` | `korder-reduce.patch` + porting notes for the main-repo implementation |
 | `bench/` | Rust harness against rstsr-cuda (release build) |
 | `bench_py/` | PyTorch and CuPy harness with the identical case matrix |
