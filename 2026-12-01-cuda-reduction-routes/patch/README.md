@@ -5,6 +5,7 @@
 committed on that branch as `6bc956a` (feature) followed by the review commits
 `05de2bf` (min/max split fix), `7f26f71` (stride-2 GPU test), `83e1f11` and
 `187c16a` (dedup); the patch is the whole branch as one diff, kept for replay.
+The branch is pushed to the fork and open as RESTGroup/rstsr#181.
 
 To replay from a clean baseline checkout:
 

@@ -47,7 +47,7 @@ f32 benchmark actually allocates f32 host data before trusting f32 comparisons.
 Follow-up committed on `261201/cuda-reduce-korder` as `6bc956a`; the same-day two-axis
 review fixed `min`/`max` on the split path (see `cuda-split-combine-second-nvrtc-program.md`),
 added a stride-2 GPU test and deduplicated the combine launchers (`05de2bf`..`187c16a`, -2 lines net,
-`notes/review-261201.md`): K-order `KeepMap` output matching
+`notes/review-261201.md`); pushed to `ajz34` and opened as RESTGroup/rstsr#181 (CI not tracked by agent, per owner). K-order `KeepMap` output matching
 `layout_for_array_copy(lm, K)`, cross-block split with deterministic combine, warp combine for
 `n_out <= 8`, lanes on the coalesced side, `U=4` only when `chunk >= 4*lanes`. Old-vs-new medians
 (f64 base, 3 rounds): full 10.552 -> 0.484 (21.8x), f32 full 4.227 -> 0.250 (16.9x), C ax0 0.612 ->

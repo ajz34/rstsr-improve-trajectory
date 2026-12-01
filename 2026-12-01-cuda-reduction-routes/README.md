@@ -19,7 +19,7 @@ a few outer offsets, and split the contraction when the output is short.**
 
 The projected patch is implemented on branch `261201/cuda-reduce-korder`, commits
 `6bc956a`..`187c16a` (feature, then a two-axis review's fix/test/refactor commits; see
-`notes/review-261201.md`): `ReducePlanK` builds a by-value `KeepMap`, the output is the dense
+`notes/review-261201.md`), opened as RESTGroup/rstsr#181): `ReducePlanK` builds a by-value `KeepMap`, the output is the dense
 `layout_for_array_copy(&lm, K)` buffer, and the kernel enumerates that buffer in K
 order. Unary, pair (`var`/`std`) and arg reductions all use the same plan. The
 contracted run is split across CTAs when the output is short, with a deterministic
