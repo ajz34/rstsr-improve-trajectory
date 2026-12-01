@@ -1,0 +1,18 @@
+[package]
+name = "reduce-routes-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone micro-benchmark of the rstsr-cuda reduction entry points on the
+# same cases as bench_py/bench_reduce.py (PyTorch / CuPy).  Path-depends on the
+# local rstsr checkout.
+
+[dependencies]
+rstsr = { path = "../../../rstsr/rstsr", features = ["cuda"] }
+rstsr-cuda = { path = "../../../rstsr/crates-device/rstsr-cuda" }
+rstsr-core = { path = "../../../rstsr/rstsr-core" }
+
+[[bin]]
+name = "reduce_routes"
+path = "src/main.rs"
