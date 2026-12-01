@@ -1,0 +1,7 @@
+trial,lib,case,op,dtype,order,shape,axis,impl,median_ms,ideal_bytes,actual_bytes,err
+0,rstsr,any_ax1_c2d,any,f64,C,2048x8192,1,rstsr,0.016559,16779264,16779264,
+0,rstsr,any_ax1_c2d,any,f32,C,2048x8192,1,rstsr,0.016165,16779264,16779264,
+1,rstsr,any_ax1_c2d,any,f64,C,2048x8192,1,rstsr,0.016279,16779264,16779264,
+1,rstsr,any_ax1_c2d,any,f32,C,2048x8192,1,rstsr,0.016299,16779264,16779264,
+2,rstsr,any_ax1_c2d,any,f64,C,2048x8192,1,rstsr,0.016614,16779264,16779264,
+2,rstsr,any_ax1_c2d,any,f32,C,2048x8192,1,rstsr,0.016602,16779264,16779264,

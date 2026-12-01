@@ -40,6 +40,11 @@ Measured old binary versus new binary, same idle/base-clock protocol, median of
 | `sum_ax1_c2d_short` | 1.052 | **1.050** | parity |
 | `sum_ax1_small` (256^2) | 0.0076 | **0.0038** | 2.0x |
 
+`any` was not in the old harness; the new kernel measures **0.0166 ms** f64 and
+**0.0163 ms** f32 on the same 2048x8192 bool-input case, versus torch 0.0685 /
+CuPy CUB 0.0964 ms (4.1x / 5.8x faster). Measured after the matrix with the same
+idle/base protocol; see `notes/comparison-torch-cupy.md`.
+
 Against the pre-patch baseline table below, the new binary is within 3% of CUB on
 `sum_ax1` (0.446 vs 0.434) and within 3-11% of CUB (or faster) on the other
 roof-bound rows; `sum_full` f64 is 0.484 vs torch 0.468 / CUB 0.448, and f32 is
@@ -135,7 +140,7 @@ ideal bytes / time (a two-pass var shows half its real bandwidth;
 | `argmax_ax1_c2d` | 1.215 | 2.062 | 0.805 | **0.468** | 2.6x torch |
 | `argmax_ax0_c2d` | 0.868 | 0.904 | 0.884 | **0.545** | 1.6x torch |
 | `count_nonzero_ax1` | 1.416 | 0.483 | 0.419 | 0.432 | 3.3x torch |
-| `any_ax1_c2d` | **0.068** | 0.096 | 0.127 | n/a | rstsr `any` not benched |
+| `any_ax1_c2d` | **0.068** | 0.096 | 0.127 | n/a | pre-patch rstsr not benched; new kernel 0.0166 |
 | `sum_ax1_small` (256²) | 0.006 | 0.019 | 0.010 | 0.007 | launch-bound |
 
 Refusal workarounds (rstsr only): `sum_ax1_c3d_copy` 1.376 ms,

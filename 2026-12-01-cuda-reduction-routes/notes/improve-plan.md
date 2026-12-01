@@ -172,11 +172,13 @@ Old binary is the pre-patch release; new is this branch. Same idle protocol
 | F ax1 f32 | 0.563 | **0.223** | 2.52x |
 | C ax0 f32 | 0.300 | **0.228** | 1.32x |
 | 256^2 small f64 / f32 | 0.0076 / 0.0040 | **0.0038 / 0.0038** | 2.0x / 1.05x |
+| `any_ax1_c2d` f64 / f32 | not benched | **0.0166 / 0.0163** | 4.1x / 4.2x torch |
 
 Against the pre-patch torch/CUB table: f64 `sum_full` 0.484 vs 0.468/0.448 (3-8%
 slower), C ax1 0.446 vs 0.456/0.434, C ax0 0.463 vs 0.474/0.432, F ax1 0.462 vs
 0.473/0.418, C 3-D 0.461 vs 0.453/0.424, F 3-D 0.451 vs 0.978/2.143 (2.2x/4.8x
-faster), stride-2 0.459 vs 0.453/0.437. The full f32 row is 0.250 vs 0.213/0.225
+faster), stride-2 0.459 vs 0.453/0.437, and `any` 0.0166 vs torch 0.068/CUB 0.096.
+The full f32 row is 0.250 vs 0.213/0.225
 (11-17% behind CUB/torch); short ax1 f32 is the only regression against the old
 binary.
 

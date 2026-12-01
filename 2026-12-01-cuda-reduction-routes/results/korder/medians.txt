@@ -36,3 +36,7 @@ var_ax0_c2d                      f32    0.2856   0.2226    1.28
 var_ax0_c2d                      f64    0.5887   0.4727    1.25
 var_ax1_c2d                      f32    0.2332   0.2300    1.01
 var_ax1_c2d                      f64    0.4923   0.4660    1.06
+
+# any was absent from the old harness (old = nan); measured separately
+any_ax1_c2d                      f32       nan   0.0163     nan
+any_ax1_c2d                      f64       nan   0.0166     nan

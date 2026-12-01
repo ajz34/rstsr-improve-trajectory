@@ -48,6 +48,7 @@ pub const CASES: &[Case] = &[
     Case { id: "argmax_ax1_c2d", op: "argmax", order: "C", shape: &[2048, 8192], axis: Some(1) },
     Case { id: "argmax_ax0_c2d", op: "argmax", order: "C", shape: &[2048, 8192], axis: Some(0) },
     Case { id: "count_nonzero_ax1_c2d", op: "count_nonzero", order: "C", shape: &[2048, 8192], axis: Some(1) },
+    Case { id: "any_ax1_c2d", op: "any", order: "C", shape: &[2048, 8192], axis: Some(1) },
     Case { id: "sum_ax0_c2d_short", op: "sum", order: "C", shape: &[16, 1048576], axis: Some(0) },
     Case { id: "sum_ax1_c2d_short", op: "sum", order: "C", shape: &[1048576, 16], axis: Some(1) },
     Case { id: "sum_ax1_small", op: "sum", order: "C", shape: &[256, 256], axis: Some(1) },
@@ -88,15 +89,24 @@ fn out_el(case: &Case) -> usize {
 /// of the whole input; CuPy's two-pass var is accounted for on the Python side.
 fn bytes_of(case: &Case, itemsize: usize) -> (u64, u64) {
     let n: usize = case.shape.iter().product();
-    let in_el = itemsize;
+    let in_item = if case.op == "any" { 1 } else { itemsize };
     let out_item = match case.op {
         "argmax" => 8,
         "count_nonzero" => 8,
+        "any" => 1,
         _ => itemsize,
     };
-    let ideal = (n * in_el + out_el(case) * out_item) as u64;
+    let ideal = (n * in_item + out_el(case) * out_item) as u64;
     let actual = if case.id.ends_with("_copy") { (3 * n * itemsize + out_el(case) * out_item) as u64 } else { ideal };
     (ideal, actual)
+}
+
+/// `RED_BENCH_CASES=a,b` runs only those ids; unset runs the full matrix.
+fn selected(case: &Case) -> bool {
+    match std::env::var("RED_BENCH_CASES") {
+        Ok(s) => s.split(',').any(|id| id.trim() == case.id),
+        Err(_) => true,
+    }
 }
 
 fn sanitize(s: &str) -> String {
@@ -167,7 +177,9 @@ macro_rules! suite {
 
             pub fn run(dev: &DeviceCuda, cfg: &Cfg, trial: usize) {
                 for case in CASES {
-                    run_case(dev, cfg, trial, case);
+                    if selected(case) {
+                        run_case(dev, cfg, trial, case);
+                    }
                 }
             }
 
@@ -176,6 +188,20 @@ macro_rules! suite {
                 let seed = 0x9e37_79b9_7f4a_7c15 ^ (n as u64);
                 let dup = if case.order == "S" { 2 } else { 1 };
                 let v = vals(n * dup, seed);
+
+                // `any` is a bool reduction; build the same mask for both dtype suites.
+                if case.op == "any" {
+                    let host: Vec<bool> = v.iter().map(|&x| x > 0.0).collect();
+                    let cpu = DeviceCpuSerial::default();
+                    let mh: Tensor<bool, DeviceCpuSerial, _> =
+                        rt::asarray((host, &cpu)).into_shape(case.shape.to_vec());
+                    let mask = mh.to_device(dev);
+                    measure(dev, cfg, trial, case, $dt, || {
+                        let _ = std::hint::black_box(mask.any_axes_f(case.axis.unwrap())?);
+                        Ok(())
+                    });
+                    return;
+                }
 
                 macro_rules! body {
                     ($a:expr) => {{

@@ -1636,10 +1636,19 @@ index 702a67e..07abb56 100644
      })
  }
 diff --git a/crates-device/rstsr-cuda/tests/test_kernels.rs b/crates-device/rstsr-cuda/tests/test_kernels.rs
-index 17bee9a..56401b3 100644
+index 17bee9a..70de3ac 100644
 --- a/crates-device/rstsr-cuda/tests/test_kernels.rs
 +++ b/crates-device/rstsr-cuda/tests/test_kernels.rs
-@@ -1669,6 +1669,14 @@ fn arg_reductions_vs_cpu() {
+@@ -949,6 +949,8 @@ fn reduce_bool_family() {
+     // whole-array forms: bool in, bool out; bool in, usize out
+     assert_eq!(b.all(), b_cpu.all(), "all");
+     assert_eq!(b.any(), b_cpu.any(), "any");
++    assert_eq!(host_nd(&b.any_axes(0)), host_nd(&b_cpu.any_axes(0)), "any over axis 0");
++    assert_eq!(host_nd(&b.any_axes(1)), host_nd(&b_cpu.any_axes(1)), "any over axis 1");
+     assert_eq!(b.sum(), b_cpu.sum(), "sum over bool (TensorSumBoolAPI)");
+ 
+     // axes form: the `usize` output travels through `@TOUT@` and the store cast
+@@ -1669,6 +1671,14 @@ fn arg_reductions_vs_cpu() {
          host_nd(&rt::argmax_axes(&big_cpu, 1)),
          "argmax across the multi-warp stage"
      );
@@ -1654,7 +1663,7 @@ index 17bee9a..56401b3 100644
  }
  
  /// The index is raveled over the **logical** C-order of the contracted axes, so a contraction whose
-@@ -2004,4 +2012,117 @@ fn foreign_stream_temporary_kernel_input_ordered() {
+@@ -2004,4 +2014,117 @@ fn foreign_stream_temporary_kernel_input_ordered() {
      dev_s2.synchronize();
  }
  

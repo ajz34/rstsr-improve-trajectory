@@ -8,6 +8,10 @@ benchmark. Three rounds per implementation; `old_round*.csv` is the pre-patch
 
 - `medians.txt`: per-case median over the three rounds, old/new and speedup.
   `nan` means the old binary refused the case (no time).
+- `any_round*.csv`: the `any` case, measured separately because the old
+  benchmark binary did not have it; same 3 trials x 20 ms, 3 base-clock rounds.
+  Values: f64 0.0166 ms, f32 0.0163 ms (bool input, so the two are the same
+  kernel; the difference is noise).
 - `clock_trace.csv`: `clocks.sm, temperature` samples before and after each run
   (two lines per run, in round order old/new alternating).
 - The two extra `_copy` rows in the CSVs are the old workaround timings; they are
