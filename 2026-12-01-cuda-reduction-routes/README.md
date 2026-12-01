@@ -62,7 +62,8 @@ Remaining functional limits: a contracted part that is not one constant-step blo
 is still refused; arg reductions still require the contracted block to be in logical
 C order; keep rank is capped at 32 axes; there is no packing pass. The full
 implementation and line map is in `notes/improve-plan.md`; the raw three-round
-data is in `results/korder/`.
+data is in `results/korder/`. The handoff diff is
+`patch/korder-reduce.patch` (`patch/README.md`).
 
 ## What is here
 
@@ -73,6 +74,7 @@ data is in `results/korder/`.
 | `notes/efficiency.md` | protocol, full f64/f32 tables, per-case analysis, boost-clock sensitivity, fairness caveats |
 | `notes/design.md` | the original proposed design, expected gains, patch shape, risks, test plan |
 | `notes/improve-plan.md` | implemented plan, final geometry table, measured results and remaining limits |
+| `patch/` | `korder-reduce.patch` + porting notes for the main-repo implementation |
 | `bench/` | Rust harness against rstsr-cuda (release build) |
 | `bench_py/` | PyTorch and CuPy harness with the identical case matrix |
 | `scripts/` | `run_matrix_base.sh` (primary), `run_matrix.sh` (boost window), `analyze.py` |
