@@ -191,6 +191,100 @@ semantics do not map; `gels` is QR without rank); no `gesdd`. Legacy entries
 take `int` dimensions (refuse over-`i32`, never clamp); the `X` API takes
 `i64`.
 
+### 2.8 What PyTorch and CuPy actually do (read from their sources, 2026-12-03)
+
+Sources: PyTorch `trunk` @ `ff4f371a6a11` (local checkout, 2026-10-19; the
+installed wheel is 2.13.0+cu132) — `aten/src/ATen/native/cuda/linalg/
+{BatchLinearAlgebra,BatchLinearAlgebraLib,CusolverDnHandlePool}.cpp`,
+`aten/src/ATen/cuda/CublasHandlePool.cpp`, `aten/src/ATen/native/
+LinearAlgebraUtils.h`, `c10/cuda/CUDAStream.cpp`,
+`tools/autograd/templates/python_torch_functions.cpp`; CuPy 14.1.1 (wheel
++ checkout `v14.0.0rc1-1760`) — `cupy/linalg/{_solve,_decomposition,
+_eigenvalue}.py`, `cupy/cublas.py`, `cupyx/scipy/linalg/_solve_triangular.py`,
+`cupyx/_cusolver.pyx`, `cupy/cuda/{device,stream}.pyx`.
+
+#### Batched LAPACK and non-GEMM BLAS: both, by routine, by measured threshold
+
+Neither framework is "always loop" or "always batched". The pattern in both:
+**the library's batched entry for small matrices / large batches (one
+launch), the loop for large matrices / small batches**, and **composition
+from batched triangular solves** where the library has no good batched
+entry. `trsm` is the workhorse; `potri` and `getri` are used by *neither*.
+
+| op | PyTorch (CUDA) | CuPy 14.1.1 |
+|---|---|---|
+| cholesky | `batch > 1` → `cusolverDnXpotrfBatched` (pointer array, chunked); batch 1 → loop `potrf` | 2-D → `potrf` on a C-order copy with `FILL_MODE_UPPER` (the zero-copy `uplo` flip); `ndim > 2` → `potrfBatched`, **no threshold** |
+| cholesky_solve | batch 1 → `potrs`; batched → **two `linalg_solve_triangular`** ("`potrsBatched` only supports nrhs == 1 and does not have good performance") | — |
+| cholesky_inverse | **no `potri`**: `cholesky_solve(I)` → two trsm | — |
+| inv / `inv_ex` | **no `getri`, `getriBatched`, `matinvBatched`** (wrappers exist in `CUDABlas.cpp`, zero callers): `linalg_solve_ex(A, I)` → the `lu_factor` + `lu_solve` selectors below | `ndim ≥ 3` → cuBLAS `getrfBatched` + `getriBatched` (pointer array by `cupy.arange`); 2-D → `gesv(A, I)` |
+| lu_factor | **measured 3-way selector** `get_lu_factor_solver_backend` (benchmarks on H100/A100/L40/RTX5090/GB200): cuSOLVER loop when `n² > threshold(batch, dtype)` — pivoted batch 1 → cuSOLVER; batch 2 → `8400·batch` (f32/c32) / `2200·batch` (f64/c64); batch > 2 → `18600·batch` (f32/c32) / `16600·batch·√batch` (f64) / `5200·batch·√batch` (c64); else cuBLAS `getrfBatched` ("cuBLAS's strided-batched kernel is nearly O(1) in batch for fixed N … cuSOLVER is O(batch)"); a third **custom batched kernel** for square `m ≥ 256`, batch ≥ 4; rectangular → cuSOLVER | — (`lu` = `getrf` loop) |
+| lu_solve | heuristic on `(n, k, batch)`: `b ≤ 2 && n ≥ 64` → loop `getrs`; `n == k`: `n ≤ 16` → `getrsBatched`, else **two triangular solves**; `n ≤ 8` → `getrsBatched`; `n ≤ 64`: `b ≤ 2 && (k ≤ 64 ‖ adjoint ‖ n ≤ 32)` → loop, `k ≤ 8` → batched, else triangular solves; … | — |
+| solve_triangular | "For batches smaller than 8 and matrix sizes larger than 64x64 cuBLAS forloop is faster than batched version": `batch ≤ 8 && n ≥ 64` → loop `cublasXtrsm`; else `cublasXtrsmBatched` (MAGMA's variant for `n > 512` when built) | batched → `trsmBatched` **unconditionally**, with the zero-copy presentation flips on `a` (`N → OP_T` + lower flip, `T → OP_N` + lower flip, complex `C` → copy to F + `OP_C`), `b` always copied to column-major (no role-swap), pointer array by `cupy.arange`; LEFT side only; 2-D → copy to F + `trsm` |
+| qr | `m ≤ 256 && batch ≥ max(2, m/16)` → `cublasXgeqrfBatched` (PR #56253 benchmarks); else loop `geqrf`; `orgqr`/`ormqr` **always loop** ("TODO: efficient batched orgqr") | `ndim > 2` → a **Cython `nogil` loop** over `geqrf` + `orgqr`/`ungqr` per matrix (`geqrf_loop_internal`) |
+| eigh | **always `syevjBatched`** on CUDA (Jacobi; the ROCm path loops `syevd`) | `ndim > 2` → `syevj` → `syevjBatched`; 2-D → `syevd` |
+| svd | default driver `gesvdj`: `m, n ≤ 32` → `gesvdjBatched`, else loop `gesvdj`; driver `gesvd` → loop; driver `gesvda` → `gesvdaStridedBatched`; convergence check **syncs** ("A device-host sync will be performed") | `ndim > 2`: `m, n ≤ 32` → `gesvdjBatched`; else **Cython `nogil` loop** over `gesvd` ("manually loop over cusolverDn<t>gesvd()") |
+| solve | `lu_factor` + `lu_solve` selectors | `ndim > 2 && n ≤ 256` → `batched_gesv` (cuBLAS `getrfBatched` + `getrsBatched`, chunked by `get_batched_gesv_limit`); 2-D → `gesv`; else Python loop of `gesv` |
+
+Take-aways for us:
+
+1. **Thresholds, not ideology.** The batched entries are one launch and
+   "nearly O(1) in batch for fixed N"; the loop is `O(batch)` host-side but
+   wins for big matrices (PyTorch: triangular solve `batch ≤ 8 && n ≥ 64`;
+   `geqrf` only for `m ≤ 256`; LU by `n²` vs a dtype/batch threshold). A
+   loop-first wave 1 with the batched entries behind a *measured* bit (Q3)
+   is exactly where both frameworks ended up after measuring.
+2. **Composition over missing entries.** Cholesky solve/inverse and LU solve
+   with square rhs are done as two batched triangular solves, not with the
+   library's dedicated routines; inverse is LU + identity, never `getri`.
+   Our `cho_solve` = two TRSMs and the `inv` composition (§5 W2) match.
+3. **Layout policy differs between them.** PyTorch **always clones** to a
+   column-major working copy (`cloneBatchedColumnMajor`: `src.mT().clone()`
+   + transpose back — a copy even when already column-major) and returns
+   the factor in a column-major matrix block (a transposed view of a
+   contiguous buffer), never playing presentation tricks. CuPy uses the
+   zero-copy flips (`FILL_MODE_UPPER` on C order; `trsm` `trans`/`lower`
+   flips) where they exist and copies `b`. Our derivation table (§3.3) is
+   CuPy's policy generalized; the output-order rule stays the BLAS devices'
+   (the input's preference), not PyTorch's.
+4. **`potri` has no user in either framework** — supports Q4's "no public
+   entry yet".
+
+#### CPU threading: handles per thread, but every op launches from one thread
+
+- **The GIL is released around every op call** (PyTorch: the generated
+  bindings carry `pybind11::gil_scoped_release no_gil;`; CuPy: the CUDA
+  calls sit under Cython `with nogil`), so Python threads *can* and *do*
+  issue GPU work concurrently in the C layer. "Python cannot thread around
+  GPU work" is not what these frameworks assume.
+- **Both pool handles per (CPU thread, device)**: PyTorch
+  `DeviceThreadHandlePool` with `thread_local … myPoolWindow` for cuBLAS,
+  cuBLASLt and cuSOLVER (`CusolverDnHandlePool.cpp`:
+  `myPoolWindow->reserve(device)` then `cusolverDnSetStream(handle,
+  getCurrentCUDAStream())` before *every* call); CuPy `_get_handle` keeps
+  `cublas_handles`/`cusolver_handles` in a `threading.local()` keyed by
+  device id. **The current stream is thread-local in both** (PyTorch
+  `c10/cuda/CUDAStream.cpp:168` `thread_local … current_streams`; CuPy
+  `stream.pyx` `_ThreadLocal`). No handle is shared across threads, so no
+  locks — the "many CPU threads, each with its own stream" model is safe
+  by construction.
+- **Inside an op, the host side is single-threaded in both**: no
+  `at::parallel_for` anywhere on the CUDA linalg path; a batch is either
+  one library launch or a loop from the calling thread. CuPy moves the
+  loop into Cython (`gesvd_loop_internal` etc.) to drop the GIL and the
+  Python overhead — not to use more threads. Neither spreads a batch's
+  launches over a host thread pool.
+
+So the intuition in the question is right, with one refinement: the *only*
+multi-threading considered is the **caller's** (one host thread per
+stream); intra-op host parallelism (a rayon pool launching slices) is not
+a thing on the GPU path of either framework, because the host side of a
+launch is ~3-5 µs and the GPU queue is the limit — a host-bound batch is
+fixed by the one-launch batched entries, not by more threads. For rstsr:
+rayon has no role inside CUDA linalg entries; handle-per-stream (Q6)
+plus the library's thread-safety covers multi-threaded callers without
+PyTorch's per-thread pools, since a stream object is already the unit of
+serialization.
+
 ## 3. The shape I would build
 
 ### 3.0 Layering at a glance
@@ -507,8 +601,13 @@ sync-always (PyTorch). Position: A + B; P4 decides whether the poison is
 *needed* or merely *guaranteed*.
 
 **Q3 — batched entries.** Loop of library calls in W1; pointer-array
-entries in W5 behind a measured bit; `potrfBatched` allowed for `cholesky`
-only (it clobbers the other triangle that `cho_factor` must keep).
+entries in W5 behind a measured bit with PyTorch-style thresholds
+(`trsmBatched` for `batch > 8 || n < 64`; `potrfBatched` for `cholesky`
+only — it clobbers the other triangle that `cho_factor` must keep;
+`getrfBatched`/`getrsBatched` by `n²` vs a dtype/batch threshold).
+Evidence (§2.8): both frameworks keep *both* paths and choose by
+measurement; composition from batched TRSMs covers the entries the
+library lacks.
 
 **Q4 — `potri`.** New on both devices (CPU side = a literal LAPACKE
 translation); no public entry until an SPD-aware `inv` shape is decided
@@ -518,6 +617,12 @@ translation); no public entry until an SPD-aware `inv` shape is decided
 (CuPy's model); alternative: grown per-stream buffer (the Lt precedent).
 
 **Q6 — handle granularity.** One `cusolverDnHandle_t` per `CudaStreamObj`.
+Evidence (§2.8): PyTorch and CuPy pool handles **per (CPU thread,
+device)** with the current stream thread-local and no sharing; our stream
+object already serializes its users, so per-stream handles plus the
+library's thread-safety give the same lock-free property without a
+thread-local pool. Not a question for either framework: no op launches a
+batch from several host threads — rayon has no role inside CUDA entries.
 
 **Q7 — naming/placement.** `cusolver_wrap/` + `linalg/{args,pack,convert,
 info,drivers/<routine>,<entry>}.rs`; `linalg.rs` → `linalg/mod.rs`.
