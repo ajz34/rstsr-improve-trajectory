@@ -287,6 +287,14 @@ serialization.
 
 ## 3. The shape I would build
 
+*A note on compute modes (added after round 1):* TF32 and the CUDA 13
+emulation modes are handle state, so the question "do they reach linalg?"
+has two answers — cuBLAS `trsm` **inherits** the math mode of the handle
+it shares with matmul (measured: TF32 gives 11–25 % speed for a 600×
+residual), while cuSOLVER has its own knob with **no TF32 member** in 13.x
+and plain-FP32 f32 `potrf` by measurement. Details, numbers and the
+policy: [`COMPUTE-MODES.md`](COMPUTE-MODES.md).
+
 ### 3.0 Layering at a glance
 
 | layer | CUDA | status |
@@ -295,7 +303,7 @@ serialization.
 | machine layer | `src/cusolver_wrap/`: `CusolverDnHandle` per stream, status → `Error`, workspace query cache, `info` allocation helper | new, shaped like `cutensor_wrap` |
 | **driver tier** | `src/linalg/drivers/`: `trsm`, `potrf`, `potri`, … — plain async functions over (exec, buffer + 2-D layout, flags); `args.rs` = the pure presentation derivation; `pack.rs` = D2D transpose for a non-presentable slice | **new, CUDA's own — no traits, no `order`, no `blas_int`, no sync** |
 | scalar dispatch | local traits `CublasScalar` (exists in `matmul/drivers/cublas.rs`), `CusolverScalar` (new), `CudaLinalgScalar` (the union, the bound of the entries) | new, monomorphized |
-| ownership rule | `src/linalg/convert.rs` — the BLAS devices' `overwritable_convert` rule, re-implemented (20 lines) | new, CUDA-local |
+| ownership rule | `overwritable_convert[_with_order]` and `solve_stack[_enumerated]_f` **used as-is** from `rstsr-blas-traits`/`rstsr-linalg-traits` once their `Raw = Vec<T>` pins are relaxed to `Raw: Clone` (D10, verified compilable for every CPU consumer; `patches/0001-blas-util-raw-clone-relax.diff`) | **reused after relaxation** (revision 2 said "re-implemented, CUDA-local" — superseded) |
 | stack walker | `rstsr_linalg_traits::stack::{StackLayout, stack_slice_at[_mut], solve_plan}` | **reused** (`B: DeviceAPI<T>`, no `Vec` pin) |
 | entries | `src/linalg/<entry>.rs`: the `LinalgAPI` tuple tables + `cuda_impl_*_f` bodies | new bodies; tables parallel to `blas_impl/` |
 | `info` policy | `src/linalg/info.rs`: `InfoPolicy`, the `poison` kernel, the opt-in check | new |
@@ -486,6 +494,12 @@ take the device as a type parameter. For `rt::cholesky`, `rt::cho_factor`,
 
 ### 3.6 The `info` policy (the one real decision)
 
+*Grill outcome: A + B (D12–D13), plus the owner's addition — a query
+`rt::cuda::linalg::poisoned(&device)` that reports and clears a per-stream
+poison state (`GRILL-R2-QUESTIONS.md` Q3): one 4×`i32` device slot per
+stream, marked by the same fused kernel that fills the failed slice; the
+opt-in flag is then "query and raise after each call".*
+
 Three options, with my recommendation first.
 
 **A — no read-back, poison the failed slices (recommended).** One kernel
@@ -570,6 +584,13 @@ comes with it from `rstsr-core`. First parity gap closed as a side effect.
 
 ### 3.9 Where it lives in the crate
 
+*Grill amendment (D17): `trsm` is a BLAS routine — it is wrapped on the
+cuBLAS side (per-stream cuBLAS handle, `CublasScalar`, the handle lock,
+a pinned math mode), with a scheme of its own, distinct from the GEMM
+driver chain; the cuSOLVER routines share only the derive → order →
+enqueue → order frame and the `args`/`pack` helpers. Module names are
+`GRILL-R2-QUESTIONS.md` Q5.*
+
 Mirroring `matmul/` (one op family per directory, drivers adjacent, the
 `mod.rs` an import/re-export file):
 
@@ -638,6 +659,15 @@ pointer-array batched tier (`trsmBatched`, `potrfBatched` for `cholesky`,
 `eig`/Schur family: **declared absent**.
 
 ## 6. Questions for the grill (with my position)
+
+**Status: round 1 settled — see [`DECISIONS.md`](DECISIONS.md) (D0–D22);
+round 2 open in [`GRILL-R2-QUESTIONS.md`](GRILL-R2-QUESTIONS.md).** The
+compute-mode investigation requested in round 1 is
+[`COMPUTE-MODES.md`](COMPUTE-MODES.md) (cuBLAS `trsm` inherits TF32 from the
+handle math mode — 11–25 % faster, residual 1e-7 → 1e-4; cuSOLVER 13.x has
+no TF32 knob and f32 `potrf` is plain FP32 by measurement; f64 emulation
+modes need the `X` entry — probe P8). The positions below are kept as the
+round-1 record.
 
 Settled by the steer (recorded, not asked): CUDA implements no CPU
 `*DriverAPI` trait and shares nothing below `LinalgAPI`; the high-level

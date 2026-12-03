@@ -1,0 +1,56 @@
+diff --git a/rstsr-blas-traits/src/util/util_tensor.rs b/rstsr-blas-traits/src/util/util_tensor.rs
+index 695996a..bfca8a5 100644
+--- a/rstsr-blas-traits/src/util/util_tensor.rs
++++ b/rstsr-blas-traits/src/util/util_tensor.rs
+@@ -9,7 +9,8 @@ pub type TensorMutable2<'a, T, B> = TensorMutable<'a, T, B, Ix2>;
+ pub fn overwritable_convert<T, B, D>(a: TensorReference<'_, T, B, D>) -> Result<TensorMutable<'_, T, B, D>>
+ where
+     T: Clone,
+-    B: DeviceAPI<T, Raw = Vec<T>> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D> + OpAssignAPI<T, D>,
++    B: DeviceAPI<T> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D> + OpAssignAPI<T, D>,
++    <B as DeviceRawAPI<T>>::Raw: Clone,
+     D: DimAPI,
+ {
+     let order = match (a.f_prefer(), a.c_prefer()) {
+@@ -37,7 +38,8 @@ pub fn overwritable_convert_with_order<T, B, D>(
+ ) -> Result<TensorMutable<'_, T, B, D>>
+ where
+     T: Clone,
+-    B: DeviceAPI<T, Raw = Vec<T>> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D> + OpAssignAPI<T, D>,
++    B: DeviceAPI<T> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D> + OpAssignAPI<T, D>,
++    <B as DeviceRawAPI<T>>::Raw: Clone,
+     D: DimAPI,
+ {
+     let a = if a.is_ref() {
+diff --git a/rstsr-linalg-traits/src/stack.rs b/rstsr-linalg-traits/src/stack.rs
+index fc6fa2c..ef77989 100644
+--- a/rstsr-linalg-traits/src/stack.rs
++++ b/rstsr-linalg-traits/src/stack.rs
+@@ -293,11 +293,12 @@ pub fn solve_stack_f<'b, T, B, F>(
+ ) -> Result<TensorMutable<'b, T, B, IxD>>
+ where
+     T: Num + Clone,
+-    B: DeviceAPI<T, Raw = Vec<T>>
++    B: DeviceAPI<T>
+         + DeviceCreationAnyAPI<T>
+         + DeviceCreationNumAPI<T>
+         + OpAssignArbitaryAPI<T, IxD, IxD>
+         + OpAssignAPI<T, IxD>,
++    <B as DeviceRawAPI<T>>::Raw: Clone,
+     F: FnMut(TensorView<'_, T, B, Ix2>, TensorMut<'_, T, B, Ix2>) -> Result<()>,
+ {
+     solve_stack_enumerated_f(a, b, plan, order, |_, a_slice, b_slice| kernel(a_slice, b_slice))
+@@ -315,11 +316,12 @@ pub fn solve_stack_enumerated_f<'b, T, B, F>(
+ ) -> Result<TensorMutable<'b, T, B, IxD>>
+ where
+     T: Num + Clone,
+-    B: DeviceAPI<T, Raw = Vec<T>>
++    B: DeviceAPI<T>
+         + DeviceCreationAnyAPI<T>
+         + DeviceCreationNumAPI<T>
+         + OpAssignArbitaryAPI<T, IxD, IxD>
+         + OpAssignAPI<T, IxD>,
++    <B as DeviceRawAPI<T>>::Raw: Clone,
+     F: FnMut(usize, TensorView<'_, T, B, Ix2>, TensorMut<'_, T, B, Ix2>) -> Result<()>,
+ {
+     rstsr_assert!(a.device().same_device(b.device()), DeviceMismatch, "solve: a and b are on different devices")?;

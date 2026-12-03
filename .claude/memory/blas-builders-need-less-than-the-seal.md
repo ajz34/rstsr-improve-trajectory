@@ -47,3 +47,17 @@ Verified 2026-12-03 at rstsr `678f4fd` (pre-grill discussion in
   sharing. The lapacke-translation skill has **no coverage** for a
   device-side-`info`/workspace-querying thunk, nor for a CUDA recipe
   (gap-notice rule applies).
+
+**Update 2026-12-03 (owner allowed relaxing, never tightening, the
+`Raw = Vec<T>` pins):** the four pins in free functions
+(`rstsr-blas-traits/src/util/util_tensor.rs` ×2 — `overwritable_convert`,
+`overwritable_convert_with_order`; `rstsr-linalg-traits/src/stack.rs` ×2 —
+`solve_stack_f`, `solve_stack_enumerated_f`) relax to
+`<B as DeviceRawAPI<T>>::Raw: Clone` (dropping the pin alone fails: the
+bodies call `to_contig_f(..)?.into_owned()`, which needs `Raw: Clone`).
+Verified by `cargo check`: blas-traits (all targets), linalg-traits (`faer`,
+all targets), OpenBLAS/MKL/BLIS/AOCL/KML, facade with `linalg` — all pass.
+`CudaBuffer<T>: Clone` is unconditional (deep D2D copy), so `DeviceCuda`
+satisfies the relaxed bound. Patch:
+`2026-12-03-cuda-linalg/patches/0001-blas-util-raw-clone-relax.diff`
+(8 lines); not applied to rstsr (lands with the CUDA linalg W1 branch).

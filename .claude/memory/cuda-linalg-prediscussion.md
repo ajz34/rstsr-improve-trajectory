@@ -6,14 +6,21 @@ metadata:
 ---
 
 Task directory `2026-12-03-cuda-linalg/` (`README.md` with the revision
-trail, `DISCUSSION.md` rev 2, `COVERAGE.md`, `GRILL-INIT-PROMPT.md`,
-`GRILL-R1-QUESTIONS.md`), rstsr `main` @ `678f4fd` (CUDA crate on main).
-**Grill opened 2026-12-03 (R1, 22 questions; awaiting the owner's
-`GRILL-R1-ANSWERS.md`)**; no edits in rstsr/rstsr-ffi/rstsr-agents. The
-owner's opening steer: the CPU tier's **memory minimization** is the
-important issue for the driver tier (recover layout / overwrite /
-explicit-transpose behavior; the c2r/r2c transpose is "sufficiently
-efficient"); the rest was read coarsely → re-ask details.
+trail, `DISCUSSION.md` rev 2, `COVERAGE.md`, `COMPUTE-MODES.md`,
+`DECISIONS.md`, `GRILL-INIT-PROMPT.md`, `GRILL-R1-QUESTIONS.md`,
+`GRILL-R2-QUESTIONS.md`, `patches/`), rstsr `main` @ `678f4fd`.
+**Grill: round 1 answered on screen 2026-12-03 (D0–D22 in
+`DECISIONS.md`); round 2 open (10 questions: "non-batched" meaning,
+landing the `Raw: Clone` relaxation, `poisoned()` semantics, the
+tril/triu line-run kernel, cuBLAS-side trsm module names, math-mode
+policy, allocation-counter witness, recipe location, commit plan, probe
+order).** No edits in rstsr/rstsr-ffi/rstsr-agents.
+Owner principles from round 1: **direct translation of the CPU (BLAS)
+algorithms** in a CUDA framework (per-slice loop; batched column-major
+entries later); no stream sync in linalg ops; `trsm` is BLAS — wrapped at
+the cuBLAS side with a scheme distinct from GEMM; `tril`/`triu` must be
+efficient (lightweight tile); `Raw = Vec<T>` pins may be **relaxed, never
+tightened**; gaps (`eig`/`schur`/`lstsq`) deferred.
 
 ## Owner decision (2026-12-03, steer after revision 1) — do not re-propose
 
