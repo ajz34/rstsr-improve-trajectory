@@ -6,10 +6,14 @@ metadata:
 ---
 
 Task directory `2026-12-03-cuda-linalg/` (`README.md` with the revision
-trail, `DISCUSSION.md` rev 2, `COVERAGE.md`), rstsr `main` @ `678f4fd`
-(CUDA crate on main). **Discussion only**: no edits in
-rstsr/rstsr-ffi/rstsr-agents, no `GRILL-*` files yet (the owner said
-"discussion first, then grilling").
+trail, `DISCUSSION.md` rev 2, `COVERAGE.md`, `GRILL-INIT-PROMPT.md`,
+`GRILL-R1-QUESTIONS.md`), rstsr `main` @ `678f4fd` (CUDA crate on main).
+**Grill opened 2026-12-03 (R1, 22 questions; awaiting the owner's
+`GRILL-R1-ANSWERS.md`)**; no edits in rstsr/rstsr-ffi/rstsr-agents. The
+owner's opening steer: the CPU tier's **memory minimization** is the
+important issue for the driver tier (recover layout / overwrite /
+explicit-transpose behavior; the c2r/r2c transpose is "sufficiently
+efficient"); the rest was read coarsely → re-ask details.
 
 ## Owner decision (2026-12-03, steer after revision 1) — do not re-propose
 

@@ -1,14 +1,16 @@
 # 2026-12-03 — CUDA linalg: pre-grill discussion
 
-**Status: discussion only.** Nothing was edited in `rstsr`, `rstsr-ffi` or
-`rstsr-agents`; no grill round has been opened. The purpose of this directory
-is to reach a shared understanding of the *shape* (FFI wrapper, driver tier,
-high-level API) before a grilling session turns it into decisions.
+**Status: grilling (round 1 open).** Nothing was edited in `rstsr`,
+`rstsr-ffi` or `rstsr-agents`. The purpose of this directory is to reach a
+shared understanding of the *shape* (FFI wrapper, driver tier, high-level
+API) and turn it into decisions through a grilling session.
 
 | file | what it is |
 |---|---|
-| [`DISCUSSION.md`](DISCUSSION.md) | the main document (**revision 2**): the CPU tiers as the reference, what cuBLAS/cuSOLVER/CuPy offer, the CUDA-native three-layer shape, the worked examples for `dtrsm` / `dpotrf` / `dpotri`, the questions the grill should settle, the probes to run first |
+| [`DISCUSSION.md`](DISCUSSION.md) | the main document (**revision 2**): the CPU tiers as the reference, what cuBLAS/cuSOLVER/CuPy/PyTorch offer, the CUDA-native three-layer shape with the memory accounting recovered from the CPU tier (§3.3), the worked examples for `dtrsm` / `dpotrf` / `dpotri`, the questions the grill should settle, the probes to run first |
 | [`COVERAGE.md`](COVERAGE.md) | the rstsr linalg surface mapped onto cuSOLVER/cuBLAS entries: what maps, what composes, what is a gap |
+| [`GRILL-INIT-PROMPT.md`](GRILL-INIT-PROMPT.md) | the owner's prompt that started the grill, verbatim |
+| [`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md) | round 1: the premise re-asked, the driver-tier memory discipline, failure reporting, machine layer, batching, scope (22 questions) |
 
 ## Revision trail
 

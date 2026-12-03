@@ -386,6 +386,61 @@ The point of the table: the policy that lives in CPU builders becomes a
 tier's only decision is *who owns the pack buffer* (fresh / in place / work
 buffer written back — the ownership rule).
 
+#### Memory accounting against the CPU tier (recovered from the skill §2/§2a/§2b and the builders)
+
+The CPU tier's discipline, in its own words (skill `lapacke-translation`):
+an f-prefer input is a **zero-copy pass by raw pointer with the `ld` derived
+from the stride** (it need not equal `nrows`: padded and strided column-major
+is free); a c-prefer input is bridged by a **full-matrix transpose through
+the blocked serial kernel** (`orderchange_out_*_ix2_cpu_serial`: `BLOCK_SIZE`
+tiles, arbitrary `lda`/`ldc`, offsets folded); a non-contiguous input is
+cloned into the call order; **overwriting routines clone-or-consume regardless
+of contiguity** through `overwritable_convert[_with_order]`, whose result is
+a `TensorMutable` (`Owned` fresh / `Mut` in place / `ToBeCloned(view, work)`
+written back by `clone_to_mut` = `view.assign(&work)`); the bridge temp lives
+in the thunk and is **one matrix** (`lda_t × n`), allocated per slice; fresh
+outputs take the call order (= the input's preference); offsets never cost a
+copy; zero-size never reaches the driver. The Hermitian case needs no bridge
+at all (the transposed-view `uplo` flip, "real and complex").
+
+Side by side, extra memory per call beyond the result itself (`N = n²`
+elements; "view" = read-only input, "mut" = consumed input, "1-US" = one unit
+stride, "0-US" = none):
+
+| routine class · input | CPU (BLAS devices) | CUDA (this design) |
+|---|---|---|
+| Hermitian in-place (`potrf`, `potri`, `potrs`, `lauum`, `sytrf`, `syevd`) · f-prefer view / mut | 0 (pointer, `ld`) | 0 (pointer, `ld`) |
+| · c-prefer **mut** | 0 (transposed view, `uplo` flipped) | 0 (`uplo.flip()`) |
+| · c-prefer view | 1·N (the fresh result) | 1·N (the fresh result) |
+| · 0-US mut / view | N work + write-back / N clone | same |
+| `trsm` · `a` f-prefer or c-prefer, `NoTrans`/`Trans` | 0 (`flip_trans` by view) | 0 (`OP_N`/`OP_T` + `uplo.flip()`) |
+| `trsm` · `a` c-prefer, `ConjTrans` | 1·N in the builder (`conj(Aᵀ)` materialized); **0** in `cho_solve` (D15: conj `y`, `Trans`, conj `y`) | 0 (the rewrite, inside the driver) |
+| `trsm` · `b` 1-US, any ownership | 0 (`Mut` in place; c-prefer through the reversed-axes view) | 0 (role swap) |
+| `trsm` · `b` view (the result) | 1·(m·n) fresh in the input's order | same |
+| `trsm` · `a` or `b` 0-US | 1 pack + (for `b` mut) write-back | same |
+| general (`getrf`, `getrs`, `geqrf`, `orgqr`, `gesv`, `gesvd`, …) · 1-US f-prefer | 0 | 0 |
+| · c-prefer **mut** | in place + **1·N temp** (r2c, call, c2r), per slice | in place + **1·N work buffer** (D2D pack, call, D2D unpack), per slice |
+| · c-prefer view | clone (N) + temp (N): **peak 2·N** | parity: 2·N · alternative: **1·N** if the fresh output is column-major (strides diverge from the CPU result — Q-Grill) |
+| · 0-US | clone/work + write-back | same |
+
+Rules the CUDA tier inherits unchanged: `ld` floors at one; offsets fold
+into the pointer; a stack is converted **once** by the ownership rule and
+then every slice is derived from its own (identical-stride) layout; the pack
+buffer is **one slice, reused by every slice of the stack** on the same
+stream (stream-ordered reuse — the CPU thunk's per-slice temp, not a
+whole-stack buffer: a whole-stack pack of a 1000 × 1024² f64 batch would be
+8 GB where the CPU tier peaks at 8 MB); zero-size never reaches the library.
+Where this design is **cheaper** than the CPU tier: `ConjTrans` on a
+row-major factor inside the driver (0 vs 1·N). Where PyTorch and CuPy are
+**more expensive** than both: PyTorch's `cloneBatchedColumnMajor` clones
+every time (1·N even for an in-order mutable input); CuPy's `cholesky`
+copies always. **The pointer-array batched entries are a memory regression
+for general routines with c-prefer inputs** (every slice needs its own
+column-major copy: `batch·N`), which is why they belong to the Hermitian
+and triangular families (zero-copy presentations, pointer arrays of
+`batch·8` bytes) and, for general routines, only behind the measured bit
+with the memory cost stated (Q3).
+
 Integers: dimensions and leading dimensions are checked against `i32::MAX`
 in the derivation and refused (`InvalidValue`), never clamped; `ld` floors
 at one; the `X` API is the ILP64 story later. Complex scalars go through
