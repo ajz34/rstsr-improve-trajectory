@@ -9,12 +9,16 @@ Task directory `2026-12-03-cuda-linalg/` (`README.md` with the revision
 trail, `DISCUSSION.md` rev 2, `COVERAGE.md`, `COMPUTE-MODES.md`,
 `DECISIONS.md`, `GRILL-INIT-PROMPT.md`, `GRILL-R1-QUESTIONS.md`,
 `GRILL-R2-QUESTIONS.md`, `patches/`), rstsr `main` @ `678f4fd`.
-**Grill: R1 and R2 answered on screen 2026-12-03 (D0–D29 in
-`DECISIONS.md`); R3 open = confirmation round (bound-free `Raw` drop,
-`potri` dropped — no caller anywhere in rstsr, `cublas_wrap/` split, new
-skill `cuda-linalg-translation`, then "shared understanding?").** After
-confirmation: probes P1 → P4 → P8 (`probes/`), then the W1 branch
-`261203/cuda-linalg-w1` (no push, no PR until told).** No edits in rstsr/rstsr-ffi/rstsr-agents.
+**Grill CLOSED 2026-12-03 (D0–D32 in `DECISIONS.md`; owner "Okay. Agree
+all." + "not going to start real implementation. First make comprehensive
+plan"). `PLAN.md` written (phases 0–8: probes P1/P4/P8 → helper relocation
++ bound-free drop (PR 1) → `cublas_wrap`/`cusolver_wrap` → linalg infra →
+drivers trsm/potrf → entries → tests → bench → docs/skill/ADR (PR 2);
+13 commits, gates G0–G1). Awaiting the owner's review of the plan (G0) and
+the open point O1: where `overwritable_convert`/`get_output_order` should
+live so rstsr-cuda needs no rstsr-blas-traits edge (recommended: move to
+rstsr-core, blas-traits re-exports). Nothing implemented; no commits in
+main repos.** No edits in rstsr/rstsr-ffi/rstsr-agents.
 Owner principles from round 1: **direct translation of the CPU (BLAS)
 algorithms** in a CUDA framework (per-slice loop; batched column-major
 entries later); no stream sync in linalg ops; `trsm` is BLAS — wrapped at

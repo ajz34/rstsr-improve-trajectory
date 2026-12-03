@@ -159,9 +159,25 @@ still open are in the round-2 questions; nothing here is implemented yet.
 - **D29 — Commit plan** (round-2 Q9), one PR, no push until told — minus
   `potri` after round 3.
 
-## Open (round 3)
+## Round 3 — settled (owner, verbatim)
 
-Q1 landing the bound-free relaxation (D10); Q2 dropping `potri` (D20);
-Q3 the `cublas_wrap` split (D17); Q4 the new skill
-`cuda-linalg-translation` (drafted here, landed in `rstsr-agents` at PR
-time with the owner's go-ahead); Q5 shared-understanding confirmation.
+> Okay. Agree all.
+> Note you are not going to start real implementation. First make
+> comprehensive plan.
+
+- **D30** — Land the bound-free shape (round-3 Q1): core gains
+  `to_contig_owned_f` / `copy_with_layout_f`; `overwritable_convert[_with_order]`
+  and `solve_stack[_enumerated]_f` carry **no `Raw` bound**.
+- **D20 (final)** — `potri` dropped from wave 1 (round-3 Q2).
+- **D17 (final)** — `src/cublas_wrap/` owns the cuBLAS machine layer
+  (`CublasHandle`, trimmed `CublasScalar`, `MathMode` + `with_math_mode`,
+  status → `Error`); matmul keeps the GEMM chain with `CublasGemmScalar:
+  CublasScalar`; `cusolver_wrap/` is the twin (round-3 Q3).
+- **D31** — New skill `cuda-linalg-translation`, drafted in this directory,
+  landed in `rstsr-agents` at PR time with the owner's go-ahead (round-3
+  Q4).
+- **D32** — Shared understanding confirmed (round-3 Q5); **grill closed
+  2026-12-03**. The owner's instruction for the next step: *no
+  implementation yet — first a comprehensive plan* → [`PLAN.md`](PLAN.md)
+  (gates G0–G1 and the one open point O1 — where the shared helpers live —
+  are in its §12–§13).

@@ -1,0 +1,410 @@
+# PLAN — CUDA linalg, wave 1 (and the road after)
+
+Agent-authored 2026-12-03 after the grill closed (D0–D29 in
+[`DECISIONS.md`](DECISIONS.md); the owner agreed to all of round 3 and
+instructed: *no implementation yet — first a comprehensive plan*). Nothing
+in this plan is started until the owner says so; the gates in §12 say where
+the owner's word is needed.
+
+## 0. What wave 1 delivers
+
+For `DeviceCuda` (f32/f64/c32/c64), with the same usage as the BLAS
+devices (D2): `rt::linalg::solve_triangular`, `cholesky`, `cho_factor`,
+`cho_solve`, with the CPU tier's memory discipline (D3–D11), no stream
+sync (D12), NaN-poisoned failures plus an explicit
+`rt::cuda::linalg::poisoned()` query (D24), an opt-in check flag (D13),
+`tril`/`triu` (D25), pinned math modes (D26), per-slice loops over stacks
+(D0, D23), and the gaps declared absent (D22). Drivers: `trsm` (cuBLAS)
+and `potrf` (cuSOLVER). Machine layers: `cublas_wrap/` (refactor) and
+`cusolver_wrap/` (new). Two rstsr PRs: the helper relaxation first, then
+the CUDA work.
+
+## 1. Inputs
+
+| what | value |
+|---|---|
+| rstsr baseline | `main` @ `678f4fd`; rstsr-ffi `83efe50` (unchanged by this plan) |
+| cudarc | 0.19.10 (`~/Git-Others/cudarc` @ `ec1cac7`), features `driver, cublas, cublaslt, cusparse, cusolver`; `cusolverDn{X}potrf`, `Xpotrf_bufferSize`, `SetMathMode/GetMathMode`, `cublas{S,D,C,Z}trsm_v2` bound; `cusolverDnSetWorkspace` not bound (not needed: per-call workspace) |
+| machine | RTX 5070 Laptop GPU (sm_120), CUDA 13.2 toolkit; no-nvcc build pin `CUDARC_CUDA_VERSION=12060` for clippy/docs |
+| CPU test env | conda OpenBLAS 0.3.30 via `/tmp/ob-lib` symlinks, `LIBRARY_PATH` + `LD_LIBRARY_PATH`, `cargo clean -p rstsr-openblas` first (see memory `blas-lapacke-mkl-test-env`) |
+| measured baselines (this GPU, N = 4096) | cuSOLVER `potrf` f32 4.46 ms / f64 70.8 ms; cuBLAS `Strsm` 0.94 ms (32 RHS) / 10.9 ms (square RHS); see `COMPUTE-MODES.md` |
+| patches | `patches/0002-blas-util-raw-nobound.diff` (apply first; 0001 superseded) |
+| governing documents | `DISCUSSION.md` §3 (shape, §3.3 memory accounting), `COVERAGE.md`, `COMPUTE-MODES.md`, `DECISIONS.md` |
+
+## 2. Phases at a glance
+
+| phase | product | proves / verifies | size | gate |
+|---|---|---|---|---|
+| 0 | probes P1, P4, P8 under `probes/` | cudarc `cusolver` links on 13.2; what `potrf` leaves on non-PD input; whether `Xpotrf` engages f64 emulation | S | results reviewed before phase 2 |
+| 1 | helper relocation + bound-free drop (core, blas-traits, linalg-traits) | `overwritable_convert`/`solve_stack` callable from any device; every CPU consumer compiles; 403/403 OpenBLAS linalg entries | S–M | **PR 1** |
+| 2 | `cublas_wrap/` (refactor) + `cusolver_wrap/` (new) | matmul behaviour-neutral (tests + bench spot check); handles per stream; math-mode round trip | M | commit go-ahead |
+| 3 | linalg infrastructure: `linalg/{args,pack,info}.rs`, `kernels/tri.rs`, poison kernel, flag bit | the derivation table unit-tested cell by cell; allocation counter witness | M | — |
+| 4 | drivers `trsm`, `potrf` | driver-level layout matrix; pinned math mode; i32 refusal | M | — |
+| 5 | entries `solve_triangular`, `cholesky`, `cho_factor`, `cho_solve`; `poisoned()`; `lib.rs` declarations | SciPy fingerprints; oracles; parity with the CPU devices | M | — |
+| 6 | tests (CUDA-native) + allocation-counter feature | D21 list green on hardware; pure parts green in CI | M | — |
+| 7 | benchmarks (criterion, in this directory) | numbers vs PyTorch/CuPy/CPU in README | S | **PR 2** |
+| 8 | docs, skill `cuda-linalg-translation`, ADR, PR write-up | — | S | owner's go for `rstsr-agents` |
+
+## 3. Phase 0 — probes (crate `probes/cusolver-probe/`, depends on cudarc only)
+
+One crate, three binaries, each printing a Markdown table that is pasted
+into `PROBES.md`. Built with the real toolkit (`CUDARC_CUDA_VERSION` from
+the build system or `13020`), run with locked clocks where timing matters.
+
+**P1 — link and ABI.** Create the context, a cuBLAS and a cuSOLVER handle
+on one stream; print `cusolverGetVersion`; `SetMathMode(DEFAULT)` →
+`GetMathMode` round trip; `cublasDtrsm_v2` on a hand 3×3 lower-triangular
+system; `cusolverDnDpotrf` + `Dpotrf_bufferSize` + `devInfo` read back on
+a hand 3×3 SPD matrix (Upper and Lower). *Acceptance:* all statuses 0,
+`info == 0`, values exact to 1e-14. *Feeds:* the `cusolver_wrap` API
+shape; confirms the workspace query is host-only (time it).
+
+**P4 — non-positive-definite `potrf`.** Inputs: indefinite
+`diag(1, 1, −1)`-type and exactly singular `diag(1, 1, 0)` and a
+near-singular 64×64; call `Dpotrf` (Upper, then Lower); read back the whole
+buffer and `info`. *Record:* which entries changed, where NaN/Inf appear,
+whether the untouched triangle survives, what `info` says. *Decides:*
+whether the poison kernel is *necessary* (if a failed factorization leaves
+plausible-looking garbage) or merely a *guarantee*; also what `cublasDtrsm`
+leaves for a singular factor (Inf/NaN pattern, both triangles).
+
+**P8 — f64 emulation through the `X` entry.** `cusolverDnXpotrf` on a
+4096² f64 SPD matrix under `CUSOLVER_DEFAULT_MATH` vs
+`CUSOLVER_FP64_EMULATED_FIXEDPOINT_MATH` (and `FP32_EMULATED_BF16X9_MATH`),
+with `SetEmulationStrategy` EAGER/PERFORMANT if bound (else note it);
+CUDA-event timing, `‖L−L_ref‖/‖L_ref‖`, bit-identity vs the default mode;
+`Xgetrf` likewise. *Decides:* whether a `ComputeType64F`-style opt-in for
+cuSOLVER enters the wave-2 list (D26) and at what accuracy.
+
+**P-extra (optional) — loop vs batch.** 1000 × 64×64 `potrf` as a
+per-slice loop vs one `potrfBatched`: the first data point for the future
+batching threshold (D18). Not required for wave 1.
+
+## 4. Phase 1 — the helpers (rstsr PR 1)
+
+Goal: `overwritable_convert[_with_order]`, `get_output_order` and
+`solve_stack[_enumerated]_f` usable from `DeviceCuda` **without** a
+`rstsr-cuda → rstsr-blas-traits` edge (D1) and with no `Raw` bound (D10).
+
+**Decision needed (open point O1, §13):** today the helpers live in
+`rstsr-blas-traits/src/util/{util_tensor,util_layout}.rs` and the
+dependency chain is `linalg-traits → blas-traits → core`. Recommended:
+**move the device-generic helpers down into `rstsr-core`** —
+`overwritable_convert[_with_order]` + the `TensorMutable{1,2}` aliases next
+to `TensorMutable` (`tensor/tensor_mutable.rs`), `get_output_order` next to
+the order flags (`rstsr-common` or core's layout module) — and make
+`blas-traits/util` re-export them (`pub use rstsr_core::…`), so no caller
+changes. Alternative: let `rstsr-cuda` depend on `rstsr-blas-traits` for
+`util` only (one `Cargo.toml` line, but contradicts the letter of D1 and
+pulls the CPU driver traits into the CUDA build graph).
+
+Steps (one commit each; branch `261203/linalg-util-bound-free` off `main`):
+
+1. `rstsr-core`: add `to_contig_owned_f` / `copy_with_layout_f` (free
+   functions, method forms, prelude exports), re-route `change_layout_f`'s
+   copy branch through `copy_with_layout_f` (one copy path), unit tests
+   (C/F targets from a non-contiguous view, from a contiguous view, offset
+   views, zero-size), docstrings per `api-doc-conventions` (Parameters,
+   Returns, Panics, Examples, See also).
+2. `rstsr-core`: move `overwritable_convert[_with_order]`, `TensorMutable1/2`
+   aliases, `get_output_order` from `blas-traits/util` (with their tests);
+   `blas-traits/util` re-exports. *(only if O1 = core)*
+3. `rstsr-blas-traits`: `overwritable_convert[_with_order]` call
+   `to_contig_owned_f` in both branches; drop `Raw = Vec<T>`.
+4. `rstsr-linalg-traits`: drop `Raw = Vec<T>` from `solve_stack[_enumerated]_f`.
+5. `rstsr-cuda`: add the `rstsr-linalg-traits` dependency (needed from
+   phase 5; adding it here keeps PR 2 purely additive) — or defer to PR 2.
+
+Verification: `cargo test -p rstsr-core`; `cargo test -p rstsr-linalg-traits`;
+`cargo check` for all five BLAS devices, `rstsr-blas-traits` and
+`rstsr-linalg-traits` with `--all-targets` (linalg-traits `+faer`), facade
+with `linalg`; OpenBLAS `lapacke` `tests_linalg_func` 403/403; MKL
+`lu_factor/cholesky` spot tests if the oneAPI env is set up; clippy
+`-D warnings`; `cargo doc` clean.
+
+## 5. Phase 2 — machine layers (rstsr, PR 2 starts here; branch `261203/cuda-linalg-w1` off PR 1)
+
+### 5.1 `cublas_wrap/` — behaviour-neutral refactor (D17)
+
+| file | content | from |
+|---|---|---|
+| `cublas_wrap/mod.rs` | `pub(crate)` re-exports; module doc | new |
+| `cublas_wrap/handle.rs` | `CublasHandle` (per-stream handle + lock, lazy create, `SetStream`) | moved from `stream.rs:32–…`; `stream.rs` keeps the slot and re-exports |
+| `cublas_wrap/scalar.rs` | trimmed `CublasScalar: CudaDType` (type facts only: the `cublasX…` pointer type, the atom type, `cudaDataType_t`) | `matmul/drivers/cublas.rs:33–97` trimmed |
+| `cublas_wrap/math.rs` | `MathMode`, `MathMode::cublas()`, `with_math_mode(blas, mode, f)` (set inside the lock, restore before unlock) | `cublas.rs:232–400` moved |
+| `cublas_wrap/error.rs` | `cublasStatus → Error` (`check(status, Stage…)`), `is_available()` | new; `status_verdict` (→ matmul `Verdict`) stays in matmul |
+| `matmul/drivers/cublas.rs` | unchanged GEMM chain; `impl_cublas_scalar!` becomes `impl_cublas_gemm_scalar!` for `trait CublasGemmScalar: CublasScalar { gemm_v2, gemm_strided, syrk_v2, … }`; `Ask`/`ask_*`/`launch`/`prepare`/`with_gemm_call`/`run`/`typed` untouched | edited in place |
+
+Verification: `cargo test -p rstsr-cuda` (hardware tests incl.
+`entry_develop/test_cutensor_wrap.rs`); the matmul bench spot check
+(`gemm` 1024²/4096², f32 pedantic / f32 TF32 / f64, locked clocks, 100
+reps, median) identical within noise before/after; `--features
+launch_trace` output for one `gemm` identical; clippy and the no-nvcc
+build.
+
+### 5.2 `cusolver_wrap/` — new (D15, D16)
+
+| file | content |
+|---|---|
+| `cusolver_wrap/mod.rs` | public module (`pub mod cusolver_wrap;` in `lib.rs`, like `cutensor_wrap`), module doc |
+| `cusolver_wrap/handle.rs` | `CusolverHandle` per `CudaStreamObj` (OnceLock slot like `CublasHandle`), lazy `cusolverDnCreate` + `SetStream`, `with_handle(f)` with **no lock** (thread-safe library; the stream serializes its users — documented), `is_available()` |
+| `cusolver_wrap/error.rs` | `cusolverStatus → Error` ("nothing was enqueued"), `check(Stage…)` mirroring `cutensor_wrap/error.rs` |
+| `cusolver_wrap/math.rs` | `MathMode { Default }` for wave 1 (`CUSOLVER_DEFAULT_MATH` exists in every cudarc cfg); `with_math_mode` set/restore like cuBLAS |
+| `cusolver_wrap/workspace.rs` | `WorkspaceCache`: `(routine, dtype, n, math_mode) → bytes` per stream, `Mutex<HashMap>`; `Workspace` = `CudaBuffer<u8>` (driver-pool allocation, 256 B aligned) grown on demand, per call (D16) |
+| `cusolver_wrap/doc.md` | the API map, thread-safety statement, the "no cudaMalloc inside" fact |
+
+Tests: handle creation on default and custom streams; `is_available()`
+skip; math-mode round trip; workspace cache hit/miss.
+
+## 6. Phase 3 — linalg infrastructure (`rstsr-cuda/src/linalg/`)
+
+- `linalg/mod.rs` — import/re-export only; `outer.rs`, `cross.rs` moved
+  from `linalg.rs` (`git mv`); `doc.md` with the derivation table and the
+  memory accounting (DISCUSSION §3.3 copied here as the crate's own
+  reference).
+- `linalg/args.rs` — pure derivation, no device:
+  `derive_trsm(a: &Layout<Ix2>, trans, side, uplo, diag, b: &Layout<Ix2>, order) -> Result<TrsmArgs>`
+  where `TrsmArgs { op, uplo_call, side_call, diag_call, m, n, lda, ldb, flip_roles: bool, conj_rewrite: bool }`;
+  `derive_potrf(a: &Layout<Ix2>, uplo, order) -> Result<PotrfArgs { uplo_call, n, lda }>`;
+  `needs_pack(layout, order) -> bool` (general class); the i32 checks
+  (`InvalidValue` on `dim > i32::MAX`, ld floor at 1). **Unit tests = every
+  row of the DISCUSSION §3.3 table** (f-contig, f-padded, c-contig,
+  c-padded, transposed view, non-contiguous × orders × `trans`/`uplo`).
+- `linalg/pack.rs` — `WorkBuffer<T>` (one slice, allocated on first need,
+  reused across slices on the same stream — D8); `pack_in(buf, src, order)`
+  / `unpack_out(buf, dst)` through the device's `assign_arbitary_uninit`
+  (one gather launch each; the specialized coalesced transpose kernel is a
+  later optimization, noted in `doc.md`).
+- `linalg/info.rs` — `InfoSlots` (per-call `CudaBuffer<i32>`, `batch`
+  long), `PoisonSlot` (per stream, 4×`i32`: `{poisoned, routine, slice,
+  info}`, zeroed at creation), the fused kernel launch
+  `poison_and_mark(info, batch, out_slice_ptr, slice_elems, rule, slot,
+  routine_id)` (NaN-fill a failed slice and `atomicExch` the slot with the
+  *first* failure: unconditional write when `slot.poisoned == 0`), the
+  `InfoRule::{AnyNonzero, NegativeOnly}` enum, and the flag path
+  `check_info_f(device)` (D13). Kernel source in `kernels/linalg_poison.cuh`
+  following the existing kernel pattern (build + kernel-key hash).
+- `linalg/poison.rs` — `LinalgRoutine` (enum, one per info-bearing entry),
+  `LinalgPoison { routine, slice, info }`, `poisoned_f(&DeviceCuda) ->
+  Result<Option<LinalgPoison>>`, `poisoned(&DeviceCuda) ->
+  Option<LinalgPoison>` (read the slot — the only sync — then clear).
+- `kernels/tri.rs` — `impl<T> DeviceCreationTriAPI<T> for DeviceCuda`
+  (`tril_impl`/`triu_impl` over `raw` + `Layout<D>` + `k: isize`): one
+  launch, grid = (lines × batch); a block zeroes its line's contiguous run
+  when the matrix has a unit stride along the other axis (row-major:
+  `tril` zeroes `cols > i + k` of row `i`; column-major: per column),
+  skipped when empty; neither-unit-stride views → sparse per-element
+  writes of the zeroed elements; no reads (D25). Tests: 6 layout cases ×
+  `k ∈ {−n, −1, 0, 1, n}` × 4 dtypes, stacks.
+- `flags.rs` — `CudaRuntimeFlags::linalg_check_info: bool` (default
+  `false`) + the builder method.
+- `Cargo.toml` — features: `linalg = ["dep:rstsr-linalg-traits"]`
+  (optional, like `cutensor`), `faer` already present; feature `alloc_trace`
+  (the counter witness, D27).
+
+## 7. Phase 4 — drivers (`linalg/drivers/`)
+
+- `drivers/mod.rs` — `pub(crate) use`, the shared `testify_ld` (from
+  `rstsr_linalg_traits::stack`), the i32 guard helper.
+- `drivers/trsm.rs` (cuBLAS side) — `trait CublasLinalgScalar: CublasScalar
+  { trsm_v2 }` + `impl` for the four dtypes;
+  `pub(crate) fn trsm<T: CublasLinalgScalar>(blas: &CublasHandle, args:
+  &TrsmArgs, a: (&CudaBuffer<T>, &Layout<Ix2>), b: (&mut CudaBuffer<T>,
+  &Layout<Ix2>)) -> Result<()>`: asserts (ColMajor-derived args, unit
+  strides, `ld ≥ 1`, dims ≤ `i32::MAX`), pointers with folded offsets,
+  `alpha = 1`; `with_math_mode(blas, MathMode::Pedantic, |h|
+  cublasXtrsm_v2(...))` (D26); the ConjTrans rewrite performed by the
+  *caller* (entry) as two in-place `conj` launches on `b` (an in-place
+  unary kernel added to `kernels/elementwise.rs` if none exists).
+- `drivers/potrf.rs` (cuSOLVER side) — `trait CusolverScalar` (`potrf`,
+  `potrf_bufferSize` fns); `pub(crate) fn potrf<T: CusolverScalar>(handle:
+  &CusolverHandle, args: &PotrfArgs, a: (&mut CudaBuffer<T>, &Layout<Ix2>),
+  info: &InfoSlots, slot: usize) -> Result<()>`: asserts as above,
+  workspace size from the cache (`Xpotrf_bufferSize`, host-only),
+  `Workspace` grown if needed, `cusolverDnXpotrf(COL_MAJOR, uplo_call, n,
+  ptr, lda, ws.ptr, &ws_size, info.ptr_at(slot))`, then the fused poison
+  kernel is enqueued by the entry after the stack loop (one launch per
+  call, D12).
+- Driver-level tests (hardware): `trsm`/`potrf` on hand matrices for
+  every layout case in the table; the i32 guard unit-tested through
+  `derive_*`.
+
+## 8. Phase 5 — entries (`linalg/*.rs`)
+
+Each entry file mirrors its `rstsr-linalg-traits/src/blas_impl/<entry>.rs`
+twin (same tuple tables for `DeviceCuda`, same body translated):
+`overwritable_convert[_with_order]` → `StackLayout` → `solve_stack_f` /
+per-slice loop → driver → (info-bearing) one poison launch → (flag) check.
+
+- `solve_triangular.rs` — tables `(Tr, FlagTrans, FlagSide, FlagUpLo,
+  FlagDiag)` forms as on the BLAS devices; `get_output_order` vote by `b`;
+  `flip_trans`-free: the derivation takes `trans` and layouts directly
+  (the role-swap and the ConjTrans rewrite live in `args.rs`/the driver
+  call); no info, no poison (D14).
+- `cholesky.rs` — `cho_factor` then `tril`/`triu` zeroing of the other
+  triangle (in the output's layout); default triangle by device order.
+- `cho_factor.rs` — `potrf` per slice; the other triangle **kept** for a
+  consumed input (D2); info rule `AnyNonzero`.
+- `cho_solve.rs` — two `trsm` per slice with the rewrite (`conj b` →
+  `Trans`/`NoTrans` per the derivation → `conj b`), `b` in place or fresh
+  as on the BLAS devices (the nested argument forms).
+- `poisoned()` wiring — `rstsr_cuda::prelude` gains `pub mod linalg {
+  poisoned, poisoned_f, LinalgPoison, LinalgRoutine }`; the facade's
+  `rt::cuda` (= `rstsr_cuda::prelude`) then exposes `rt::cuda::linalg::*`.
+- `lib.rs` — crate doc: the CUDA linalg surface, the declared gaps
+  (`eig`, `eigvals`, `schur`, matrix functions, `lstsq` — "no non-symmetric
+  eigensolver / Schur / GELSD in cuSOLVER; different routes or not
+  implemented, deferred" D22), the no-sync rule, the poison policy.
+
+## 9. Phase 6 — tests (`rstsr-cuda/tests/`)
+
+Harness: `tests/linalg_cuda/{mod,test_utils,cholesky,solve_triangular,cho_factor,cho_solve,tril_triu,poison}.rs`
+included by `tests_linalg_cuda.rs` (the `tests_linalg_func` naming
+precedent); `fn device() -> Option<DeviceCuda>` skips silently when
+`registry::is_available()` is false (crate convention). Oracles: (1)
+`DeviceFaer` through the `faer` feature (CPU↔CUDA conversion); (2) SciPy
+fingerprints f64/c64 at n = 256 generated by a Python script kept next to
+the data (`tests/test_utils/fingerprint/`, hex-bit text), tolerances
+stated per test; (3) algebraic identities (`L Lᴴ = A`, `L x = b`).
+
+The list (D21, D27), each over f32/f64/c32/c64 unless noted:
+
+1. **Layout matrix**: f-contig, f-padded (`ld > n`), c-contig, c-padded,
+   transposed view, non-contiguous (sliced) × `n ∈ {1, 2, 3, 5, 6, 64}` ×
+   orders of the device (RowMajor, ColMajor) × default/explicit triangle.
+2. **In-place identity**: for `Mut` cells the device pointer of the result
+   equals the input's (`std::ptr::eq` on `raw().as_ptr()`), and the input
+   buffer holds the result.
+3. **Allocation witness** (`--features alloc_trace`): counter delta 0 for
+   the zero-copy cells of `trsm`; `potrf` zero-copy cells: exactly the
+   workspace (first call per size) + the info array; +1 for each pack/clone
+   cell; no allocation for `poisoned()` reads beyond the 16-byte staging.
+4. **Zero size** (n = 0, batch 0): library never called (counter 0).
+5. **Non-PD**: `cholesky`/`cho_factor` → NaN slice (`!is_finite().all()`),
+   `poisoned()` → `Some { routine, slice, info }` then `None`; under the
+   flag → `Err(InvalidValue … not positive definite)`; a batch with one
+   failing slice poisons only that slice and reports its index.
+6. **Off-order mutable write-back**: `ToBeCloned` cell result equals the
+   fresh result, and the original strided buffer is updated.
+7. **Column-major device**: default triangle Upper, outputs F-order.
+8. **`tril`/`triu`**: as in §6.
+9. **i32 refusal**: unit tests on `derive_*` with synthetic huge layouts
+   (no allocation) → `InvalidValue`.
+10. **Fingerprints**: n = 256 f64/c64 for the four entries, tolerance
+    `1e-12` (f64) / `1e-12` (c64 abs+rel), against SciPy values.
+11. **Math-mode pin**: with `allow_tf32`-equivalent flags set for matmul,
+    `solve_triangular` f32 residual stays ~1e-7 (the `COMPUTE-MODES.md`
+    number) — guards D26.
+12. **Stacks**: batch shapes with broadcast `a`, vector `b` (`(M,)`).
+
+CI: hardware tests skip silently; the pure parts (`args.rs` table,
+`derive_*` guards, `PoisonSlot` bookkeeping on host) run everywhere.
+
+## 10. Phase 7 — benchmarks (this directory, `bench/`)
+
+Criterion crate depending on the W1 branch by path; locked clocks; 20
+warm-ups, 100 reps, median. Table for README (baseline = today's numbers):
+
+| case | vs PyTorch/CuPy (same GPU) | vs CPU OpenBLAS (this laptop) |
+|---|---|---|
+| `potrf` f32/f64, n ∈ {256, 1024, 4096} | 4.46 / 70.8 ms @ 4096 | measured |
+| `solve_triangular` f64, n = 4096, RHS ∈ {32, 4096} | 0.94 / 10.9 ms (f32) | measured |
+| `cholesky` with the `tril` zeroing, c-contig input (zero-copy path) and non-contig input (clone path) | — | — |
+| per-slice loop: 1000 × 64×64 `potrf` | P-extra | — |
+
+## 11. Phase 8 — docs, skill, ADR, PRs
+
+- Crate docs: `linalg/doc.md` (derivation table, memory accounting, info
+  policy), `cublas_wrap/doc.md`, `cusolver_wrap/doc.md`; `matmul/doc.md`
+  updated for the moved layer.
+- Skill `cuda-linalg-translation` (D-round-3-Q4): drafted at
+  `skill-draft/cuda-linalg-translation/SKILL.md` here; landed in
+  `rstsr-agents/skills/` (+ the README index line) **only with the
+  owner's go-ahead** (rstsr-agents: no auto-commit).
+- ADR-00xx "CUDA linalg tier: sharing boundary and memory discipline"
+  (`rstsr-agents/adr/`), same go-ahead.
+- PRs (from the fork remote `ajz34`, against `RESTGroup/rstsr`, titles
+  and bodies per `pr-writeup`): **PR 1** `rstsr-core: bound-free
+  contiguous-copy constructors; rstsr-blas-traits: drop Raw = Vec<T> from
+  overwritable_convert` (phases 1); **PR 2** `rstsr-cuda: linalg wave 1 —
+  solve_triangular, cholesky, cho_factor, cho_solve` (phases 2–7, stacked
+  on PR 1). Opened only when the owner says so.
+
+## 12. Commit plan and gates
+
+Commits happen **only on the owner's explicit go** (main-repo rule);
+until then each phase's diff is saved under `patches/` here. Branches:
+PR 1 `261203/linalg-util-bound-free`, PR 2 `261203/cuda-linalg-w1`.
+
+| # | repo · scope | subject |
+|---|---|---|
+| 1 | core | `rstsr-core: add bound-free owned-copy constructors to_contig_owned_f and copy_with_layout_f` |
+| 2 | core | `rstsr-core: move overwritable_convert and get_output_order from rstsr-blas-traits` *(O1 = core)* |
+| 3 | blas-traits | `rstsr-blas-traits: drop Raw = Vec<T> from overwritable_convert` |
+| 4 | linalg-traits | `rstsr-linalg-traits: drop Raw = Vec<T> from solve_stack` |
+| 5 | cuda | `rstsr-cuda: split the cuBLAS machine layer into cublas_wrap` |
+| 6 | cuda | `rstsr-cuda: add cusolver_wrap machine layer` |
+| 7 | cuda | `rstsr-cuda: add linalg args, pack and info/poison infrastructure` |
+| 8 | cuda | `rstsr-cuda: add the tril/triu kernel (DeviceCreationTriAPI)` |
+| 9 | cuda | `rstsr-cuda: add trsm and potrf linalg drivers` |
+| 10 | cuda | `rstsr-cuda: add solve_triangular, cholesky, cho_factor, cho_solve entries and poisoned()` |
+| 11 | cuda | `rstsr-cuda: add the linalg test suite and the alloc_trace witness` |
+| 12 | cuda | `rstsr-cuda: document the linalg surface and declared gaps` |
+| 13 | rstsr-agents | `skills: add cuda-linalg-translation` + `adr: …` *(owner's go)* |
+
+Gates: **G0** owner approves this plan (and O1) → phase 0 probes → **G1**
+probe results reviewed → PR 1 (commits 1–4) opened on go → PR 2 (5–12)
+opened on go → skill/ADR (13) on go.
+
+## 13. Open points and risks
+
+- **O1 — where the shared helpers live** (needed before phase 1): (c)
+  move `overwritable_convert[_with_order]`, `TensorMutable{1,2}`,
+  `get_output_order` into `rstsr-core` with blas-traits re-exporting
+  (**recommended**: keeps D1's "no blas-traits edge for CUDA", no cycle,
+  one home for `TensorMutable` semantics) vs (a) a
+  `rstsr-cuda → rstsr-blas-traits` dependency for `util` only.
+- **R1** P4 may show that `potrf` already leaves NaN in a failed slice →
+  the poison kernel stays as the *guarantee* (and the marker), never
+  removed (the mark is what `poisoned()` reports).
+- **R2** P8 decides the f64-emulation opt-in (wave 2 either way).
+- **R3** cudarc cfg drift: `cusolverMathMode_t` differs between 12.x and
+  13.x enums — use only `CUSOLVER_DEFAULT_MATH` in wave 1 (present in
+  every cfg); the no-nvcc docs build (`12060`) and the hardware build
+  (`13020`) must both compile.
+- **R4** kernel builds: the new `.cuh` kernels follow the existing
+  pattern (build-time compile, kernel-key hash); verify the clippy/docs
+  path still works without nvcc.
+- **R5** `poisoned()` is per stream and its read+clear is not atomic
+  across host threads — documented; two threads sharing one stream agree
+  on "first failure" only approximately.
+- **R6** hardware tests are silent skips in CI → the pure parts (args
+  table, guards) carry the CI coverage; the hardware run is a manual gate
+  before PR 2.
+- **R7** the allocation witness counts pool allocations only; the
+  `cudaMalloc` behind a fresh pool block is not counted (documented).
+
+## 14. Definition of done (wave 1)
+
+- [ ] PR 1 merged: every CPU consumer compiles, 403/403 OpenBLAS linalg
+      entries, core tests green, docs per convention.
+- [ ] PR 2: the four entries on `DeviceCuda` pass §9 on this GPU; the
+      layout matrix and the allocation witness prove D3–D11 cell by cell.
+- [ ] `poisoned()` and the flag behave per D12/D13/D24 (§9 item 5).
+- [ ] `trsm` pinned to `CUBLAS_PEDANTIC_MATH` (§9 item 11).
+- [ ] matmul numbers unchanged after `cublas_wrap` (§5.1).
+- [ ] README here carries baseline/post-change tables (§10).
+- [ ] Skill + ADR landed (owner's go) and `lib.rs` declares the gaps.
+- [ ] No push, no PR, no commit in any main repo without the owner's word.
+
+## 15. After wave 1 (roadmap, not planned in detail here)
+
+General class through the pack path (`lu_factor`/`lu_solve`/`inv`/`solve`
+via `getrf`/`getrs`; `qr` via `geqrf`+`orgqr`; `eigh` via `syevd`; `svd`
+via `gesvdj`) — each a translation of its CPU builder; batched library
+entries behind a measured bit (pointer arrays; `potrfBatched` for
+`cholesky` only; the memory caveat for the general class); compute-mode
+opt-ins after P8 (`ComputeType32F::FastTF32` for `trsm`, f64 emulation for
+cuSOLVER); a specialized coalesced transpose kernel for `pack`; the
+remaining `COVERAGE.md` gaps (`lstsq`, `eig`, Schur, matrix functions) —
+"different routes or not implemented", deferred (D22).
