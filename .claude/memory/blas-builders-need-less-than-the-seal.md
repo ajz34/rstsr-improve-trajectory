@@ -38,8 +38,12 @@ Verified 2026-12-03 at rstsr `678f4fd` (pre-grill discussion in
   asserts `Some(ColMajor)`; `POTRF_` passes `ColMajor` literally), so the
   CPU `lapack` thunks' `RowMajor` bridge branches are dead from the
   builders' view — a column-major-only GPU thunk refuses `RowMajor` instead.
-- Consequence: bound narrowing of the adopted builders is non-breaking for
-  the five CPU devices (they satisfy the wider seal); `DeviceCuda` can
-  implement per-routine `XxxDriverAPI<T>` traits without claiming
-  `LapackDriverAPI`. The lapacke-translation skill has **no coverage** for a
-  device-side-`info`/workspace-querying thunk (gap-notice rule applies).
+- Consequence: bound narrowing of the adopted builders would be
+  non-breaking for the five CPU devices (they satisfy the wider seal) —
+  **but the owner rejected sharing (2026-12-03)**: the CPU `*DriverAPI`
+  traits are CPU-only and CUDA has its own driver tier (see
+  `cuda-linalg-prediscussion`). This file stays as the *fact record* of
+  why the lock-out is narrower than R10 said; do not re-propose builder
+  sharing. The lapacke-translation skill has **no coverage** for a
+  device-side-`info`/workspace-querying thunk, nor for a CUDA recipe
+  (gap-notice rule applies).

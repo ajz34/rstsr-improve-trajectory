@@ -56,3 +56,30 @@ Source: `~/Git-Others/cudarc` 0.19.10 @ `ec1cac7`; NVIDIA cuSOLVER API docs
   issue. `cublas<t>trsmBatched`: "works for any sizes but is intended for
   small matrices", no singularity test. `matinvBatched` n ≤ 32;
   `getrfBatched` recommended n < 256.
+
+**CuPy 14.1.1 precedent (read from `cupy/linalg/_decomposition.py`,
+`_util.py` on this machine)**
+
+- `cupy.linalg.cholesky`: `x = a.astype(dtype, order='C', copy=True)`,
+  `potrf_bufferSize(handle, CUBLAS_FILL_MODE_UPPER, n, x.data.ptr, n)`
+  (size query WITH the real pointer/ld, no null), workspace
+  `cupy.empty(buffersize, dtype)` **per call** (`Lwork` is an element
+  count), `dev_info = cupy.empty(1, int32)`, `potrf(... UPPER, n, x, n,
+  workspace, buffersize, dev_info)`, then
+  `_check_cusolver_dev_info_if_synchronization_allowed(potrf, dev_info)`
+  and `_util._tril(x, k=0)`. Factoring a C-order buffer with `UPPER` is the
+  uplo-flip trick (zero copy).
+- `_check_cusolver_dev_info_if_synchronization_allowed` returns at once
+  when `cupyx._ufunc_config.get_config_linalg() == 'ignore'` — **the
+  default** (`cupyx.geterr()` → `{'linalg': 'ignore', ...}`); only under
+  `cupyx.errstate(linalg='raise')` it evaluates `(dev_info != 0).any()`
+  (device reduction + implicit sync) and raises `LinAlgError`. The
+  docstring: "may yield invalid results if input conditions are not met;
+  to detect these ... set the `linalg` configuration". PyTorch
+  (`_linalg_check_errors`) syncs and raises always.
+- `ndim > 2` → `_potrf_batched`: `potrfBatched(handle, UPPER, n,
+  _mat_ptrs(x).data.ptr, ldx, dev_info(batch), batch_size)` (pointer array
+  built on device), then `cupy.tril(x)` — so the clobbered other triangle
+  is irrelevant for `cholesky`.
+- Conda env with CuPy is `torch-gpu4pyscf` (not `torch`): `conda activate
+  torch-gpu4pyscf`.
