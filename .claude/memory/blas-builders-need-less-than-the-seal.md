@@ -48,16 +48,21 @@ Verified 2026-12-03 at rstsr `678f4fd` (pre-grill discussion in
   device-side-`info`/workspace-querying thunk, nor for a CUDA recipe
   (gap-notice rule applies).
 
-**Update 2026-12-03 (owner allowed relaxing, never tightening, the
-`Raw = Vec<T>` pins):** the four pins in free functions
+**Update 2026-12-03 (owner: relax, never tighten, the `Raw = Vec<T>`
+pins; "minimize the trait bound"):** the four pins in free functions
 (`rstsr-blas-traits/src/util/util_tensor.rs` ×2 — `overwritable_convert`,
 `overwritable_convert_with_order`; `rstsr-linalg-traits/src/stack.rs` ×2 —
-`solve_stack_f`, `solve_stack_enumerated_f`) relax to
-`<B as DeviceRawAPI<T>>::Raw: Clone` (dropping the pin alone fails: the
-bodies call `to_contig_f(..)?.into_owned()`, which needs `Raw: Clone`).
-Verified by `cargo check`: blas-traits (all targets), linalg-traits (`faer`,
-all targets), OpenBLAS/MKL/BLIS/AOCL/KML, facade with `linalg` — all pass.
-`CudaBuffer<T>: Clone` is unconditional (deep D2D copy), so `DeviceCuda`
-satisfies the relaxed bound. Patch:
-`2026-12-03-cuda-linalg/patches/0001-blas-util-raw-clone-relax.diff`
-(8 lines); not applied to rstsr (lands with the CUDA linalg W1 branch).
+`solve_stack_f`, `solve_stack_enumerated_f`) can be dropped **entirely**.
+`Raw: Clone` was only needed by `to_contig_f(..)?.into_owned()` /
+`into_contig_f(..)` (core's owned forms go through `change_layout_f(..)
+.into_owned()`, bound `Raw: Clone` because an already-contiguous *view*
+must be duplicated). Fix: core gains a bound-free owned-copy constructor
+`to_contig_owned_f(tensor, order)` / `copy_with_layout_f(tensor, layout)`
+(`uninit_impl → assign_arbitary_uninit → assume_init_impl → new_unchecked`;
+bounds `DeviceAPI + DeviceCreationAnyAPI + OpAssignArbitaryAPI`), and the
+helpers call it in both the view and the off-order branches (one copy
+either way). Verified: all CPU consumers compile (core/blas-traits all
+targets, linalg-traits faer, OpenBLAS/MKL/BLIS/AOCL/KML, facade linalg);
+OpenBLAS `lapacke` `tests_linalg_func` 403/403. Patch
+`2026-12-03-cuda-linalg/patches/0002-blas-util-raw-nobound.diff`; not
+applied to rstsr (lands with the CUDA linalg W1 branch).

@@ -8,13 +8,19 @@ metadata:
 Always `RSTSR_DEV=1` and `-- --test-threads=1`; `RUST_BACKTRACE=0` keeps
 failure output short.
 
-- `lapack` (default), system OpenBLAS 0.3.32:
-  `LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu`,
-  `cargo test -p rstsr-openblas --features "rstsr/backtrace openmp"`.
-- `lapacke`: the system OpenBLAS has no `LAPACKE_*`. Use conda's OpenBLAS
-  0.3.34: in a temp dir, symlink `libopenblas.so` and `libopenblas.so.0`
-  to `~/miniconda3/pkgs/libopenblas-0.3.34-openmp_h156ec52_2/lib/libopenblas.so.0`,
-  prepend that dir to `LD_LIBRARY_PATH`, add `lapacke` to the features.
+- `lapacke` (and `lapack`): as of 2026-12-03 the system OpenBLAS is no
+  longer in `/usr/lib/x86_64-linux-gnu` and the conda 0.3.34 package is
+  gone from `~/miniconda3/pkgs`. Use conda's OpenBLAS 0.3.30 (openmp):
+  `mkdir -p /tmp/ob-lib && ln -sf ~/miniconda3/pkgs/libopenblas-0.3.30-openmp_hd680484_4/lib/libopenblas.so.0 /tmp/ob-lib/libopenblas.so{,.0}`
+  (0.3.33 pthreads also present; both carry `LAPACKE_*`). Set **both**
+  `LIBRARY_PATH=/tmp/ob-lib` (link time — `LD_LIBRARY_PATH` alone leaves
+  the build script warning "libopenblas was not found") and
+  `LD_LIBRARY_PATH=/tmp/ob-lib` (run time), then `cargo clean -p
+  rstsr-openblas` so the build script re-scans. Linalg entry tests live in
+  the target `tests_linalg_func` (403 tests, ~130 s single-threaded;
+  `entry_row_openblas` has no linalg tests): `cargo test -p rstsr-openblas
+  --features "lapacke rstsr/backtrace openmp" --test tests_linalg_func
+  <filter> -- --test-threads=1`.
 - MKL 2026.1: `MKLROOT=$HOME/intel/oneapi/mkl/2026.1`,
   `MKL_THREADING_LAYER=GNU`,
   `LD_LIBRARY_PATH=$HOME/intel/oneapi/mkl/2026.1/lib:$HOME/intel/oneapi/compiler/2026.1/lib`,

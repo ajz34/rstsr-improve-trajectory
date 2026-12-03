@@ -9,12 +9,12 @@ Task directory `2026-12-03-cuda-linalg/` (`README.md` with the revision
 trail, `DISCUSSION.md` rev 2, `COVERAGE.md`, `COMPUTE-MODES.md`,
 `DECISIONS.md`, `GRILL-INIT-PROMPT.md`, `GRILL-R1-QUESTIONS.md`,
 `GRILL-R2-QUESTIONS.md`, `patches/`), rstsr `main` @ `678f4fd`.
-**Grill: round 1 answered on screen 2026-12-03 (D0–D22 in
-`DECISIONS.md`); round 2 open (10 questions: "non-batched" meaning,
-landing the `Raw: Clone` relaxation, `poisoned()` semantics, the
-tril/triu line-run kernel, cuBLAS-side trsm module names, math-mode
-policy, allocation-counter witness, recipe location, commit plan, probe
-order).** No edits in rstsr/rstsr-ffi/rstsr-agents.
+**Grill: R1 and R2 answered on screen 2026-12-03 (D0–D29 in
+`DECISIONS.md`); R3 open = confirmation round (bound-free `Raw` drop,
+`potri` dropped — no caller anywhere in rstsr, `cublas_wrap/` split, new
+skill `cuda-linalg-translation`, then "shared understanding?").** After
+confirmation: probes P1 → P4 → P8 (`probes/`), then the W1 branch
+`261203/cuda-linalg-w1` (no push, no PR until told).** No edits in rstsr/rstsr-ffi/rstsr-agents.
 Owner principles from round 1: **direct translation of the CPU (BLAS)
 algorithms** in a CUDA framework (per-slice loop; batched column-major
 entries later); no stream sync in linalg ops; `trsm` is BLAS — wrapped at

@@ -1,8 +1,8 @@
 # 2026-12-03 — CUDA linalg: pre-grill discussion
 
-**Status: grilling (round 2 open).** Nothing was edited in `rstsr`,
-`rstsr-ffi` or `rstsr-agents` (a feasibility probe of the `Raw: Clone`
-relaxation was run on a scratch branch and reverted; its patch is in
+**Status: grilling (round 3 open — confirmation round).** Nothing was edited in `rstsr`,
+`rstsr-ffi` or `rstsr-agents` (feasibility probes of the `Raw` relaxation
+were run on scratch branches and reverted; their patches are in
 `patches/`). The purpose of this directory is to reach a shared
 understanding of the *shape* (FFI wrapper, driver tier, high-level API) and
 turn it into decisions through a grilling session.
@@ -12,11 +12,12 @@ turn it into decisions through a grilling session.
 | [`DISCUSSION.md`](DISCUSSION.md) | the main document (**revision 2**): the CPU tiers as the reference, what cuBLAS/cuSOLVER/CuPy/PyTorch offer, the CUDA-native three-layer shape with the memory accounting recovered from the CPU tier (§3.3), the worked examples for `dtrsm` / `dpotrf` / `dpotri`, the questions the grill should settle, the probes to run first |
 | [`COVERAGE.md`](COVERAGE.md) | the rstsr linalg surface mapped onto cuSOLVER/cuBLAS entries: what maps, what composes, what is a gap |
 | [`COMPUTE-MODES.md`](COMPUTE-MODES.md) | do TF32 / CUDA-13 emulation math modes reach `trsm` and cuSOLVER? API surface + measurements on this GPU + the policy |
-| [`DECISIONS.md`](DECISIONS.md) | what the grill settled (D0–D22 from round 1), with the owner's amendments |
+| [`DECISIONS.md`](DECISIONS.md) | what the grill settled (D0–D29), with the owner's amendments |
 | [`GRILL-INIT-PROMPT.md`](GRILL-INIT-PROMPT.md) | the owner's prompt that started the grill, verbatim |
 | [`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md) | round 1: the premise re-asked, the driver-tier memory discipline, failure reporting, machine layer, batching, scope (22 questions) — answered on screen 2026-12-03 |
-| [`GRILL-R2-QUESTIONS.md`](GRILL-R2-QUESTIONS.md) | round 2: the owner's round-1 answers transcribed verbatim, the `Raw` relaxation and compute-mode facts, 10 open questions |
-| `patches/` | `0001-blas-util-raw-clone-relax.diff` — the verified 8-line relaxation of the `Raw = Vec<T>` pins in `overwritable_convert` / `solve_stack` (not applied to rstsr) |
+| [`GRILL-R2-QUESTIONS.md`](GRILL-R2-QUESTIONS.md) | round 2: the owner's round-1 answers transcribed verbatim, the `Raw` relaxation and compute-mode facts, 10 questions — answered on screen 2026-12-03 |
+| [`GRILL-R3-QUESTIONS.md`](GRILL-R3-QUESTIONS.md) | round 3: the owner's round-2 answers transcribed verbatim; the bound-free relaxation (verified), `potri` has no caller, the `cublas_wrap` split; 4 questions + the shared-understanding confirmation |
+| `patches/` | `0002-blas-util-raw-nobound.diff` — the verified bound-free drop of the `Raw = Vec<T>` pins (core gains `to_contig_owned_f`/`copy_with_layout_f`); `0001-superseded-raw-clone-relax.diff` — the earlier `Raw: Clone` variant, kept for the record. Neither is applied to rstsr |
 
 ## Revision trail
 

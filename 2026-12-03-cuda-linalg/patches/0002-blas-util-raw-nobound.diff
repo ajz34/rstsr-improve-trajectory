@@ -1,0 +1,168 @@
+diff --git a/rstsr-blas-traits/src/util/util_tensor.rs b/rstsr-blas-traits/src/util/util_tensor.rs
+index 695996a..6f99b01 100644
+--- a/rstsr-blas-traits/src/util/util_tensor.rs
++++ b/rstsr-blas-traits/src/util/util_tensor.rs
+@@ -9,7 +9,7 @@ pub type TensorMutable2<'a, T, B> = TensorMutable<'a, T, B, Ix2>;
+ pub fn overwritable_convert<T, B, D>(a: TensorReference<'_, T, B, D>) -> Result<TensorMutable<'_, T, B, D>>
+ where
+     T: Clone,
+-    B: DeviceAPI<T, Raw = Vec<T>> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D> + OpAssignAPI<T, D>,
++    B: DeviceAPI<T> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D> + OpAssignAPI<T, D>,
+     D: DimAPI,
+ {
+     let order = match (a.f_prefer(), a.c_prefer()) {
+@@ -18,13 +18,13 @@ where
+         _ => a.device().default_order(),
+     };
+     let a = if a.is_ref() {
+-        TensorMutable::Owned(TensorView::from(a).into_contig_f(order)?)
++        TensorMutable::Owned(TensorView::from(a).to_contig_owned_f(order)?)
+     } else {
+         let a = TensorMut::from(a);
+         if a.f_prefer() || a.c_prefer() {
+             TensorMutable::Mut(a)
+         } else {
+-            let a_buffer = a.to_contig_f(order)?.into_owned();
++            let a_buffer = a.to_contig_owned_f(order)?;
+             TensorMutable::ToBeCloned(a, a_buffer)
+         }
+     };
+@@ -37,17 +37,17 @@ pub fn overwritable_convert_with_order<T, B, D>(
+ ) -> Result<TensorMutable<'_, T, B, D>>
+ where
+     T: Clone,
+-    B: DeviceAPI<T, Raw = Vec<T>> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D> + OpAssignAPI<T, D>,
++    B: DeviceAPI<T> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D> + OpAssignAPI<T, D>,
+     D: DimAPI,
+ {
+     let a = if a.is_ref() {
+-        TensorMutable::Owned(TensorView::from(a).into_contig_f(order)?)
++        TensorMutable::Owned(TensorView::from(a).to_contig_owned_f(order)?)
+     } else {
+         let a = TensorMut::from(a);
+         if (order == ColMajor && a.f_prefer()) || (order == RowMajor && a.c_prefer()) {
+             TensorMutable::Mut(a)
+         } else {
+-            let a_buffer = a.to_contig_f(order)?.into_owned();
++            let a_buffer = a.to_contig_owned_f(order)?;
+             TensorMutable::ToBeCloned(a, a_buffer)
+         }
+     };
+diff --git a/rstsr-core/src/prelude.rs b/rstsr-core/src/prelude.rs
+index 2ff1778..f9f4629 100644
+--- a/rstsr-core/src/prelude.rs
++++ b/rstsr-core/src/prelude.rs
+@@ -103,10 +103,10 @@ pub mod rstsr_funcs {
+     };
+     pub use crate::tensor::manipulation::exports::{
+         broadcast_arrays, broadcast_arrays_f, broadcast_into, broadcast_into_f, broadcast_shapes, broadcast_shapes_f,
+-        broadcast_to, broadcast_to_f, change_contig, change_contig_f, change_layout, change_layout_f, change_prefer,
++        broadcast_to, broadcast_to_f, change_contig, change_contig_f, copy_with_layout_f, change_layout, change_layout_f, change_prefer,
+         change_prefer_f, change_shape, change_shape_f, change_shape_with_args, change_shape_with_args_f, expand_dims,
+         expand_dims_f, flip, flip_f, into_broadcast, into_broadcast_f, into_compatible_shape, into_compatible_shape_f,
+-        into_contig, into_contig_f, into_dim, into_dim_f, into_dyn, into_expand_dims, into_expand_dims_f, into_flip,
++        into_contig, into_contig_f, to_contig_owned_f, into_dim, into_dim_f, into_dyn, into_expand_dims, into_expand_dims_f, into_flip,
+         into_flip_f, into_layout, into_layout_f, into_moveaxis, into_moveaxis_f, into_permute_dims,
+         into_permute_dims_f, into_prefer, into_prefer_f, into_reverse_axes, into_shape, into_shape_f,
+         into_shape_with_args, into_shape_with_args_f, into_squeeze, into_squeeze_f, into_swapaxes, into_swapaxes_f,
+diff --git a/rstsr-core/src/tensor/manipulation/to_contig.rs b/rstsr-core/src/tensor/manipulation/to_contig.rs
+index 541dbfa..fa236fb 100644
+--- a/rstsr-core/src/tensor/manipulation/to_contig.rs
++++ b/rstsr-core/src/tensor/manipulation/to_contig.rs
+@@ -169,6 +169,45 @@ where
+     change_contig_f(tensor.view(), order)
+ }
+ 
++/// Owned copy of `tensor` contiguous in `order` (always copies).
++///
++/// Unlike [`into_contig_f`], this needs neither a consuming input nor
++/// `Raw: Clone`: the data is copied into a fresh buffer.
++pub fn to_contig_owned_f<R, T, B, D>(tensor: &TensorAny<R, T, B, D>, order: FlagOrder) -> Result<Tensor<T, B, D>>
++where
++    R: DataAPI<Data = <B as DeviceRawAPI<T>>::Raw>,
++    D: DimAPI,
++    B: DeviceAPI<T> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D>,
++{
++    let shape = tensor.shape().clone();
++    let layout = match order {
++        RowMajor => shape.new_c_contig(None),
++        ColMajor => shape.new_f_contig(None),
++    };
++    copy_with_layout_f(tensor, layout)
++}
++
++/// Owned copy of `tensor` with `layout` (always copies).
++pub fn copy_with_layout_f<R, T, B, D, D2>(
++    tensor: &TensorAny<R, T, B, D>,
++    layout: Layout<D2>,
++) -> Result<Tensor<T, B, D2>>
++where
++    R: DataAPI<Data = <B as DeviceRawAPI<T>>::Raw>,
++    D: DimAPI,
++    D2: DimAPI,
++    B: DeviceAPI<T> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D2, D>,
++{
++    let shape = layout.shape();
++    rstsr_assert_eq!(tensor.size(), shape.shape_size(), InvalidLayout)?;
++    let device = tensor.device();
++    let (_, idx_max) = layout.bounds_index()?;
++    let mut storage_new = device.uninit_impl(idx_max)?;
++    device.assign_arbitary_uninit(storage_new.raw_mut(), &layout, tensor.raw(), tensor.layout())?;
++    let storage_new = unsafe { B::assume_init_impl(storage_new)? };
++    Ok(unsafe { TensorBase::new_unchecked(storage_new, layout) })
++}
++
+ /// Convert tensor to contiguous layout.
+ ///
+ /// See also [`to_contig`].
+@@ -455,6 +494,28 @@ where
+     into_prefer_f(tensor, order).rstsr_unwrap()
+ }
+ 
++impl<R, T, B, D> TensorAny<R, T, B, D>
++where
++    R: DataAPI<Data = B::Raw>,
++    D: DimAPI,
++    B: DeviceAPI<T> + DeviceCreationAnyAPI<T>,
++{
++    pub fn to_contig_owned_f(&self, order: FlagOrder) -> Result<Tensor<T, B, D>>
++    where
++        B: OpAssignArbitaryAPI<T, D, D>,
++    {
++        to_contig_owned_f(self, order)
++    }
++
++    pub fn copy_with_layout_f<D2>(&self, layout: Layout<D2>) -> Result<Tensor<T, B, D2>>
++    where
++        D2: DimAPI,
++        B: OpAssignArbitaryAPI<T, D2, D>,
++    {
++        copy_with_layout_f(self, layout)
++    }
++}
++
+ impl<'a, R, T, B, D> TensorAny<R, T, B, D>
+ where
+     R: DataAPI<Data = B::Raw> + DataIntoCowAPI<'a>,
+diff --git a/rstsr-linalg-traits/src/stack.rs b/rstsr-linalg-traits/src/stack.rs
+index fc6fa2c..0cfb86c 100644
+--- a/rstsr-linalg-traits/src/stack.rs
++++ b/rstsr-linalg-traits/src/stack.rs
+@@ -293,7 +293,7 @@ pub fn solve_stack_f<'b, T, B, F>(
+ ) -> Result<TensorMutable<'b, T, B, IxD>>
+ where
+     T: Num + Clone,
+-    B: DeviceAPI<T, Raw = Vec<T>>
++    B: DeviceAPI<T>
+         + DeviceCreationAnyAPI<T>
+         + DeviceCreationNumAPI<T>
+         + OpAssignArbitaryAPI<T, IxD, IxD>
+@@ -315,7 +315,7 @@ pub fn solve_stack_enumerated_f<'b, T, B, F>(
+ ) -> Result<TensorMutable<'b, T, B, IxD>>
+ where
+     T: Num + Clone,
+-    B: DeviceAPI<T, Raw = Vec<T>>
++    B: DeviceAPI<T>
+         + DeviceCreationAnyAPI<T>
+         + DeviceCreationNumAPI<T>
+         + OpAssignArbitaryAPI<T, IxD, IxD>

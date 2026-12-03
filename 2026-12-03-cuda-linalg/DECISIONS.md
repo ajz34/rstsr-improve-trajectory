@@ -46,17 +46,22 @@ still open are in the round-2 questions; nothing here is implemented yet.
 - **D9 — The explicit transpose** = the existing format/transpose kernels;
   accepted as the bridge; no custom row-major factorization kernels in
   wave 1.
-- **D10 — Ownership mechanics** *(owner's amendment to the recommendation)*:
-  relax, never tighten, the `Raw = Vec<T>` pins of the CPU helpers so the
-  CUDA entries can use the **same** `overwritable_convert[_with_order]`
-  and `solve_stack[_enumerated]_f` instead of a local copy. Feasibility
-  verified 2026-12-03: the four pins become `<B as DeviceRawAPI<T>>::Raw:
-  Clone` (the bodies need `into_owned`, i.e. `Raw: Clone`; `CudaBuffer<T>`
-  is an unconditional deep-copy `Clone`); `cargo check` passes for
-  `rstsr-blas-traits` (+ all targets), `rstsr-linalg-traits` (+ `faer`, all
-  targets), OpenBLAS (`lapacke`, all targets), MKL, BLIS, AOCL, KML and the
-  facade with `linalg`. Patch: `patches/0001-blas-util-raw-clone-relax.diff`
-  (8 lines, two files). Landing it is round-2 Q2.
+- **D10 — Ownership mechanics** *(owner's amendment to the recommendation,
+  revised after round 2)*: the CPU helpers' `Raw = Vec<T>` pins are dropped
+  **entirely** — "check if `Raw: Clone` really required; minimize the
+  trait bound" — so the CUDA entries use the **same**
+  `overwritable_convert[_with_order]` and `solve_stack[_enumerated]_f` as
+  the CPU bodies. `Raw: Clone` turned out unnecessary: core gains a
+  bound-free owned-copy constructor (`to_contig_owned_f` /
+  `copy_with_layout_f`: `uninit_impl → assign_arbitary_uninit →
+  assume_init_impl`), and the helpers call it instead of
+  `to_contig_f(..).into_owned()`. Verified 2026-12-03: every CPU consumer
+  compiles; the OpenBLAS `lapacke` linalg entry target passes 403/403.
+  Patch: `patches/0002-blas-util-raw-nobound.diff` (4 files);
+  `0001-superseded-raw-clone-relax.diff` kept for the record. Final bounds:
+  `B: DeviceAPI<T> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D>
+  + OpAssignAPI<T, D>` (convert) / `B: DeviceAPI<T> + …` (solve_stack).
+  Landing = round-3 Q1.
 - **D11 — Never a copy for**: `ld` floors at one; offsets fold into the
   pointer; zero-size synthesized; 1-D arguments contiguous; over-`i32`
   refused, never clamped.
@@ -81,13 +86,17 @@ still open are in the round-2 questions; nothing here is implemented yet.
 - **D16 — Workspace per call** from the pool, `_bufferSize` cached per
   `(routine, dtype, n)` — *and per math mode (round-2 Q6), since the size
   depends on it*; info array per call.
-- **D17 — BLAS vs solver placement** *(owner's amendment to the
-  recommendation)*: `trsm` is a BLAS routine — it is wrapped on the cuBLAS
-  side (sharing the per-stream cuBLAS handle and `CublasScalar`), with a
-  scheme of its own, distinct from the GEMM driver chain (Lt/Ex/legacy
-  drivers and compute modes). The cuSOLVER routines share the derive →
-  order → enqueue → order frame and the `args`/`pack` helpers. Exact
-  module names: round-2 Q5.
+- **D17 — BLAS vs solver placement** *(owner's amendment, twice)*:
+  `trsm` is a BLAS routine — wrapped on the cuBLAS side with a scheme of
+  its own, distinct from the GEMM driver chain (Lt/Ex/legacy drivers and
+  compute modes). Round 2: the owner prefers a **new top-level
+  `src/cublas_wrap/`** ("to make things clear") owning the cuBLAS machine
+  layer — `CublasHandle` (moved out of `stream.rs`), a trimmed
+  `CublasScalar` (type facts only; GEMM/syrk pointers move to a matmul
+  extension trait `CublasGemmScalar`), `MathMode` + `with_math_mode`,
+  status → `Error` — consumed by both `matmul/` and `linalg/`; behaviour-
+  neutral for matmul (tests + benchmark spot check). The cuSOLVER twin is
+  `cusolver_wrap/`. Round-3 Q3.
 
 ## Batching
 
@@ -98,14 +107,20 @@ still open are in the round-2 questions; nothing here is implemented yet.
 
 ## Scope, placement, tests
 
-- **D19 — Wave 1**: drivers `trsm`, `potrf`, `potri`; `tril`/`triu`
-  **implemented with some efficiency — a lightweight tile algorithm may be
-  required** *(owner's amendment; round-2 Q4)*; machine layer;
-  `linalg/{args,pack,convert,info}.rs`; entries `solve_triangular`,
-  `cholesky`, `cho_factor`, `cho_solve`; branch `261203/cuda-linalg-w1` off
-  `main` `678f4fd`; no PR until told.
-- **D20 — `potri`**: new driver on both devices (CPU = literal LAPACKE
-  translation), no public entry yet.
+- **D19 — Wave 1** *(revised after round 2/3)*: drivers `trsm`, `potrf`
+  (`potri` dropped — D20); `tril`/`triu` **implemented with some
+  efficiency — a lightweight tile algorithm** (round-2 Q4: per-line
+  contiguous-run zeroing, accepted); machine layers `cusolver_wrap/` and
+  `cublas_wrap/` (D17); `linalg/{args,pack,convert,info}.rs`; the entries
+  `solve_triangular`, `cholesky`, `cho_factor`, `cho_solve`; the
+  `poisoned()` query; branch `261203/cuda-linalg-w1` off `main` `678f4fd`;
+  no PR until told. Commit plan = round-2 Q9 minus `potri`.
+- **D20 — `potri`: not required** *(owner's challenge in round 2: "if we
+  haven't implemented potri in CPU, then probably that means we actually do
+  not need it for linalg functions?")*. Verified: no `potri` anywhere in
+  rstsr; the Cholesky family is `cholesky`/`cho_factor`/`cho_solve`, and
+  `inv` is LU-based. Dropped from wave 1; an SPD-inverse need composes
+  from `cho_solve` with the identity first. Round-3 Q2.
 - **D21 — Tests**: CUDA-native in `tests/entry_develop/`, CPU oracles via
   `faer`; layout matrix; in-place pointer identity and the observable
   memory contract; zero size; non-PD → NaN (→ `Err` under the flag); batch
@@ -116,10 +131,37 @@ still open are in the round-2 questions; nothing here is implemented yet.
   host hop; default math mode, tolerance-tested. Compute-mode findings and
   the policy proposal: `COMPUTE-MODES.md` (round-2 Q6).
 
-## Open (round 2)
+## Round 2 — settled (owner: "others follow your suggestion")
 
-Q1 meaning of "non-batched"; Q2 landing the `Raw: Clone` relaxation;
-Q3 `poisoned()` semantics; Q4 the `tril`/`triu` kernel design; Q5 module
-names for the cuBLAS-side `trsm`; Q6 math-mode policy; Q7 the memory-contract
-witness in tests; Q8 where the CUDA recipe lives; Q9 commit plan; Q10 probe
-order.
+- **D23 — "Non-batched" = no batched library entries**; n-D stacks run the
+  per-slice loop like the CPU devices (round-2 Q1 (a)).
+- **D24 — `poisoned()`** (the owner's round-1 idea, kept): one 4×`i32`
+  device slot per stream `{poisoned, routine, slice, info}`, marked by the
+  fused NaN-fill kernel with the *first* failure since the last clear;
+  `rt::cuda::linalg::poisoned(&device) -> Option<LinalgPoison>` reads it
+  (the only sync, explicit), clears it, returns. The `linalg_check_info`
+  flag (D13) = query after each call and raise. Per stream.
+- **D25 — `tril`/`triu` kernel**: zero-only writes; one contiguous run per
+  line for unit-stride matrices (block per line, whole stack in one
+  launch); sparse per-element writes otherwise.
+- **D26 — Math-mode policy** (`COMPUTE-MODES.md`): `trsm` pins
+  `CUBLAS_PEDANTIC_MATH` inside the handle lock; cuSOLVER handle at
+  `CUSOLVER_DEFAULT_MATH`; workspace-size cache keyed by
+  `(routine, dtype, n, math_mode)`; TF32 / f64-emulation opt-ins are
+  wave-2 items behind probe P8.
+- **D27 — Memory-contract witness**: a feature-gated atomic allocation
+  counter on the pool; tests assert the counter delta (0 for zero-copy
+  cells, 1 for pack/clone cells).
+- **D28 — Probes first** (P1 cudarc `cusolver` links on 13.2; P4 what
+  `potrf` leaves in `A` for non-PD input; P8 does `Xpotrf` engage f64
+  emulation on sm_120), as Rust binaries under `probes/` depending on
+  cudarc directly; results recorded before implementing.
+- **D29 — Commit plan** (round-2 Q9), one PR, no push until told — minus
+  `potri` after round 3.
+
+## Open (round 3)
+
+Q1 landing the bound-free relaxation (D10); Q2 dropping `potri` (D20);
+Q3 the `cublas_wrap` split (D17); Q4 the new skill
+`cuda-linalg-translation` (drafted here, landed in `rstsr-agents` at PR
+time with the owner's go-ahead); Q5 shared-understanding confirmation.
