@@ -117,6 +117,33 @@ Verdict:
   — every timed rep must re-upload a fresh `A`. This applies to any
   future rstsr CUDA benchmark harness.
 
+## P9 — host cost of one `POTRF` builder call (2026-12-04, phase 3b)
+
+Question: the twin is per matrix (the CPU builder's shape), so a phase-5
+entry calls it once per slice. What does one call cost on the host?
+
+Harness (temporary, deleted; debug build, RTX 5070 Laptop, default
+stream): a column-major SPD f64 matrix held mutable (the zero-copy cell),
+`DPOTRF::default().a(a.view_mut()).uplo(Lower)…run()` looped 2000 times
+after 100 warm-up calls. "enqueue-only" = wall time of the loop before
+any sync; "incl. sync" = up to the final `synchronize`.
+
+| n | enqueue-only | incl. final sync | reading |
+|---|---|---|---|
+| 16 | 54.7 µs | 58.8 µs | host-bound |
+| 64 | 56.6 µs | 61.0 µs | host-bound |
+| 256 | 517 µs | 558 µs | device-bound in this harness (the loop's input degrades after the first factorization — read as "≥ ~0.5 ms", not as a `potrf` timing) |
+
+Per call the builder does: a workspace-size cache lookup (host); three
+stream-ordered allocations and frees (`cuMemAllocAsync`/`cuMemFreeAsync`:
+workspace, info slot, the poison kernel's offset scratch); one memset; one
+8-byte H2D; the driver enqueue; the poison launch, whose key hashes the
+assembled source every call. The breakdown of the 55 µs is not measured.
+For scale: the `tri` kernel is launch-bound at ~6 µs (PLAN §6.1); the
+cuBLAS GEMM bench gives f64 100³ ≈ 30 µs per call (PLAN §5.3).
+
+Consequence: O2 (PLAN §13) — the owner's decision before phase 5.
+
 ## Probe-by status
 
 | probe | PLAN §3 acceptance | status |
@@ -124,6 +151,7 @@ Verdict:
 | P1 | statuses 0, info 0, exact to 1e-14 | **passed** |
 | P4 | record changed entries / NaN / info | **done** — poison stays necessary |
 | P8 | does `Xpotrf` engage emulation; time; accuracy | **done** — engages via X API + EAGER; ~5 % on potrf 4096; wave-2 opt-in |
+| P9 | µs per `POTRF` builder call (enqueue-only, incl. sync) | **done** — ≈ 55 µs, host-bound at n ≤ 64; feeds O2 |
 | P-extra (loop vs batch) | not required for wave 1 | deferred |
 
 ## Files

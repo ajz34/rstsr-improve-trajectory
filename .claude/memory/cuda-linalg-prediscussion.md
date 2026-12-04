@@ -1,6 +1,6 @@
 ---
 name: cuda-linalg-prediscussion
-description: 2026-12-03 pre-grill discussion for CUDA linalg (dtrsm/dpotrf/dpotri as the probes) in 2026-12-03-cuda-linalg/, revision 2 after the owner's steer — OWNER DECISION: CUDA implements no CPU *DriverAPI trait and shares nothing below the device-generic LinalgAPI traits; only rt::cholesky-style usage must match OpenBLAS for a concrete dtype/view. Consequences: own async driver tier (derivation + one library call, no order/blas_int/sync), no info read-back by default (CuPy linalg='ignore'), NaN-poison kernel + opt-in check flag, cusolver_wrap machine layer, rstsr-cuda needs no direct rstsr-blas-traits dep. 13 grill questions + 7 probes listed inside.
+description: 2026-12-03 pre-grill discussion for CUDA linalg (dtrsm/dpotrf/dpotri as the probes) in 2026-12-03-cuda-linalg/, revision 2 after the owner's steer — OWNER DECISION: CUDA implements no CPU *DriverAPI trait and shares nothing below the device-generic LinalgAPI traits; only rt::cholesky-style usage must match OpenBLAS for a concrete dtype/view. Consequences: own async driver tier (derivation + one library call, no order/blas_int/sync), no info read-back by default (CuPy linalg='ignore'), NaN-poison kernel + opt-in check flag, cusolver_wrap machine layer, rstsr-cuda needs no direct rstsr-blas-traits dep. 13 grill questions + 7 probes listed inside. UPDATE 2026-12-04: phase 3b built as BUILDER TWINS of the CPU TRSM_/POTRF_ (owner D34–D38: no TrsmArgs/args.rs/pack.rs/driver tier), uncommitted patches/0006; the rev-2 args.rs/driver-tier shape is superseded.
 metadata:
   type: project
 ---
@@ -19,12 +19,17 @@ drivers trsm/potrf → entries → tests → bench → docs/skill/ADR (PR 2);
 re-exports at the same paths; `flip_trans` stays). **PHASE 2 COMMITTED 2026-12-04 (owner approval): rstsr `167aebc` on
 `261203/cuda-linalg-w1` — the single pinned branch for the whole wave
 (`linalg-util-bound-free` pointer deleted; phases 1+2 are its ancestors);
-trajectory `88d9bf3`. PHASE 3A DONE 2026-12-04 (uncommitted,
-patches/0005): `kernels/tri.rs` — tril/triu line-form (one launch over all
-slices, contiguous run per line) + generic floor, `DeviceCreationTriAPI`
-impl, hardware tests vs CPU oracle (202/202 suite, clippy clean).
-NEXT: phase 3b (linalg/{args,pack,info,poison} + flag + alloc counter),
-then phase 4 (drivers).**** No edits in rstsr/rstsr-ffi/rstsr-agents.
+trajectory `88d9bf3`. PHASE 3A COMMITTED `7898d41`. **PHASE 3B DONE 2026-12-04 (UNCOMMITTED,
+`patches/0006`, base `7898d41`; commit message proposed, awaiting the
+owner's approval): `linalg/{trsm,potrf}.rs` = line-for-line twins of the CPU
+`TRSM_`/`POTRF_` builders (owner's D34–D38: reuse the Flag* types, one file
+per function; no `TrsmArgs`, `args.rs`, `pack.rs` or driver tier),
+`linalg/{info,poison}.rs` + `kernels/poison.rs` (D12/D13), flag
+`linalg_check_info`, `CudaBlasFloat` (`dtype.rs`, `prelude_dev`), 7 hardware
+tests (suite 170/170 lib + 208/208 entry_develop; clippy clean, all targets).
+NEXT: the owner's decision on O2 (≈ 55 µs host time per per-matrix builder
+call, PROBES P9) + commit approval, then phase 5 entries (the entry owns the
+slice loop).** `README.md` / `PLAN.md` §6.2 in the task dir are authoritative. No edits in rstsr/rstsr-ffi/rstsr-agents.
 Owner principles from round 1: **direct translation of the CPU (BLAS)
 algorithms** in a CUDA framework (per-slice loop; batched column-major
 entries later); no stream sync in linalg ops; `trsm` is BLAS — wrapped at
@@ -50,6 +55,12 @@ generic, `rstsr-linalg-traits/src/traits_def.rs`) and the device-generic
 NOT `solve_stack_f`, which pins `Raw = Vec<T>`).
 
 ## Shape proposed in rev 2
+
+**Partly superseded 2026-12-04 (D34–D38):** `linalg/args.rs`, the
+driver tier, `linalg/convert.rs` and the placement list below were not built
+— the builders are twins of the CPU builders (`linalg/{trsm,potrf}.rs`), no
+derivation table. The `info` policy (A + B) and the entries' shape still
+hold.
 
 - FFI: cudarc `cusolver` feature + existing `cublas`; no `rstsr-ffi` crate.
 - Machine layer `rstsr-cuda/src/cusolver_wrap/`: one `cusolverDnHandle_t`

@@ -1,0 +1,1820 @@
+diff --git a/crates-device/rstsr-cuda/Cargo.toml b/crates-device/rstsr-cuda/Cargo.toml
+index fc1627b..27ed31e 100644
+--- a/crates-device/rstsr-cuda/Cargo.toml
++++ b/crates-device/rstsr-cuda/Cargo.toml
+@@ -14,6 +14,7 @@ readme = "readme.md"
+ rstsr-core = { workspace = true, features = ["std"] }
+ rstsr-common = { workspace = true, features = ["std"] }
+ rstsr-dtype-traits = { workspace = true, features = ["half"] }
++derive_builder = { workspace = true }
+ duplicate = { workspace = true }
+ num = { workspace = true }
+ half = { workspace = true }
+@@ -37,6 +38,7 @@ cudarc = { version = "0.19", default-features = false, features = [
+ rstsr = { path = "../../rstsr", default-features = false, features = ["cuda", "cutensor"] }
+ 
+ [features]
++alloc_trace = []
+ # docs.rs has no CUDA toolkit; pin the cudarc ABI so its build script does not call nvcc.
+ # The explicit version feature takes precedence over `cuda-version-from-build-system`.
+ docs = ["cudarc/cuda-12060"]
+diff --git a/crates-device/rstsr-cuda/src/buffer.rs b/crates-device/rstsr-cuda/src/buffer.rs
+index aa91f03..1daf4f7 100644
+--- a/crates-device/rstsr-cuda/src/buffer.rs
++++ b/crates-device/rstsr-cuda/src/buffer.rs
+@@ -27,6 +27,20 @@ pub struct CudaBuffer<T> {
+     pub(crate) _m: PhantomData<*const T>,
+ }
+ 
++/// The logical allocation witness (D27, `alloc_trace` feature): one per
++/// `CudaBuffer` creation, minus one per drop. Tests assert the delta (0
++/// for zero-copy cells, 1 for pack/clone cells) — logical buffers, pool
++/// reuse included.
++#[cfg(feature = "alloc_trace")]
++static ALLOC_TRACE: core::sync::atomic::AtomicIsize = core::sync::atomic::AtomicIsize::new(0);
++
++/// The current logical-allocation delta (allocations minus drops) since
++/// process start; only under the `alloc_trace` feature.
++#[cfg(feature = "alloc_trace")]
++pub fn alloc_trace_delta() -> isize {
++    ALLOC_TRACE.load(core::sync::atomic::Ordering::SeqCst)
++}
++
+ impl<T> CudaBuffer<T> {
+     /// Allocate an uninitialized buffer of `len` elements on `stream`
+     /// (infallible: driver failure panics through the RSTSR error mapping).
+@@ -36,6 +50,10 @@ impl<T> CudaBuffer<T> {
+ 
+     /// Fallible allocation of an uninitialized buffer.
+     pub fn new_f(stream: &Arc<CudaStreamObj>, len: usize) -> Result<Self> {
++        #[cfg(feature = "alloc_trace")]
++        {
++            ALLOC_TRACE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
++        }
+         let byte_len = len
+             .checked_mul(core::mem::size_of::<T>())
+             .ok_or_else(|| rstsr_error!(MemoryError, "CUDA buffer length overflow: {len} elements"))?;
+@@ -141,7 +159,11 @@ impl<T> CudaBuffer<T> {
+     /// (the wrapper's tracking events are dropped; the caller must re-wrap
+     /// or free — used by `assume_init_impl`).
+     pub(crate) fn leak_ptr(self) -> cudarc::driver::sys::CUdeviceptr {
+-        self.slice.leak()
++        // forget via ManuallyDrop so the witness counts the leak as a live
++        // allocation (it is never freed) — `leak()` itself needs the move
++        let this = core::mem::ManuallyDrop::new(self);
++        // SAFETY: `this` is forgotten right after; the field is read out once
++        unsafe { core::ptr::read(&this.slice).leak() }
+     }
+ 
+     /// Borrow as a raw byte slice (for memcpy sources).
+@@ -190,3 +212,12 @@ impl<T> core::fmt::Debug for CudaBuffer<T> {
+ // manual impls are the same pattern cudarc uses for `CudaSlice`.
+ unsafe impl<T: Send> Send for CudaBuffer<T> {}
+ unsafe impl<T: Sync> Sync for CudaBuffer<T> {}
++
++impl<T> Drop for CudaBuffer<T> {
++    fn drop(&mut self) {
++        #[cfg(feature = "alloc_trace")]
++        {
++            ALLOC_TRACE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst);
++        }
++    }
++}
+diff --git a/crates-device/rstsr-cuda/src/dtype.rs b/crates-device/rstsr-cuda/src/dtype.rs
+index 559b2a9..6e9fb1b 100644
+--- a/crates-device/rstsr-cuda/src/dtype.rs
++++ b/crates-device/rstsr-cuda/src/dtype.rs
+@@ -211,3 +211,13 @@ pub fn is_unsigned_cname(t: &str) -> bool {
+ pub fn is_signed_int_cname(t: &str) -> bool {
+     is_int_cname(t) && !is_unsigned_cname(t)
+ }
++
++/// The scalars the linalg builders cover: the real and complex floats with
++/// native CUDA arithmetic (the CUDA analogue of `BlasFloat` — one bound the
++/// `derive_builder` types can carry).
++pub trait CudaBlasFloat: CudaArith + CudaComplexFrom + num::Num + num::NumCast + Clone + Send + Sync + 'static {}
++
++impl CudaBlasFloat for f32 {}
++impl CudaBlasFloat for f64 {}
++impl CudaBlasFloat for Complex<f32> {}
++impl CudaBlasFloat for Complex<f64> {}
+diff --git a/crates-device/rstsr-cuda/src/flags.rs b/crates-device/rstsr-cuda/src/flags.rs
+index 333bb0c..26e8d16 100644
+--- a/crates-device/rstsr-cuda/src/flags.rs
++++ b/crates-device/rstsr-cuda/src/flags.rs
+@@ -56,6 +56,12 @@ pub struct CudaRuntimeFlags {
+     /// time and any retries.
+     #[cfg(cutensor_bindings)]
+     pub trace_einsum: bool,
++    /// Opt-in check of the linalg `info` values (D13): when set, every
++    /// info-bearing linalg entry reads its info array back after the stack
++    /// loop and raises what the CPU raises, instead of the default
++    /// poison-and-continue policy (D12). Costs one synchronization per call
++    /// for those who ask.
++    pub linalg_check_info: bool,
+ }
+ 
+ impl Default for CudaRuntimeFlags {
+@@ -75,6 +81,7 @@ impl Default for CudaRuntimeFlags {
+             cutensor_compute_64f: crate::einsum::CutensorCompute64F::F64,
+             #[cfg(cutensor_bindings)]
+             trace_einsum: false,
++            linalg_check_info: false,
+         }
+     }
+ }
+@@ -94,6 +101,7 @@ static CUDA_FLAGS_DEFAULT: RwLock<CudaRuntimeFlags> = RwLock::new(CudaRuntimeFla
+     cutensor_compute_64f: crate::einsum::CutensorCompute64F::F64,
+     #[cfg(cutensor_bindings)]
+     trace_einsum: false,
++    linalg_check_info: false,
+ });
+ 
+ /// Read the process-global default flags.
+diff --git a/crates-device/rstsr-cuda/src/kernels/mod.rs b/crates-device/rstsr-cuda/src/kernels/mod.rs
+index df5ec7f..13e7f54 100644
+--- a/crates-device/rstsr-cuda/src/kernels/mod.rs
++++ b/crates-device/rstsr-cuda/src/kernels/mod.rs
+@@ -15,6 +15,7 @@ pub(crate) mod isclose;
+ pub(crate) mod ops_binary_extra;
+ pub(crate) mod ops_ternary;
+ pub(crate) mod plan;
++pub(crate) mod poison;
+ pub(crate) mod reduce;
+ pub(crate) mod reduce_arg;
+ pub(crate) mod reduce_pair;
+diff --git a/crates-device/rstsr-cuda/src/kernels/poison.rs b/crates-device/rstsr-cuda/src/kernels/poison.rs
+new file mode 100644
+index 0000000..952e000
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/kernels/poison.rs
+@@ -0,0 +1,123 @@
++//! The fused linalg poison-and-mark kernel (D12): after a stack loop, failed
++//! slices are NaN-filled and the first failure is atomically recorded into
++//! the per-stream poison slot — one launch, fully async, no host read.
++//!
++//! The rule decides which `info` values are "bad" (`potrf`: any nonzero;
++//! `getrf` (wave 2): negative only — a positive `info` is a valid factor).
++
++use crate::buffer::CudaBuffer;
++use crate::device::DeviceCuda;
++use crate::dtype::CudaDType;
++use crate::kernel::{assemble_source, make_key, FlatLaunch};
++use crate::kernels_ops::KernelScratch;
++use crate::linalg::util::nan_words;
++use crate::prelude_dev::*;
++
++/// Which `info` values mark a slice failed (the `map_lapack_info` table).
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum InfoRule {
++    /// Any nonzero info fails the slice (`potrf`, `potri`, `syevd`, `gesvd`).
++    AnyNonzero,
++    /// Only negative info fails the slice (`getrf`: positive info is the
++    /// pivot index where the factor became exactly singular).
++    NegativeOnly,
++}
++
++impl InfoRule {
++    /// The kernel's integer encoding.
++    pub(crate) fn id(self) -> i32 {
++        match self {
++            InfoRule::AnyNonzero => 0,
++            InfoRule::NegativeOnly => 1,
++        }
++    }
++}
++
++const POISON_BODY: &str = r#"
++extern "C" __global__ void rstsr_linalg_poison(
++    const int* info, @T@* data, const rstsr_usz* offsets,
++    rstsr_usz n_slice, rstsr_usz rows, rstsr_usz cols,
++    rstsr_usz stride_row, rstsr_usz stride_col,
++    int rule, int routine, int* slot,
++    rstsr_u64 nan_a, rstsr_u64 nan_b, rstsr_usz batch)
++{
++    @T@ nv;
++    char* p = (char*)&nv;
++    *(rstsr_u64*)p = nan_a;
++    if (sizeof(@T@) > 8) { *(rstsr_u64*)(p + 8) = nan_b; }
++    for (rstsr_usz g = blockIdx.x; g < batch; g += gridDim.x) {
++        int v = info[g];
++        bool bad = (rule == 0) ? (v != 0) : (v < 0);
++        if (!bad) continue;
++        // first failure wins: only the thread that flips 0 -> 1 records details
++        if (threadIdx.x == 0 && atomicExch(&slot[0], 1) == 0) {
++            slot[1] = routine;
++            slot[2] = (int)g;
++            slot[3] = v;
++        }
++        for (rstsr_usz k = threadIdx.x; k < n_slice; k += blockDim.x) {
++            rstsr_usz i = k / cols;
++            rstsr_usz j = k - i * cols;
++            data[offsets[g] + i * stride_row + j * stride_col] = nv;
++        }
++    }
++}
++"#;
++
++/// Grid cap; the grid-stride loop over slices covers anything larger.
++const MAX_BLOCKS: usize = 1 << 20;
++/// Threads per block of the fill loop.
++const BLOCK: u32 = 256;
++
++/// Launch the fused poison-and-mark over `batch` slices of `data` (per-slice
++/// element offsets in `offsets`, one 2-D stride geometry shared by all
++/// slices). Enqueues only; nothing waits.
++#[allow(clippy::too_many_arguments)]
++pub(crate) fn poison_and_mark<T: CudaDType>(
++    device: &DeviceCuda,
++    info: &CudaBuffer<i32>,
++    data: *mut T,
++    offsets: &[u64],
++    n_slice: usize,
++    rows: usize,
++    cols: usize,
++    stride_row: usize,
++    stride_col: usize,
++    rule: InfoRule,
++    routine: i32,
++    slot: &CudaBuffer<i32>,
++) -> Result<()> {
++    if offsets.is_empty() {
++        return Ok(());
++    }
++    let exec = device.stream();
++    let scratch = KernelScratch::new(exec, unsafe {
++        // SAFETY: reading the offsets as their `u64` bytes for the upload
++        std::slice::from_raw_parts(offsets.as_ptr() as *const u8, offsets.len() * 8)
++    })?;
++    let src = assemble_source(T::INCLUDES, &POISON_BODY.replace("@T@", T::CNAME));
++    let key = make_key(device.ordinal_obj(), "rstsr_linalg_poison", &src, &[])?;
++    let f = device.ordinal_obj().kernel_function(&key)?;
++    let batch = offsets.len() as u64;
++    let grid = batch.min(MAX_BLOCKS as u64) as u32;
++    let (nan_a, nan_b) = nan_words::<T>();
++    // SAFETY: `data` is the base pointer of the caller's live buffer, sized
++    // for every slice the offsets name; the launch orders on `exec` only
++    FlatLaunch::new(exec, &f, 0)
++        .explicit_shape((grid.max(1), 1, 1), (BLOCK, 1, 1))
++        .arg_buf(info)
++        .arg_u64(data as u64)
++        .arg_u64(scratch.ptr_at(0))
++        .arg_u64(n_slice as u64)
++        .arg_u64(rows as u64)
++        .arg_u64(cols as u64)
++        .arg_u64(stride_row as u64)
++        .arg_u64(stride_col as u64)
++        .arg_i32(rule.id())
++        .arg_i32(routine)
++        .arg_buf(slot)
++        .arg_u64(nan_a)
++        .arg_u64(nan_b)
++        .arg_u64(batch)
++        .launch()
++}
+diff --git a/crates-device/rstsr-cuda/src/kernels/tri.rs b/crates-device/rstsr-cuda/src/kernels/tri.rs
+index c08d83b..1ca9892 100644
+--- a/crates-device/rstsr-cuda/src/kernels/tri.rs
++++ b/crates-device/rstsr-cuda/src/kernels/tri.rs
+@@ -31,18 +31,19 @@ extern "C" __global__ void rstsr_tri_line(@T@* dst, const @T@ zero,
+         rstsr_usz b = g / nline;
+         rstsr_usz l = g - b * nline;
+         long long e = (long long)l + kk;
+-        rstsr_usz lo, hi;
++        rstsr_usz lo, len;
+         if (head) {
+             lo = 0;
+-            hi = e < 0 ? (rstsr_usz)0 : ((long long)ncoord < e ? ncoord : (rstsr_usz)e);
++            len = e < 0 ? (rstsr_usz)0 : ((long long)ncoord < e ? ncoord : (rstsr_usz)e);
+         } else {
+-            long long s = e + 1;
+-            lo = s < 0 ? (rstsr_usz)0 : ((long long)ncoord < s ? ncoord : (rstsr_usz)s);
+-            hi = ncoord;
++            long long st = e + 1;
++            lo = st < 0 ? (rstsr_usz)0 : ((long long)ncoord < st ? ncoord : (rstsr_usz)st);
++            len = ncoord > lo ? ncoord - lo : (rstsr_usz)0;
+         }
+         @T@* line = dst + offsets[b] + l * stride_line;
+-        for (rstsr_usz c = threadIdx.x; c < hi; c += blockDim.x) {
+-            if (c >= lo) { line[c] = zero; }
++        // stride the run, not the coordinate span: empty runs cost no iterations
++        for (rstsr_usz c = threadIdx.x; c < len; c += blockDim.x) {
++            line[lo + c] = zero;
+         }
+     }
+ }
+diff --git a/crates-device/rstsr-cuda/src/linalg/cross.rs b/crates-device/rstsr-cuda/src/linalg/cross.rs
+new file mode 100644
+index 0000000..28d3ef3
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/cross.rs
+@@ -0,0 +1,32 @@
++//! The cross (`tensor-core`) device expression: `DeviceCrossAPI` over the
++//! elementwise kernel families.
++
++use crate::dtype::{CudaArith, CudaDType};
++use crate::kernels::elementwise;
++use crate::prelude_dev::*;
++
++impl<TA, TB, TC, D> DeviceCrossAPI<TA, TB, TC, D> for DeviceCuda
++where
++    D: DimAPI,
++    Self: DeviceRawAPI<TA, Raw = CudaBuffer<TA>>
++        + DeviceRawAPI<TB, Raw = CudaBuffer<TB>>
++        + DeviceRawAPI<MaybeUninit<TC>, Raw = CudaBuffer<MaybeUninit<TC>>>,
++    TA: CudaDType + CudaArith,
++    TB: CudaDType + CudaArith,
++    TC: CudaDType + CudaArith,
++{
++    fn cross(
++        &self,
++        c: &mut CudaBuffer<MaybeUninit<TC>>,
++        lc: &Layout<D>,
++        a: &CudaBuffer<TA>,
++        la: &Layout<D>,
++        b: &CudaBuffer<TB>,
++        lb: &Layout<D>,
++        axis: usize,
++    ) -> Result<()> {
++        // `axis` is already a valid index into the (broadcast) output rank, and all three layouts
++        // share one shape with `shape[axis] == 3` — the tier checked both.
++        elementwise::cross_launch(self, c, lc, a, la, b, lb, axis)
++    }
++}
+diff --git a/crates-device/rstsr-cuda/src/linalg/doc.md b/crates-device/rstsr-cuda/src/linalg/doc.md
+new file mode 100644
+index 0000000..70b768c
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/doc.md
+@@ -0,0 +1,63 @@
++# linalg
++
++Wave-1 linalg: the driver builders. Decisions D0, D8, D12–D15, D25–D27
++(task directory `DECISIONS.md`); what differs from the CPU side is listed
++below.
++
++## Builder twins (`trsm.rs`, `potrf.rs`)
++
++One file per routine, each a line-for-line twin of the CPU builder in
++`rstsr-blas-traits` (`blas3/trsm.rs` → `TRSM_`, `lapack_solve/potrf.rs` →
++`POTRF_`): same fields, same `run()` / `internal_run()` body, the same flag
++types (`FlagTrans`, `FlagUpLo`, `FlagSide`, `FlagDiag`) and the same
++device-generic helpers (`get_output_order`, `flip_trans`, `testify_ld`,
++`overwritable_convert[_with_order]`, `change_prefer`). A twin is needed
++because `BlasDriverBaseAPI<T>` pins `Raw = Vec<T>`: `DeviceCuda` cannot
++implement the CPU driver traits.
++
++The substitutions, and the only ones:
++
++| CPU | CUDA |
++|---|---|
++| `driver_trsm` / `driver_potrf` (a blocking library call) | `cublas<t>trsm_v2` / `cusolverDn<t>potrf`, enqueued on the stream |
++| `map_lapack_info` (raises on `info`) | the info contract below |
++| `T: BlasFloat` | `T: CudaBlasFloat` |
++| dimensions as `blas_int` | `usize` → `i32`, checked (`check_i32`: refused, never clamped) |
++
++`trsm` pins `CUBLAS_PEDANTIC_MATH` (D26); cuSOLVER runs in its default math
++mode. The cuSOLVER workspace size is cached per (routine, dtype, n, math
++mode); the buffer and the info slot are allocated per call. A builder call
++is per matrix as on the CPU; the stack loop belongs to the entry.
++
++## Layout
++
++The CPU builders' own logic, unchanged: a row-major slice is the
++column-major reading of the same bytes (`Aᵀ`), served by views and flag
++flips, never by a copy.
++
++- `potrf`: `uplo.flip()` for a row-major `a`.
++- `trsm`: `get_output_order` follows `b`. The column-major branch applies
++  `flip_trans` and flips `uplo` when that changed `trans`; the row-major
++  branch does the same, then presents `aᵀ` (`a.t()`), reverses `b`, and
++  flips `side` and `uplo` for the presentation (the result is reversed
++  back).
++- `ConjTrans` on a factor outside the preferred order materializes
++  `conj(Aᵀ)`, as the CPU does (the conj-on-`b` rewrite, D15, is deferred).
++
++## Memory contract
++
++As on the CPU: nothing extra for a mutable input already in the branch
++order (either storage order); one contiguous copy when the input is
++immutable or its layout disagrees with the branch order, written back by
++`clone_to_mut`. `potrf` adds its workspace and one `i32` info slot per
++call. The `alloc_trace` feature counts the buffers (`alloc_trace_delta`).
++
++## Info and poison (`info.rs`, `poison.rs`)
++
++`potrf` writes one `i32` per call. Default (D12): the fused poison kernel
++runs right after the driver — a failed matrix is NaN-filled and the first
++failure is atomically recorded into the per-stream `PoisonSlot` (4 × `i32`:
++`{poisoned, routine, slice, info}`), fully async; `poisoned_f(&device)` is
++the only sync point (one read, then an async clear). Under the opt-in
++`linalg_check_info` flag (D13) the info value is read back instead, and the
++call raises what the CPU raises.
+diff --git a/crates-device/rstsr-cuda/src/linalg/info.rs b/crates-device/rstsr-cuda/src/linalg/info.rs
+new file mode 100644
+index 0000000..4da3c6b
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/info.rs
+@@ -0,0 +1,102 @@
++//! The info contract (D12/D13): per-call info slots, the fused
++//! poison-and-mark launch over the whole stack, and the opt-in synchronous
++//! check that raises what the CPU raises.
++
++use crate::buffer::CudaBuffer;
++use crate::device::DeviceCuda;
++use crate::dtype::CudaDType;
++pub use crate::kernels::poison::InfoRule;
++use crate::kernels_ops::gather_to_host;
++use crate::linalg::poison::PoisonSlot;
++use crate::linalg::LinalgRoutine;
++use crate::prelude_dev::*;
++use std::sync::Arc;
++
++/// One `i32` per slice of a call (the driver writes through its slot; the
++/// entry consumes it after the whole stack is enqueued).
++pub struct InfoSlots {
++    buf: CudaBuffer<i32>,
++    batch: usize,
++}
++
++impl InfoSlots {
++    /// `batch` info slots, zeroed (the pool may hand back dirty memory; a
++    /// slice the library never touches must read as "no info").
++    pub(crate) fn new_f(exec: &Arc<CudaStreamObj>, batch: usize) -> Result<Self> {
++        let mut buf = CudaBuffer::new_f(exec, batch.max(1))?;
++        let bytes = core::mem::size_of::<i32>() * batch;
++        if bytes > 0 {
++            // SAFETY: byte-zeroing the fresh buffer on its allocation stream
++            unsafe {
++                crate::error::map_driver_result(cudarc::driver::result::memset_d8_async(
++                    buf.device_ptr_mut() as u64,
++                    0,
++                    bytes,
++                    exec.inner().cu_stream(),
++                ))?;
++            }
++        }
++        Ok(Self { buf, batch })
++    }
++
++    /// The number of slices.
++    pub fn batch(&self) -> usize {
++        self.batch
++    }
++
++    /// The raw info array for the driver's per-slice writes.
++    pub(crate) fn buf(&self) -> &CudaBuffer<i32> {
++        &self.buf
++    }
++
++    /// The fused post-loop launch: NaN-fill every failed slice (base pointer
++    /// `data`, per-slice `offsets`) and record the first failure into the
++    /// stream's poison slot. Fully async.
++    #[allow(clippy::too_many_arguments)]
++    pub(crate) fn poison_and_mark<T: CudaDType>(
++        &self,
++        device: &DeviceCuda,
++        data: *mut T,
++        offsets: &[u64],
++        rows: usize,
++        cols: usize,
++        stride_row: usize,
++        stride_col: usize,
++        rule: InfoRule,
++        routine: LinalgRoutine,
++        slot: &PoisonSlot,
++    ) -> Result<()> {
++        crate::kernels::poison::poison_and_mark(
++            device,
++            self.buf(),
++            data,
++            offsets,
++            rows * cols,
++            rows,
++            cols,
++            stride_row,
++            stride_col,
++            rule,
++            routine.id(),
++            slot.buf(),
++        )
++    }
++}
++
++/// The opt-in check (D13): read the info array back once (one D2H + one
++/// stream wait) and raise what the CPU raises, naming the slice. This is
++/// `cupyx.errstate(linalg='raise')`; only flag users pay the sync.
++pub fn check_info_f(device: &DeviceCuda, info: &InfoSlots, rule: InfoRule, what: &str) -> Result<()> {
++    let idx: Vec<usize> = (0..info.batch()).collect();
++    let vals = gather_to_host(device, info.buf(), &idx)?;
++    for (i, v) in vals.iter().enumerate() {
++        let bad = match rule {
++            InfoRule::AnyNonzero => *v != 0,
++            InfoRule::NegativeOnly => *v < 0,
++        };
++        if bad {
++            rstsr_raise!(InvalidValue, "cuda linalg: {what} failed at slice {i} (info = {v})")?;
++        }
++    }
++    Ok(())
++}
+diff --git a/crates-device/rstsr-cuda/src/linalg/mod.rs b/crates-device/rstsr-cuda/src/linalg/mod.rs
+new file mode 100644
+index 0000000..08b3fc1
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/mod.rs
+@@ -0,0 +1,15 @@
++//! The wave-1 linalg drivers: one file per routine, each a twin of the
++//! CPU builder in `rstsr-blas-traits` ([`trsm`], [`potrf`]), the info and
++//! poison contract ([`info`], [`poison`]) and the shared helpers
++//! ([`util`]). The device-generic expression impls are [`outer`] and
++//! [`cross`]. Design notes: `doc.md` in this directory.
++
++pub mod cross;
++pub mod info;
++pub mod outer;
++pub mod poison;
++pub mod potrf;
++pub mod trsm;
++pub mod util;
++
++pub use poison::{poisoned, poisoned_f, LinalgPoison, LinalgRoutine};
+diff --git a/crates-device/rstsr-cuda/src/linalg.rs b/crates-device/rstsr-cuda/src/linalg/outer.rs
+similarity index 75%
+rename from crates-device/rstsr-cuda/src/linalg.rs
+rename to crates-device/rstsr-cuda/src/linalg/outer.rs
+index 04b30be..ca39575 100644
+--- a/crates-device/rstsr-cuda/src/linalg.rs
++++ b/crates-device/rstsr-cuda/src/linalg/outer.rs
+@@ -55,29 +55,3 @@ where
+         elementwise::binary_launch::<TC, TA, TB>(self, c, lc, a, &lam, b, &lbm, "(a[ia]) * (b[ib])")
+     }
+ }
+-
+-impl<TA, TB, TC, D> DeviceCrossAPI<TA, TB, TC, D> for DeviceCuda
+-where
+-    D: DimAPI,
+-    Self: DeviceRawAPI<TA, Raw = CudaBuffer<TA>>
+-        + DeviceRawAPI<TB, Raw = CudaBuffer<TB>>
+-        + DeviceRawAPI<MaybeUninit<TC>, Raw = CudaBuffer<MaybeUninit<TC>>>,
+-    TA: CudaDType + CudaArith,
+-    TB: CudaDType + CudaArith,
+-    TC: CudaDType + CudaArith,
+-{
+-    fn cross(
+-        &self,
+-        c: &mut CudaBuffer<MaybeUninit<TC>>,
+-        lc: &Layout<D>,
+-        a: &CudaBuffer<TA>,
+-        la: &Layout<D>,
+-        b: &CudaBuffer<TB>,
+-        lb: &Layout<D>,
+-        axis: usize,
+-    ) -> Result<()> {
+-        // `axis` is already a valid index into the (broadcast) output rank, and all three layouts
+-        // share one shape with `shape[axis] == 3` — the tier checked both.
+-        elementwise::cross_launch(self, c, lc, a, la, b, lb, axis)
+-    }
+-}
+diff --git a/crates-device/rstsr-cuda/src/linalg/poison.rs b/crates-device/rstsr-cuda/src/linalg/poison.rs
+new file mode 100644
+index 0000000..1905a85
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/poison.rs
+@@ -0,0 +1,120 @@
++//! The per-stream poison slot (D12): one 4 × `i32` device record
++//! `{poisoned, routine, slice, info}`, marked by the fused poison kernel
++//! and read-and-cleared by [`poisoned`] — the only synchronization point of
++//! the no-read-back policy.
++
++use crate::buffer::CudaBuffer;
++use crate::device::DeviceCuda;
++use crate::kernels::poison::InfoRule;
++use crate::kernels_ops::gather_to_host;
++use crate::prelude_dev::*;
++use std::sync::Arc;
++
++/// The info-bearing routines (one per entry; wave 1 carries `Potrf`).
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum LinalgRoutine {
++    /// `cusolverDn<t>potrf` (the `cholesky`/`cho_factor` driver).
++    Potrf,
++}
++
++impl LinalgRoutine {
++    /// The slot's integer encoding.
++    pub(crate) fn id(self) -> i32 {
++        match self {
++            LinalgRoutine::Potrf => 1,
++        }
++    }
++
++    pub(crate) fn from_id(v: i32) -> Result<Self> {
++        match v {
++            1 => Ok(LinalgRoutine::Potrf),
++            _ => rstsr_raise!(RuntimeError, "cuda linalg: unknown routine id {v} in the poison slot"),
++        }
++    }
++}
++
++/// The 4 × `i32` per-stream record: `{poisoned, routine, slice, info}`,
++/// zero at creation, flipped by the poison kernel's `atomicExch`.
++#[derive(Debug)]
++pub struct PoisonSlot {
++    buf: CudaBuffer<i32>,
++}
++
++impl PoisonSlot {
++    /// The zeroed slot on `exec` (its allocation stream).
++    pub(crate) fn new_f(exec: &Arc<CudaStreamObj>) -> Result<Self> {
++        let mut buf = CudaBuffer::new_f(exec, 4)?;
++        // SAFETY: byte-zeroing the fresh slot on its allocation stream
++        unsafe {
++            crate::error::map_driver_result(cudarc::driver::result::memset_d8_async(
++                buf.device_ptr_mut() as u64,
++                0,
++                16,
++                exec.inner().cu_stream(),
++            ))?;
++        }
++        Ok(Self { buf })
++    }
++
++    pub(crate) fn buf(&self) -> &CudaBuffer<i32> {
++        &self.buf
++    }
++}
++
++/// A recorded first failure.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct LinalgPoison {
++    /// Which routine failed.
++    pub routine: LinalgRoutine,
++    /// The stack index of the failed slice.
++    pub slice: usize,
++    /// The library's `info` value.
++    pub info: i32,
++}
++
++/// Query and clear the device's poison state (the owner's addition, grill
++/// R2 Q3): one synchronized read of four integers, then an async re-zero.
++/// `Ok(None)` = every linalg call so far on this stream succeeded.
++pub fn poisoned_f(device: &DeviceCuda) -> Result<Option<LinalgPoison>> {
++    let slot = device
++        .stream()
++        .linalg_poison()
++        .ok_or_else(|| rstsr_error!(DeviceError, "cuda linalg: the poison slot could not be allocated"))?;
++    let vals = gather_to_host(device, slot.buf(), &[0, 1, 2, 3])?;
++    // clear after the read: async zero-fill on the same stream, so any later
++    // poison marker (enqueued before this read or after) keeps its ordering
++    // SAFETY: the slot is interior-mutable by design — the poison kernel and
++    // this clear both write it through the stream's serializing order; zero
++    // bytes over the 16-byte record on its allocation stream
++    unsafe {
++        crate::error::map_driver_result(cudarc::driver::result::memset_d8_async(
++            slot.buf().device_ptr() as *const u8 as u64,
++            0,
++            16,
++            device.stream().inner().cu_stream(),
++        ))?;
++    }
++    if vals[0] != 0 {
++        Ok(Some(LinalgPoison {
++            routine: LinalgRoutine::from_id(vals[1])?,
++            slice: vals[2].max(0) as usize,
++            info: vals[3],
++        }))
++    } else {
++        Ok(None)
++    }
++}
++
++/// The panicking convenience form of [`poisoned_f`]: `None` when the stream
++/// is clean (an unavailable slot or an unknown routine reads as `None`).
++pub fn poisoned(device: &DeviceCuda) -> Option<LinalgPoison> {
++    poisoned_f(device).ok().flatten()
++}
++
++/// The rule a routine applies to its `info` values (the `map_lapack_info`
++/// table entry; the poison kernel and [`check_info_f`] share it).
++pub(crate) fn rule_of(routine: LinalgRoutine) -> InfoRule {
++    match routine {
++        LinalgRoutine::Potrf => InfoRule::AnyNonzero,
++    }
++}
+diff --git a/crates-device/rstsr-cuda/src/linalg/potrf.rs b/crates-device/rstsr-cuda/src/linalg/potrf.rs
+new file mode 100644
+index 0000000..98c374d
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/potrf.rs
+@@ -0,0 +1,245 @@
++//! The CUDA `potrf` builder: a line-for-line twin of
++//! `rstsr_blas_traits::POTRF_` (the CPU builder cannot be shared — its
++//! `BlasDriverBaseAPI` pins `Raw = Vec<T>`), with the three CUDA
++//! substitutions:
++//!
++//! 1. the driver call enqueues `cusolverDn<t>potrf` on the stream and writes the `info` of every
++//!    slice into a device array (no host read);
++//! 2. `map_lapack_info` becomes the info policy — poison the failed slices (D12, default) or read
++//!    back and raise (D13, `linalg_check_info`);
++//! 3. no stack handling: the builder is per matrix on the CPU too; the entry
++//!    (`cuda_impl_cholesky_f`, phase 5) owns the slice loop.
++
++use crate::cusolver_wrap::{CusolverHandle, MathMode, WorkspaceKey};
++use crate::device::DeviceCuda;
++use crate::dtype::CudaBlasFloat;
++use crate::linalg::info::{check_info_f, InfoSlots};
++use crate::linalg::poison::{rule_of, LinalgRoutine};
++use crate::prelude_dev::*;
++use derive_builder::Builder;
++use num::Complex;
++use std::sync::Arc;
++
++/// The scalars `cusolverDn<t>potrf` covers.
++pub trait CusolverPotrfScalar: CudaBlasFloat {
++    /// # Safety
++    /// `a`, `workspace`, `info` must be live device pointers on the handle's
++    /// stream; `workspace` at least `lwork` elements.
++    unsafe fn potrf(
++        handle: cudarc::cusolver::sys::cusolverDnHandle_t,
++        uplo: cudarc::cusolver::sys::cublasFillMode_t,
++        n: i32,
++        a: *mut Self::Atom,
++        lda: i32,
++        workspace: *mut Self::Atom,
++        lwork: i32,
++        info: *mut i32,
++    ) -> cudarc::cusolver::sys::cusolverStatus_t;
++
++    /// `cusolverDn<t>potrf_bufferSize`: the workspace in elements.
++    ///
++    /// # Safety
++    /// Live handle; `a` used for alignment only.
++    unsafe fn potrf_buffer_size(
++        handle: cudarc::cusolver::sys::cusolverDnHandle_t,
++        uplo: cudarc::cusolver::sys::cublasFillMode_t,
++        n: i32,
++        a: *mut Self::Atom,
++        lda: i32,
++        lwork: &mut i32,
++    ) -> cudarc::cusolver::sys::cusolverStatus_t;
++
++    /// The FFI atom: the scalar itself, or cudarc's complex type of the same size.
++    type Atom;
++}
++
++macro_rules! impl_cusolver_potrf_scalar {
++    ($t:ty, $atom:ty, $potrf:ident, $bufsize:ident) => {
++        impl CusolverPotrfScalar for $t {
++            type Atom = $atom;
++
++            unsafe fn potrf(
++                handle: cudarc::cusolver::sys::cusolverDnHandle_t,
++                uplo: cudarc::cusolver::sys::cublasFillMode_t,
++                n: i32,
++                a: *mut Self::Atom,
++                lda: i32,
++                workspace: *mut Self::Atom,
++                lwork: i32,
++                info: *mut i32,
++            ) -> cudarc::cusolver::sys::cusolverStatus_t {
++                unsafe { cudarc::cusolver::sys::$potrf(handle, uplo, n, a, lda, workspace, lwork, info) }
++            }
++
++            unsafe fn potrf_buffer_size(
++                handle: cudarc::cusolver::sys::cusolverDnHandle_t,
++                uplo: cudarc::cusolver::sys::cublasFillMode_t,
++                n: i32,
++                a: *mut Self::Atom,
++                lda: i32,
++                lwork: &mut i32,
++            ) -> cudarc::cusolver::sys::cusolverStatus_t {
++                unsafe { cudarc::cusolver::sys::$bufsize(handle, uplo, n, a, lda, lwork) }
++            }
++        }
++    };
++}
++
++impl_cusolver_potrf_scalar!(f32, f32, cusolverDnSpotrf, cusolverDnSpotrf_bufferSize);
++impl_cusolver_potrf_scalar!(f64, f64, cusolverDnDpotrf, cusolverDnDpotrf_bufferSize);
++impl_cusolver_potrf_scalar!(
++    Complex<f32>,
++    cudarc::cusolver::sys::cuComplex,
++    cusolverDnCpotrf,
++    cusolverDnCpotrf_bufferSize
++);
++impl_cusolver_potrf_scalar!(
++    Complex<f64>,
++    cudarc::cusolver::sys::cuDoubleComplex,
++    cusolverDnZpotrf,
++    cusolverDnZpotrf_bufferSize
++);
++
++/// The CUDA twin of `POTRF_` (see the module doc).
++#[derive(Builder)]
++#[builder(pattern = "owned", no_std, build_fn(error = "Error"))]
++#[allow(non_camel_case_types)] // the CPU builder's name, kept for the translation
++pub struct POTRF_<'a, T>
++where
++    T: CudaBlasFloat,
++{
++    #[builder(setter(into))]
++    pub a: TensorReference<'a, T, DeviceCuda, Ix2>,
++
++    #[builder(setter(into), default = "None")]
++    pub uplo: Option<FlagUpLo>,
++}
++
++impl<'a, T> POTRF_<'a, T>
++where
++    T: CusolverPotrfScalar,
++{
++    /// Factor the Hermitian matrix `a` in place (the CPU builder's contract):
++    /// a mutable input is written through for every layout; an immutable one
++    /// is factored from a copy. A c-prefer buffer is factored through its
++    /// transposed view (`uplo` flipped). The call is enqueued, never waited
++    /// for: a failed slice is NaN-filled and the first failure is recorded
++    /// in the stream's poison slot ([`crate::linalg::poisoned`]).
++    pub fn internal_run(self) -> Result<TensorMutable2<'a, T, DeviceCuda>> {
++        let Self { a, uplo } = self;
++
++        let device = a.device().clone();
++        let uplo = uplo.unwrap_or_else(|| match device.default_order() {
++            RowMajor => Lower,
++            ColMajor => Upper,
++        });
++        let mut a = overwritable_convert(a)?;
++        let layout_order = get_output_order(&[], &[(a.c_prefer(), a.f_prefer())], device.default_order());
++
++        // perform check
++        rstsr_assert_eq!(a.view().nrow(), a.view().ncol(), InvalidLayout, "Lapack POTRF: A must be square")?;
++
++        let n = a.view().nrow();
++
++        // empty A: nothing to factor
++        if n == 0 {
++            return Ok(a.clone_to_mut());
++        }
++
++        // a c-prefer buffer is factored through its transposed view (see the docstring)
++        let uplo_call = match layout_order {
++            ColMajor => uplo,
++            RowMajor => uplo.flip(),
++        };
++        let lda = a.view().testify_ld(layout_order, "A")?;
++        let n_i32 =
++            i32::try_from(n).map_err(|_| rstsr_error!(InvalidValue, "Lapack POTRF: n = {n} exceeds i32::MAX"))?;
++        let lda_i32 =
++            i32::try_from(lda).map_err(|_| rstsr_error!(InvalidValue, "Lapack POTRF: lda = {lda} exceeds i32::MAX"))?;
++
++        let handle: Arc<CusolverHandle> = device
++            .stream()
++            .cusolver()
++            .cloned()
++            .ok_or_else(|| rstsr_error!(UnImplemented, "cusolver: cuSOLVER is not available on this device"))?;
++        let exec = device.stream().clone();
++
++        // workspace, sized by the cached query (host call; sizes depend on
++        // routine x dtype x n x math mode)
++        let uplo_sys = match uplo_call {
++            Lower => cudarc::cusolver::sys::cublasFillMode_t::CUBLAS_FILL_MODE_LOWER,
++            Upper => cudarc::cusolver::sys::cublasFillMode_t::CUBLAS_FILL_MODE_UPPER,
++        };
++        let key = WorkspaceKey {
++            routine: "potrf",
++            dtype_size: core::mem::size_of::<T>(),
++            n: n_i32 as i64,
++            math_mode: MathMode::Default.discriminant(),
++        };
++        let lwork = match handle.workspace().size(&key) {
++            Some(bytes) => bytes / core::mem::size_of::<T::Atom>(),
++            None => {
++                let ptr_a0 = a.view().as_ptr() as *mut T::Atom;
++                let mut lwork = 0i32;
++                // SAFETY: live handle; `a` is a live device pointer (alignment only)
++                let status =
++                    unsafe { T::potrf_buffer_size(handle.handle(), uplo_sys, n_i32, ptr_a0, lda_i32, &mut lwork) };
++                crate::cusolver_wrap::check("potrf buffer size", status)?;
++                handle.workspace().insert(key, lwork as usize * core::mem::size_of::<T::Atom>());
++                lwork as usize
++            },
++        };
++        let mut workspace = crate::buffer::CudaBuffer::<T>::new_f(&exec, lwork.max(1))?;
++        let ws_ptr = workspace.device_ptr_mut() as *mut T::Atom;
++        let info = InfoSlots::new_f(&exec, 1)?;
++        let rule = rule_of(LinalgRoutine::Potrf);
++
++        // perform the call (per matrix; the entry loops over a stack)
++        let (stride0, stride1) = {
++            let v = a.view();
++            let s = v.layout().stride();
++            (s[0] as usize, s[1] as usize)
++        };
++        let mut a_view = a.view_mut();
++        let ptr_a = a_view.as_mut_ptr() as *mut T::Atom;
++        let info_ptr = info.buf().device_ptr() as *mut i32;
++        // SAFETY: `a` is a live device buffer of n x n with leading dimension
++        // lda (checked above); the workspace is sized by the query
++        let status =
++            unsafe { T::potrf(handle.handle(), uplo_sys, n_i32, ptr_a, lda_i32, ws_ptr, lwork as i32, info_ptr) };
++        // a non-success status enqueued nothing: a plain error, never a fall-through
++        crate::cusolver_wrap::check("potrf", status)?;
++        drop(a_view);
++
++        // the info policy: poison (default) or read back and raise
++        if device.flags().linalg_check_info {
++            check_info_f(&device, &info, rule, "Lapack POTRF")?;
++        } else if let Some(slot) = device.stream().linalg_poison() {
++            info.poison_and_mark(
++                &device,
++                ptr_a as *mut T,
++                &[0],
++                n,
++                n,
++                stride0,
++                stride1,
++                rule,
++                LinalgRoutine::Potrf,
++                slot,
++            )?;
++        }
++
++        Ok(a.clone_to_mut())
++    }
++
++    /// Factor the Hermitian matrix `a` in place (the CPU builder's `run`).
++    pub fn run(self) -> Result<TensorMutable2<'a, T, DeviceCuda>> {
++        self.internal_run()
++    }
++}
++
++pub type POTRF<'a, T> = POTRF_Builder<'a, T>;
++pub type SPOTRF<'a> = POTRF<'a, f32>;
++pub type DPOTRF<'a> = POTRF<'a, f64>;
++pub type CPOTRF<'a> = POTRF<'a, Complex<f32>>;
++pub type ZPOTRF<'a> = POTRF<'a, Complex<f64>>;
+diff --git a/crates-device/rstsr-cuda/src/linalg/trsm.rs b/crates-device/rstsr-cuda/src/linalg/trsm.rs
+new file mode 100644
+index 0000000..76003bb
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/trsm.rs
+@@ -0,0 +1,285 @@
++//! The CUDA `trsm` builder: a line-for-line twin of
++//! `rstsr_blas_traits::TRSM_` (the CPU builder cannot be shared — its
++//! `BlasDriverBaseAPI` pins `Raw = Vec<T>`), with the CUDA substitutions:
++//!
++//! 1. `flip_trans` is the device-generic twin of the `rstsr-blas-traits` helper (same arms: a
++//!    transposed view is a view; only `C` on an off-prefer input materializes `conj(Aᵀ)`, here as
++//!    an elementwise gather);
++//! 2. the driver call enqueues `cublas<t>trsm` on the stream, under the handle lock with pedantic
++//!    math pinned (D26: `trsm` inherits the handle's TF32 mode otherwise);
++//! 3. the ConjTrans-on-row-major-`a` copy of the CPU builder is kept exactly as the CPU does it
++//!    (materialized `conj(Aᵀ)`) — the D15 conj-on-`b` rewrite is a later optimization, not a
++//!    translation.
++//!
++//! No stack handling here: the CPU `trsm` builder is per matrix; the entry
++//! loops (D0).
++
++use crate::cublas_wrap::{with_math_mode, CublasHandle, MathMode};
++use crate::device::DeviceCuda;
++use crate::dtype::CudaBlasFloat;
++use crate::prelude_dev::*;
++use derive_builder::Builder;
++use num::Complex;
++use std::sync::Arc;
++
++/// The scalars `cublas<t>trsm` covers (the GEMM driver's `Atom` convention).
++pub trait CublasTrsmScalar: CudaBlasFloat {
++    /// The FFI atom: the scalar itself, or cudarc's complex type of the same size.
++    type Atom;
++
++    /// # Safety
++    /// `a`, `b` live device pointers with the extents implied by the call.
++    #[allow(clippy::too_many_arguments)]
++    unsafe fn trsm(
++        handle: cudarc::cublas::sys::cublasHandle_t,
++        side: cudarc::cublas::sys::cublasSideMode_t,
++        uplo: cudarc::cublas::sys::cublasFillMode_t,
++        trans: cudarc::cublas::sys::cublasOperation_t,
++        diag: cudarc::cublas::sys::cublasDiagType_t,
++        m: i32,
++        n: i32,
++        alpha: *const Self::Atom,
++        a: *const Self::Atom,
++        lda: i32,
++        b: *mut Self::Atom,
++        ldb: i32,
++    ) -> cudarc::cublas::sys::cublasStatus_t;
++}
++
++macro_rules! impl_cublas_trsm_scalar {
++    ($t:ty, $atom:ty, $trsm:ident) => {
++        impl CublasTrsmScalar for $t {
++            type Atom = $atom;
++
++            #[allow(clippy::too_many_arguments)]
++            unsafe fn trsm(
++                handle: cudarc::cublas::sys::cublasHandle_t,
++                side: cudarc::cublas::sys::cublasSideMode_t,
++                uplo: cudarc::cublas::sys::cublasFillMode_t,
++                trans: cudarc::cublas::sys::cublasOperation_t,
++                diag: cudarc::cublas::sys::cublasDiagType_t,
++                m: i32,
++                n: i32,
++                alpha: *const Self::Atom,
++                a: *const Self::Atom,
++                lda: i32,
++                b: *mut Self::Atom,
++                ldb: i32,
++            ) -> cudarc::cublas::sys::cublasStatus_t {
++                unsafe { cudarc::cublas::sys::$trsm(handle, side, uplo, trans, diag, m, n, alpha, a, lda, b, ldb) }
++            }
++        }
++    };
++}
++
++impl_cublas_trsm_scalar!(f32, f32, cublasStrsm_v2);
++impl_cublas_trsm_scalar!(f64, f64, cublasDtrsm_v2);
++impl_cublas_trsm_scalar!(Complex<f32>, cudarc::cublas::sys::cuFloatComplex, cublasCtrsm_v2);
++impl_cublas_trsm_scalar!(Complex<f64>, cudarc::cublas::sys::cuDoubleComplex, cublasZtrsm_v2);
++
++/// The device-generic twin of `rstsr_blas_traits::flip_trans`.
++pub(crate) fn flip_trans<T, B>(
++    order: FlagOrder,
++    trans: FlagTrans,
++    view: TensorView<'_, T, B, Ix2>,
++    hermi: bool,
++) -> Result<(FlagTrans, TensorCow<'_, T, B, Ix2>)>
++where
++    T: CudaBlasFloat,
++    B: DeviceAPI<T>
++        + DeviceCreationAnyAPI<T>
++        + OpAssignArbitaryAPI<T, Ix2, Ix2>
++        + OpAssignAPI<T, Ix2>
++        + OpConjAPI<T, Ix2, TOut = T>,
++{
++    // row-major
++    if (order == FlagOrder::C && view.c_prefer()) || (order == FlagOrder::F && view.f_prefer()) {
++        // tensor is already in the preferred order
++        Ok((trans, view.into_cow()))
++    } else {
++        // otherwise, flip both the tensor and flag, and allocate new tensor if
++        // necessary
++        match trans {
++            FlagTrans::N => Ok((trans.flip(hermi)?, match hermi {
++                true => view.into_reverse_axes().change_prefer(order).conj().into_cow(),
++                false => view.into_reverse_axes().change_prefer(order),
++            })),
++            FlagTrans::T => Ok((trans.flip(hermi)?, view.into_reverse_axes().change_prefer(order))),
++            FlagTrans::C => Ok((trans.flip(hermi)?, view.into_reverse_axes().change_prefer(order).conj().into_cow())),
++            _ => rstsr_invalid!(trans),
++        }
++    }
++}
++
++/// The builder default of `alpha` (the CPU builder's `T::one()`).
++fn alpha_one<T: num::Num>() -> T {
++    T::one()
++}
++
++/// The CUDA twin of `TRSM_` (see the module doc).
++#[derive(Builder)]
++#[builder(pattern = "owned", no_std, build_fn(error = "Error"))]
++#[allow(non_camel_case_types)] // the CPU builder's name, kept for the translation
++pub struct TRSM_<'a, 'b, T>
++where
++    T: CudaBlasFloat,
++{
++    pub a: TensorView<'a, T, DeviceCuda, Ix2>,
++    #[builder(setter(into))]
++    pub b: TensorReference<'b, T, DeviceCuda, Ix2>,
++    #[builder(setter(into), default = "alpha_one::<T>()")]
++    pub alpha: T,
++    #[builder(setter(into), default = "Left")]
++    pub side: FlagSide,
++    #[builder(setter(into), default = "None")]
++    pub uplo: Option<FlagUpLo>,
++    #[builder(setter(into), default = "NoTrans")]
++    pub transa: FlagTrans,
++    #[builder(setter(into), default = "NonUnit")]
++    pub diag: FlagDiag,
++    #[builder(setter(into, strip_option), default = "None")]
++    pub order: Option<FlagOrder>,
++}
++
++impl<'b, T> TRSM_<'_, 'b, T>
++where
++    T: CublasTrsmScalar,
++{
++    pub fn run(self) -> Result<TensorMutable2<'b, T, DeviceCuda>> {
++        let Self { a, b, alpha, side, uplo, transa, diag, order } = self;
++        let uplo = uplo.unwrap_or_else(|| match a.device().default_order() {
++            RowMajor => Lower,
++            ColMajor => Upper,
++        });
++        // empty B: skip operand transposition and use the guard in internal_run
++        let [m, n] = *b.shape();
++        if m == 0 || n == 0 {
++            let obj = TRSM_ { a, b, alpha, side, uplo: Some(uplo), transa, diag, order: Some(ColMajor) };
++            return obj.internal_run();
++        }
++        // determine preferred layout
++        let order_b = (b.c_prefer(), b.f_prefer());
++        let order = order.map(|order| match order {
++            ColMajor => (true, false),
++            RowMajor => (false, true),
++        });
++        let default_order = b.device().default_order();
++        let order = get_output_order(&[order, Some(order_b)], &[], default_order);
++        if order == ColMajor {
++            let (transa_new, a_cow) = flip_trans(ColMajor, transa, a, false)?;
++            let uplo = if transa_new != transa { uplo.flip() } else { uplo };
++            let obj = TRSM_ {
++                a: a_cow.view(),
++                b,
++                alpha,
++                side,
++                uplo: Some(uplo),
++                transa: transa_new,
++                diag,
++                order: Some(ColMajor),
++            };
++            obj.internal_run()
++        } else {
++            let (transa_new, a_cow) = flip_trans(RowMajor, transa, a, false)?;
++            let uplo = if transa_new != transa { uplo.flip() } else { uplo };
++            let obj = TRSM_ {
++                a: a_cow.t(),
++                b: b.into_reverse_axes(),
++                alpha,
++                side: side.flip(),
++                uplo: Some(uplo.flip()),
++                transa: transa_new,
++                diag,
++                order: Some(ColMajor),
++            };
++            Ok(obj.internal_run()?.into_reverse_axes())
++        }
++    }
++
++    pub fn internal_run(self) -> Result<TensorMutable2<'b, T, DeviceCuda>> {
++        let Self { a, b, alpha, side, uplo, transa, diag, order } = self;
++        // this function only accepts column major
++        rstsr_assert_eq!(order, Some(ColMajor), RuntimeError)?;
++        // device check
++        rstsr_assert!(a.device().same_device(b.device()), DeviceMismatch)?;
++        rstsr_assert!(uplo.is_some(), InvalidValue, "uplo in internal_run should not be None")?;
++        let uplo = uplo.unwrap();
++        // initialize intent(hide)
++        let [m, n] = *b.shape();
++        // perform check
++        match side {
++            Left => rstsr_assert_eq!(a.shape(), &[m, m], InvalidLayout)?,
++            Right => rstsr_assert_eq!(a.shape(), &[n, n], InvalidLayout)?,
++        };
++        // empty B: nothing to solve (same `Mut` result variant as the main path)
++        if m == 0 || n == 0 {
++            return overwritable_convert_with_order(b, ColMajor).map(|b| b.clone_to_mut());
++        }
++        rstsr_assert!(a.f_prefer(), RuntimeError)?;
++        let lda = a.testify_ld(ColMajor, "A")?;
++        // prepare output
++        let mut b = overwritable_convert_with_order(b, ColMajor)?;
++        // perform blas
++        let ptr_a = a.as_ptr();
++        let mut b_view = b.view_mut();
++        let ldb = b_view.testify_ld(ColMajor, "B")?;
++        let ptr_b = b_view.as_mut_ptr();
++        let device = a.device();
++        let blas: Arc<CublasHandle> = device
++            .stream()
++            .cublas()
++            .cloned()
++            .ok_or_else(|| rstsr_error!(UnImplemented, "cublas: cuBLAS is not available on this device"))?;
++        let m_i32 = crate::linalg::util::check_i32("m", m)?;
++        let n_i32 = crate::linalg::util::check_i32("n", n)?;
++        let lda_i32 = crate::linalg::util::check_i32("lda", lda)?;
++        let ldb_i32 = crate::linalg::util::check_i32("ldb", ldb)?;
++        let side_sys = match side {
++            Left => cudarc::cublas::sys::cublasSideMode_t::CUBLAS_SIDE_LEFT,
++            Right => cudarc::cublas::sys::cublasSideMode_t::CUBLAS_SIDE_RIGHT,
++        };
++        let uplo_sys = match uplo {
++            Lower => cudarc::cublas::sys::cublasFillMode_t::CUBLAS_FILL_MODE_LOWER,
++            Upper => cudarc::cublas::sys::cublasFillMode_t::CUBLAS_FILL_MODE_UPPER,
++        };
++        let trans_sys = match transa {
++            NoTrans => cudarc::cublas::sys::cublasOperation_t::CUBLAS_OP_N,
++            Trans => cudarc::cublas::sys::cublasOperation_t::CUBLAS_OP_T,
++            ConjTrans => cudarc::cublas::sys::cublasOperation_t::CUBLAS_OP_C,
++            _ => rstsr_invalid!(transa)?,
++        };
++        let diag_sys = match diag {
++            NonUnit => cudarc::cublas::sys::cublasDiagType_t::CUBLAS_DIAG_NON_UNIT,
++            Unit => cudarc::cublas::sys::cublasDiagType_t::CUBLAS_DIAG_UNIT,
++        };
++        let ptr_a = ptr_a as *const T::Atom;
++        let ptr_b = ptr_b as *mut T::Atom;
++        // SAFETY: pointers and extents as checked above; the handle lock and
++        // the pedantic math mode are taken by `with_math_mode` (D26)
++        let status = with_math_mode(&blas, Some(MathMode::Pedantic), |h| unsafe {
++            T::trsm(
++                h,
++                side_sys,
++                uplo_sys,
++                trans_sys,
++                diag_sys,
++                m_i32,
++                n_i32,
++                &alpha as *const T as *const T::Atom,
++                ptr_a,
++                lda_i32,
++                ptr_b,
++                ldb_i32,
++            )
++        })?;
++        crate::cublas_wrap::check("trsm", status)?;
++        drop(b_view);
++        Ok(b.clone_to_mut())
++    }
++}
++
++pub type TRSM<'a, 'b, T> = TRSM_Builder<'a, 'b, T>;
++pub type STRSM<'a, 'b> = TRSM<'a, 'b, f32>;
++pub type DTRSM<'a, 'b> = TRSM<'a, 'b, f64>;
++pub type CTRSM<'a, 'b> = TRSM<'a, 'b, Complex<f32>>;
++pub type ZTRSM<'a, 'b> = TRSM<'a, 'b, Complex<f64>>;
+diff --git a/crates-device/rstsr-cuda/src/linalg/util.rs b/crates-device/rstsr-cuda/src/linalg/util.rs
+new file mode 100644
+index 0000000..b577f0f
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/util.rs
+@@ -0,0 +1,26 @@
++//! Shared mechanical helpers of the linalg builders: the integer refusals
++//! and the NaN fill pattern.
++
++use crate::dtype::CudaDType;
++use rstsr_core::prelude_dev::*;
++
++/// Dimensions and leading dimensions are refused past `i32::MAX`, never
++/// clamped (the CPU builders' rule, made explicit for the FFI boundary).
++pub(crate) fn check_i32(name: &'static str, v: usize) -> Result<i32> {
++    i32::try_from(v)
++        .map_err(|_| rstsr_error!(InvalidValue, "cuda linalg: {name} = {v} exceeds i32::MAX (refused, not clamped)"))
++}
++
++/// The NaN fill pattern of a dtype as two `u64` words (kernel arguments;
++/// complex pairs carry two NaNs; half precision carries the canonical f16
++/// quiet NaN, zero-extended — wave-1 entries do not run it, the pattern is
++/// kept total for the kernel template).
++pub(crate) fn nan_words<T: CudaDType>() -> (u64, u64) {
++    match core::mem::size_of::<T>() {
++        4 => (f32::NAN.to_bits() as u64, 0),
++        8 => (f64::NAN.to_bits(), 0),
++        16 => (f64::NAN.to_bits(), f64::NAN.to_bits()),
++        2 => (0x7E00u64, 0),
++        _ => (f64::NAN.to_bits(), f64::NAN.to_bits()),
++    }
++}
+diff --git a/crates-device/rstsr-cuda/src/prelude_dev.rs b/crates-device/rstsr-cuda/src/prelude_dev.rs
+index f8341cc..c2f674c 100644
+--- a/crates-device/rstsr-cuda/src/prelude_dev.rs
++++ b/crates-device/rstsr-cuda/src/prelude_dev.rs
+@@ -7,6 +7,7 @@ pub use crate::buffer::CudaBuffer;
+ #[cfg(cutensor_bindings)]
+ pub use crate::cutensor_wrap;
+ pub use crate::device::DeviceCuda;
++pub use crate::dtype::CudaBlasFloat;
+ #[cfg(cutensor_bindings)]
+ pub use crate::einsum::{CutensorCompute32F, CutensorCompute64F, CutensorComputeMode};
+ pub use crate::event::CudaEvent;
+diff --git a/crates-device/rstsr-cuda/src/stream.rs b/crates-device/rstsr-cuda/src/stream.rs
+index 08706e8..e12e18c 100644
+--- a/crates-device/rstsr-cuda/src/stream.rs
++++ b/crates-device/rstsr-cuda/src/stream.rs
+@@ -5,6 +5,7 @@ use crate::cublas_wrap::CublasHandle;
+ use crate::cusolver_wrap::handle::CusolverHandle;
+ use crate::device::DeviceCuda;
+ use crate::error::{map_driver_error, map_driver_result};
++use crate::linalg::poison::PoisonSlot;
+ use crate::prelude_dev::*;
+ use cudarc::cublas::CudaBlas;
+ use cudarc::driver::CudaContext;
+@@ -32,6 +33,10 @@ pub struct CudaStreamObj {
+     /// reasoning as the cuBLAS slot: probing dlopens `libcusolver`, which either
+     /// works once or never).
+     cusolver_slot: OnceLock<Option<Arc<CusolverHandle>>>,
++    /// The linalg poison record of this stream (4 x i32, zeroed at first
++    /// use); the fused poison kernel marks it, `poisoned()` reads and
++    /// clears it.
++    linalg_poison_slot: OnceLock<Option<Arc<PoisonSlot>>>,
+     /// The cuTENSOR workspace of this stream (lazy, sized by
+     /// `CudaRuntimeFlags::cutensor_workspace_bytes`).
+     #[cfg(cutensor_bindings)]
+@@ -53,6 +58,7 @@ impl CudaStreamObj {
+             cublas_slot: OnceLock::new(),
+             cublaslt_workspace_slot: OnceLock::new(),
+             cusolver_slot: OnceLock::new(),
++            linalg_poison_slot: OnceLock::new(),
+             #[cfg(cutensor_bindings)]
+             cutensor_workspace_slot: OnceLock::new(),
+         })
+@@ -72,6 +78,7 @@ impl CudaStreamObj {
+             cublas_slot: OnceLock::new(),
+             cublaslt_workspace_slot: OnceLock::new(),
+             cusolver_slot: OnceLock::new(),
++            linalg_poison_slot: OnceLock::new(),
+             #[cfg(cutensor_bindings)]
+             cutensor_workspace_slot: OnceLock::new(),
+         }
+@@ -103,6 +110,12 @@ impl CudaStreamObj {
+     /// library, so the creation is wrapped in `catch_unwind` and a `None` is cached. The handle is
+     /// documented thread-safe, so — unlike cuBLAS — no lock accompanies it; the stream object
+     /// serializes its users.
++    /// The linalg poison record of this stream, or `None` when its
++    /// allocation failed (cached, like the other slots).
++    pub(crate) fn linalg_poison(self: &Arc<Self>) -> Option<&Arc<PoisonSlot>> {
++        self.linalg_poison_slot.get_or_init(|| PoisonSlot::new_f(self).ok().map(Arc::new)).as_ref()
++    }
++
+     pub fn cusolver(&self) -> Option<&Arc<CusolverHandle>> {
+         self.cusolver_slot
+             .get_or_init(|| {
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/main.rs b/crates-device/rstsr-cuda/tests/entry_develop/main.rs
+index 1b2aeb4..9dba2f7 100644
+--- a/crates-device/rstsr-cuda/tests/entry_develop/main.rs
++++ b/crates-device/rstsr-cuda/tests/entry_develop/main.rs
+@@ -8,6 +8,7 @@ mod test_cutensor_wrap;
+ mod test_device_basic;
+ mod test_einsum;
+ mod test_kernels;
++mod test_linalg_builders;
+ mod test_matmul_forms;
+ mod test_matmul_modes;
+ mod test_matmul_naive;
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_builders.rs b/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_builders.rs
+new file mode 100644
+index 0000000..c801d5f
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_builders.rs
+@@ -0,0 +1,411 @@
++//! The `POTRF_`/`TRSM_` builder twins on hardware, validated by construction
++//! (the LAPACK test-suite model): the factor must reproduce `A` in the
++//! factored triangle, the solve must recover a chosen `X` from `B = op(A)·X`.
++//! Both storage orders, both triangles/sides, and the info contract (NaN
++//! poison by default, an error under `linalg_check_info`).
++
++use num::{Complex, One, Zero};
++use rstsr::prelude::*;
++use rstsr_cuda::dtype::CudaDType;
++use rstsr_cuda::linalg::{poisoned_f, potrf::POTRF, trsm::TRSM, trsm::ZTRSM, LinalgPoison, LinalgRoutine};
++use rstsr_cuda::prelude_dev::*;
++use rstsr_cuda::registry::is_available;
++
++/// Row-major host values of a tensor (the house D2H gather): position
++/// `i * ncol + j` is the logical element `(i, j)`.
++fn host_nd<'a, T, Tr, B, D>(t: &TensorAny<Tr, T, B, D>) -> Vec<T>
++where
++    T: Clone + Send + Sync + 'static,
++    Tr: DataAPI<Data = <B as DeviceRawAPI<T>>::Raw> + DataIntoCowAPI<'a>,
++    D: DimAPI,
++    B: DeviceAPI<T> + DeviceToCpuAPI<T> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D>,
++{
++    let contig = t.to_contig(RowMajor);
++    DeviceToCpuAPI::<T>::to_cpu_vec(contig.storage()).rstsr_unwrap()
++}
++
++/// A logical matrix (nested rows) uploaded in the asked storage order.
++fn upload<T: CudaDType>(logical: &[Vec<T>], order: FlagOrder, dev: &DeviceCuda) -> Tensor<T, DeviceCuda, Ix2> {
++    let (rows, cols) = (logical.len(), logical[0].len());
++    let layout = match order {
++        RowMajor => [rows, cols].c(),
++        ColMajor => [rows, cols].f(),
++    };
++    let data: Vec<T> = (0..rows * cols)
++        .map(|p| match order {
++            RowMajor => logical[p / cols][p % cols],
++            ColMajor => logical[p % rows][p / rows],
++        })
++        .collect();
++    rt::asarray((data, layout, dev)).into_dim::<Ix2>()
++}
++
++/// An SPD matrix on the device in the asked order: `A = Mᵀ·M + n·I`.
++fn spd_f64(dev: &DeviceCuda, n: usize, order: FlagOrder) -> Tensor<f64, DeviceCuda, Ix2> {
++    let m: Vec<f64> = (0..n * n).map(|i| ((i * 7 + 3) % 11) as f64 / 11.0 - 0.5).collect();
++    let m = rt::asarray((m, [n, n].c(), dev)).into_dim::<Ix2>();
++    let eye: Vec<f64> = (0..n * n).map(|i| if i / n == i % n { 1.0 } else { 0.0 }).collect();
++    let eye = upload(&eye.chunks(n).map(|r| r.to_vec()).collect::<Vec<_>>(), order, dev);
++    let a = rt::matmul(m.view().into_reverse_axes(), m.view()) + eye * (n as f64);
++    a.to_contig(order).into_owned().into_dim::<Ix2>()
++}
++
++/// An indefinite matrix `diag(1, …, 1, -1)`: the leading minor of order `n`
++/// is negative, so `potrf` fails with `info = n`.
++fn indefinite_f64(dev: &DeviceCuda, n: usize) -> Tensor<f64, DeviceCuda, Ix2> {
++    let d: Vec<Vec<f64>> = (0..n)
++        .map(|i| {
++            (0..n)
++                .map(|j| {
++                    if i != j {
++                        0.0
++                    } else if i + 1 < n {
++                        1.0
++                    } else {
++                        -1.0
++                    }
++                })
++                .collect()
++        })
++        .collect();
++    upload(&d, RowMajor, dev)
++}
++
++#[test]
++fn potrf_reconstructs_both_orders_and_triangles() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let dev = DeviceCuda::default();
++    let n = 12;
++    for order in [RowMajor, ColMajor] {
++        for uplo in [Lower, Upper] {
++            let a = spd_f64(&dev, n, order);
++            let a_host = host_nd(&a);
++            // immutable input: factored from a copy
++            let f = POTRF::default().a(a.view()).uplo(uplo).build().unwrap().run().unwrap();
++            let f_host = host_nd(&f.view());
++            // reconstruction in the factored triangle only (the other is garbage)
++            let mut max_err = 0.0f64;
++            for i in 0..n {
++                for j in 0..n {
++                    let v = match (uplo, i >= j) {
++                        (Lower, true) => (0..=j).map(|k| f_host[i * n + k] * f_host[j * n + k]).sum::<f64>(),
++                        (Upper, false) => (0..=i).map(|k| f_host[k * n + i] * f_host[k * n + j]).sum::<f64>(),
++                        _ => continue,
++                    };
++                    max_err = max_err.max((v - a_host[i * n + j]).abs());
++                }
++            }
++            assert!(max_err < 1e-10, "potrf {order:?} {uplo:?}: reconstruction error {max_err}");
++        }
++    }
++}
++
++#[test]
++fn trsm_solves_both_orders_and_sides() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let dev = DeviceCuda::default();
++    let n = 10;
++    let k = 4;
++    // construction oracle: a lower, well-conditioned A and a chosen X
++    let a = |i: usize, j: usize| {
++        if i < j {
++            0.0
++        } else if i == j {
++            3.0
++        } else {
++            ((i * 5 + j * 3) % 7) as f64 / 20.0
++        }
++    };
++    let x = |i: usize, j: usize| 1.0 + ((i * 3 + j) % 5) as f64 / 2.0;
++    let a_mat: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| a(i, j)).collect()).collect();
++    for order_a in [RowMajor, ColMajor] {
++        for order_b in [RowMajor, ColMajor] {
++            for trans in [NoTrans, Trans] {
++                for side in [Left, Right] {
++                    let (rows_b, cols_b) = match side {
++                        Left => (n, k),
++                        Right => (k, n),
++                    };
++                    // B = op(A) · X (left) or X · op(A) (right)
++                    let b_mat: Vec<Vec<f64>> = (0..rows_b)
++                        .map(|i| {
++                            (0..cols_b)
++                                .map(|j| match (side, trans) {
++                                    (Left, NoTrans) => (0..n).map(|p| a(i, p) * x(p, j)).sum(),
++                                    (Left, Trans) => (0..n).map(|p| a(p, i) * x(p, j)).sum(),
++                                    (Right, NoTrans) => (0..n).map(|p| x(i, p) * a(p, j)).sum(),
++                                    (Right, Trans) => (0..n).map(|p| x(i, p) * a(j, p)).sum(),
++                                    _ => unreachable!(),
++                                })
++                                .collect()
++                        })
++                        .collect();
++                    let a_dev = upload(&a_mat, order_a, &dev);
++                    let b_dev = upload(&b_mat, order_b, &dev);
++                    let x_got = TRSM::default()
++                        .a(a_dev.view())
++                        .b(b_dev.view())
++                        .transa(trans)
++                        .side(side)
++                        .uplo(Lower)
++                        .build()
++                        .unwrap()
++                        .run()
++                        .unwrap();
++                    let x_host = host_nd(&x_got.view());
++                    let mut max_err = 0.0f64;
++                    for i in 0..rows_b {
++                        for j in 0..cols_b {
++                            max_err = max_err.max((x_host[i * cols_b + j] - x(i, j)).abs());
++                        }
++                    }
++                    assert!(max_err < 1e-10, "trsm a={order_a:?} b={order_b:?} {trans:?} {side:?}: residual {max_err}");
++                }
++            }
++        }
++    }
++}
++
++#[test]
++fn trsm_conj_trans_complex_both_orders() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let dev = DeviceCuda::default();
++    let n = 8;
++    let k = 3;
++    let c = |re: f64, im: f64| Complex::new(re, im);
++    // construction oracle: B = Aᴴ · X with a lower complex A
++    let a = |i: usize, j: usize| {
++        if i < j {
++            Complex::zero()
++        } else if i == j {
++            c(3.0, 0.0)
++        } else {
++            c(((i * 5 + j * 3) % 7) as f64 / 20.0, ((i * 3 + j) % 5) as f64 / 25.0)
++        }
++    };
++    let x = |i: usize, j: usize| c(1.0 + ((i * 3 + j) % 5) as f64 / 2.0, ((i + j) % 3) as f64 / 3.0);
++    let a_mat: Vec<Vec<Complex<f64>>> = (0..n).map(|i| (0..n).map(|j| a(i, j)).collect()).collect();
++    let b_mat: Vec<Vec<Complex<f64>>> =
++        (0..n).map(|i| (0..k).map(|j| (0..n).map(|p| a(p, i).conj() * x(p, j)).sum()).collect()).collect();
++    for order_a in [RowMajor, ColMajor] {
++        for order_b in [RowMajor, ColMajor] {
++            let a_dev = upload(&a_mat, order_a, &dev);
++            let b_dev = upload(&b_mat, order_b, &dev);
++            let x_got = ZTRSM::default()
++                .a(a_dev.view())
++                .b(b_dev.view())
++                .transa(ConjTrans)
++                .uplo(Lower)
++                .build()
++                .unwrap()
++                .run()
++                .unwrap();
++            let x_host = host_nd(&x_got.view());
++            let mut max_err = 0.0f64;
++            for i in 0..n {
++                for j in 0..k {
++                    max_err = max_err.max((x_host[i * k + j] - x(i, j)).norm());
++                }
++            }
++            assert!(max_err < 1e-10, "trsm ConjTrans a={order_a:?} b={order_b:?}: residual {max_err}");
++        }
++    }
++}
++
++#[test]
++fn potrf_info_contract_poison_then_check() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let dev = DeviceCuda::default();
++    let n = 6;
++    assert!(poisoned_f(&dev).unwrap().is_none(), "a clean stream reports no failure");
++    // default policy: no sync; the failed slice is NaN-poisoned, the failure recorded
++    let a = indefinite_f64(&dev, n);
++    let f = POTRF::default().a(a.view()).uplo(Lower).build().unwrap().run().unwrap();
++    assert!(host_nd(&f.view()).iter().all(|v| v.is_nan()), "the failed slice must be NaN-poisoned");
++    let poison: LinalgPoison = poisoned_f(&dev).unwrap().expect("the failure must be recorded");
++    assert_eq!((poison.routine, poison.slice), (LinalgRoutine::Potrf, 0));
++    assert!(poison.info > 0, "a non-PD leading minor reports info > 0, got {}", poison.info);
++    assert!(poisoned_f(&dev).unwrap().is_none(), "the query clears the record");
++    // check-info policy: the same failure is raised instead
++    let mut flags = dev.flags();
++    flags.linalg_check_info = true;
++    let dev_ci = dev.clone().with_flags(flags);
++    let a = indefinite_f64(&dev_ci, n);
++    let err =
++        POTRF::default().a(a.view()).uplo(Lower).build().unwrap().run().err().expect("the failure must be raised");
++    assert!(matches!(err.inner, RSTSRError::InvalidValue(_)), "expected InvalidValue: {err:?}");
++    let a = spd_f64(&dev_ci, 8, RowMajor);
++    POTRF::default().a(a.view()).uplo(Lower).build().unwrap().run().unwrap();
++    assert!(poisoned_f(&dev_ci).unwrap().is_none(), "the check-info path leaves the slot clean");
++}
++
++#[test]
++fn potrf_f32_and_complex() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let dev = DeviceCuda::default();
++    let n = 8;
++    // f32
++    let m: Vec<f32> = (0..n * n).map(|i| ((i * 7 + 3) % 11) as f32 / 11.0 - 0.5).collect();
++    let m = rt::asarray((m, [n, n].c(), &dev)).into_dim::<Ix2>();
++    let eye: Vec<Vec<f32>> = (0..n).map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect();
++    let eye = upload(&eye, RowMajor, &dev);
++    let a = rt::matmul(m.view().into_reverse_axes(), m.view()) + eye * (n as f32);
++    let f = POTRF::default().a(a.view()).uplo(Lower).build().unwrap().run().unwrap();
++    let (f_host, a_host) = (host_nd(&f.view()), host_nd(&a));
++    let mut max_err = 0.0f32;
++    for i in 0..n {
++        for j in 0..=i {
++            let v = (0..=j).map(|k| f_host[i * n + k] * f_host[j * n + k]).sum::<f32>();
++            max_err = max_err.max((v - a_host[i * n + j]).abs());
++        }
++    }
++    assert!(max_err < 1e-4, "potrf f32: {max_err}");
++    // c64 (Hermitian): A = Mᴴ·M + n·I with a complex M
++    let mc: Vec<Complex<f64>> =
++        (0..n * n).map(|i| Complex::new(((i * 7) % 11) as f64 / 11.0 - 0.5, ((i * 3) % 7) as f64 / 7.0)).collect();
++    let mc = rt::asarray((mc, [n, n].c(), &dev)).into_dim::<Ix2>();
++    let ac = rt::matmul(mc.view().into_reverse_axes().conj(), mc.view());
++    let eye: Vec<Vec<Complex<f64>>> =
++        (0..n).map(|i| (0..n).map(|j| if i == j { Complex::one() } else { Complex::zero() }).collect()).collect();
++    let eye = upload(&eye, RowMajor, &dev);
++    let ac = ac + eye * Complex::from(n as f64);
++    let fc = POTRF::default().a(ac.view()).uplo(Lower).build().unwrap().run().unwrap();
++    let (fc_host, ac_host) = (host_nd(&fc.view()), host_nd(&ac));
++    let mut max_err = 0.0f64;
++    for i in 0..n {
++        for j in 0..=i {
++            // (L · Lᴴ)_ij = sum_k L_ik conj(L_jk)
++            let v = (0..=j).map(|k| fc_host[i * n + k] * fc_host[j * n + k].conj()).sum::<Complex<f64>>();
++            max_err = max_err.max((v - ac_host[i * n + j]).norm());
++        }
++    }
++    assert!(max_err < 1e-10, "potrf c64: {max_err}");
++}
++
++/// A mutable input takes the CPU's write-back path: in place when already in
++/// the branch order, otherwise through a work buffer copied back.
++#[test]
++fn builders_write_back_mutable_inputs() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let dev = DeviceCuda::default();
++    let n = 10;
++    let k = 4;
++    let a = |i: usize, j: usize| {
++        if i < j {
++            0.0
++        } else if i == j {
++            3.0
++        } else {
++            ((i * 5 + j * 3) % 7) as f64 / 20.0
++        }
++    };
++    let x = |i: usize, j: usize| 1.0 + ((i * 3 + j) % 5) as f64 / 2.0;
++    let a_mat: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| a(i, j)).collect()).collect();
++    let b_mat: Vec<Vec<f64>> =
++        (0..n).map(|i| (0..k).map(|j| (0..n).map(|p| a(i, p) * x(p, j)).sum()).collect()).collect();
++    for order in [RowMajor, ColMajor] {
++        let mut af = spd_f64(&dev, n, order);
++        let a_host = host_nd(&af);
++        POTRF::default().a(af.view_mut()).uplo(Lower).build().unwrap().run().unwrap();
++        let f_host = host_nd(&af.view());
++        let mut max_err = 0.0f64;
++        for i in 0..n {
++            for j in 0..=i {
++                let v = (0..=j).map(|q| f_host[i * n + q] * f_host[j * n + q]).sum::<f64>();
++                max_err = max_err.max((v - a_host[i * n + j]).abs());
++            }
++        }
++        assert!(max_err < 1e-10, "potrf into a mutable {order:?} input: {max_err}");
++
++        let a_dev = upload(&a_mat, order, &dev);
++        let mut b = upload(&b_mat, order, &dev);
++        TRSM::default().a(a_dev.view()).b(b.view_mut()).uplo(Lower).build().unwrap().run().unwrap();
++        let x_host = host_nd(&b.view());
++        let mut max_err = 0.0f64;
++        for i in 0..n {
++            for j in 0..k {
++                max_err = max_err.max((x_host[i * k + j] - x(i, j)).abs());
++            }
++        }
++        assert!(max_err < 1e-10, "trsm into a mutable {order:?} b: {max_err}");
++    }
++}
++
++/// The allocation witness (D27): a result owns what the CPU's result owns —
++/// nothing for a zero-copy cell (0), one buffer for a clone cell (1). The
++/// counter is the live-buffer count, so results are read alive; the per-call
++/// driver workspace and info slot do not survive `run` and are outside the
++/// claim. The counter is process-global: run with `--test-threads=1`.
++#[cfg(feature = "alloc_trace")]
++#[test]
++fn builders_own_what_the_cpu_result_owns() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let live = rstsr_cuda::buffer::alloc_trace_delta;
++    let dev = DeviceCuda::default();
++    let n = 10;
++    let k = 4;
++    let a = |i: usize, j: usize| {
++        if i < j {
++            0.0
++        } else if i == j {
++            3.0
++        } else {
++            ((i * 5 + j * 3) % 7) as f64 / 20.0
++        }
++    };
++    let x = |i: usize, j: usize| 1.0 + ((i * 3 + j) % 5) as f64 / 2.0;
++    let a_mat: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| a(i, j)).collect()).collect();
++    let b_mat: Vec<Vec<f64>> =
++        (0..n).map(|i| (0..k).map(|j| (0..n).map(|p| a(i, p) * x(p, j)).sum()).collect()).collect();
++    let a_dev = upload(&a_mat, ColMajor, &dev);
++    // trsm: the result borrows a mutable b in the branch order, owns one copy otherwise
++    {
++        let mut b_dev = upload(&b_mat, ColMajor, &dev);
++        let before = live();
++        let _x = TRSM::default().a(a_dev.view()).b(b_dev.view_mut()).uplo(Lower).build().unwrap().run().unwrap();
++        assert_eq!(live() - before, 0, "trsm, mutable col-major b: zero copy");
++    }
++    {
++        let b_dev = upload(&b_mat, ColMajor, &dev);
++        let before = live();
++        let _x = TRSM::default().a(a_dev.view()).b(b_dev.view()).uplo(Lower).build().unwrap().run().unwrap();
++        assert_eq!(live() - before, 1, "trsm, immutable b: one copy");
++    }
++    // warm-up: the first poison-mode call creates the stream's poison slot
++    // (one per stream, it lives with the stream — outside the per-call claim)
++    drop(POTRF::default().a(spd_f64(&dev, n, ColMajor).view()).uplo(Lower).build().unwrap().run().unwrap());
++    // potrf: the same two cells
++    {
++        let mut af = spd_f64(&dev, n, ColMajor);
++        let before = live();
++        let _f = POTRF::default().a(af.view_mut()).uplo(Lower).build().unwrap().run().unwrap();
++        assert_eq!(live() - before, 0, "potrf, mutable col-major a: zero copy");
++    }
++    {
++        let a_im = spd_f64(&dev, n, ColMajor);
++        let before = live();
++        let _f = POTRF::default().a(a_im.view()).uplo(Lower).build().unwrap().run().unwrap();
++        assert_eq!(live() - before, 1, "potrf, immutable a: one copy");
++    }
++}
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/test_tri.rs b/crates-device/rstsr-cuda/tests/entry_develop/test_tri.rs
+index 1e60736..39de7e7 100644
+--- a/crates-device/rstsr-cuda/tests/entry_develop/test_tri.rs
++++ b/crates-device/rstsr-cuda/tests/entry_develop/test_tri.rs
+@@ -46,7 +46,7 @@ fn tri_matches_cpu_f64() {
+                 let ac = rt::asarray((data.clone(), order_layout([5, 6], order), &cpu)).into_dim::<Ix2>();
+                 let want = {
+                     let r = if lower { rt::tril((&ac, k)) } else { rt::triu((&ac, k)) };
+-                    r.to_contig(RowMajor).raw().as_slice().to_vec()
++                    r.to_contig(RowMajor).raw().to_vec()
+                 };
+                 assert_eq!(host_nd(&got), want, "{order:?} k={k} lower={lower} full");
+ 
+@@ -62,7 +62,7 @@ fn tri_matches_cpu_f64() {
+                 let vsc = apc.i((slice!(None, None, 2), slice!(None, None, 2)));
+                 let want = {
+                     let r = if lower { rt::tril((&vsc, k)) } else { rt::triu((&vsc, k)) };
+-                    r.to_contig(RowMajor).raw().as_slice().to_vec()
++                    r.to_contig(RowMajor).raw().to_vec()
+                 };
+                 assert_eq!(host_nd(&got), want, "{order:?} k={k} lower={lower} strided");
+ 
+@@ -72,7 +72,7 @@ fn tri_matches_cpu_f64() {
+                 let vrc = ac.view().into_reverse_axes();
+                 let want = {
+                     let r = if lower { rt::tril((&vrc, k)) } else { rt::triu((&vrc, k)) };
+-                    r.to_contig(RowMajor).raw().as_slice().to_vec()
++                    r.to_contig(RowMajor).raw().to_vec()
+                 };
+                 assert_eq!(host_nd(&got), want, "{order:?} k={k} lower={lower} reversed");
+             }
+@@ -98,7 +98,7 @@ fn tri_matches_cpu_c64_and_stack() {
+             let ac = rt::asarray((data.clone(), [5, 5].c(), &cpu)).into_dim::<Ix2>();
+             let want = {
+                 let r = if lower { rt::tril((&ac, k)) } else { rt::triu((&ac, k)) };
+-                r.to_contig(RowMajor).raw().as_slice().to_vec()
++                r.to_contig(RowMajor).raw().to_vec()
+             };
+             assert_eq!(host_nd(&got), want, "c64 k={k} lower={lower}");
+         }
+@@ -113,7 +113,7 @@ fn tri_matches_cpu_c64_and_stack() {
+             let ac = rt::asarray((data.clone(), [2, 3, 3].c(), &cpu)).into_dim::<Ix3>();
+             let want = {
+                 let r = if lower { rt::tril((&ac, k)) } else { rt::triu((&ac, k)) };
+-                r.to_contig(RowMajor).raw().as_slice().to_vec()
++                r.to_contig(RowMajor).raw().to_vec()
+             };
+             assert_eq!(host_nd(&got), want, "stack k={k} lower={lower}");
+         }

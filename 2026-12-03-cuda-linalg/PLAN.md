@@ -40,8 +40,8 @@ the CUDA work.
 | 0 | probes P1, P4, P8 under `probes/` | cudarc `cusolver` links on 13.2; what `potrf` leaves on non-PD input; whether `Xpotrf` engages f64 emulation | S | results reviewed before phase 2 |
 | 1 | helper relocation + bound-free drop (core, blas-traits, linalg-traits) | `overwritable_convert`/`solve_stack` callable from any device; every CPU consumer compiles; 403/403 OpenBLAS linalg entries | S–M | **PR 1** |
 | 2 | `cublas_wrap/` (refactor) + `cusolver_wrap/` (new) | matmul behaviour-neutral (tests + bench spot check); handles per stream; math-mode round trip | M | **done 2026-12-04** (one combined commit `rstsr-cuda: add the cublas_wrap and cusolver_wrap machine layers`, awaiting approval; patches/0004) |
-| 3 | linalg infrastructure: `linalg/{args,pack,info}.rs`, `kernels/tri.rs`, poison kernel, flag bit | the derivation table unit-tested cell by cell; allocation counter witness | M | **3a done 2026-12-04** (`kernels/tri.rs` + `DeviceCreationTriAPI` + hardware tests, patches/0005); 3b (`args`/`pack`/`info`/`poison`/flag) next |
-| 4 | drivers `trsm`, `potrf` | driver-level layout matrix; pinned math mode; i32 refusal | M | — |
+| 3 | linalg infrastructure: `linalg/{args,pack,info}.rs`, `kernels/tri.rs`, poison kernel, flag bit | the derivation table unit-tested cell by cell; allocation counter witness | M | **3a done 2026-12-04** (`kernels/tri.rs` + `DeviceCreationTriAPI` + hardware tests, commit `7898d41`); **3b done 2026-12-04, uncommitted (patches/0006)** — as *builder twins* `linalg/{trsm,potrf}.rs` by the owner's direction (§6.2); the planned `args`/`pack`/`derive_*` items are superseded |
+| 4 | drivers `trsm`, `potrf` | driver-level layout matrix; pinned math mode; i32 refusal | M | **superseded 2026-12-04** — merged into 3b: under the twin design the builders *are* the drivers (§6.2) |
 | 5 | entries `solve_triangular`, `cholesky`, `cho_factor`, `cho_solve`; `poisoned()`; `lib.rs` declarations | SciPy fingerprints; oracles; parity with the CPU devices | M | — |
 | 6 | tests (CUDA-native) + allocation-counter feature | D21 list green on hardware; pure parts green in CI | M | — |
 | 7 | benchmarks (criterion, in this directory) | numbers vs PyTorch/CuPy/CPU in README | S | **PR 2** |
@@ -211,6 +211,12 @@ no clock locking — first after-run was a warm-up outlier):
 
 ## 6. Phase 3 — linalg infrastructure (`rstsr-cuda/src/linalg/`)
 
+> **Superseded in part (owner, 2026-12-04 — §6.2):** the `args.rs`
+> (`derive_*`, `TrsmArgs`/`PotrfArgs`) and `pack.rs` bullets below were
+> not built. The owner's direction: one file per function, a
+> line-for-line translation of the CPU builders. Kept as written for the
+> record.
+
 - `linalg/mod.rs` — import/re-export only; `outer.rs`, `cross.rs` moved
   from `linalg.rs` (`git mv`); `doc.md` with the derivation table and the
   memory accounting (DISCUSSION §3.3 copied here as the crate's own
@@ -289,11 +295,108 @@ an arithmetic slip - per-slice instead of stack bytes). Generic floor
 launch-bound (~6 us). For the wave-1 consumer (other-triangle zeroing
 beside potrf: 0.02 ms vs 4.5-90 ms) the kernel is noise, as designed.
 
-Remaining in phase
-3b: `linalg/{args,pack,info,poison}.rs` + the `linalg_check_info` flag +
-the allocation-counter witness.
+Phase 3b continued in §6.2 — not with `args`/`pack`, by the owner's
+direction of 2026-12-04. (The row-line loop-bounds fix above is in
+`patches/0006`.)
+
+### 6.2 Phase-3b outcome (2026-12-04): the builder twins
+
+**Direction change (owner, 2026-12-04, decisive — verbatim in
+`DECISIONS.md` D34–D38).** The first 3b cut invented `TrsmArgs`/
+`PotrfArgs`, `OpCall/UpLoCall/…` enums, `derive_*` functions and a
+software-oracle test. Rejected: reuse the existing flags; one file per
+function; translate the CPU builders mechanically ("OpenBLAS do not have
+such struct"). `args.rs`, `pack.rs` and the separate driver tier (§7) are
+gone; D15 (the conj-on-`b` rewrite) stays deferred, for literal parity.
+
+**What is in the tree** (`patches/0006`, 20 files, base `7898d41`):
+
+| file | content |
+|---|---|
+| `linalg/trsm.rs` | `TRSM_`, a twin of `blas3/trsm.rs`: same fields, same `run()` / `internal_run()`; `CublasTrsmScalar` (4 dtypes) → `cublas<t>trsm_v2` under `with_math_mode(Pedantic)` (D26); a `flip_trans` twin (same arms); aliases `TRSM/STRSM/DTRSM/CTRSM/ZTRSM` |
+| `linalg/potrf.rs` | `POTRF_`, a twin of `lapack_solve/potrf.rs`: `CusolverPotrfScalar` → `cusolverDn<t>potrf[_bufferSize]`; workspace size cached per (routine, dtype, n, math mode), the buffer per call; aliases |
+| `linalg/info.rs`, `linalg/poison.rs`, `kernels/poison.rs` | D12/D13 as designed: one `i32` per call, the fused NaN-poison-and-mark kernel right after the driver, a per-stream `PoisonSlot` (lazy `OnceLock`), `poisoned_f` (the only sync), the `linalg_check_info` read-back |
+| `linalg/util.rs` | `check_i32` (refused, never clamped), `nan_words` |
+| `dtype.rs`, `prelude_dev.rs` | `CudaBlasFloat`, the `BlasFloat` analogue |
+| `linalg/doc.md` | the twin design: substitution table, layout and memory contracts |
+| `linalg/outer.rs`, `linalg/cross.rs` | the expression impls, moved from `linalg.rs` |
+
+The substitutions, and the only ones: the driver call (blocking →
+enqueued), `map_lapack_info` → the info contract, `BlasFloat` →
+`CudaBlasFloat`, `blas_int` → checked `i32`. The builders are per matrix
+as on the CPU; the stack loop belongs to the entry (phase 5).
+
+**A twin, not a shared builder.** `BlasDriverBaseAPI<T>` pins
+`Raw = Vec<T>` (D1 stands: no narrowing), so `DeviceCuda` cannot
+implement the driver traits; the twin duplicates the builder body only
+and calls the same device-generic helpers (`get_output_order`,
+`overwritable_convert[_with_order]`, `testify_ld`, `change_prefer`).
+
+**Defects found on the way — all in the translation, all by checking
+against the source rather than against my notes of it:**
+
+1. the row arm of `TRSM_::run` had lost the CPU's conditional flip
+   `uplo = if transa_new != transa { uplo.flip() } else { uplo }` (my
+   summary of the CPU code omitted it). Symptom: with a column-major `a`
+   and a row-major `b` the library read the empty triangle — 8 of 16
+   cells wrong, the other 8 right.
+2. the poison bridge passed `routine as i32` (the enum discriminant, 0)
+   where `from_id` decodes `id()` (`Potrf` = 1): the poison record was
+   unreadable. First exercised end to end by the new contract test.
+3. an assert message inverted ("should be None"), and `get_output_order`'s
+   argument sat in `by_first` instead of the CPU's `by_all` (equivalent
+   for one tuple; restored verbatim).
+
+The check that finds these in a minute: a normalized `diff` of the two
+bodies (strip blank lines, comments and leading whitespace; map
+`DeviceCuda` → `B`), for `flip_trans` and each `internal_run`.
+
+**The test oracle was wrong four times before the code was** (a residual
+hand-indexed against row-major data uploaded column-major; a reference
+reading the triangle `trsm` ignores; operator precedence in the
+column-major index). The settled form
+(`tests/entry_develop/test_linalg_builders.rs`) is a **construction
+oracle**: pick a lower, well-conditioned `A` and the solution `X`, form
+`B = op(A)·X` or `X·op(A)` on the host, upload storage-order-aware,
+compare `X`; `potrf` by reconstruction.
+
+| test | covers |
+|---|---|
+| `trsm_solves_both_orders_and_sides` | 2 orders of `a` × 2 of `b` × `trans` × `side` (16 cells), f64 |
+| `trsm_conj_trans_complex_both_orders` | `ConjTrans`, c64, both orders (the materialized `conj(Aᵀ)` arm) |
+| `potrf_reconstructs_both_orders_and_triangles` | `L·Lᵀ` / `Uᵀ·U` in the factored triangle, f64 |
+| `potrf_f32_and_complex` | f32; c64, Hermitian |
+| `potrf_info_contract_poison_then_check` | non-PD → NaN-filled result, `poisoned_f` = (`Potrf`, 0, `info > 0`), the query clears; `linalg_check_info` → `InvalidValue`, slot left clean |
+| `builders_write_back_mutable_inputs` | mutable inputs: in place in the branch order, a work buffer written back otherwise |
+| `builders_own_what_the_cpu_result_owns` (`alloc_trace`) | the result owns 0 buffers for a zero-copy cell, 1 for a clone cell |
+
+The CPU builder on the same oracle (`DeviceOpenBLAS`, a temporary probe,
+deleted): **16/16** — including `side = Right`, which
+`rt::solve_triangular` never reaches on the CPU (it has no `side`
+argument). Suite **170/170** lib + **208/208** `entry_develop`; the
+`alloc_trace` build 7/7; rustfmt clean; clippy clean on `--all-targets`
+and with `--features alloc_trace`.
+
+**Allocation facts (D27).** `CudaBuffer` is cudarc's stream-ordered
+allocation (`cuMemAllocAsync`), so the per-call drop of the workspace,
+the info slot and the poison kernel's scratch is a `cuMemFreeAsync` on
+the same stream: deferred, non-blocking, safe with kernels in flight —
+no sync is hidden in a builder call. The witness is a *live-buffer*
+count: read it with the result alive, after one warm-up call (the first
+poison-mode call on a stream creates its `PoisonSlot`).
+
+**Per-call host cost (new probe, PROBES P9).** One `POTRF` builder call
+on a small matrix costs **≈ 55 µs of host time** (n = 16: 54.7 µs, n = 64:
+56.6 µs; enqueue-only ≈ incl. sync, i.e. host-bound): three
+stream-ordered alloc/free pairs, three launches besides the driver, a
+source hash per poison launch. A phase-5 entry that calls the builder
+per slice inherits this as its per-slice floor. **Open — §13 O2.**
 
 ## 7. Phase 4 — drivers (`linalg/drivers/`)
+
+> **Superseded 2026-12-04 (§6.2):** the drivers are the builder twins
+> `linalg/{trsm,potrf}.rs`; the `TrsmArgs`/`PotrfArgs` parameters and the
+> entry-performed ConjTrans rewrite were not built. Kept for the record.
 
 - `drivers/mod.rs` — `pub(crate) use`, the shared `testify_ld` (from
   `rstsr_linalg_traits::stack`), the i32 guard helper.
@@ -435,9 +538,9 @@ PR 1 `261203/linalg-util-bound-free`, PR 2 `261203/cuda-linalg-w1`.
 | 4 | linalg-traits | `rstsr-linalg-traits: drop Raw = Vec<T> from solve_stack` |
 | 5 | cuda | `rstsr-cuda: split the cuBLAS machine layer into cublas_wrap` |
 | 6 | cuda | `rstsr-cuda: add cusolver_wrap machine layer` |
-| 7 | cuda | `rstsr-cuda: add linalg args, pack and info/poison infrastructure` |
+| 7 | cuda | `rstsr-cuda: add the linalg builders (trsm, potrf), info/poison contract` — *proposed 2026-12-04, awaiting approval; replaces the planned rows 7 + 9 (`args`/`pack`/driver tier not built); the tree = `patches/0006`* |
 | 8 | cuda | `rstsr-cuda: add the tril/triu kernel (DeviceCreationTriAPI)` |
-| 9 | cuda | `rstsr-cuda: add trsm and potrf linalg drivers` |
+| 9 | cuda | ~~`rstsr-cuda: add trsm and potrf linalg drivers`~~ — superseded by row 7 (§6.2) |
 | 10 | cuda | `rstsr-cuda: add solve_triangular, cholesky, cho_factor, cho_solve entries and poisoned()` |
 | 11 | cuda | `rstsr-cuda: add the linalg test suite and the alloc_trace witness` |
 | 12 | cuda | `rstsr-cuda: document the linalg surface and declared gaps` |
@@ -449,6 +552,18 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
 
 - **O1 — settled (D33):** the helpers move into `rstsr-core` (move list in
   §4); no `rstsr-cuda → rstsr-blas-traits` edge.
+- **O2 — open (owner, 2026-12-04):** the builders are per matrix, as on
+  the CPU, so a phase-5 entry calls the builder once per slice, and each
+  call pays ≈ 55 µs of host time (PROBES P9). Options: **(a)** keep the
+  CPU shape and accept the floor — negligible beside a `potrf` of
+  n ≳ 256 (≥ 0.5 ms), dominant for stacks of small matrices; **(b)** a
+  per-stack workspace + info array owned by the *entry*, passed through
+  a CUDA-only builder entry point — departs from "line for line";
+  **(c)** trim the fixed cost inside the builder while keeping the CPU
+  shape (cache the assembled poison-kernel key per dtype; a scalar-offset
+  launch for one matrix instead of the scratch upload) — breakdown of
+  the 55 µs not yet measured. Not decided; the owner's call before
+  phase 5.
 - **R1** P4 may show that `potrf` already leaves NaN in a failed slice →
   the poison kernel stays as the *guarantee* (and the marker), never
   removed (the mark is what `poisoned()` reports).

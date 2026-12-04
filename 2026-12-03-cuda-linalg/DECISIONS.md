@@ -192,3 +192,44 @@ still open are in the round-2 questions; nothing here is implemented yet.
   `flip_trans` stays in blas-traits (used only by the `trsm`/`gemm`/`gemv`
   builders), as do `map_lapack_info` and `util_eig`. `rstsr-cuda` therefore
   depends on `rstsr-core` + `rstsr-linalg-traits` only (D1 intact).
+
+## Phase 3b — the owner's corrections (2026-12-04, verbatim) → D34–D38
+
+Context: the first 3b cut brought `linalg/args.rs` (`derive_trsm`,
+`derive_potrf`, `TrsmArgs`/`PotrfArgs`), invented `OpCall`/`UpLoCall`/
+`SideCall`/`DiagCall` enums, and a software-cuBLAS oracle test.
+
+- **D34 — reuse the existing flags.** Owner: *"can you re-use existing
+  flags?"* → `FlagTrans`/`FlagUpLo`/`FlagSide`/`FlagDiag` and their
+  existing `flip()` helpers; no parallel enums.
+- **D35 — one file per function, a mechanical translation.** Owner: *"I
+  think that each function have its own file, not merging them; and some
+  of the code should be mechanical translation from openblas
+  implementation. Current code seems to need great motivation from
+  yourself, not mechanical."* and, on `TrsmArgs`: *"Well I want to make
+  sure that, if we can make some machanical translation from OpenBLAS, I
+  feel OpenBLAS do not have such struct."* → `linalg/{trsm,potrf}.rs`
+  are line-for-line twins of the CPU builders `TRSM_`/`POTRF_`;
+  `args.rs`, `derive_*` and the oracle test are deleted. Consequence: the
+  planned phase 4 (a driver tier) is merged into 3b.
+- **D36 — copies follow the CPU builders.** Owner: *"I think OpenBLAS
+  device also avoids copy at most effort? If you agree, I think the copy
+  is acceptable."* → the twins use the CPU's own rule
+  (`overwritable_convert[_with_order]`, view flips): zero copy for a
+  mutable input in the branch order of either storage order, one copy
+  exactly where the CPU copies. D15 (the conj-on-`b` rewrite) stays
+  deferred: the CPU's materialized `conj(Aᵀ)` is kept.
+- **D37 — raise disagreement first.** Owner: *"Also, if you are not sure
+  or disagree, should discuss with me with your explained reasons."*
+- **Go:** *"Yes. Try proceed on this basis. I only coarsely see that, and
+  you are going to be careful."*
+- **D38 — a twin, not the shared builder (the agent's reason, reported to
+  the owner):** `BlasDriverBaseAPI<T>` pins `DeviceAPI<T, Raw = Vec<T>>`
+  for every dtype, and relaxing it was judged not possible (D1 stands).
+  The twin duplicates the builder body only and calls the same
+  device-generic helpers. Rev 2's "do not re-propose" holds: nothing is
+  shared below the `LinalgAPI` traits, no bound is narrowed.
+- **Open — O2 (PLAN §13):** the per-call host cost of a per-matrix
+  builder (≈ 55 µs, PROBES P9) as the per-slice floor of a phase-5
+  entry; the owner's call.
+
