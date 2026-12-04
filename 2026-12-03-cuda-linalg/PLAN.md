@@ -275,7 +275,21 @@ saturations). `DeviceCreationTriAPI` is implemented for `DeviceCuda`
 Tests (`tests/entry_develop/test_tri.rs`, hardware): both matrix orders ×
 `k ∈ {-2, 0, 3}` × tril/triu for the line form, the doubly-strided generic
 floor, the reversed (transposed) operand, c64, and a stacked operand — all
-against the CPU oracle. Suite **202/202**; clippy clean. Remaining in phase
+against the CPU oracle. Suite **202/202**; clippy clean. A light micro-benchmark (temporary harness, deleted; matrix ≤ 2000, f64,
+k = 0, no clock locking) expressed as effective **write bandwidth** (exact
+zeroed set n(n-1)/2 x 8 B): column-line form 941 GB/s at n = 2000 (above the
+~670 GB/s GDDR7 spec - the fresh memset leaves the write set L2-resident, so
+this is a lower bound on DRAM-side exposure), row-line form 761 GB/s — the
+reproducible ~1.5x C/F gap quantifies the tail-form loop-bounds waste
+(compare-only iterations on empty-run rows), the one kernel-side
+deficiency, queued for phase-3b polish. Batched 64x256^2: ~380-400 GB/s
+(mild short-run occupancy effect; earlier "49 GB/s" in the session log was
+an arithmetic slip - per-slice instead of stack bytes). Generic floor
+>= 52 GB/s at 2000 (lower bound, entry-form measurement). n <= 256 is
+launch-bound (~6 us). For the wave-1 consumer (other-triangle zeroing
+beside potrf: 0.02 ms vs 4.5-90 ms) the kernel is noise, as designed.
+
+Remaining in phase
 3b: `linalg/{args,pack,info,poison}.rs` + the `linalg_check_info` flag +
 the allocation-counter witness.
 
