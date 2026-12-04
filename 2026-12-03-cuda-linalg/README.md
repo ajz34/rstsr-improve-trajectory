@@ -1,6 +1,6 @@
 # 2026-12-03 — CUDA linalg: pre-grill discussion
 
-**Status: grill closed 2026-12-03 (D0–D33 agreed; O1 settled 2026-12-04); comprehensive plan written, awaiting the owner's approval (gate G0) before the phase-0 probes.** Nothing was edited in `rstsr`, `rstsr-ffi` or `rstsr-agents` (feasibility probes of the `Raw` relaxation were run on scratch branches and reverted; their patches are in `patches/`). The purpose of this directory is to reach a shared understanding of the *shape* (FFI wrapper, driver tier, high-level API), turn it into decisions through a grilling session, and plan the implementation.
+**Status: PLAN APPROVED 2026-12-04 (gate G0 passed: "Approved, but not implement now."); grill closed 2026-12-03 (D0–D33 agreed; O1 settled). Execution is deferred by the owner — nothing implemented; resume with phase 0 (the probes) when told.** Nothing was edited in `rstsr`, `rstsr-ffi` or `rstsr-agents` (feasibility probes of the `Raw` relaxation were run on scratch branches and reverted; their patches are in `patches/`). The purpose of this directory is to reach a shared understanding of the *shape* (FFI wrapper, driver tier, high-level API), turn it into decisions through a grilling session, and plan the implementation.
 
 | file | what it is |
 |---|---|

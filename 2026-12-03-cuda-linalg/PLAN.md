@@ -1,10 +1,12 @@
 # PLAN — CUDA linalg, wave 1 (and the road after)
 
-Agent-authored 2026-12-03 after the grill closed (D0–D29 in
+Agent-authored 2026-12-03 after the grill closed (D0–D33 in
 [`DECISIONS.md`](DECISIONS.md); the owner agreed to all of round 3 and
-instructed: *no implementation yet — first a comprehensive plan*). Nothing
-in this plan is started until the owner says so; the gates in §12 say where
-the owner's word is needed.
+instructed: *no implementation yet — first a comprehensive plan*).
+**Approved by the owner on 2026-12-04 — "Approved, but not implement
+now."** Gate G0 is passed; execution is deferred until the owner says so.
+Nothing in this plan is started until then; the gates in §12 say where the
+owner's word is needed.
 
 ## 0. What wave 1 delivers
 
@@ -358,7 +360,7 @@ PR 1 `261203/linalg-util-bound-free`, PR 2 `261203/cuda-linalg-w1`.
 | 12 | cuda | `rstsr-cuda: document the linalg surface and declared gaps` |
 | 13 | rstsr-agents | `skills: add cuda-linalg-translation` + `adr: …` *(owner's go)* |
 
-Gates: **G0** owner approves this plan (O1 settled — D33) → phase 0 probes → **G1**
+Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-04, execution deferred by the owner* → phase 0 probes → **G1**
 probe results reviewed → PR 1 (commits 1–4) opened on go → PR 2 (5–12)
 opened on go → skill/ADR (13) on go.
 
