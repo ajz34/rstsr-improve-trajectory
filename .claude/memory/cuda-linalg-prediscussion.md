@@ -14,10 +14,10 @@ all." + "not going to start real implementation. First make comprehensive
 plan"). `PLAN.md` written (phases 0–8: probes P1/P4/P8 → helper relocation
 + bound-free drop (PR 1) → `cublas_wrap`/`cusolver_wrap` → linalg infra →
 drivers trsm/potrf → entries → tests → bench → docs/skill/ADR (PR 2);
-13 commits, gates G0–G1). Awaiting the owner's review of the plan (G0) and
-the open point O1: where `overwritable_convert`/`get_output_order` should
-live so rstsr-cuda needs no rstsr-blas-traits edge (recommended: move to
-rstsr-core, blas-traits re-exports). Nothing implemented; no commits in
+13 commits, gates G0–G1). O1 settled 2026-12-04 (D33): `overwritable_convert[_with_order]`,
+`TensorMutable{1,2}`, `get_output_order` move to rstsr-core (blas-traits
+re-exports at the same paths; `flip_trans` stays). Awaiting G0 (plan
+approval) before the phase-0 probes. Nothing implemented; no commits in
 main repos.** No edits in rstsr/rstsr-ffi/rstsr-agents.
 Owner principles from round 1: **direct translation of the CPU (BLAS)
 algorithms** in a CUDA framework (per-slice loop; batched column-major

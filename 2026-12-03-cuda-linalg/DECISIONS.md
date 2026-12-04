@@ -181,3 +181,14 @@ still open are in the round-2 questions; nothing here is implemented yet.
   implementation yet — first a comprehensive plan* → [`PLAN.md`](PLAN.md)
   (gates G0–G1 and the one open point O1 — where the shared helpers live —
   are in its §12–§13).
+- **D33 — O1 settled (owner, 2026-12-04: "Okay. Accept this point.")**:
+  option (c) — `overwritable_convert[_with_order]`, the `TensorMutable{1,2}`
+  aliases and `get_output_order` move **down into `rstsr-core`**
+  (`tensor/tensor_mutable.rs` for the first three, next to `TensorMutable`;
+  the order helpers in `tensor/manipulation/` for `get_output_order`);
+  `rstsr-blas-traits/src/util/{util_tensor,util_layout}.rs` become
+  `pub use rstsr_core::…` re-exports at the same paths (the builders'
+  `crate::util::…` imports and linalg-traits' prelude glob keep resolving);
+  `flip_trans` stays in blas-traits (used only by the `trsm`/`gemm`/`gemv`
+  builders), as do `map_lapack_info` and `util_eig`. `rstsr-cuda` therefore
+  depends on `rstsr-core` + `rstsr-linalg-traits` only (D1 intact).

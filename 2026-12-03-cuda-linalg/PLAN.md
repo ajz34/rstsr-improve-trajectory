@@ -86,17 +86,23 @@ Goal: `overwritable_convert[_with_order]`, `get_output_order` and
 `solve_stack[_enumerated]_f` usable from `DeviceCuda` **without** a
 `rstsr-cuda → rstsr-blas-traits` edge (D1) and with no `Raw` bound (D10).
 
-**Decision needed (open point O1, §13):** today the helpers live in
-`rstsr-blas-traits/src/util/{util_tensor,util_layout}.rs` and the
-dependency chain is `linalg-traits → blas-traits → core`. Recommended:
-**move the device-generic helpers down into `rstsr-core`** —
-`overwritable_convert[_with_order]` + the `TensorMutable{1,2}` aliases next
-to `TensorMutable` (`tensor/tensor_mutable.rs`), `get_output_order` next to
-the order flags (`rstsr-common` or core's layout module) — and make
-`blas-traits/util` re-export them (`pub use rstsr_core::…`), so no caller
-changes. Alternative: let `rstsr-cuda` depend on `rstsr-blas-traits` for
-`util` only (one `Cargo.toml` line, but contradicts the letter of D1 and
-pulls the CPU driver traits into the CUDA build graph).
+**O1 — settled (D33, owner 2026-12-04: option (c)):** the device-generic
+helpers move **down into `rstsr-core`** and `blas-traits/util` re-exports
+them at the same paths. Move list (callers verified 2026-12-04: every
+`blas-traits` builder through `crate::util::…`, every
+`linalg-traits/blas_impl/*` through the prelude glob):
+
+| item | from | to |
+|---|---|---|
+| `overwritable_convert`, `overwritable_convert_with_order` | `rstsr-blas-traits/src/util/util_tensor.rs` | `rstsr-core/src/tensor/tensor_mutable.rs` (next to `TensorMutable`; they are its ownership rule) |
+| `TensorMutable1`, `TensorMutable2` aliases | same | same |
+| `get_output_order` | `rstsr-blas-traits/src/util/util_layout.rs` | `rstsr-core/src/tensor/manipulation/` (the order/contiguity helpers), prelude export |
+| `flip_trans`, `map_lapack_info`, `util_eig` | — | **stay** in blas-traits (builder-specific: `flip_trans` is used only by the `trsm`/`gemm`/`gemv` builders) |
+| `util_tensor.rs`, `util_layout.rs` | — | keep the module paths as `pub use rstsr_core::…` re-exports (no caller changes) |
+
+Alternative (a) — a `rstsr-cuda → rstsr-blas-traits` dependency for `util`
+only — rejected: it contradicts the letter of D1 and pulls the CPU driver
+traits into the CUDA build graph.
 
 Steps (one commit each; branch `261203/linalg-util-bound-free` off `main`):
 
@@ -108,7 +114,7 @@ Steps (one commit each; branch `261203/linalg-util-bound-free` off `main`):
    Returns, Panics, Examples, See also).
 2. `rstsr-core`: move `overwritable_convert[_with_order]`, `TensorMutable1/2`
    aliases, `get_output_order` from `blas-traits/util` (with their tests);
-   `blas-traits/util` re-exports. *(only if O1 = core)*
+   `blas-traits/util` re-exports. *(definite — D33)*
 3. `rstsr-blas-traits`: `overwritable_convert[_with_order]` call
    `to_contig_owned_f` in both branches; drop `Raw = Vec<T>`.
 4. `rstsr-linalg-traits`: drop `Raw = Vec<T>` from `solve_stack[_enumerated]_f`.
@@ -339,7 +345,7 @@ PR 1 `261203/linalg-util-bound-free`, PR 2 `261203/cuda-linalg-w1`.
 | # | repo · scope | subject |
 |---|---|---|
 | 1 | core | `rstsr-core: add bound-free owned-copy constructors to_contig_owned_f and copy_with_layout_f` |
-| 2 | core | `rstsr-core: move overwritable_convert and get_output_order from rstsr-blas-traits` *(O1 = core)* |
+| 2 | core | `rstsr-core: move overwritable_convert and get_output_order from rstsr-blas-traits` |
 | 3 | blas-traits | `rstsr-blas-traits: drop Raw = Vec<T> from overwritable_convert` |
 | 4 | linalg-traits | `rstsr-linalg-traits: drop Raw = Vec<T> from solve_stack` |
 | 5 | cuda | `rstsr-cuda: split the cuBLAS machine layer into cublas_wrap` |
@@ -352,18 +358,14 @@ PR 1 `261203/linalg-util-bound-free`, PR 2 `261203/cuda-linalg-w1`.
 | 12 | cuda | `rstsr-cuda: document the linalg surface and declared gaps` |
 | 13 | rstsr-agents | `skills: add cuda-linalg-translation` + `adr: …` *(owner's go)* |
 
-Gates: **G0** owner approves this plan (and O1) → phase 0 probes → **G1**
+Gates: **G0** owner approves this plan (O1 settled — D33) → phase 0 probes → **G1**
 probe results reviewed → PR 1 (commits 1–4) opened on go → PR 2 (5–12)
 opened on go → skill/ADR (13) on go.
 
 ## 13. Open points and risks
 
-- **O1 — where the shared helpers live** (needed before phase 1): (c)
-  move `overwritable_convert[_with_order]`, `TensorMutable{1,2}`,
-  `get_output_order` into `rstsr-core` with blas-traits re-exporting
-  (**recommended**: keeps D1's "no blas-traits edge for CUDA", no cycle,
-  one home for `TensorMutable` semantics) vs (a) a
-  `rstsr-cuda → rstsr-blas-traits` dependency for `util` only.
+- **O1 — settled (D33):** the helpers move into `rstsr-core` (move list in
+  §4); no `rstsr-cuda → rstsr-blas-traits` edge.
 - **R1** P4 may show that `potrf` already leaves NaN in a failed slice →
   the poison kernel stays as the *guarantee* (and the marker), never
   removed (the mark is what `poisoned()` reports).

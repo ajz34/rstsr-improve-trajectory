@@ -1,10 +1,10 @@
 # 2026-12-03 — CUDA linalg: pre-grill discussion
 
-**Status: grill closed 2026-12-03 (D0–D32 agreed); comprehensive plan written, awaiting the owner's review (gate G0) and one open point (O1).** Nothing was edited in `rstsr`, `rstsr-ffi` or `rstsr-agents` (feasibility probes of the `Raw` relaxation were run on scratch branches and reverted; their patches are in `patches/`). The purpose of this directory is to reach a shared understanding of the *shape* (FFI wrapper, driver tier, high-level API), turn it into decisions through a grilling session, and plan the implementation.
+**Status: grill closed 2026-12-03 (D0–D33 agreed; O1 settled 2026-12-04); comprehensive plan written, awaiting the owner's approval (gate G0) before the phase-0 probes.** Nothing was edited in `rstsr`, `rstsr-ffi` or `rstsr-agents` (feasibility probes of the `Raw` relaxation were run on scratch branches and reverted; their patches are in `patches/`). The purpose of this directory is to reach a shared understanding of the *shape* (FFI wrapper, driver tier, high-level API), turn it into decisions through a grilling session, and plan the implementation.
 
 | file | what it is |
 |---|---|
-| [`PLAN.md`](PLAN.md) | **the comprehensive plan**: phases 0–8 (probes, helper relocation, `cublas_wrap`/`cusolver_wrap`, linalg infrastructure, drivers, entries, tests, benchmarks, docs/skill/ADR), commit plan, gates, open point O1, risks, definition of done, the road after wave 1 |
+| [`PLAN.md`](PLAN.md) | **the comprehensive plan**: phases 0–8 (probes, helper relocation, `cublas_wrap`/`cusolver_wrap`, linalg infrastructure, drivers, entries, tests, benchmarks, docs/skill/ADR), commit plan, gates, the settled helper relocation (O1 → core), risks, definition of done, the road after wave 1 |
 | [`DISCUSSION.md`](DISCUSSION.md) | the main document (**revision 2**): the CPU tiers as the reference, what cuBLAS/cuSOLVER/CuPy/PyTorch offer, the CUDA-native three-layer shape with the memory accounting recovered from the CPU tier (§3.3), the worked examples for `dtrsm` / `dpotrf` / `dpotri`, the questions the grill should settle, the probes to run first |
 | [`COVERAGE.md`](COVERAGE.md) | the rstsr linalg surface mapped onto cuSOLVER/cuBLAS entries: what maps, what composes, what is a gap |
 | [`COMPUTE-MODES.md`](COMPUTE-MODES.md) | do TF32 / CUDA-13 emulation math modes reach `trsm` and cuSOLVER? API surface + measurements on this GPU + the policy |
