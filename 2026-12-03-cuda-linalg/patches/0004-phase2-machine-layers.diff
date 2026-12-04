@@ -1,0 +1,382 @@
+diff --git a/crates-device/rstsr-cuda/Cargo.toml b/crates-device/rstsr-cuda/Cargo.toml
+index d186734..fc1627b 100644
+--- a/crates-device/rstsr-cuda/Cargo.toml
++++ b/crates-device/rstsr-cuda/Cargo.toml
+@@ -24,6 +24,7 @@ cudarc = { version = "0.19", default-features = false, features = [
+     "nvrtc",
+     "cublas",
+     "cublaslt",
++    "cusolver",
+     "cutensor",
+     "cuda-version-from-build-system",
+     "fallback-dynamic-loading",
+diff --git a/crates-device/rstsr-cuda/src/lib.rs b/crates-device/rstsr-cuda/src/lib.rs
+index 2207491..5e74950 100644
+--- a/crates-device/rstsr-cuda/src/lib.rs
++++ b/crates-device/rstsr-cuda/src/lib.rs
+@@ -178,6 +178,8 @@ pub mod conversion;
+ pub mod cpu;
+ pub mod creation;
+ #[cfg(cutensor_bindings)]
++pub mod cublas_wrap;
++pub mod cusolver_wrap;
+ pub mod cutensor_wrap;
+ pub mod device;
+ pub mod dtype;
+diff --git a/crates-device/rstsr-cuda/src/matmul/drivers/cublas.rs b/crates-device/rstsr-cuda/src/matmul/drivers/cublas.rs
+index 3b075e4..bf8eb42 100644
+--- a/crates-device/rstsr-cuda/src/matmul/drivers/cublas.rs
++++ b/crates-device/rstsr-cuda/src/matmul/drivers/cublas.rs
+@@ -20,17 +20,18 @@
+ use cudarc::cublas::sys;
+ 
+ use super::{scale, AlignedScale, Buffers, CublasPlan, Problem, Refusal, Verdict};
+-use crate::dtype::CudaDType;
++use crate::cublas_wrap::{with_math_mode, CublasHandle, CublasScalar, MathMode};
+ use crate::kernel::{order_input, order_output};
+ use crate::matmul::cublas_args;
+ use crate::matmul::mode::{ComputeType32F, ComputeType64F};
+ use crate::prelude_dev::*;
+-use crate::stream::CublasHandle;
+ use num::Complex;
+ use std::sync::Arc;
+ 
+-/// The types cuBLAS's typed `gemm` entries cover: the real and complex floats.
+-pub(crate) trait CublasScalar: CudaDType {
++/// The GEMM-specific entries over the shared scalar facts
++/// ([`CublasScalar`], from [`crate::cublas_wrap`]): the typed `gemm`,
++/// `gemmStridedBatched` and `syrk` of the classic driver.
++pub(crate) trait CublasGemmScalar: CublasScalar {
+     /// # Safety
+     /// `a`, `b`, `c` must be device pointers of at least the extents implied by
+     /// `m, n, k, lda, ldb, ldc`, on the stream the handle is bound to.
+@@ -95,12 +96,12 @@ pub(crate) trait CublasScalar: CudaDType {
+     ) -> sys::cublasStatus_t;
+ }
+ 
+-macro_rules! impl_cublas_scalar {
++macro_rules! impl_cublas_gemm_scalar {
+     ($t:ty, $gemm:ident, $gemm_sb:ident, $syrk:ident) => {
+-        impl_cublas_scalar!($t, $gemm, $gemm_sb, $syrk, $t);
++        impl_cublas_gemm_scalar!($t, $gemm, $gemm_sb, $syrk, $t);
+     };
+     ($t:ty, $gemm:ident, $gemm_sb:ident, $syrk:ident, $cx:path) => {
+-        impl CublasScalar for $t {
++        impl CublasGemmScalar for $t {
+             unsafe fn gemm(
+                 handle: sys::cublasHandle_t,
+                 transa: sys::cublasOperation_t,
+@@ -214,10 +215,10 @@ macro_rules! impl_cublas_scalar {
+     };
+ }
+ 
+-impl_cublas_scalar!(f32, cublasSgemm_v2, cublasSgemmStridedBatched, cublasSsyrk_v2);
+-impl_cublas_scalar!(f64, cublasDgemm_v2, cublasDgemmStridedBatched, cublasDsyrk_v2);
+-impl_cublas_scalar!(Complex<f32>, cublasCgemm_v2, cublasCgemmStridedBatched, cublasCsyrk_v2, sys::cuFloatComplex);
+-impl_cublas_scalar!(Complex<f64>, cublasZgemm_v2, cublasZgemmStridedBatched, cublasZsyrk_v2, sys::cuDoubleComplex);
++impl_cublas_gemm_scalar!(f32, cublasSgemm_v2, cublasSgemmStridedBatched, cublasSsyrk_v2);
++impl_cublas_gemm_scalar!(f64, cublasDgemm_v2, cublasDgemmStridedBatched, cublasDsyrk_v2);
++impl_cublas_gemm_scalar!(Complex<f32>, cublasCgemm_v2, cublasCgemmStridedBatched, cublasCsyrk_v2, sys::cuFloatComplex);
++impl_cublas_gemm_scalar!(Complex<f64>, cublasZgemm_v2, cublasZgemmStridedBatched, cublasZsyrk_v2, sys::cuDoubleComplex);
+ 
+ pub(super) fn op(t: bool) -> sys::cublasOperation_t {
+     if t {
+@@ -227,35 +228,6 @@ pub(super) fn op(t: bool) -> sys::cublasOperation_t {
+     }
+ }
+ 
+-/// A compute mode as the classic entries take it: a math mode of the handle.
+-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+-pub(crate) enum MathMode {
+-    /// `CUBLAS_PEDANTIC_MATH`: the effect of the matching `_PEDANTIC` compute type.
+-    Pedantic,
+-    /// `CUBLAS_TENSOR_OP_MATH` (deprecated): the effect of `CUBLAS_COMPUTE_32F_FAST_16F`.
+-    TensorOp,
+-    /// `CUBLAS_TF32_TENSOR_OP_MATH`.
+-    Tf32TensorOp,
+-    /// `CUBLAS_FP64_EMULATED_FIXEDPOINT_MATH`.
+-    Fp64EmulatedFixedPoint,
+-}
+-
+-impl MathMode {
+-    #[cfg(cublas_math_mode)]
+-    fn cublas(self) -> sys::cublasMath_t {
+-        use sys::cublasMath_t as M;
+-        match self {
+-            Self::Pedantic => M::CUBLAS_PEDANTIC_MATH,
+-            Self::TensorOp => M::CUBLAS_TENSOR_OP_MATH,
+-            Self::Tf32TensorOp => M::CUBLAS_TF32_TENSOR_OP_MATH,
+-            #[cfg(cublas_fixedpoint_math)]
+-            Self::Fp64EmulatedFixedPoint => M::CUBLAS_FP64_EMULATED_FIXEDPOINT_MATH,
+-            #[cfg(not(cublas_fixedpoint_math))]
+-            Self::Fp64EmulatedFixedPoint => unreachable!("refused by `bound` before any launch"),
+-        }
+-    }
+-}
+-
+ /// What the driver does with the handle for one compute mode.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub(super) enum Ask {
+@@ -307,69 +279,6 @@ pub(super) fn bound(ask: Ask) -> Ask {
+     }
+ }
+ 
+-/// Set the handle's math mode and return the mode it had before.
+-///
+-/// # Safety
+-/// The handle must be live and its lock held.
+-#[cfg(cublas_math_mode)]
+-unsafe fn replace_math_mode(
+-    handle: sys::cublasHandle_t,
+-    mode: MathMode,
+-) -> core::result::Result<sys::cublasMath_t, sys::cublasStatus_t> {
+-    let mut previous = sys::cublasMath_t::CUBLAS_DEFAULT_MATH;
+-    let status = unsafe { sys::cublasGetMathMode(handle, &mut previous) };
+-    if status != sys::cublasStatus_t::CUBLAS_STATUS_SUCCESS {
+-        return Err(status);
+-    }
+-    let status = unsafe { sys::cublasSetMathMode(handle, mode.cublas()) };
+-    if status == sys::cublasStatus_t::CUBLAS_STATUS_SUCCESS {
+-        Ok(previous)
+-    } else {
+-        Err(status)
+-    }
+-}
+-
+-/// Run `call` on the handle with `math` set, the previous mode restored afterwards.
+-///
+-/// The handle's lock is taken here and held for the whole call: a `cublasHandle_t` is not
+-/// thread-safe, and this stream's handle is shared by every thread that uses the ordinal (see
+-/// [`CublasHandle`]). A failure to set the mode comes back as the status — nothing was enqueued;
+-/// the only [`Err`] is a handle that could not be put back after the product was enqueued, which
+-/// would leak the mode into later calls of this crate.
+-pub(super) fn with_math_mode(
+-    blas: &CublasHandle,
+-    math: Option<MathMode>,
+-    call: impl FnOnce(sys::cublasHandle_t) -> sys::cublasStatus_t,
+-) -> Result<sys::cublasStatus_t> {
+-    let _api = blas.lock();
+-    let handle = *blas.blas().handle();
+-    // Nothing is enqueued yet, so a failure to set the mode is a plain refusal.
+-    #[cfg(not(cublas_math_mode))]
+-    let _ = math;
+-    #[cfg(cublas_math_mode)]
+-    let previous = match math {
+-        None => None,
+-        Some(mode) => match unsafe { replace_math_mode(handle, mode) } {
+-            Ok(previous) => Some(previous),
+-            Err(status) => return Ok(status),
+-        },
+-    };
+-    let status = call(handle);
+-    // The product is enqueued by now: a handle left in the asked mode would leak the mode into
+-    // later calls, which is an error rather than a fall-through.
+-    #[cfg(cublas_math_mode)]
+-    if let Some(previous) = previous {
+-        let restored = unsafe { sys::cublasSetMathMode(handle, previous) };
+-        if restored != sys::cublasStatus_t::CUBLAS_STATUS_SUCCESS {
+-            rstsr_raise!(
+-                RuntimeError,
+-                "cuda matmul: cuBLAS status {restored:?} while restoring the handle math mode after the call"
+-            )?;
+-        }
+-    }
+-    Ok(status)
+-}
+-
+ /// Issue the `gemm`. Returns the cuBLAS status; the caller hands the problem to the next driver on
+ /// any non-success, because a returned status is a launch-time validation failure and nothing has
+ /// been enqueued. The only [`Err`] is a handle that could not be put back after the product was
+@@ -400,7 +309,7 @@ pub(super) fn with_math_mode(
+ /// The three pointers must be valid for `geom`'s extents on the handle's stream, including the
+ /// batch range `batchCount * stride` reaches.
+ #[allow(clippy::too_many_arguments)]
+-pub(crate) unsafe fn launch<T: CublasScalar>(
++pub(crate) unsafe fn launch<T: CublasGemmScalar>(
+     blas: &CublasHandle,
+     a: &cublas_args::CublasArgs,
+     math: Option<MathMode>,
+@@ -415,7 +324,7 @@ pub(crate) unsafe fn launch<T: CublasScalar>(
+ 
+ /// The `gemm` call proper, on a handle whose lock is held.
+ #[allow(clippy::too_many_arguments)]
+-unsafe fn gemm_unchecked<T: CublasScalar>(
++unsafe fn gemm_unchecked<T: CublasGemmScalar>(
+     handle: sys::cublasHandle_t,
+     a: &cublas_args::CublasArgs,
+     alpha: &T,
+@@ -644,7 +553,7 @@ where
+ }
+ 
+ /// Derive the arguments, decline on anything cuBLAS cannot express, launch.
+-fn typed<T: CublasScalar, TA, TB, TC, TBuf>(p: &Problem<'_, TA, TB, TC, TBuf>, ask: Ask) -> Result<Verdict>
++fn typed<T: CublasGemmScalar, TA, TB, TC, TBuf>(p: &Problem<'_, TA, TB, TC, TBuf>, ask: Ask) -> Result<Verdict>
+ where
+     TA: 'static,
+     TB: 'static,
+diff --git a/crates-device/rstsr-cuda/src/matmul/drivers/syrk.rs b/crates-device/rstsr-cuda/src/matmul/drivers/syrk.rs
+index 32942cf..b36ee2a 100644
+--- a/crates-device/rstsr-cuda/src/matmul/drivers/syrk.rs
++++ b/crates-device/rstsr-cuda/src/matmul/drivers/syrk.rs
+@@ -20,8 +20,10 @@
+ 
+ use cudarc::cublas::sys;
+ 
+-use super::cublas::{ask_32f, ask_64f, bound, op, with_math_mode, Ask, CublasScalar, MathMode};
++use super::cublas::CublasGemmScalar;
++use super::cublas::{ask_32f, ask_64f, bound, op, Ask};
+ use super::{scale, AlignedScale, CublasPlan, Problem, Refusal, Verdict};
++use crate::cublas_wrap::{with_math_mode, MathMode};
+ use crate::dtype::CudaDType;
+ use crate::kernel::{order_input, order_output, FlatLaunch};
+ use crate::kernels::elementwise::planned_function;
+@@ -106,7 +108,7 @@ where
+ 
+ /// One attempt under the ask the mode resolved to; a refused or unapplicable mode falls to the
+ /// chain.
+-fn attempt<T: CublasScalar, TA, TB, TC, TBuf>(p: &Problem<'_, TA, TB, TC, TBuf>, ask: Ask) -> Result<Verdict>
++fn attempt<T: CublasGemmScalar, TA, TB, TC, TBuf>(p: &Problem<'_, TA, TB, TC, TBuf>, ask: Ask) -> Result<Verdict>
+ where
+     TA: 'static,
+     TB: 'static,
+@@ -126,7 +128,7 @@ where
+     typed::<T, TA, TB, TC, TBuf>(p, ask)
+ }
+ 
+-fn typed<T: CublasScalar, TA, TB, TC, TBuf>(p: &Problem<'_, TA, TB, TC, TBuf>, ask: Ask) -> Result<Verdict>
++fn typed<T: CublasGemmScalar, TA, TB, TC, TBuf>(p: &Problem<'_, TA, TB, TC, TBuf>, ask: Ask) -> Result<Verdict>
+ where
+     TA: 'static,
+     TB: 'static,
+diff --git a/crates-device/rstsr-cuda/src/stream.rs b/crates-device/rstsr-cuda/src/stream.rs
+index efb47be..08706e8 100644
+--- a/crates-device/rstsr-cuda/src/stream.rs
++++ b/crates-device/rstsr-cuda/src/stream.rs
+@@ -1,63 +1,15 @@
+ //! Stream wrapper for `DeviceCuda`.
+ 
+ use crate::buffer::CudaBuffer;
++use crate::cublas_wrap::CublasHandle;
++use crate::cusolver_wrap::handle::CusolverHandle;
+ use crate::device::DeviceCuda;
+ use crate::error::{map_driver_error, map_driver_result};
+ use crate::prelude_dev::*;
+ use cudarc::cublas::CudaBlas;
+ use cudarc::driver::CudaContext;
+ use cudarc::driver::CudaStream;
+-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+-
+-/// A cuBLAS handle plus the lock that makes sharing it between threads legal.
+-///
+-/// # Why the lock is not optional
+-///
+-/// `cudarc` declares `unsafe impl Sync for CudaBlas`, so an `Arc<CudaBlas>` can be handed to any
+-/// number of threads and the compiler will not object — but a `cublasHandle_t` is **not**
+-/// thread-safe: two host threads entering `cublas*gemm` on one handle at the same time is undefined
+-/// behaviour, and it fails silently rather than with an error.
+-///
+-/// The sharing itself is deliberate, not accidental: [`crate::registry`] caches one
+-/// [`CudaStreamObj`] per ordinal, so every `DeviceCuda::new(0)` in a process runs on one stream.
+-/// That is a good default — a stream *is* thread-safe at the CUDA API level, so kernel launches and
+-/// copies from several threads order correctly — and it is why the tiled kernel never needed this
+-/// while the cuBLAS path did. The handle therefore needs its own serialization, and it is kept
+-/// *inside* this type so a caller cannot forget it: every entry into this handle takes the guard —
+-/// `matmul::drivers::cublas::launch` (the classic entries), the `cublasGemmEx` driver and the
+-/// symmetric form. The cuBLASLt driver serializes through its own per-ordinal lock.
+-///
+-/// Serializing the calls costs nothing measurable: `cublas*gemm` returns after enqueueing, and the
+-/// work it enqueued is on one stream, so it was going to be ordered anyway.
+-pub struct CublasHandle {
+-    blas: CudaBlas,
+-    /// Held for the duration of one cuBLAS API call. Not a device-side lock: it orders *host*
+-    /// entries into the handle, which is the only thing cuBLAS requires and the only thing it fails
+-    /// to provide itself.
+-    api: Mutex<()>,
+-}
+-
+-impl CublasHandle {
+-    fn new(blas: CudaBlas) -> Self {
+-        Self { blas, api: Mutex::new(()) }
+-    }
+-
+-    /// The raw handle. Callers must hold the guard from [`Self::lock`] around every use.
+-    pub(crate) fn blas(&self) -> &CudaBlas {
+-        &self.blas
+-    }
+-
+-    /// Serialize one cuBLAS API call.
+-    pub(crate) fn lock(&self) -> MutexGuard<'_, ()> {
+-        self.api.lock().unwrap_or_else(|e| e.into_inner())
+-    }
+-}
+-
+-impl std::fmt::Debug for CublasHandle {
+-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+-        f.debug_struct("CublasHandle").finish_non_exhaustive()
+-    }
+-}
++use std::sync::{Arc, OnceLock};
+ 
+ /// A CUDA stream of one ordinal. Identity is (handle, context); the device
+ /// value's stream participates in `same_device` strictly.
+@@ -76,6 +28,10 @@ pub struct CudaStreamObj {
+     /// The cuBLASLt workspace of this stream (32 MiB, lazy): scratch memory of the kernels, so
+     /// two streams never share one.
+     cublaslt_workspace_slot: OnceLock<Option<Arc<CudaBuffer<u8>>>>,
++    /// The cuSOLVER handle bound to this stream, or a cached "not available" (same
++    /// reasoning as the cuBLAS slot: probing dlopens `libcusolver`, which either
++    /// works once or never).
++    cusolver_slot: OnceLock<Option<Arc<CusolverHandle>>>,
+     /// The cuTENSOR workspace of this stream (lazy, sized by
+     /// `CudaRuntimeFlags::cutensor_workspace_bytes`).
+     #[cfg(cutensor_bindings)]
+@@ -96,6 +52,7 @@ impl CudaStreamObj {
+             ordinal: ctx.ordinal(),
+             cublas_slot: OnceLock::new(),
+             cublaslt_workspace_slot: OnceLock::new(),
++            cusolver_slot: OnceLock::new(),
+             #[cfg(cutensor_bindings)]
+             cutensor_workspace_slot: OnceLock::new(),
+         })
+@@ -114,6 +71,7 @@ impl CudaStreamObj {
+             ordinal,
+             cublas_slot: OnceLock::new(),
+             cublaslt_workspace_slot: OnceLock::new(),
++            cusolver_slot: OnceLock::new(),
+             #[cfg(cutensor_bindings)]
+             cutensor_workspace_slot: OnceLock::new(),
+         }
+@@ -139,6 +97,21 @@ impl CudaStreamObj {
+             .as_ref()
+     }
+ 
++    /// The cuSOLVER handle for this stream, or `None` when the library cannot be loaded.
++    ///
++    /// Same probe discipline as [`Self::cublas`]: cudarc's dynamic loader panics on a missing
++    /// library, so the creation is wrapped in `catch_unwind` and a `None` is cached. The handle is
++    /// documented thread-safe, so — unlike cuBLAS — no lock accompanies it; the stream object
++    /// serializes its users.
++    pub fn cusolver(&self) -> Option<&Arc<CusolverHandle>> {
++        self.cusolver_slot
++            .get_or_init(|| {
++                let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| CusolverHandle::new(&self.stream)));
++                made.ok().and_then(|r| r.ok()).map(Arc::new)
++            })
++            .as_ref()
++    }
++
+     /// The cuBLASLt workspace of this stream, or `None` when it could not be allocated (cached).
+     pub(crate) fn cublaslt_workspace(self: &Arc<Self>) -> Option<&Arc<CudaBuffer<u8>>> {
+         self.cublaslt_workspace_slot
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/main.rs b/crates-device/rstsr-cuda/tests/entry_develop/main.rs
+index 2e22254..08e6d81 100644
+--- a/crates-device/rstsr-cuda/tests/entry_develop/main.rs
++++ b/crates-device/rstsr-cuda/tests/entry_develop/main.rs
+@@ -3,6 +3,7 @@
+ //! backend, not the shared `core_func` conformance body; add new CUDA development tests here.
+ 
+ mod test_allclose;
++mod test_cusolver_wrap;
+ mod test_cutensor_wrap;
+ mod test_device_basic;
+ mod test_einsum;

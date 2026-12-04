@@ -39,7 +39,7 @@ the CUDA work.
 |---|---|---|---|---|
 | 0 | probes P1, P4, P8 under `probes/` | cudarc `cusolver` links on 13.2; what `potrf` leaves on non-PD input; whether `Xpotrf` engages f64 emulation | S | results reviewed before phase 2 |
 | 1 | helper relocation + bound-free drop (core, blas-traits, linalg-traits) | `overwritable_convert`/`solve_stack` callable from any device; every CPU consumer compiles; 403/403 OpenBLAS linalg entries | S–M | **PR 1** |
-| 2 | `cublas_wrap/` (refactor) + `cusolver_wrap/` (new) | matmul behaviour-neutral (tests + bench spot check); handles per stream; math-mode round trip | M | commit go-ahead |
+| 2 | `cublas_wrap/` (refactor) + `cusolver_wrap/` (new) | matmul behaviour-neutral (tests + bench spot check); handles per stream; math-mode round trip | M | **done 2026-12-04** (one combined commit `rstsr-cuda: add the cublas_wrap and cusolver_wrap machine layers`, awaiting approval; patches/0004) |
 | 3 | linalg infrastructure: `linalg/{args,pack,info}.rs`, `kernels/tri.rs`, poison kernel, flag bit | the derivation table unit-tested cell by cell; allocation counter witness | M | — |
 | 4 | drivers `trsm`, `potrf` | driver-level layout matrix; pinned math mode; i32 refusal | M | — |
 | 5 | entries `solve_triangular`, `cholesky`, `cho_factor`, `cho_solve`; `poisoned()`; `lib.rs` declarations | SciPy fingerprints; oracles; parity with the CPU devices | M | — |
@@ -179,6 +179,35 @@ build.
 
 Tests: handle creation on default and custom streams; `is_available()`
 skip; math-mode round trip; workspace cache hit/miss.
+
+
+### 5.3 Phase-2 outcome (2026-12-04)
+
+Implemented as one combined commit (the per-stream `stream.rs` changes serve
+both layers, so splitting would leave non-compiling intermediate trees).
+Structure: `cublas_wrap/{mod,handle,scalar,math,error}.rs` (the `CublasHandle`
+moved out of `stream.rs`, which keeps the slots; the trimmed `CublasScalar`
+carries only the FFI atom type; `MathMode` + `with_math_mode` moved;
+`matmul/drivers/cublas.rs` keeps the whole GEMM chain over the new
+`CublasGemmScalar: CublasScalar`, consumed also by `syrk.rs`) and
+`cusolver_wrap/{mod,handle,error,math,workspace,doc.md}` (per-stream
+`CusolverHandle` slot with the same `catch_unwind` probe discipline as cuBLAS,
+`Drop` destroys, documented-thread-safe so no lock; `WorkspaceCache` keyed by
+`(routine, dtype_size, n, math_mode)`; `MathMode::Default` only, per D26/P8;
+cudarc gains the `cusolver` feature). Tests:
+`tests/entry_develop/test_cusolver_wrap.rs` (handle per stream + independence,
+math-mode round trip, cache hit/miss — hardware-gated).
+
+Verification: `cargo check` + clippy clean; `tests/entry_develop` **200/200**
+on hardware; behaviour-neutrality spot check (`rt::matmul`, 20-rep average,
+no clock locking — first after-run was a warm-up outlier):
+
+| case | before (ms) | after (ms, runs 1/2) |
+|---|---|---|
+| f64 1024³ | 6.748 | 6.755 / 6.754 |
+| f64 4096³ | 411.9 | 417.6 / 410.4 |
+| f32 4096³ | 9.304 | 9.319 / 9.311 |
+| f64 100³ | 0.030 | 0.029 / 0.030 |
 
 ## 6. Phase 3 — linalg infrastructure (`rstsr-cuda/src/linalg/`)
 

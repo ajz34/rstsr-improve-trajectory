@@ -16,13 +16,12 @@ plan"). `PLAN.md` written (phases 0–8: probes P1/P4/P8 → helper relocation
 drivers trsm/potrf → entries → tests → bench → docs/skill/ADR (PR 2);
 13 commits, gates G0–G1). O1 settled 2026-12-04 (D33): `overwritable_convert[_with_order]`,
 `TensorMutable{1,2}`, `get_output_order` move to rstsr-core (blas-traits
-re-exports at the same paths; `flip_trans` stays). **PHASE 0 DONE 2026-12-04 (owner started it; commits need manual
-approval — none made). PROBES.md: P1 PASS (bindings usable, UPPER ⇒
-A=UᵀU), P4 poison stays necessary (exactly-singular potrf leaves a
-plausible factor), P8 emulation engages via X API + EAGER only (~5 % on
-potrf 4096 → wave-2 opt-in; getrf 1024 slower). G1 passed; probes/ crate
-in the task dir. Next: await the owner's go for PR 1 (helper relocation,
-commits 1–4), then PR 2.**** No edits in rstsr/rstsr-ffi/rstsr-agents.
+re-exports at the same paths; `flip_trans` stays). **PHASE 2 DONE 2026-12-04** (phase 1 committed with owner approval:
+rstsr `59ee7a2` + `9312542` on `261203/linalg-util-bound-free`; phase 2 on
+branch `261203/cuda-linalg-w1`, uncommitted, patches/0004: `cublas_wrap/` +
+`cusolver_wrap/` machine layers, matmul behaviour-neutral 200/200
+entry_develop, timing within run noise). Awaiting commit approval for
+phase 2, then phase 3 (linalg infrastructure).** No edits in rstsr/rstsr-ffi/rstsr-agents.
 Owner principles from round 1: **direct translation of the CPU (BLAS)
 algorithms** in a CUDA framework (per-slice loop; batched column-major
 entries later); no stream sync in linalg ops; `trsm` is BLAS — wrapped at
