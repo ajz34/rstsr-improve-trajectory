@@ -1,0 +1,13 @@
+[package]
+name = "cusolver-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Probes P1/P4/P8 of 2026-12-03-cuda-linalg (PLAN.md section 3).
+# Depends on the cudarc checkout directly (0.19.10 @ ec1cac7), not on rstsr.
+[dependencies]
+cudarc = { path = "/home/a/Git-Others/cudarc", features = ["driver", "cublas", "cusolver", "cuda-version-from-build-system"] }
+
+[profile.release]
+opt-level = 3

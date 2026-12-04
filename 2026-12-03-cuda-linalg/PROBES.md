@@ -1,0 +1,137 @@
+# Probe results (phase 0)
+
+Agent-authored 2026-12-04. Probes P1, P4, P8 of [`PLAN.md`](PLAN.md) §3,
+run on the RTX 5070 Laptop GPU (sm_120), CUDA 13.2 toolkit, cudarc 0.19.10
+(`~/Git-Others/cudarc` @ `ec1cac7`, features `driver, cublas, cusolver,
+cuda-version-from-build-system`). Sources: `probes/src/bin/p{1,4,8}_*.rs`
+(depend on cudarc directly, not on rstsr). No clock locking; times are
+min-of-3 host-synced wall time and are for mode *comparisons within a run*,
+not acceptance gates.
+
+**Gate G1: passed — all three probes ran to completion; the verdicts below
+enter `DECISIONS.md` as facts, not new decisions.**
+
+## Environment facts (matter beyond the probes)
+
+- The runtime cuSOLVER reports `cusolverGetVersion = 12200` (product
+  version 12.2) **inside CUDA 13.2**; its soname is `libcusolver.so.12`
+  (the CUDA-13 soname is unchanged). The library actually loaded is picked
+  by the normal `LD_LIBRARY_PATH`/ldconfig search — this machine also has
+  a CUDA 13.5 toolkit registered in ldconfig (`/usr/local/cuda-13.5`).
+  rstsr-cuda hardware tests should pin or at least log the loaded library
+  (`cusolverGetVersion`) — D15's `is_available()` probe is the place.
+- cudarc 0.19.10's build script enabled `dynamic-loading` (all library
+  symbols resolved by `dlopen` at run time) — so rstsr-cuda's link-time
+  assumptions do not apply to cudarc; absence of a symbol is a *run-time*
+  failure.
+- `cublasFillMode_t` conventions verified by P1: **UPPER ⇒ `A = Uᵀ·U`,
+  LOWER ⇒ `A = L·Lᵀ`** (both were checked to 2.2e-16 on a 3×3).
+- `cusolverDnDpotrf_bufferSize` costs 0.016–0.15 µs/call — genuinely
+  host-only (D16's cache is a nicety, not a necessity).
+
+## P1 — link and ABI (all items PASS)
+
+| item | result |
+|---|---|
+| driver init + handles on one stream | ok (cuInit, primary ctx, cublas, cusolverDn) |
+| cusolverGetVersion | 12200 (product version; CUDA 13.2 toolkit) |
+| cusolverDnGetMathMode default | CUSOLVER_DEFAULT_MATH |
+| SetMathMode(FP64_EMULATED_FIXEDPOINT) round trip | ok (4) |
+| SetEmulationStrategy(EAGER) accepted | status 0 |
+| Dpotrf_bufferSize n=4096, 2000 calls | 0.016 µs/call (host-only) |
+| Dtrsm 3×3 lower solve, max \|Lx−b\| | 0 (PASS) |
+| Dpotrf UPPER 3×3 SPD | info 0, max \|UᵀU−A\| = 2.2e-16 (PASS) |
+| Dpotrf LOWER 3×3 SPD | info 0, max \|LLᵀ−A\| = 4.4e-16 (PASS) |
+
+Verdict: cudarc's `cusolver` bindings are usable as-is on CUDA 13.2 /
+sm_120; the `cusolver_wrap` shape (handle per stream, set-stream at
+creation, status → `Error`) is confirmed workable.
+
+## P4 — what potrf/trsm leave behind on non-PD input (D12, R1)
+
+| case | info | buffer state after the failed call |
+|---|---|---|
+| indefinite `diag(1,1,−1)` (f64, n=3), Upper/Lower | 3 | failing pivot is **NaN** (already!), 1 element changed, untouched triangle intact |
+| exactly singular `diag(1,1,0)` (f64, n=3), Upper/Lower | 3 | buffer **unchanged** — a plausible-looking partial factor, **no NaN anywhere** |
+| exactly singular `diag(1,1,0)` (f32, n=3), Upper/Lower | 3 | same (unchanged) |
+| Hilbert 64 (numerically indefinite), Upper | 14 | columns ≥ 14 partially factored: 1326 NaN/Inf (Upper) / 50 (Lower); untouched triangle intact |
+| singular `trsm` (`L = diag(1,1,0)`, `b = [1,2,3]`) | — | **status 0**, `x = [1, 2, inf]` |
+
+Verdict:
+
+- **The poison kernel is necessary as a *guarantee*, not a repair** (R1
+  resolved): cuSOLVER already NaN-marks the failing pivot for
+  negative-diagonal inputs, but the exactly-singular case leaves a
+  plausible-looking factor with no non-finite value at all — a silent
+  hazard on its own. The fused NaN-fill + mark kernel stays as designed
+  (D12/D24).
+- The untouched triangle always survived → `cho_factor`'s "keep the other
+  triangle" is safe even on failure; the poison kernel may overwrite the
+  failed slice's *kept* triangle with NaN — acceptable (the slice failed),
+  and it makes the failure uniformly visible.
+- `trsm` has no singularity signal except Inf/NaN in the result (D14
+  confirmed).
+
+## P8 — f64 emulation through the X API on sm_120 (D26, R2)
+
+`A = R·Rᵀ/N + 0.2·I`, N = 4096 f64 (deterministic RNG); baseline residual
+`‖UᵀU−A‖/‖A‖ = 4.3e-16` (the timed rows include a uniform ~6 ms 128 MiB
+upload per rep — comparisons are between rows, not absolutes).
+
+| Xpotrf mode (strategy) | time (ms) | info | dev ws | host ws | ‖L−L_ref‖_U/‖L_ref‖_U | bit-eq |
+|---|---|---|---|---|---|---|
+| DEFAULT_MATH (default strat) | 96.65 | 0 | 384 | 0 | 0 | true |
+| DEFAULT_MATH + EAGER | 96.75 | 0 | 384 | 0 | 0 | true |
+| FP64_EMULATED_FIXEDPOINT (default strat) | 91.33 | 0 | 384 | 0 | 0 | true |
+| **FP64_EMULATED_FIXEDPOINT + EAGER** | **91.76** | 0 | 384 | 0 | 1.18e-16 | **false** |
+| FP32_EMULATED_BF16X9 + EAGER | 96.63 | 0 | 384 | 0 | 0 | true |
+
+Xgetrf spot check (N = 1024, `A = random + 3I`; times include the upload):
+
+| Xgetrf mode | time (ms) | info | bit-eq DEFAULT |
+|---|---|---|---|
+| DEFAULT_MATH | 5.89 | 0 | — baseline |
+| FP64_EMULATED_FIXEDPOINT + EAGER | 7.39 | 0 | **false (engaged)** |
+| FP32_EMULATED_BF16X9 + EAGER | 5.89 | 0 | true |
+
+Also: legacy `Dpotrf` lwork for N = 4096 is only **48 f64 elements** on
+this toolkit (the library manages its own panels); the X API asks for
+**384 B device + 0 B host**. So the per-call workspace for `potrf` is
+trivial — D16's cache matters for the *general* class, not for `potrf`.
+
+Verdict:
+
+- **The emulated modes engage only through the X API** (the legacy
+  `cusolverDnDpotrf` run bit-matched the default in the earlier
+  COMPUTE-MODES experiment) — P8 confirms this on the Rust path too.
+- Engagement requires **math mode AND emulation strategy** (mode alone
+  did not change results under the default strategy; EAGER did). Any
+  future opt-in must expose the strategy, and the workspace cache key
+  gains `math_mode × strategy` (D26 amended).
+- Value on this card: `potrf` N = 4096 is ~5 % faster at 1.2e-16 relative
+  deviation (well-conditioned input); `getrf` 1024 is **slower** (−25 %).
+  No accuracy cliff for well-conditioned inputs, but the deviation is
+  data-dependent. **Wave-2 opt-in, low priority** (R2 resolved).
+- Benchmark pitfall discovered the hard way (P8's first run): `potrf` in
+  place on its own output factors a non-SPD buffer → `info > 0` mid-bench
+  — every timed rep must re-upload a fresh `A`. This applies to any
+  future rstsr CUDA benchmark harness.
+
+## Probe-by status
+
+| probe | PLAN §3 acceptance | status |
+|---|---|---|
+| P1 | statuses 0, info 0, exact to 1e-14 | **passed** |
+| P4 | record changed entries / NaN / info | **done** — poison stays necessary |
+| P8 | does `Xpotrf` engage emulation; time; accuracy | **done** — engages via X API + EAGER; ~5 % on potrf 4096; wave-2 opt-in |
+| P-extra (loop vs batch) | not required for wave 1 | deferred |
+
+## Files
+
+- `probes/Cargo.toml`, `probes/.gitignore` (`/target`), `probes/src/lib.rs`
+  (shared `Gpu`/helpers), `probes/src/bin/{p1_link_abi,p4_nonpd,
+  p8_xpotrf_emul}.rs`.
+- Run recipe: `cargo build --release` then
+  `LD_LIBRARY_PATH=/usr/local/cuda-13.2/targets/x86_64-linux/lib:$LD_LIBRARY_PATH ./target/release/p{1_link_abi,4_nonpd,8_xpotrf_emul}`
+  (the explicit toolkit lib dir guards against another toolkit's
+  `libcusolver.so.12` being first in the search path).

@@ -360,9 +360,7 @@ PR 1 `261203/linalg-util-bound-free`, PR 2 `261203/cuda-linalg-w1`.
 | 12 | cuda | `rstsr-cuda: document the linalg surface and declared gaps` |
 | 13 | rstsr-agents | `skills: add cuda-linalg-translation` + `adr: …` *(owner's go)* |
 
-Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-04, execution deferred by the owner* → phase 0 probes → **G1**
-probe results reviewed → PR 1 (commits 1–4) opened on go → PR 2 (5–12)
-opened on go → skill/ADR (13) on go.
+Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-04, execution deferred by the owner* → **G0-exec: the owner started phase 0 on 2026-12-04** ("You can proceed to P0"; commits need manual approval) → phase 0 probes — *done 2026-12-04, see [`PROBES.md`](PROBES.md); **G1 passed*** → PR 1 (commits 1–4) opened on go → PR 2 (5–12) opened on go → skill/ADR (13) on go.
 
 ## 13. Open points and risks
 
