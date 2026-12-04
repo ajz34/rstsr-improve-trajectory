@@ -19,17 +19,21 @@ drivers trsm/potrf → entries → tests → bench → docs/skill/ADR (PR 2);
 re-exports at the same paths; `flip_trans` stays). **PHASE 2 COMMITTED 2026-12-04 (owner approval): rstsr `167aebc` on
 `261203/cuda-linalg-w1` — the single pinned branch for the whole wave
 (`linalg-util-bound-free` pointer deleted; phases 1+2 are its ancestors);
-trajectory `88d9bf3`. PHASE 3A COMMITTED `7898d41`. **PHASE 3B DONE 2026-12-04 (UNCOMMITTED,
-`patches/0006`, base `7898d41`; commit message proposed, awaiting the
-owner's approval): `linalg/{trsm,potrf}.rs` = line-for-line twins of the CPU
-`TRSM_`/`POTRF_` builders (owner's D34–D38: reuse the Flag* types, one file
-per function; no `TrsmArgs`, `args.rs`, `pack.rs` or driver tier),
-`linalg/{info,poison}.rs` + `kernels/poison.rs` (D12/D13), flag
-`linalg_check_info`, `CudaBlasFloat` (`dtype.rs`, `prelude_dev`), 7 hardware
-tests (suite 170/170 lib + 208/208 entry_develop; clippy clean, all targets).
-NEXT: the owner's decision on O2 (≈ 55 µs host time per per-matrix builder
-call, PROBES P9) + commit approval, then phase 5 entries (the entry owns the
-slice loop).** `README.md` / `PLAN.md` §6.2 in the task dir are authoritative. No edits in rstsr/rstsr-ffi/rstsr-agents.
+trajectory `88d9bf3`. PHASE 3A COMMITTED `7898d41`. **PHASE 3B DONE 2026-12-04 — UNCOMMITTED, tree = `patches/0007` (base
+`7898d41`), after the owner's REVIEW ROUND 1 (D39–D44, PLAN §6.3): twins at
+`linalg/blas3/trsm.rs` + `linalg/lapack_solve/potrf.rs` (the CPU crate's
+directory names), no routine enum (builder passes name + rule; slot stores a
+first-use id), `duplicate_item` impls, driver methods = the CPU `driver_*`
+signatures so `TRSM_::run` diffs identical, `cublas_wrap::flags`/
+`cusolver_wrap::flags` (twin of `cblas_flags.rs`, free functions — orphan
+rule), all decision numbers scrubbed from the crate, dead
+`cublas_wrap::is_available` removed; 170/170 lib, 208/208 entry_develop,
+clippy clean (all targets, alloc_trace). `flip_trans` twin sits in
+`linalg/util.rs`; **O3 OPEN: proposed moving the CPU's `flip_trans` to
+rstsr-core with a blas-traits re-export (reverses D33's "stays") — needs
+the owner's go.** NEXT: owner's answers on O3, O2 (≈ 55 µs host time per
+per-matrix builder call, PROBES P9) and commit approval, then phase 5 entries
+(the entry owns the slice loop). `README.md` / `PLAN.md` §6.2 in the task dir are authoritative. No edits in rstsr/rstsr-ffi/rstsr-agents.
 Owner principles from round 1: **direct translation of the CPU (BLAS)
 algorithms** in a CUDA framework (per-slice loop; batched column-major
 entries later); no stream sync in linalg ops; `trsm` is BLAS — wrapped at

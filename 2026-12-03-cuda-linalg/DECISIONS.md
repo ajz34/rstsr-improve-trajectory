@@ -233,3 +233,89 @@ Context: the first 3b cut brought `linalg/args.rs` (`derive_trsm`,
   builder (≈ 55 µs, PROBES P9) as the per-slice floor of a phase-5
   entry; the owner's call.
 
+
+## Review round 1 — the owner on `patches/0006` (2026-12-04 evening, verbatim) → D39–D43, O3
+
+- **D39 — no routine enum.** Owner: *"In future there will be much more
+  functions to be introduced, and I think enum is a bad idea."* (on
+  `LinalgRoutine`). → A builder passes its **name** and its **rule**
+  (`InfoRule::AnyNonzero`, `"Lapack POTRF"` — the string the CPU passes to
+  `map_lapack_info`). The poison slot stores a small integer assigned on
+  first use (`poison::routine_id`, a `OnceLock<Mutex<Vec<&'static str>>>`);
+  `LinalgPoison.routine: &'static str` is the name back. Nothing to edit
+  when a routine is added.
+- **D40 — organized like BLAS now.** Owner: *"potrf.rs and trsm.rs are
+  low-level functionalitits, and similar files will grow much more in
+  future, so I think better to be well organized now like blas, not
+  deferred."* → `linalg/blas3/<routine>.rs`, `linalg/lapack_solve/<routine>.rs`
+  — the CPU crate's directory names; the infrastructure (`info`, `poison`,
+  `util`) stays at the top of `linalg/`. One file per routine still: the
+  scalar trait, its `duplicate_item` impls and the builder live together
+  (no `trait_def.rs`/`driver_impl/` split — those exist on the CPU for
+  multi-backend sharing, which CUDA has no use for).
+- **D41 — `duplicate_item`, not `macro_rules`.** Owner: *"I may prefer
+  duplicate_item type, like CPU's implementation, instead of macro-like.
+  But well, I'm not sure if there is a reason on macro-like."* → No
+  reason: the macro followed rstsr-cuda's own matmul precedent
+  (`impl_cublas_scalar!`); the linalg twins mirror the CPU crate, so they
+  use its `#[duplicate_item]` tables with bare identifiers. (The
+  placeholder must not be an identifier of the item itself — `Atom` also
+  rewrote `type Atom` and `Self::Atom`; on path rows that *looks* like a
+  path-syntax error but is not: paths in groups work, probed.)
+- **D42 — conversions by `?`.** Owner: *"Maybe it can be directly use `?`
+  instead of map_err? Probably we do not need to be too verbose here."* →
+  `Error: From<TryFromIntError>` exists (`rstsr-common/src/error.rs`), so
+  `i32::try_from(n)?`; `check_i32` deleted.
+- **D43 — no decision numbers in rstsr code.** Owner: *"the code in rstsr
+  should not record decision numbers like `D27` directly in code."* →
+  Scrubbed the whole crate, phase-2 files included: decision numbers,
+  "wave-N", "phase N", "probe P8", "grill", "owner". Comments state the
+  reason itself or go.
+- **D44 — the driver method is the CPU's driver signature.** (The agent's,
+  following the owner's question below.) `T::trsm(&blas, side, uplo,
+  transa, diag, m, n, alpha, a, lda, b, ldb)?` — flags and `usize` in, one
+  call out, as `driver_trsm`; the handle is the one extra argument (a CPU
+  device finds its library by itself; a CUDA handle is per stream). The
+  enum mapping, the `i32` checks, the handle lock and the math mode live
+  in the impl; the flag → enum conversion in the machine layer
+  (`cublas_wrap::flags`, `cusolver_wrap::flags` — the twin of
+  `cblas_flags.rs`, as free functions: `From` impls would violate the
+  orphan rule).
+- **The owner's question — scalar bound (CUDA) vs device bound (CPU).**
+  Owner: *"Well this is also correct that apply trait bound on float,
+  instead of device. I want to know that what's your opinion on CPU BLAS
+  device that apply trait bound on device, which is similar in behavior
+  but different in implementation?"* The agent's answer: the two are
+  right for different situations; what differs is the axis of variation.
+  - CPU: the *backend* varies — several vendors behind one set of builders,
+    so the contract is "any device providing these routines"
+    (`B: TRSMDriverAPI<T>`), which also expresses a backend's per-dtype
+    gaps precisely (a backend may implement `TRSMDriverAPI<f64>` and not
+    `<Complex<f32>>`); a scalar trait cannot, without a device parameter —
+    the device-bound design again.
+  - GPU: one vendor library behind one device type; the *dtype* varies and
+    selects the routine and its FFI atom — said exactly by a scalar trait,
+    with no unused device parameter; it is how the vendor library and
+    rstsr-cuda's matmul (`CublasScalar`, `CublasGemmScalar`) are organized.
+  - What the agent would not copy from the CPU side is not the device
+    bound but two things around it: `BlasDriverBaseAPI<T>` pins
+    `Raw = Vec<T>` (that pin, not the device bound, is why `DeviceCuda`
+    cannot implement the traits → the twins), and
+    `BlasDriverAPI`/`LapackDriverAPI` are all-or-nothing bundles (a
+    backend implementing one routine must implement the whole list to get
+    any builder). A device-bound trait with neither would have admitted
+    CUDA directly. Not re-proposed (D1 stands).
+  - Taken from the CPU side instead: the driver *method signature* (D44).
+  No change requested by the owner.
+- **O3 — open: `flip_trans`.** Owner: *"Is there other ways to do this?
+  You also noticed that this function is already defined elsewhere, so
+  probably can use them; or at least in a utility place, not directly in
+  trsm.rs. We will have future functions here and some of them will use
+  this kind of flip."* → Done now: the twin is in `linalg/util.rs` (the
+  CPU's own `T: Clone` bound; diffs identical). Proposed: move the CPU's
+  `flip_trans` into `rstsr-core` and re-export it from blas-traits — the
+  phase-1 pattern for `overwritable_convert`/`get_output_order`; this
+  reverses D33's *"`flip_trans` stays"* whose reason ("only the CPU
+  builders use it") the twins removed. The alternative, a
+  `rstsr-cuda → rstsr-blas-traits` edge, stays against D33. The owner's
+  go needed (it touches `rstsr-core` and `rstsr-blas-traits`).

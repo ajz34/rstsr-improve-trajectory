@@ -40,7 +40,7 @@ the CUDA work.
 | 0 | probes P1, P4, P8 under `probes/` | cudarc `cusolver` links on 13.2; what `potrf` leaves on non-PD input; whether `Xpotrf` engages f64 emulation | S | results reviewed before phase 2 |
 | 1 | helper relocation + bound-free drop (core, blas-traits, linalg-traits) | `overwritable_convert`/`solve_stack` callable from any device; every CPU consumer compiles; 403/403 OpenBLAS linalg entries | S–M | **PR 1** |
 | 2 | `cublas_wrap/` (refactor) + `cusolver_wrap/` (new) | matmul behaviour-neutral (tests + bench spot check); handles per stream; math-mode round trip | M | **done 2026-12-04** (one combined commit `rstsr-cuda: add the cublas_wrap and cusolver_wrap machine layers`, awaiting approval; patches/0004) |
-| 3 | linalg infrastructure: `linalg/{args,pack,info}.rs`, `kernels/tri.rs`, poison kernel, flag bit | the derivation table unit-tested cell by cell; allocation counter witness | M | **3a done 2026-12-04** (`kernels/tri.rs` + `DeviceCreationTriAPI` + hardware tests, commit `7898d41`); **3b done 2026-12-04, uncommitted (patches/0006)** — as *builder twins* `linalg/{trsm,potrf}.rs` by the owner's direction (§6.2); the planned `args`/`pack`/`derive_*` items are superseded |
+| 3 | linalg infrastructure: `linalg/{args,pack,info}.rs`, `kernels/tri.rs`, poison kernel, flag bit | the derivation table unit-tested cell by cell; allocation counter witness | M | **3a done 2026-12-04** (`kernels/tri.rs` + `DeviceCreationTriAPI` + hardware tests, commit `7898d41`); **3b done 2026-12-04, uncommitted (patches/0006)** — as *builder twins* `linalg/blas3/trsm.rs` and `linalg/lapack_solve/potrf.rs` by the owner's direction (§6.2), reorganized after the owner's review round 1 (§6.3; tree = `patches/0007`, `0006` superseded) |
 | 4 | drivers `trsm`, `potrf` | driver-level layout matrix; pinned math mode; i32 refusal | M | **superseded 2026-12-04** — merged into 3b: under the twin design the builders *are* the drivers (§6.2) |
 | 5 | entries `solve_triangular`, `cholesky`, `cho_factor`, `cho_solve`; `poisoned()`; `lib.rs` declarations | SciPy fingerprints; oracles; parity with the CPU devices | M | — |
 | 6 | tests (CUDA-native) + allocation-counter feature | D21 list green on hardware; pure parts green in CI | M | — |
@@ -99,7 +99,7 @@ them at the same paths. Move list (callers verified 2026-12-04: every
 | `overwritable_convert`, `overwritable_convert_with_order` | `rstsr-blas-traits/src/util/util_tensor.rs` | `rstsr-core/src/tensor/tensor_mutable.rs` (next to `TensorMutable`; they are its ownership rule) |
 | `TensorMutable1`, `TensorMutable2` aliases | same | same |
 | `get_output_order` | `rstsr-blas-traits/src/util/util_layout.rs` | `rstsr-core/src/tensor/manipulation/` (the order/contiguity helpers), prelude export |
-| `flip_trans`, `map_lapack_info`, `util_eig` | — | **stay** in blas-traits (builder-specific: `flip_trans` is used only by the `trsm`/`gemm`/`gemv` builders) |
+| `flip_trans`, `map_lapack_info`, `util_eig` | — | **stay** in blas-traits (builder-specific: `flip_trans` is used only by the `trsm`/`gemm`/`gemv` builders) — *`flip_trans` reopened as O3 (§13): the CUDA twins use it too* |
 | `util_tensor.rs`, `util_layout.rs` | — | keep the module paths as `pub use rstsr_core::…` re-exports (no caller changes) |
 
 Alternative (a) — a `rstsr-cuda → rstsr-blas-traits` dependency for `util`
@@ -301,6 +301,10 @@ direction of 2026-12-04. (The row-line loop-bounds fix above is in
 
 ### 6.2 Phase-3b outcome (2026-12-04): the builder twins
 
+> **Partly superseded by the owner's review round 1 (§6.3):** the file
+> layout, the `LinalgRoutine` enum, the macro-generated scalar impls and the
+> decision numbers in code comments changed. The findings below stand.
+
 **Direction change (owner, 2026-12-04, decisive — verbatim in
 `DECISIONS.md` D34–D38).** The first 3b cut invented `TrsmArgs`/
 `PotrfArgs`, `OpCall/UpLoCall/…` enums, `derive_*` functions and a
@@ -391,6 +395,32 @@ on a small matrix costs **≈ 55 µs of host time** (n = 16: 54.7 µs, n = 64:
 stream-ordered alloc/free pairs, three launches besides the driver, a
 source hash per poison launch. A phase-5 entry that calls the builder
 per slice inherits this as its per-slice floor. **Open — §13 O2.**
+
+### 6.3 Review round 1 (owner, 2026-12-04 evening) — what changed
+
+The owner reviewed `patches/0006`. Verbatim points in `DECISIONS.md`
+(D39–D43); the resulting tree is `patches/0007` (base `7898d41`, 31 files).
+
+| point | change |
+|---|---|
+| `LinalgRoutine` enum is a bad idea (it will grow) | gone. A builder passes its **name** and its **rule** — `InfoRule::AnyNonzero`, `"Lapack POTRF"` (the same string the CPU passes to `map_lapack_info`). The poison slot stores a small integer assigned on first use; `LinalgPoison.routine: &'static str` is the name back |
+| bound on the scalar vs on the device — the owner's question | kept the scalar bound; the driver methods now mirror the CPU's `driver_*` signatures (flags and `usize` in, one call out): `T::trsm(&blas, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)?`. The enum mapping, the `i32` checks, the handle lock and the math mode moved into the impl. **`TRSM_::run` now diffs identical to the CPU; `internal_run` differs by the driver line only** |
+| organize like BLAS now, not later | `linalg/blas3/trsm.rs`, `linalg/lapack_solve/potrf.rs` — the CPU crate's directory names; `blas3/mod.rs`, `lapack_solve/mod.rs` |
+| prefer `duplicate_item` | the scalar impls are `#[duplicate_item]` tables with bare identifiers (`[cublasDtrsm_v2]`, `[cuDoubleComplex]`), like `driver_impl/cblas`. One gotcha, two symptoms: the placeholder `Atom` also rewrote the associated type's own name — `type Atom = Atom;` became `type f32 = f32;` (E0437) on the real rows and `type cudarc::…::cuFloatComplex = …` ("invalid path separator in function definition") on the complex rows. A first diagnosis blamed the paths; a probe on `duplicate` 2.0.1 shows paths in groups work in every form. Bare identifiers kept as the CPU's style |
+| `map_err` too verbose | `i32::try_from(n)?` — `Error: From<TryFromIntError>` exists; `check_i32` deleted |
+| `flip_trans` duplicate | the twin moved to `linalg/util.rs` with the CPU's own `T: Clone` bound; using the CPU one needs a core move → **O3** (open) |
+| no decision numbers in rstsr code | scrubbed the whole crate, phase-2 files included (`D12`, `D13`, `D27`, "wave-1 phase 4", "probe P8", "grill"). Stale `#[allow(dead_code)]` reasons went with them; the never-used `cublas_wrap::error::is_available` was deleted |
+
+Also new: `cublas_wrap/flags.rs` and `cusolver_wrap/flags.rs` — the twin of
+`cblas_flags.rs` as free functions (`From` impls are impossible: both the
+flag and the cudarc enum are foreign to the crate; the two libraries'
+`cublasFillMode_t` are distinct types in cudarc).
+
+Verification (hardware): `TRSM_::run` **identical** to the CPU by a
+normalized diff; `flip_trans` identical; the two `internal_run`s differ by
+the driver line. rustfmt clean; clippy clean on `--all-targets` and with
+`--features alloc_trace`; suite **170/170** lib + **208/208**
+`entry_develop`; `alloc_trace` builders 7/7.
 
 ## 7. Phase 4 — drivers (`linalg/drivers/`)
 
@@ -538,7 +568,7 @@ PR 1 `261203/linalg-util-bound-free`, PR 2 `261203/cuda-linalg-w1`.
 | 4 | linalg-traits | `rstsr-linalg-traits: drop Raw = Vec<T> from solve_stack` |
 | 5 | cuda | `rstsr-cuda: split the cuBLAS machine layer into cublas_wrap` |
 | 6 | cuda | `rstsr-cuda: add cusolver_wrap machine layer` |
-| 7 | cuda | `rstsr-cuda: add the linalg builders (trsm, potrf), info/poison contract` — *proposed 2026-12-04, awaiting approval; replaces the planned rows 7 + 9 (`args`/`pack`/driver tier not built); the tree = `patches/0006`* |
+| 7 | cuda | `rstsr-cuda: add the linalg builders (trsm, potrf), info/poison contract` — *proposed 2026-12-04, awaiting approval; replaces the planned rows 7 + 9 (`args`/`pack`/driver tier not built); the tree = `patches/0007` (after review round 1; body lists the incidental comment cleanups in phase-2 files)* |
 | 8 | cuda | `rstsr-cuda: add the tril/triu kernel (DeviceCreationTriAPI)` |
 | 9 | cuda | ~~`rstsr-cuda: add trsm and potrf linalg drivers`~~ — superseded by row 7 (§6.2) |
 | 10 | cuda | `rstsr-cuda: add solve_triangular, cholesky, cho_factor, cho_solve entries and poisoned()` |
@@ -564,6 +594,13 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
   launch for one matrix instead of the scratch upload) — breakdown of
   the 55 µs not yet measured. Not decided; the owner's call before
   phase 5.
+- **O3 — open (agent's proposal, 2026-12-04):** `flip_trans` is now a twin in
+  `linalg/util.rs` (the owner: *"probably can use them; or at least in a
+  utility place"*). Using the CPU one needs either a
+  `rstsr-cuda → rstsr-blas-traits` edge (against D33) or moving it down
+  into `rstsr-core` with a re-export — the phase-1 pattern, but it reverses
+  D33's *"`flip_trans` stays"* (its reason, "only the CPU builders use
+  it", no longer holds). Proposed: the move; the owner's go needed.
 - **R1** P4 may show that `potrf` already leaves NaN in a failed slice →
   the poison kernel stays as the *guarantee* (and the marker), never
   removed (the mark is what `poisoned()` reports).
