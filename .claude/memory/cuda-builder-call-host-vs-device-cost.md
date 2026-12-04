@@ -1,6 +1,6 @@
 ---
 name: cuda-builder-call-host-vs-device-cost
-description: "Measured 2026-12-04 (RTX 5070 Laptop, CUDA 13.2, release): one rstsr-cuda POTRF builder call = ~19 µs HOST (poison launch 8.8, cusolverDnDpotrf enqueue 6.7, info slots 2.3, workspace 0.8) but ~54 µs DEVICE for the legacy potrf at n = 16..64; a tight loop measures the device, not the host — time enqueues behind a long in-flight copy"
+description: "Measured 2026-12-04 (RTX 5070 Laptop, CUDA 13.2, release): one rstsr-cuda POTRF builder call = ~19 µs HOST (poison launch 8.8, cusolverDnDpotrf enqueue 6.7 = 2 launches + 2 memsets + 6 events, info slots 2.3, workspace 0.8) and ~48 µs DEVICE = ONE cuSOLVER kernel, a blocked 64x64-tile getrf_wo_pivot that takes 47.6 µs per call at n = 16..64 (small potrf_alg2 kernels only at n <= 8); a tight loop measures the device — time enqueues behind a long in-flight copy; nsys profile --trace=cuda works here"
 metadata:
   type: reference
 ---
@@ -17,10 +17,17 @@ zero-copy cell), decomposed 2026-12-04 for `2026-12-03-cuda-linalg/` O2:
 | workspace alloc + free (`cuMemAllocAsync`/`cuMemFreeAsync`) | 0.8 |
 | rstsr glue (convert, order vote, ld, handle, cache lookup, size query) | 0.2 |
 
-Device time (events around one call): one legacy `potrf` **53.6 µs at n = 16
-and 53.7 µs at n = 64** — a fixed kernel pipeline, independent of n at that
-size; one poison kernel 9.3 µs; one builder call 61.7 µs. Nothing in the
-path blocks on the device.
+Device time: one legacy `potrf` **53.6 µs at n = 16 and 53.7 µs at n = 64**.
+nsys says what it is: cuSOLVER's kernel
+`kernel<getrf_wo_pivot_params<double, 0, 256, 1, 64, 64, …>>` runs **47.6 µs
+per call** — a blocked 64 × 64-tile kernel doing one tile whatever n is
+(16 or 64). At n ≤ 8 cuSOLVER instead picks its small
+`potrf_alg2_{set_info,cta_upper,reset_info}` kernels (~8 µs of work, 3
+launches): a trace at another n shows a different kernel, so never conclude
+size behaviour from one n. Per call cuSOLVER also issues 2 `cudaMemsetAsync`,
+6 `cuEventCreate`, 8 `cuEventRecord`, 18 `cuStreamWaitEvent`; first use
+≈ 0.25 ms (five `cudaMalloc`, ~24 events). One poison kernel: 1.1 µs of
+real GPU time (its 9.3 µs isolated span is host-paced). Nothing blocks.
 
 Method notes (reuse them):
 - **A tight loop lies when the device is slower than the host**: "enqueue-only"

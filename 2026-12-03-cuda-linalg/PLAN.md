@@ -591,9 +591,10 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
   are per matrix, so a phase-5 entry calls the builder once per slice. One
   `POTRF` call costs the **host ≈ 19 µs** (release; poison launch 8.8,
   cuSOLVER enqueue 6.7, info slots 2.3, workspace 0.8, glue 0.2) and the
-  **device ≈ 54 µs + 9 µs** for n ≤ 64 (cuSOLVER's legacy `potrf` is a
-  fixed pipeline at that size). The earlier "55 µs of host time" was the
-  device throughput of the tight loop. Options again: **(a)** keep the CPU
+  **device ≈ 48 µs + 5 µs** for n ≤ 64: one cuSOLVER kernel, a blocked
+  64 × 64-tile factorization that takes 47.6 µs for a single tile whatever
+  n is (PROBES P9c). The earlier "55 µs of host time" was the device
+  throughput of the tight loop. Options again: **(a)** keep the CPU
   shape — for `potrf` the host is hidden behind the device at any n; for
   stacks of small matrices the floor is cuSOLVER's 54 µs per matrix, which
   only a batched entry (`potrfBatched`, a later wave) removes; **(b)** a

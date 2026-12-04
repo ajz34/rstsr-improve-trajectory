@@ -178,6 +178,37 @@ Reading: the tight loop's 56 µs is **device** throughput (the host, at
 O2 is re-scoped in PLAN §13. Not measured — the sweep was stopped as too
 slow: `trsm`'s profile and `potrf`'s device time for n ≥ 256.
 
+## P9c — what the 54 µs of device time is (2026-12-04 night, nsys)
+
+A temporary integration test (deleted), debug build, nsys 2025.6.3, n = 16
+SPD f64; two regimes (calls repeated on one buffer; the matrix restored from
+the host before every call). Untraced: 56 µs per call in the tight loop,
+62 / 67 µs for an isolated call. Traced, per builder call (60.7 µs wall):
+
+| GPU operation | µs |
+|---|---|
+| `kernel<getrf_wo_pivot_params<double, 0, 256, 1, 64, 64, …>>` — cuSOLVER's factorization kernel at n = 16 | **47.6** |
+| 3 × memset, 1 × H2D, `xxtrf4_set_info_ker`, `rstsr_linalg_poison` | 3.7 |
+| GPU busy / idle | 50.8 / 9.9 |
+
+Host: 29.1 µs inside 58 CUDA calls per iteration under nsys. cuSOLVER's own:
+2 `cudaLaunchKernel`, 2 `cudaMemsetAsync`, 6 `cuEventCreate`, 8
+`cuEventRecord`, 18 `cuStreamWaitEvent` per call. Ours: 1 `cuLaunchKernel`,
+1 H2D, 1 memset, 3 alloc + 3 free.
+
+Reading: **the 54 µs is the execution time of one cuSOLVER kernel.** At
+n = 6–8 (the builder test traced first) cuSOLVER picks its small
+`potrf_alg2_{set_info,cta_upper,reset_info}` kernels — about 8 µs of work in
+three launches, a whole call 22 µs; at n = 16 and 64 it picks a blocked
+64 × 64-tile kernel that takes 47.6 µs for one tile, whatever n is. A trace
+at another n therefore showed a different kernel; the first device-time
+reading (P9b) was right for n = 16–64, and the "small kernels" retraction
+drawn from the n = 6–8 trace was wrong.
+
+The 6.7 µs enqueue of `cusolverDnDpotrf` is that list of internal calls:
+two launches, two memsets and six events per call. First use adds about
+0.25 ms once (five `cudaMalloc`, ~24 events, slow first launches).
+
 ## Probe-by status
 
 | probe | PLAN §3 acceptance | status |
@@ -187,6 +218,7 @@ slow: `trsm`'s profile and `potrf`'s device time for n ≥ 256.
 | P8 | does `Xpotrf` engage emulation; time; accuracy | **done** — engages via X API + EAGER; ~5 % on potrf 4096; wave-2 opt-in |
 | P9 | µs per `POTRF` builder call (enqueue-only, incl. sync) | **done** — ≈ 55 µs per loop iteration; *reading corrected by P9b: device-bound*; feeds O2 |
 | P9b | where the 55 µs go (host vs device) | **done** — host ≈ 19 µs, device ≈ 54 µs per legacy `potrf`; O2 re-scoped |
+| P9c | what the 54 µs of device time is (nsys) | **done** — one cuSOLVER kernel, 47.6 µs at n = 16: a blocked 64 × 64-tile kernel on a 16 × 16 matrix |
 | P-extra (loop vs batch) | not required for wave 1 | deferred |
 
 ## Files
