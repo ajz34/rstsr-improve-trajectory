@@ -551,7 +551,7 @@ index 0000000..e5b7be1
 +pub mod trsm;
 diff --git a/crates-device/rstsr-cuda/src/linalg/blas3/trsm.rs b/crates-device/rstsr-cuda/src/linalg/blas3/trsm.rs
 new file mode 100644
-index 0000000..dc9aef4
+index 0000000..65ca71c
 --- /dev/null
 +++ b/crates-device/rstsr-cuda/src/linalg/blas3/trsm.rs
 @@ -0,0 +1,230 @@
@@ -567,7 +567,6 @@ index 0000000..dc9aef4
 +use crate::cublas_wrap::{flags, with_math_mode, CublasHandle, MathMode};
 +use crate::device::DeviceCuda;
 +use crate::dtype::CudaBlasFloat;
-+use crate::linalg::util::flip_trans;
 +use crate::prelude_dev::*;
 +use cudarc::cublas::sys::{
 +    cuDoubleComplex, cuFloatComplex, cublasCtrsm_v2, cublasDtrsm_v2, cublasStrsm_v2, cublasZtrsm_v2,
@@ -575,6 +574,7 @@ index 0000000..dc9aef4
 +use derive_builder::Builder;
 +use duplicate::duplicate_item;
 +use num::Complex;
++use rstsr_core::tensor::manipulation::flip_trans::flip_trans;
 +use std::sync::Arc;
 +
 +/// The scalars `cublas<t>trsm` covers: one routine per dtype.
@@ -825,10 +825,10 @@ index 0000000..28d3ef3
 +}
 diff --git a/crates-device/rstsr-cuda/src/linalg/doc.md b/crates-device/rstsr-cuda/src/linalg/doc.md
 new file mode 100644
-index 0000000..e0d4b2f
+index 0000000..25bea17
 --- /dev/null
 +++ b/crates-device/rstsr-cuda/src/linalg/doc.md
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,77 @@
 +# linalg
 +
 +The linalg drivers, laid out like `rstsr-blas-traits`:
@@ -838,13 +838,14 @@ index 0000000..e0d4b2f
 +| `blas3/trsm.rs` | the `trsm` builder (cuBLAS) |
 +| `lapack_solve/potrf.rs` | the `potrf` builder (cuSOLVER) |
 +| `info.rs`, `poison.rs`, `kernels/poison.rs` | the info contract |
-+| `util.rs` | shared helpers: `flip_trans`, the NaN fill pattern |
++| `util.rs` | shared helpers: the NaN fill pattern |
 +| `outer.rs`, `cross.rs` | the device-generic expression impls |
 +
 +A routine is one file at the same path as in `rstsr-blas-traits`, and the
 +file is a line-for-line twin of the CPU builder: same fields, same `run()`
 +/ `internal_run()` body, the same flag types and the same device-generic
-+helpers. Only the driver line differs.
++helpers (`get_output_order`, `overwritable_convert`, `flip_trans` — all
++three in `rstsr-core`). Only the driver line differs.
 +
 +## Why twins
 +
@@ -1463,53 +1464,13 @@ index 0000000..03dfe4c
 +}
 diff --git a/crates-device/rstsr-cuda/src/linalg/util.rs b/crates-device/rstsr-cuda/src/linalg/util.rs
 new file mode 100644
-index 0000000..e9c28f0
+index 0000000..c9dc03f
 --- /dev/null
 +++ b/crates-device/rstsr-cuda/src/linalg/util.rs
-@@ -0,0 +1,56 @@
-+//! Shared helpers of the linalg builders: the transposed presentation of a
-+//! factor and the NaN fill pattern.
+@@ -0,0 +1,16 @@
++//! Shared helpers of the linalg builders: the NaN fill pattern.
 +
 +use crate::dtype::CudaDType;
-+use crate::prelude_dev::*;
-+
-+/// Present the 2-D factor `view` in the preferred `order` as a transposable
-+/// operand, the twin of `rstsr_blas_traits::util::util_tensor::flip_trans`
-+/// (same arms): a view already in the order passes through; otherwise the
-+/// axes are reversed and the trans flag flipped — only `ConjNoTrans`-turned-
-+/// `NoTrans` needs `conj(Aᵀ)` materialized.
-+pub(crate) fn flip_trans<T, B>(
-+    order: FlagOrder,
-+    trans: FlagTrans,
-+    view: TensorView<'_, T, B, Ix2>,
-+    hermi: bool,
-+) -> Result<(FlagTrans, TensorCow<'_, T, B, Ix2>)>
-+where
-+    T: Clone,
-+    B: DeviceAPI<T>
-+        + DeviceCreationAnyAPI<T>
-+        + OpAssignArbitaryAPI<T, Ix2, Ix2>
-+        + OpAssignAPI<T, Ix2>
-+        + OpConjAPI<T, Ix2, TOut = T>,
-+{
-+    // row-major
-+    if (order == FlagOrder::C && view.c_prefer()) || (order == FlagOrder::F && view.f_prefer()) {
-+        // tensor is already in the preferred order
-+        Ok((trans, view.into_cow()))
-+    } else {
-+        // otherwise, flip both the tensor and flag, and allocate new tensor if
-+        // necessary
-+        match trans {
-+            FlagTrans::N => Ok((trans.flip(hermi)?, match hermi {
-+                true => view.into_reverse_axes().change_prefer(order).conj().into_cow(),
-+                false => view.into_reverse_axes().change_prefer(order),
-+            })),
-+            FlagTrans::T => Ok((trans.flip(hermi)?, view.into_reverse_axes().change_prefer(order))),
-+            FlagTrans::C => Ok((trans.flip(hermi)?, view.into_reverse_axes().change_prefer(order).conj().into_cow())),
-+            _ => rstsr_invalid!(trans),
-+        }
-+    }
-+}
 +
 +/// The NaN fill pattern of a dtype as two `u64` words (kernel arguments;
 +/// complex pairs carry two NaNs; half precision carries the canonical f16

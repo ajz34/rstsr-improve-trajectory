@@ -29,11 +29,15 @@ signatures so `TRSM_::run` diffs identical, `cublas_wrap::flags`/
 rule), all decision numbers scrubbed from the crate, dead
 `cublas_wrap::is_available` removed; 170/170 lib, 208/208 entry_develop,
 clippy clean (all targets, alloc_trace). `flip_trans` twin sits in
-`linalg/util.rs`; **O3 OPEN: proposed moving the CPU's `flip_trans` to
-rstsr-core with a blas-traits re-export (reverses D33's "stays") — needs
-the owner's go.** NEXT: owner's answers on O3, O2 (≈ 55 µs host time per
-per-matrix builder call, PROBES P9) and commit approval, then phase 5 entries
-(the entry owns the slice loop). `README.md` / `PLAN.md` §6.2 in the task dir are authoritative. No edits in rstsr/rstsr-ffi/rstsr-agents.
+core (O3 CLOSED on the owner's "Okay. Transfer the flip_trans.":
+`rstsr-core/src/tensor/manipulation/flip_trans.rs`, blas-traits re-export at
+the old path, CUDA twin gone — `patches/0008`, lands BEFORE 0007; proposed
+commit `rstsr-core: move flip_trans from rstsr-blas-traits`; verified
+OpenBLAS 403/403 + 132/132, core 201 + doc 365, CUDA 170/208/7). **O2
+RE-SCOPED (PROBES P9b): the "55 µs host" was device time — a POTRF call is
+≈ 19 µs host / ≈ 54 µs device (legacy potrf, n ≤ 64); recommendation (a)
+keep the CPU shape, revisit only for trsm.** NEXT: commit approval for 0008
+then 0007, then phase 5 entries (the entry owns the slice loop). `README.md` / `PLAN.md` §6.2 in the task dir are authoritative. No edits in rstsr/rstsr-ffi/rstsr-agents.
 Owner principles from round 1: **direct translation of the CPU (BLAS)
 algorithms** in a CUDA framework (per-slice loop; batched column-major
 entries later); no stream sync in linalg ops; `trsm` is BLAS — wrapped at

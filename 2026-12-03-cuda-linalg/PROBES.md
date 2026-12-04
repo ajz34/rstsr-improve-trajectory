@@ -144,6 +144,40 @@ cuBLAS GEMM bench gives f64 100³ ≈ 30 µs per call (PLAN §5.3).
 
 Consequence: O2 (PLAN §13) — the owner's decision before phase 5.
 
+## P9b — where a `POTRF` builder call's time goes (2026-12-04 night)
+
+P9 read its 55 µs as host time. It is not. Two measurements (a temporary
+in-crate test, deleted; release build; RTX 5070 Laptop, default stream):
+
+1. *Tight loop* (P9's harness): 56 µs per iteration in release as well as
+   in debug — although debug inflates host work about tenfold (the poison
+   launch alone: 23.7 µs in debug, 7.1 in release).
+2. *Enqueue with the GPU busy*: a ~1.1 ms device-to-device copy is put in
+   flight on the same stream, then one call is enqueued and timed on the
+   host (median of 200). A pure enqueue returns at once; anything that
+   waits on the device returns after the copy.
+
+| enqueued behind the busy GPU (n = 16, f64, zero-copy cell) | host µs |
+|---|---|
+| `POTRF::run`, the whole call | **19.4** (min 17.2; n = 64: 18.4) |
+| — poison kernel launch (scratch alloc + argument upload + launch) | 8.8 |
+| — cuSOLVER `cusolverDnDpotrf` enqueue | 6.7 |
+| — `InfoSlots::new_f(1)` (alloc + memset + free) | 2.3 |
+| — workspace alloc + free | 0.8 |
+| — glue: convert, order vote, ld, handle, cache lookup, size query | 0.2 |
+
+No call waited for the copy: nothing in the path blocks. The parts add up
+(18.8). Device time (events around one call): one `potrf` **53.6 µs** at
+n = 16 and **53.7 µs** at n = 64 — a fixed pipeline in the legacy cuSOLVER
+entry at this size; one poison kernel 9.3 µs; one builder call, first to
+last kernel, 61.7 µs.
+
+Reading: the tight loop's 56 µs is **device** throughput (the host, at
+19 µs, runs ahead until the launch queue fills), not a host floor. P9's
+"host-bound at n ≤ 64" becomes *device-bound in cuSOLVER's legacy `potrf`*;
+O2 is re-scoped in PLAN §13. Not measured — the sweep was stopped as too
+slow: `trsm`'s profile and `potrf`'s device time for n ≥ 256.
+
 ## Probe-by status
 
 | probe | PLAN §3 acceptance | status |
@@ -151,7 +185,8 @@ Consequence: O2 (PLAN §13) — the owner's decision before phase 5.
 | P1 | statuses 0, info 0, exact to 1e-14 | **passed** |
 | P4 | record changed entries / NaN / info | **done** — poison stays necessary |
 | P8 | does `Xpotrf` engage emulation; time; accuracy | **done** — engages via X API + EAGER; ~5 % on potrf 4096; wave-2 opt-in |
-| P9 | µs per `POTRF` builder call (enqueue-only, incl. sync) | **done** — ≈ 55 µs, host-bound at n ≤ 64; feeds O2 |
+| P9 | µs per `POTRF` builder call (enqueue-only, incl. sync) | **done** — ≈ 55 µs per loop iteration; *reading corrected by P9b: device-bound*; feeds O2 |
+| P9b | where the 55 µs go (host vs device) | **done** — host ≈ 19 µs, device ≈ 54 µs per legacy `potrf`; O2 re-scoped |
 | P-extra (loop vs batch) | not required for wave 1 | deferred |
 
 ## Files

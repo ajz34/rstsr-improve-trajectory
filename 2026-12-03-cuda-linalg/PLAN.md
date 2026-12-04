@@ -99,7 +99,7 @@ them at the same paths. Move list (callers verified 2026-12-04: every
 | `overwritable_convert`, `overwritable_convert_with_order` | `rstsr-blas-traits/src/util/util_tensor.rs` | `rstsr-core/src/tensor/tensor_mutable.rs` (next to `TensorMutable`; they are its ownership rule) |
 | `TensorMutable1`, `TensorMutable2` aliases | same | same |
 | `get_output_order` | `rstsr-blas-traits/src/util/util_layout.rs` | `rstsr-core/src/tensor/manipulation/` (the order/contiguity helpers), prelude export |
-| `flip_trans`, `map_lapack_info`, `util_eig` | — | **stay** in blas-traits (builder-specific: `flip_trans` is used only by the `trsm`/`gemm`/`gemv` builders) — *`flip_trans` reopened as O3 (§13): the CUDA twins use it too* |
+| `flip_trans`, `map_lapack_info`, `util_eig` | — | **stay** in blas-traits (builder-specific: `flip_trans` is used only by the `trsm`/`gemm`/`gemv` builders) — *reversed 2026-12-04 night (O3 closed): `flip_trans` moved to core with a blas-traits re-export, `patches/0008`* |
 | `util_tensor.rs`, `util_layout.rs` | — | keep the module paths as `pub use rstsr_core::…` re-exports (no caller changes) |
 
 Alternative (a) — a `rstsr-cuda → rstsr-blas-traits` dependency for `util`
@@ -422,6 +422,10 @@ the driver line. rustfmt clean; clippy clean on `--all-targets` and with
 `--features alloc_trace`; suite **170/170** lib + **208/208**
 `entry_develop`; `alloc_trace` builders 7/7.
 
+**Follow-up (the owner's go, 2026-12-04 night):** the `flip_trans` point
+ended in a move to `rstsr-core`, not a relocated twin — `patches/0008`
+(§13, O3 closed). `patches/0007` was regenerated without the twin.
+
 ## 7. Phase 4 — drivers (`linalg/drivers/`)
 
 > **Superseded 2026-12-04 (§6.2):** the drivers are the builder twins
@@ -568,7 +572,8 @@ PR 1 `261203/linalg-util-bound-free`, PR 2 `261203/cuda-linalg-w1`.
 | 4 | linalg-traits | `rstsr-linalg-traits: drop Raw = Vec<T> from solve_stack` |
 | 5 | cuda | `rstsr-cuda: split the cuBLAS machine layer into cublas_wrap` |
 | 6 | cuda | `rstsr-cuda: add cusolver_wrap machine layer` |
-| 7 | cuda | `rstsr-cuda: add the linalg builders (trsm, potrf), info/poison contract` — *proposed 2026-12-04, awaiting approval; replaces the planned rows 7 + 9 (`args`/`pack`/driver tier not built); the tree = `patches/0007` (after review round 1; body lists the incidental comment cleanups in phase-2 files)* |
+| 6a | core (+ blas-traits) | `rstsr-core: move flip_trans from rstsr-blas-traits` — *proposed 2026-12-04 night on the owner's go (the `59ee7a2` pattern: one commit, both crates); the tree = `patches/0008`; must land before row 7* |
+| 7 | cuda | `rstsr-cuda: add the linalg builders (trsm, potrf), info/poison contract` — *proposed 2026-12-04, awaiting approval; replaces the planned rows 7 + 9 (`args`/`pack`/driver tier not built); the tree = `patches/0007` (after review round 1; imports `flip_trans` from core, so it needs `patches/0008`; body lists the incidental comment cleanups in phase-2 files)* |
 | 8 | cuda | `rstsr-cuda: add the tril/triu kernel (DeviceCreationTriAPI)` |
 | 9 | cuda | ~~`rstsr-cuda: add trsm and potrf linalg drivers`~~ — superseded by row 7 (§6.2) |
 | 10 | cuda | `rstsr-cuda: add solve_triangular, cholesky, cho_factor, cho_solve entries and poisoned()` |
@@ -582,25 +587,34 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
 
 - **O1 — settled (D33):** the helpers move into `rstsr-core` (move list in
   §4); no `rstsr-cuda → rstsr-blas-traits` edge.
-- **O2 — open (owner, 2026-12-04):** the builders are per matrix, as on
-  the CPU, so a phase-5 entry calls the builder once per slice, and each
-  call pays ≈ 55 µs of host time (PROBES P9). Options: **(a)** keep the
-  CPU shape and accept the floor — negligible beside a `potrf` of
-  n ≳ 256 (≥ 0.5 ms), dominant for stacks of small matrices; **(b)** a
-  per-stack workspace + info array owned by the *entry*, passed through
-  a CUDA-only builder entry point — departs from "line for line";
-  **(c)** trim the fixed cost inside the builder while keeping the CPU
-  shape (cache the assembled poison-kernel key per dtype; a scalar-offset
-  launch for one matrix instead of the scratch upload) — breakdown of
-  the 55 µs not yet measured. Not decided; the owner's call before
-  phase 5.
-- **O3 — open (agent's proposal, 2026-12-04):** `flip_trans` is now a twin in
-  `linalg/util.rs` (the owner: *"probably can use them; or at least in a
-  utility place"*). Using the CPU one needs either a
-  `rstsr-cuda → rstsr-blas-traits` edge (against D33) or moving it down
-  into `rstsr-core` with a re-export — the phase-1 pattern, but it reverses
-  D33's *"`flip_trans` stays"* (its reason, "only the CPU builders use
-  it", no longer holds). Proposed: the move; the owner's go needed.
+- **O2 — open, re-scoped (2026-12-04 night, PROBES P9b):** the builders
+  are per matrix, so a phase-5 entry calls the builder once per slice. One
+  `POTRF` call costs the **host ≈ 19 µs** (release; poison launch 8.8,
+  cuSOLVER enqueue 6.7, info slots 2.3, workspace 0.8, glue 0.2) and the
+  **device ≈ 54 µs + 9 µs** for n ≤ 64 (cuSOLVER's legacy `potrf` is a
+  fixed pipeline at that size). The earlier "55 µs of host time" was the
+  device throughput of the tight loop. Options again: **(a)** keep the CPU
+  shape — for `potrf` the host is hidden behind the device at any n; for
+  stacks of small matrices the floor is cuSOLVER's 54 µs per matrix, which
+  only a batched entry (`potrfBatched`, a later wave) removes; **(b)** a
+  per-stack workspace + info owned by the entry would save ≈ 3 of the
+  19 µs — not worth departing from the line-for-line shape; **(c)** trim
+  inside the builder (a scalar-argument poison launch without the scratch
+  upload; no info memset when the driver always writes `info`) could reach
+  ≈ 13 µs of host time. **Open only for `trsm`:** its single cuBLAS kernel
+  may be quicker on the device than its builder is on the host, which
+  would make `trsm` stacks of small matrices host-bound — not measured
+  (the sweep was stopped as too slow). Recommendation: **(a)** now;
+  revisit **(c)** in phase 5 against a measured `trsm` entry.
+- **O3 — closed (owner, 2026-12-04 night: "Okay. Transfer the flip_trans."):**
+  `flip_trans` moved to `rstsr-core/src/tensor/manipulation/flip_trans.rs`
+  (body byte-identical; docstring added), re-exported from
+  `rstsr_blas_traits::util::util_tensor`, now a pure re-export file; the
+  CUDA twin deleted. Tree = `patches/0008` (core + blas-traits), to land
+  **before** `patches/0007`. Verified as phase 1 was: OpenBLAS `lapacke`
+  `tests_linalg_func` 403/403, `tests_driver_impl` 132/132; core 201 lib
+  + 365 doc; every CPU consumer `cargo check --all-targets` clean; CUDA
+  170/208/7, clippy clean.
 - **R1** P4 may show that `potrf` already leaves NaN in a failed slice →
   the poison kernel stays as the *guarantee* (and the marker), never
   removed (the mark is what `poisoned()` reports).

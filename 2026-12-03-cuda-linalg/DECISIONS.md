@@ -319,3 +319,19 @@ Context: the first 3b cut brought `linalg/args.rs` (`derive_trsm`,
   builders use it") the twins removed. The alternative, a
   `rstsr-cuda → rstsr-blas-traits` edge, stays against D33. The owner's
   go needed (it touches `rstsr-core` and `rstsr-blas-traits`).
+
+## O3 closed, O2 re-measured (2026-12-04 night)
+
+- **D45 — `flip_trans` moves to `rstsr-core`.** Owner: *"Okay. Transfer
+  the flip_trans."* → `rstsr-core/src/tensor/manipulation/flip_trans.rs`
+  (body byte-identical; a docstring added, the CPU one had none;
+  `exports`-only like `get_output_order`, not in the user prelude).
+  `rstsr_blas_traits::util::util_tensor` keeps a `pub use` at the old
+  path, so `trsm`/`gemm`/`gemv` are untouched; the CUDA twin is deleted.
+  This reverses D33's *"`flip_trans` stays"* (its reason — only the CPU
+  builders use it — was removed by the twins). Tree: `patches/0008`.
+- **O2 — the owner asked for detail; re-measured first (PROBES P9b).** The
+  "55 µs of host time" is device time; a `POTRF` call costs the host
+  ≈ 19 µs and the device ≈ 54 µs + 9 µs for n ≤ 64. Options and the
+  recommendation in PLAN §13; still the owner's call, now only material
+  for `trsm`.
