@@ -1,0 +1,331 @@
+diff --git a/rstsr-blas-traits/src/util/util_layout.rs b/rstsr-blas-traits/src/util/util_layout.rs
+index f179aeb..d232dda 100644
+--- a/rstsr-blas-traits/src/util/util_layout.rs
++++ b/rstsr-blas-traits/src/util/util_layout.rs
+@@ -1,50 +1 @@
+-use rstsr_core::prelude_dev::*;
+-
+-/// Determine the single order a BLAS/LAPACK call should run in, from the
+-/// layout preferences of its tensor arguments.
+-///
+-/// Tags and votes take the form `(c_prefer, f_prefer)`:
+-///
+-/// - `by_first`: first-class tags, in priority order — an explicit output buffer (`out=`) goes
+-///   here, unwrapped as `Some`; its order wins outright. `None` entries are skipped.
+-/// - `by_all`: input votes — any exactly-one-prefer tag elects its order (c-prefer → `RowMajor`,
+-///   f-prefer → `ColMajor`). Both-prefer and neither-prefer tags are neutral (a size-0 or
+-///   single-row/column input reports both `true`).
+-/// - With no decisive entry, `default_order` is returned.
+-///
+-/// ```rust
+-/// use rstsr_blas_traits::util::util_layout::get_output_order;
+-/// use rstsr_core::prelude::rstsr_structs::*;
+-/// // explicit output in row-major; an f-prefer input is outvoted
+-/// assert_eq!(get_output_order(&[Some((true, false))], &[(false, true)], FlagOrder::ColMajor), FlagOrder::RowMajor);
+-/// // no output; one f-prefer input decides among otherwise-neutral inputs
+-/// assert_eq!(get_output_order(&[], &[(true, true), (false, true)], FlagOrder::RowMajor), FlagOrder::ColMajor);
+-/// // everything neutral: device default
+-/// assert_eq!(get_output_order(&[], &[(true, true), (false, false)], FlagOrder::RowMajor), FlagOrder::RowMajor);
+-/// ```
+-pub fn get_output_order(
+-    by_first: &[Option<(bool, bool)>],
+-    by_all: &[(bool, bool)],
+-    default_order: FlagOrder,
+-) -> FlagOrder {
+-    // inputs are in the form of (c_prefer, f_prefer)
+-    for x in by_first {
+-        match x {
+-            Some((true, false)) => return RowMajor,
+-            Some((false, true)) => return ColMajor,
+-            _ => continue,
+-        }
+-    }
+-
+-    // only exactly-one-prefer inputs vote; both-prefer (e.g. size-0 or
+-    // single-row/column) and neither-prefer are neutral
+-    let c_votes = by_all.iter().any(|&(c_prefer, f_prefer)| c_prefer && !f_prefer);
+-    let f_votes = by_all.iter().any(|&(c_prefer, f_prefer)| f_prefer && !c_prefer);
+-    if c_votes {
+-        RowMajor
+-    } else if f_votes {
+-        ColMajor
+-    } else {
+-        default_order
+-    }
+-}
++pub use rstsr_core::tensor::manipulation::output_order::get_output_order;
+diff --git a/rstsr-blas-traits/src/util/util_tensor.rs b/rstsr-blas-traits/src/util/util_tensor.rs
+index 695996a..97f4578 100644
+--- a/rstsr-blas-traits/src/util/util_tensor.rs
++++ b/rstsr-blas-traits/src/util/util_tensor.rs
+@@ -1,58 +1,12 @@
+ use rstsr_core::prelude::*;
+ use rstsr_core::prelude_dev::*;
+ 
+-/* #region TensorMutable */
++/* #region re-exports from rstsr-core */
+ 
+-pub type TensorMutable1<'a, T, B> = TensorMutable<'a, T, B, Ix1>;
+-pub type TensorMutable2<'a, T, B> = TensorMutable<'a, T, B, Ix2>;
+-
+-pub fn overwritable_convert<T, B, D>(a: TensorReference<'_, T, B, D>) -> Result<TensorMutable<'_, T, B, D>>
+-where
+-    T: Clone,
+-    B: DeviceAPI<T, Raw = Vec<T>> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D> + OpAssignAPI<T, D>,
+-    D: DimAPI,
+-{
+-    let order = match (a.f_prefer(), a.c_prefer()) {
+-        (true, false) => ColMajor,
+-        (false, true) => RowMajor,
+-        _ => a.device().default_order(),
+-    };
+-    let a = if a.is_ref() {
+-        TensorMutable::Owned(TensorView::from(a).into_contig_f(order)?)
+-    } else {
+-        let a = TensorMut::from(a);
+-        if a.f_prefer() || a.c_prefer() {
+-            TensorMutable::Mut(a)
+-        } else {
+-            let a_buffer = a.to_contig_f(order)?.into_owned();
+-            TensorMutable::ToBeCloned(a, a_buffer)
+-        }
+-    };
+-    Ok(a)
+-}
+-
+-pub fn overwritable_convert_with_order<T, B, D>(
+-    a: TensorReference<'_, T, B, D>,
+-    order: FlagOrder,
+-) -> Result<TensorMutable<'_, T, B, D>>
+-where
+-    T: Clone,
+-    B: DeviceAPI<T, Raw = Vec<T>> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D> + OpAssignAPI<T, D>,
+-    D: DimAPI,
+-{
+-    let a = if a.is_ref() {
+-        TensorMutable::Owned(TensorView::from(a).into_contig_f(order)?)
+-    } else {
+-        let a = TensorMut::from(a);
+-        if (order == ColMajor && a.f_prefer()) || (order == RowMajor && a.c_prefer()) {
+-            TensorMutable::Mut(a)
+-        } else {
+-            let a_buffer = a.to_contig_f(order)?.into_owned();
+-            TensorMutable::ToBeCloned(a, a_buffer)
+-        }
+-    };
+-    Ok(a)
+-}
++pub use rstsr_core::tensor::manipulation::output_order::get_output_order;
++pub use rstsr_core::tensor::tensor_mutable::{
++    overwritable_convert, overwritable_convert_with_order, TensorMutable1, TensorMutable2,
++};
+ 
+ /* #endregion */
+ 
+diff --git a/rstsr-core/src/prelude.rs b/rstsr-core/src/prelude.rs
+index 2ff1778..60cb8bf 100644
+--- a/rstsr-core/src/prelude.rs
++++ b/rstsr-core/src/prelude.rs
+@@ -56,7 +56,9 @@ pub mod rstsr_structs {
+     pub use crate::device_faer::device::DeviceFaer;
+     pub use crate::DeviceCpu;
+ 
+-    pub use crate::tensor::tensor_mutable::TensorMutable;
++    pub use crate::tensor::tensor_mutable::{
++        overwritable_convert, overwritable_convert_with_order, TensorMutable, TensorMutable1, TensorMutable2,
++    };
+     pub use crate::{
+         Tensor, TensorAny, TensorArc, TensorBase, TensorCow, TensorMut, TensorRef, TensorReference, TensorView,
+         TensorViewMut,
+diff --git a/rstsr-core/src/tensor/manipulation/mod.rs b/rstsr-core/src/tensor/manipulation/mod.rs
+index 6cd631d..6675fec 100644
+--- a/rstsr-core/src/tensor/manipulation/mod.rs
++++ b/rstsr-core/src/tensor/manipulation/mod.rs
+@@ -6,6 +6,7 @@ pub mod flip;
+ pub mod into_compatible_shape;
+ pub mod into_dim;
+ pub mod moveaxis;
++pub mod output_order;
+ pub mod repeat;
+ pub mod reshape;
+ pub mod roll;
+@@ -24,6 +25,7 @@ pub mod exports {
+     pub use into_compatible_shape::*;
+     pub use into_dim::*;
+     pub use moveaxis::*;
++    pub use output_order::*;
+     pub use repeat::*;
+     pub use reshape::*;
+     pub use roll::*;
+diff --git a/rstsr-core/src/tensor/tensor_mutable.rs b/rstsr-core/src/tensor/tensor_mutable.rs
+index d525333..5b44342 100644
+--- a/rstsr-core/src/tensor/tensor_mutable.rs
++++ b/rstsr-core/src/tensor/tensor_mutable.rs
+@@ -1,5 +1,6 @@
+ //! Mutable tensor (either owned or mutable reference).
+ 
++use crate::prelude::{ColMajor, FlagOrder, RowMajor};
+ use crate::prelude_dev::*;
+ 
+ /// Mutable tensor (either owned or mutable reference).
+@@ -165,3 +166,138 @@ where
+         self.into_dim_f().rstsr_unwrap()
+     }
+ }
++
++/* #region overwritable_convert */
++
++pub type TensorMutable1<'a, T, B> = TensorMutable<'a, T, B, Ix1>;
++pub type TensorMutable2<'a, T, B> = TensorMutable<'a, T, B, Ix2>;
++
++/// Materialize an owned copy of `tensor` contiguous in `order` without requiring
++/// a clonable raw buffer: the visible elements are gathered into a fresh buffer
++/// by the device's assignment primitives.
++fn overwritable_copy<R, T, B, D>(tensor: &TensorAny<R, T, B, D>, order: FlagOrder) -> Result<Tensor<T, B, D>>
++where
++    R: DataAPI<Data = <B as DeviceRawAPI<T>>::Raw>,
++    D: DimAPI,
++    B: DeviceAPI<T> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D>,
++{
++    let shape = tensor.shape().clone();
++    let layout = match order {
++        RowMajor => shape.new_c_contig(None),
++        ColMajor => shape.new_f_contig(None),
++    };
++    let device = tensor.device().clone();
++    let (_, idx_max) = layout.bounds_index()?;
++    let mut storage_new = device.uninit_impl(idx_max)?;
++    device.assign_arbitary_uninit(storage_new.raw_mut(), &layout, tensor.raw(), tensor.layout())?;
++    // SAFETY: the fresh layout is dense (no stride holes), so the assignment above
++    // initialized every element the `bounds_index` bound allocated
++    let storage_new = unsafe { B::assume_init_impl(storage_new)? };
++    // SAFETY: `layout` is freshly constructed contiguous (strides valid by
++    // construction) and `storage_new` is allocated to exactly that bound
++    Ok(unsafe { TensorBase::new_unchecked(storage_new, layout) })
++}
++
++/// Convert a tensor argument of an overwriting call to a [`TensorMutable`].
++///
++/// The BLAS/LAPACK ownership rule: an immutable input is materialized into a
++/// fresh contiguous buffer ([`TensorMutable::Owned`]); a mutable input whose
++/// layout already matches its preference is written through in place
++/// ([`TensorMutable::Mut`]); otherwise a fresh working buffer is prepared and
++/// written back by [`TensorMutable::clone_to_mut`]
++/// ([`TensorMutable::ToBeCloned`]). Works for any device: the fresh buffers are
++/// gathered, never `Raw::clone`d.
++pub fn overwritable_convert<T, B, D>(a: TensorReference<'_, T, B, D>) -> Result<TensorMutable<'_, T, B, D>>
++where
++    B: DeviceAPI<T> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D> + OpAssignAPI<T, D>,
++    D: DimAPI,
++{
++    let order = match (a.f_prefer(), a.c_prefer()) {
++        (true, false) => ColMajor,
++        (false, true) => RowMajor,
++        _ => a.device().default_order(),
++    };
++    overwritable_convert_with_order(a, order)
++}
++
++/// [`overwritable_convert`] with an explicit call order (the caller has already
++/// voted the order for the whole call).
++pub fn overwritable_convert_with_order<T, B, D>(
++    a: TensorReference<'_, T, B, D>,
++    order: FlagOrder,
++) -> Result<TensorMutable<'_, T, B, D>>
++where
++    B: DeviceAPI<T> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D> + OpAssignAPI<T, D>,
++    D: DimAPI,
++{
++    let a = if a.is_ref() {
++        TensorMutable::Owned(overwritable_copy(&TensorView::from(a), order)?)
++    } else {
++        let a = TensorMut::from(a);
++        if (order == ColMajor && a.f_prefer()) || (order == RowMajor && a.c_prefer()) {
++            TensorMutable::Mut(a)
++        } else {
++            let a_buffer = overwritable_copy(&a, order)?;
++            TensorMutable::ToBeCloned(a, a_buffer)
++        }
++    };
++    Ok(a)
++}
++
++/* #endregion */
++
++#[cfg(test)]
++mod tests {
++    use crate::prelude::*;
++
++    fn asarray_c(device: &DeviceCpuSerial) -> Tensor<f64, DeviceCpuSerial, Ix2> {
++        rt::asarray(((0..12).map(|i| i as f64).collect::<Vec<_>>(), [3, 4].c(), device)).into_dim::<Ix2>()
++    }
++
++    #[test]
++    fn test_overwritable_convert_view_is_fresh_owned() {
++        let device = DeviceCpuSerial::default();
++        let a = asarray_c(&device);
++        let m = overwritable_convert(TensorReference::from(a.view())).unwrap();
++        let b = match m {
++            TensorMutable::Owned(t) => t,
++            _ => panic!("expected Owned for an immutable input"),
++        };
++        assert_eq!(b[[2, 3]], 11.0);
++        assert!(!core::ptr::eq(a.as_ptr(), b.as_ptr()));
++    }
++
++    #[test]
++    fn test_overwritable_convert_mut_contig_in_place() {
++        let device = DeviceCpuSerial::default();
++        let mut a = asarray_c(&device);
++        let m = overwritable_convert(TensorReference::from(a.view_mut())).unwrap();
++        match m {
++            TensorMutable::Mut(_) => {},
++            _ => panic!("expected in-place Mut for a contiguous mutable input"),
++        }
++    }
++
++    #[test]
++    fn test_overwritable_convert_mut_strided_writeback() {
++        let device = DeviceCpuSerial::default();
++        let mut a = asarray_c(&device);
++        let mut vm = a.view_mut();
++        let s = vm.i_mut((.., slice!(None, None, 2)));
++        let m = overwritable_convert(TensorReference::from(s)).unwrap();
++        let (view, mut work) = match m {
++            TensorMutable::ToBeCloned(v, w) => (v, w),
++            _ => panic!("expected ToBeCloned for a strided mutable input"),
++        };
++        assert_eq!(work[[1, 1]], 6.0); // v[i, j] = a[i, 2 j] = 4 i + 2 j
++        work[[0, 1]] = -1.0;
++        let m = TensorMutable::ToBeCloned(view, work).clone_to_mut();
++        match m {
++            TensorMutable::Mut(_) => {},
++            _ => panic!("expected Mut after clone_to_mut"),
++        }
++        // the working buffer was written back into `a`'s strided columns
++        assert_eq!(a[[0, 2]], -1.0);
++        assert_eq!(a[[1, 2]], 6.0);
++    }
++}
+diff --git a/rstsr-linalg-traits/src/stack.rs b/rstsr-linalg-traits/src/stack.rs
+index fc6fa2c..0cfb86c 100644
+--- a/rstsr-linalg-traits/src/stack.rs
++++ b/rstsr-linalg-traits/src/stack.rs
+@@ -293,7 +293,7 @@ pub fn solve_stack_f<'b, T, B, F>(
+ ) -> Result<TensorMutable<'b, T, B, IxD>>
+ where
+     T: Num + Clone,
+-    B: DeviceAPI<T, Raw = Vec<T>>
++    B: DeviceAPI<T>
+         + DeviceCreationAnyAPI<T>
+         + DeviceCreationNumAPI<T>
+         + OpAssignArbitaryAPI<T, IxD, IxD>
+@@ -315,7 +315,7 @@ pub fn solve_stack_enumerated_f<'b, T, B, F>(
+ ) -> Result<TensorMutable<'b, T, B, IxD>>
+ where
+     T: Num + Clone,
+-    B: DeviceAPI<T, Raw = Vec<T>>
++    B: DeviceAPI<T>
+         + DeviceCreationAnyAPI<T>
+         + DeviceCreationNumAPI<T>
+         + OpAssignArbitaryAPI<T, IxD, IxD>

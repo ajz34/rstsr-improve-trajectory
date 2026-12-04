@@ -106,20 +106,36 @@ Alternative (a) — a `rstsr-cuda → rstsr-blas-traits` dependency for `util`
 only — rejected: it contradicts the letter of D1 and pulls the CPU driver
 traits into the CUDA build graph.
 
-Steps (one commit each; branch `261203/linalg-util-bound-free` off `main`):
+Implemented 2026-12-04 on `261203/linalg-util-bound-free`
+(`patches/0003-phase1-helper-relocation.diff`, 6 files; **`to_contig.rs`
+untouched** — the owner directed minimal change there, so no new core
+functions were added):
 
-1. `rstsr-core`: add `to_contig_owned_f` / `copy_with_layout_f` (free
-   functions, method forms, prelude exports), re-route `change_layout_f`'s
-   copy branch through `copy_with_layout_f` (one copy path), unit tests
-   (C/F targets from a non-contiguous view, from a contiguous view, offset
-   views, zero-size), docstrings per `api-doc-conventions` (Parameters,
-   Returns, Panics, Examples, See also).
-2. `rstsr-core`: move `overwritable_convert[_with_order]`, `TensorMutable1/2`
-   aliases, `get_output_order` from `blas-traits/util` (with their tests);
-   `blas-traits/util` re-exports. *(definite — D33)*
-3. `rstsr-blas-traits`: `overwritable_convert[_with_order]` call
-   `to_contig_owned_f` in both branches; drop `Raw = Vec<T>`.
-4. `rstsr-linalg-traits`: drop `Raw = Vec<T>` from `solve_stack[_enumerated]_f`.
+1. `rstsr-core`: `get_output_order` moves to the new
+   `tensor/manipulation/output_order.rs`; `overwritable_convert[_
+   with_order]` + `TensorMutable{1,2}` move into
+   `tensor/tensor_mutable.rs`, where a **private** 12-line bound-free
+   gather (`overwritable_copy`: `uninit_impl` → `assign_arbitary_uninit` →
+   `assume_init_impl`) replaces the old `into_contig_f` calls — dropping
+   both `Raw = Vec<T>` **and `T: Clone`** from the helpers; blas-traits
+   `util/{util_tensor,util_layout}.rs` become re-exports at the same
+   paths (`flip_trans` stays); three ownership-rule tests (Owned / Mut /
+   ToBeCloned write-back) added next to the moved functions.
+2. `rstsr-linalg-traits`: `solve_stack[_enumerated]_f` drop
+   `Raw = Vec<T>`.
+
+Verified: core 201 lib tests, doctests, clippy clean; every CPU consumer
+compiles; OpenBLAS `lapacke` `tests_linalg_func` 403/403 and
+`tests_driver_impl` 132/132. The investigation the owner asked for —
+whether `<B as DeviceRawAPI<T>>::Raw: Clone` can be relaxed in the related
+core functions — concludes **no**: the family's bound roots in
+`into_owned_keep_layout`, whose borrowed branch is a *buffer-level* `C::clone`
+(`DataCloneAPI for DataRef/DataMut/DataArc` is gated on `C: Clone`); a
+bound-free replacement would have to re-gather, breaking the "the visible
+layout is never re-gathered" contract and leaving buffer holes
+uninitialized (UB-prone under `assume_init`). Recommendation: keep the core
+ownership API as-is (zero semantic change); the local gather sidesteps the
+bound where we need it.
 5. `rstsr-cuda`: add the `rstsr-linalg-traits` dependency (needed from
    phase 5; adding it here keeps PR 2 purely additive) — or defer to PR 2.
 

@@ -48,21 +48,18 @@ Verified 2026-12-03 at rstsr `678f4fd` (pre-grill discussion in
   device-side-`info`/workspace-querying thunk, nor for a CUDA recipe
   (gap-notice rule applies).
 
-**Update 2026-12-03 (owner: relax, never tighten, the `Raw = Vec<T>`
-pins; "minimize the trait bound"):** the four pins in free functions
-(`rstsr-blas-traits/src/util/util_tensor.rs` ×2 — `overwritable_convert`,
-`overwritable_convert_with_order`; `rstsr-linalg-traits/src/stack.rs` ×2 —
-`solve_stack_f`, `solve_stack_enumerated_f`) can be dropped **entirely**.
-`Raw: Clone` was only needed by `to_contig_f(..)?.into_owned()` /
-`into_contig_f(..)` (core's owned forms go through `change_layout_f(..)
-.into_owned()`, bound `Raw: Clone` because an already-contiguous *view*
-must be duplicated). Fix: core gains a bound-free owned-copy constructor
-`to_contig_owned_f(tensor, order)` / `copy_with_layout_f(tensor, layout)`
-(`uninit_impl → assign_arbitary_uninit → assume_init_impl → new_unchecked`;
-bounds `DeviceAPI + DeviceCreationAnyAPI + OpAssignArbitaryAPI`), and the
-helpers call it in both the view and the off-order branches (one copy
-either way). Verified: all CPU consumers compile (core/blas-traits all
-targets, linalg-traits faer, OpenBLAS/MKL/BLIS/AOCL/KML, facade linalg);
-OpenBLAS `lapacke` `tests_linalg_func` 403/403. Patch
-`2026-12-03-cuda-linalg/patches/0002-blas-util-raw-nobound.diff`; not
-applied to rstsr (lands with the CUDA linalg W1 branch).
+**Update 2026-12-04 (final shape, owner-directed):** the four `Raw = Vec<T>`
+pins are dropped with **no new core functions** — `to_contig.rs` stays
+byte-identical. `overwritable_convert[_with_order]` + `TensorMutable{1,2}`
+live in `rstsr-core/src/tensor/tensor_mutable.rs` (moved from blas-traits
+util, D33) with a **private 12-line bound-free gather**
+(`uninit_impl → assign_arbitary_uninit → assume_init_impl`) replacing the old
+`into_contig_f` calls; `T: Clone` dropped as well. `get_output_order` moved
+to `tensor/manipulation/output_order.rs`; blas-traits `util/` re-exports at
+the same paths. The `Raw: Clone` bound of `into_owned_keep_layout` (and the
+whole into_owned family, ~60 sites) is **load-bearing**: the borrowed branch
+is a buffer-level `C::clone` (`DataCloneAPI` gated on `C: Clone`); a
+bound-free replacement would re-gather, breaking the never-re-gathered
+contract and leaving holes uninitialized. Verified: consumers compile,
+OpenBLAS lapacke 403/403 + driver_impl 132/132, core 201 lib tests.
+Patch: `2026-12-03-cuda-linalg/patches/0003-phase1-helper-relocation.diff`.

@@ -46,22 +46,22 @@ still open are in the round-2 questions; nothing here is implemented yet.
 - **D9 — The explicit transpose** = the existing format/transpose kernels;
   accepted as the bridge; no custom row-major factorization kernels in
   wave 1.
-- **D10 — Ownership mechanics** *(owner's amendment to the recommendation,
-  revised after round 2)*: the CPU helpers' `Raw = Vec<T>` pins are dropped
-  **entirely** — "check if `Raw: Clone` really required; minimize the
-  trait bound" — so the CUDA entries use the **same**
-  `overwritable_convert[_with_order]` and `solve_stack[_enumerated]_f` as
-  the CPU bodies. `Raw: Clone` turned out unnecessary: core gains a
-  bound-free owned-copy constructor (`to_contig_owned_f` /
-  `copy_with_layout_f`: `uninit_impl → assign_arbitary_uninit →
-  assume_init_impl`), and the helpers call it instead of
-  `to_contig_f(..).into_owned()`. Verified 2026-12-03: every CPU consumer
-  compiles; the OpenBLAS `lapacke` linalg entry target passes 403/403.
-  Patch: `patches/0002-blas-util-raw-nobound.diff` (4 files);
-  `0001-superseded-raw-clone-relax.diff` kept for the record. Final bounds:
-  `B: DeviceAPI<T> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D>
-  + OpAssignAPI<T, D>` (convert) / `B: DeviceAPI<T> + …` (solve_stack).
-  Landing = round-3 Q1.
+- **D10 — Ownership mechanics** *(owner's amendments, revised twice)*: the
+  CPU helpers' `Raw = Vec<T>` pins are dropped **entirely** ("check if
+  `Raw: Clone` really required; minimize the trait bound"), and — per the
+  round-4 steer — with **no new functions in `to_contig.rs`** (that file
+  stays byte-identical to `main`). The helpers
+  (`overwritable_convert[_with_order]`, `TensorMutable{1,2}`,
+  `get_output_order`) moved into `rstsr-core` (D33) and now use a private
+  bound-free gather (`overwritable_copy`) inside `tensor_mutable.rs`;
+  **`T: Clone` is dropped too**. Verified 2026-12-04: all CPU consumers
+  compile; OpenBLAS `lapacke` linalg entries 403/403 + driver_impl 132/132.
+  Patch: `patches/0003-phase1-helper-relocation.diff`. The owner's follow-up
+  question — can `<B as DeviceRawAPI<T>>::Raw: Clone` be relaxed in
+  `into_owned_keep_layout` and its family — answered **no** (the bound is
+  the borrowed case's buffer-level clone; the gather alternative breaks the
+  never-re-gathered contract and leaves holes uninitialized). Core
+  ownership API untouched.
 - **D11 — Never a copy for**: `ld` floors at one; offsets fold into the
   pointer; zero-size synthesized; 1-D arguments contiguous; over-`i32`
   refused, never clamped.
