@@ -16,12 +16,15 @@ plan"). `PLAN.md` written (phases 0–8: probes P1/P4/P8 → helper relocation
 drivers trsm/potrf → entries → tests → bench → docs/skill/ADR (PR 2);
 13 commits, gates G0–G1). O1 settled 2026-12-04 (D33): `overwritable_convert[_with_order]`,
 `TensorMutable{1,2}`, `get_output_order` move to rstsr-core (blas-traits
-re-exports at the same paths; `flip_trans` stays). **PHASE 2 DONE 2026-12-04** (phase 1 committed with owner approval:
-rstsr `59ee7a2` + `9312542` on `261203/linalg-util-bound-free`; phase 2 on
-branch `261203/cuda-linalg-w1`, uncommitted, patches/0004: `cublas_wrap/` +
-`cusolver_wrap/` machine layers, matmul behaviour-neutral 200/200
-entry_develop, timing within run noise). Awaiting commit approval for
-phase 2, then phase 3 (linalg infrastructure).** No edits in rstsr/rstsr-ffi/rstsr-agents.
+re-exports at the same paths; `flip_trans` stays). **PHASE 2 COMMITTED 2026-12-04 (owner approval): rstsr `167aebc` on
+`261203/cuda-linalg-w1` — the single pinned branch for the whole wave
+(`linalg-util-bound-free` pointer deleted; phases 1+2 are its ancestors);
+trajectory `88d9bf3`. PHASE 3A DONE 2026-12-04 (uncommitted,
+patches/0005): `kernels/tri.rs` — tril/triu line-form (one launch over all
+slices, contiguous run per line) + generic floor, `DeviceCreationTriAPI`
+impl, hardware tests vs CPU oracle (202/202 suite, clippy clean).
+NEXT: phase 3b (linalg/{args,pack,info,poison} + flag + alloc counter),
+then phase 4 (drivers).**** No edits in rstsr/rstsr-ffi/rstsr-agents.
 Owner principles from round 1: **direct translation of the CPU (BLAS)
 algorithms** in a CUDA framework (per-slice loop; batched column-major
 entries later); no stream sync in linalg ops; `trsm` is BLAS — wrapped at

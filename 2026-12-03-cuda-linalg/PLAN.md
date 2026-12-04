@@ -40,7 +40,7 @@ the CUDA work.
 | 0 | probes P1, P4, P8 under `probes/` | cudarc `cusolver` links on 13.2; what `potrf` leaves on non-PD input; whether `Xpotrf` engages f64 emulation | S | results reviewed before phase 2 |
 | 1 | helper relocation + bound-free drop (core, blas-traits, linalg-traits) | `overwritable_convert`/`solve_stack` callable from any device; every CPU consumer compiles; 403/403 OpenBLAS linalg entries | S–M | **PR 1** |
 | 2 | `cublas_wrap/` (refactor) + `cusolver_wrap/` (new) | matmul behaviour-neutral (tests + bench spot check); handles per stream; math-mode round trip | M | **done 2026-12-04** (one combined commit `rstsr-cuda: add the cublas_wrap and cusolver_wrap machine layers`, awaiting approval; patches/0004) |
-| 3 | linalg infrastructure: `linalg/{args,pack,info}.rs`, `kernels/tri.rs`, poison kernel, flag bit | the derivation table unit-tested cell by cell; allocation counter witness | M | — |
+| 3 | linalg infrastructure: `linalg/{args,pack,info}.rs`, `kernels/tri.rs`, poison kernel, flag bit | the derivation table unit-tested cell by cell; allocation counter witness | M | **3a done 2026-12-04** (`kernels/tri.rs` + `DeviceCreationTriAPI` + hardware tests, patches/0005); 3b (`args`/`pack`/`info`/`poison`/flag) next |
 | 4 | drivers `trsm`, `potrf` | driver-level layout matrix; pinned math mode; i32 refusal | M | — |
 | 5 | entries `solve_triangular`, `cholesky`, `cho_factor`, `cho_solve`; `poisoned()`; `lib.rs` declarations | SciPy fingerprints; oracles; parity with the CPU devices | M | — |
 | 6 | tests (CUDA-native) + allocation-counter feature | D21 list green on hardware; pure parts green in CI | M | — |
@@ -254,6 +254,30 @@ no clock locking — first after-run was a warm-up outlier):
 - `Cargo.toml` — features: `linalg = ["dep:rstsr-linalg-traits"]`
   (optional, like `cutensor`), `faer` already present; feature `alloc_trace`
   (the counter witness, D27).
+
+### 6.1 Phase-3a outcome (2026-12-04): the `tril`/`triu` kernels
+
+`kernels/tri.rs` implements D25 as designed. The **line form** (one matrix
+axis unit-strided): the zeroed part of every line is one contiguous run —
+`tril` zeroes the tail `[l+k+1, n)` of row `l` under a column-unit stride and
+the head `[0, l-k)` of column `l` under a row-unit stride (`triu` mirrors) —
+one block per line of the whole stack in a **single launch over all slices**
+(the per-slice offsets ride in a tiny `KernelScratch` upload), threads
+striding the run coalesced. The **generic floor** (neither axis
+unit-strided): the rank-generic zero-only walk, one thread per element, the
+predicate from the logical `(i, j)` — zero-only writes, no reads. Both
+zero-only paths take the zero as bytes (all-zero = the zero of every supported
+dtype). The implementation is a direct translation of `tril_cpu_serial`/
+`triu_cpu_serial` (split at −2, same clamp semantics via in-kernel
+saturations). `DeviceCreationTriAPI` is implemented for `DeviceCuda`
+(`KernelScratch` became `pub(crate)` for the offsets upload).
+
+Tests (`tests/entry_develop/test_tri.rs`, hardware): both matrix orders ×
+`k ∈ {-2, 0, 3}` × tril/triu for the line form, the doubly-strided generic
+floor, the reversed (transposed) operand, c64, and a stacked operand — all
+against the CPU oracle. Suite **202/202**; clippy clean. Remaining in phase
+3b: `linalg/{args,pack,info,poison}.rs` + the `linalg_check_info` flag +
+the allocation-counter witness.
 
 ## 7. Phase 4 — drivers (`linalg/drivers/`)
 
