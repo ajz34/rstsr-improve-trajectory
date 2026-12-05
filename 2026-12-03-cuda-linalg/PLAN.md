@@ -426,6 +426,13 @@ the driver line. rustfmt clean; clippy clean on `--all-targets` and with
 ended in a move to `rstsr-core`, not a relocated twin — `patches/0008`
 (§13, O3 closed). `patches/0007` was regenerated without the twin.
 
+> *Corrected 2026-12-05 (phase 8):* "the conj-on-`b` rewrite stays
+> deferred" was imprecise. The CPU `ref_impl_blas::trsm_in_place` — which
+> `cho_solve` uses — already runs an off-order `ConjTrans` step as conj `y`,
+> `Trans`, conj `y`; the CUDA twin (`linalg/ref_impl_blas.rs`) inherits it,
+> so through the entry the rewrite is **in**. What matches the CPU builder
+> is a *direct* `ConjTrans` call of `TRSM_`: it materializes `conj(Aᵀ)`.
+
 ## 7. Phase 4 — drivers (`linalg/drivers/`)
 
 > **Superseded 2026-12-04 (§6.2):** the drivers are the builder twins
@@ -703,6 +710,58 @@ same library).
   solve_triangular, cholesky, cho_factor, cho_solve` (phases 2–7, stacked
   on PR 1). Opened only when the owner says so.
 
+### 11.1 Phase-8 outcome (2026-12-05 evening): drafted, waiting on the owner
+
+Started on the owner's word ("You are going to proceed to phase 8.").
+
+**Crate docs, audited against the code.** Two read-only audits (the cuBLAS
+side: `matmul/doc.md`, `cublas_wrap/`; the cuSOLVER and linalg side:
+`cusolver_wrap/doc.md`, `linalg/doc.md`, the module docs) and a
+fact-check of the skill draft found stale, wrong or missing statements; all
+are fixed in the rstsr working tree, **uncommitted**, as
+[`patches/0011-phase8-docs-audit-fixes.diff`](patches/0011-phase8-docs-audit-fixes.diff)
+(17 files, against `5959ea7`):
+
+| what | where |
+|---|---|
+| new developer doc of the cuBLAS machine layer | `cublas_wrap/doc.md` (API map, facts) |
+| `matmul/doc.md` names `cublas_wrap`; four statements corrected (the Lt probe is per ordinal, the symmetric form needs the classic driver, `is_available` does not panic, which function holds the lock) | `matmul/doc.md` |
+| the workspace key's triangle, the math-mode cfg gate, the thread-safety reason, `fallback-dynamic-loading`, Hermitian notation, the `flags` row | `cusolver_wrap/doc.md` and five module docs |
+| the memory accounting of one builder call (a table), the default `uplo`, the flag's error, `with_slice_index` in the two `potrf` entries only, where the API traits live, the `cho_solve` conjugated step | `linalg/doc.md` |
+| the gap list's reason: cuSOLVER *does* bind a non-symmetric eigensolver (`Xgeev`); the gaps are scope, not absence | `lib.rs` |
+| **bug**: `#[cfg(cutensor_bindings)]` sat on `pub mod cublas_wrap;` instead of `cutensor_wrap` (inserted there by phase 2; harmless at every supported pin) | `lib.rs` |
+| **bug**: the `alloc_trace` witness did not count a deep-copied `CudaBuffer` (its `Drop` decremented): any clone inside a measured window made the delta drift by −1; counted now, with a test that is red without the fix | `buffer.rs`, `tests/entry_develop/test_device_basic.rs` |
+| the `cusolver()` doc comment was attached to `linalg_poison()` | `stream.rs` |
+
+Verified: lib 170, `entry_linalg_cuda` 35, `entry_develop` 213,
+`entry_develop` under `alloc_trace` 216 (with the new test),
+`entry_row_cuda` 249; clippy `--all-targets --all-features -D warnings`,
+fmt, both CUDA pins' `cargo check --all-targets`, and rustdoc now without
+a warning (the two `cublas_wrap` private-link warnings are gone).
+
+**Skill** `cuda-linalg-translation`: drafted at
+[`skill-draft/cuda-linalg-translation/SKILL.md`](skill-draft/cuda-linalg-translation/SKILL.md)
+(304 lines, the shape of `lapacke-translation`), fact-checked statement by
+statement against the code by a second agent; six wrong claims corrected
+(the read-only Hermitian cell, the `ConjTrans` rewrite, the TF32 rationale,
+"every cuBLAS call", the shared list, ...). **ADR** `adr-0013-cuda-linalg-tier.md`:
+drafted at [`adr-draft/`](adr-draft/adr-0013-cuda-linalg-tier.md).
+**PR titles and bodies** per `pr-writeup`: [`pr-draft/PR-1.md`](pr-draft/PR-1.md),
+[`pr-draft/PR-2.md`](pr-draft/PR-2.md) (PR 2 gains the phase-8 commit).
+
+**Waiting on the owner**: (1) the commit of `patches/0011` in rstsr (docs
+and audit fixes; suggested as two commits — the two bug fixes, then the
+docs); (2) the go for `rstsr-agents` (no auto-commit there): copy
+`skill-draft/cuda-linalg-translation/SKILL.md` to
+`skills/cuda-linalg-translation/SKILL.md`, add the README tree line
+`├── cuda-linalg-translation/ #   translate/retrofit CUDA linalg builders + entries in rstsr-cuda (policy: ADR-0013)`
+after the `lapacke-translation` line, and
+`adr-draft/adr-0013-cuda-linalg-tier.md` to
+`adr/adr-0013-cuda-linalg-tier.md`; (3) the go for the pushes and the
+PRs. **Open, offered:** no test guards the `trsm`
+pedantic-math pin (§9 item 11 — the pin exists; a ~40-line unit test would
+set a TF32 mode on the handle and assert an f32 solve's residual).
+
 ## 12. Commit plan and gates
 
 Commits happen **only on the owner's explicit go** (main-repo rule);
@@ -827,10 +886,15 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
 - [x] `poisoned()` and the flag behave per D12/D13/D24 (§9.1;
       `entry_develop::test_linalg_entries`).
 - [ ] `trsm` pinned to `CUBLAS_PEDANTIC_MATH` (§9 item 11).
-- [ ] matmul numbers unchanged after `cublas_wrap` (§5.1).
+- [x] matmul numbers unchanged after `cublas_wrap` (§5.1) — *the spot check of
+      §5.3: f64 1024³ 6.748 → 6.755 ms, f64 4096³ 411.9 → 417.6 / 410.4 ms,
+      f32 4096³ 9.304 → 9.319 ms; and the phase-7 bench has `matmul` n = 4096
+      within 10 % of PyTorch/CuPy (§10.1). Box ticked 2026-12-05, phase 8.*
 - [x] README here carries the post-change tables (§10.1; there is no
       CUDA linalg baseline to time).
 - [ ] Skill + ADR landed (owner's go) and `lib.rs` declares the gaps.
+      *Drafted and fact-checked 2026-12-05 (§11.1); `lib.rs` declares the
+      gaps (the reason corrected in `patches/0011`).*
 - [ ] No push, no PR, no commit in any main repo without the owner's word.
 
 ## 15. After wave 1 (roadmap, not planned in detail here)

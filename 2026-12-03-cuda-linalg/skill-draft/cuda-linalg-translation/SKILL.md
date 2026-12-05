@@ -1,0 +1,308 @@
+---
+name: cuda-linalg-translation
+description: Translate a BLAS/LAPACK routine or an linalg entry into the CUDA device (rstsr-cuda `linalg/` builder twins, `func_impl/` entry twins, the `cublas_wrap`/`cusolver_wrap` machine layers), or retrofit one to the settled policy. Load before any new cuBLAS/cuSOLVER builder, a `DeviceCuda` linalg entry or per-slice reference-impl edit, an info/poison or math-mode change in `rstsr-cuda`, or a CUDA linalg test.
+---
+
+# CUDA Linalg Translation (rstsr-cuda)
+
+Operational recipe for translating a BLAS/LAPACK routine — and the linalg
+entry that calls it — into `rstsr-cuda`, or retrofitting an existing
+translation to the settled policy. The recipe is **translation, not
+invention**: every CUDA file is a *twin* of its CPU counterpart, and the
+check of a twin is a diff, not a review. **ADR-0013** (`adr/` of
+rstsr-agents) carries the "why" (the sharing boundary, the memory
+discipline, the info policy); this skill carries the "how". The fact base
+(probes, measurements, the owner's grill) is in
+`rstsr-improve-trajectory/2026-12-03-cuda-linalg/` (`DECISIONS.md`,
+`PROBES.md`, `bench/`).
+
+> **Gap-notice rule (mandatory)**: if a routine you are translating hits a
+> situation this recipe does not cover, **stop and report** — tell the user
+> the skill/ADR lacks coverage and needs updating. Do not improvise
+> silently; different agents must converge on the same translation.
+
+## 1. Where things live
+
+```
+rstsr-cuda/src/
+├── cublas_wrap/                      # cuBLAS machine layer: per-stream handle, scalar facts,
+│                                     #   math mode, flag conversion, status → Error
+├── cusolver_wrap/                    # cuSOLVER machine layer: the same shape + the workspace-size cache
+├── linalg/
+│   ├── blas3/trsm.rs                 # builder twins at the CPU crate's paths (rstsr-blas-traits/src/...)
+│   ├── lapack_solve/potrf.rs         #   one file per routine: XX_<'a, T> and the routine's scalar trait
+│   ├── ref_impl_blas.rs              # the per-matrix reference impls the entries loop over
+│   ├── func_impl/<entry>.rs          # the rt::linalg entries, one file per function
+│   ├── info.rs, poison.rs            # the info contract
+│   └── doc.md                        # the developer doc of the tier
+├── kernels/poison.rs                 # the fused NaN-fill-and-mark kernel
+├── kernels/tri.rs                    # tril/triu
+└── dtype.rs                          # CudaBlasFloat, the BlasFloat analogue
+```
+
+Shared, never twinned: `rstsr-linalg-traits` (the `LinalgAPI<Inp>` traits
+of `traits_def.rs` and the `stack.rs` walker; its `ref_impl_blas` and
+`blas_impl` are the sources the twins copy) and `rstsr-core`
+(`overwritable_convert[_with_order]`, `get_output_order`, `flip_trans`,
+`TensorMutable`). Tests: `tests/entry_linalg_cuda.rs` (the shared linalg
+conformance body), `tests/entry_develop/test_linalg_builders.rs` and
+`test_linalg_entries.rs` (the CUDA-specific contracts),
+`test_cusolver_wrap.rs` (the machine layer).
+
+## 2. The twin rule (the sharing boundary)
+
+`DeviceCuda` implements no CPU `*DriverAPI` trait and reuses no CPU builder:
+`BlasDriverBaseAPI<T>` pins `Raw = Vec<T>`, and no bound is narrowed. A
+twin has the CPU file's name and path, the same fields, the same `run()` /
+`internal_run()` body, the same flag types, and calls the same
+device-generic helpers. The differences are the substitution table, and
+only it:
+
+| CPU | CUDA |
+|---|---|
+| `B::driver_trsm(ColMajor, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)` | `T::trsm(&blas, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)?`: enqueued on the handle's stream |
+| `B::driver_potrf(..) -> info` and `map_lapack_info(info, "Lapack POTRF")` | the workspace-size query (size cached), `T::potrf(&handle, uplo, n, a, lda, workspace, lwork, info)?`, then the info contract with the same name (§5) |
+| `T: BlasFloat`, `B: XDriverAPI<T>` | `T: CudaBlasFloat`, `T: XScalar`: one scalar trait per routine (§3) |
+| `blas_int` | `usize` in the builder, `i32::try_from(..)?` at the FFI boundary |
+| entries: `R: DataAPI<Data = Vec<T>>`, a `LapackDriverAPI` bound | `R: DataAPI<Data = CudaBuffer<T>>`, no driver bound (the scalar bound sits on the reference impls and the entries) |
+
+**The check of a twin — its completion criterion.** A normalized diff of
+the two bodies: strip blank lines, comments and leading whitespace, map
+`DeviceCuda` → `B`. `run()` must come out identical; `internal_run()` may
+differ in the driver line and what it needs (the handle lookup, a view
+dropped before the result is returned). Diff against the CPU source
+itself, never against notes of it: a summary of the CPU `trsm` once
+dropped the conditional `uplo` flip, and 8 of 16 layout cells came out
+wrong.
+
+House rules from the owner's reviews:
+
+- One file per function, at the CPU crate's path. No invented argument
+  structs or enums: the builder reuses the existing flag types
+  (`FlagUpLo`, `FlagSide`, `FlagTrans`, `FlagDiag`, `FlagOrder`).
+- Per-dtype impls are `#[duplicate_item]` tables with bare identifiers in
+  the groups (a placeholder also rewrites the associated type's own name:
+  `type Atom = Atom;` turned into `type f32 = f32;`).
+- Flag → enum conversions are free functions in `cublas_wrap::flags` /
+  `cusolver_wrap::flags` (`From` impls are impossible: both sides are
+  foreign types, and the two libraries' fill-mode enums are distinct).
+- No decision numbers in rstsr code: comments name the reason, never a
+  `D..` id.
+
+## 3. The scalar trait (one per routine)
+
+```rust
+/// The scalars `<lib><t><routine>` covers: one routine per dtype.
+pub trait CublasXxxScalar: CudaBlasFloat {
+    /// The FFI atom: the scalar itself, or cudarc's complex type of the same size.
+    type Atom;
+
+    /// One column-major library call, enqueued on the handle's stream.
+    ///
+    /// # Safety
+    /// Live device pointers with the extents implied by the call.
+    unsafe fn xxx(
+        handle: &CublasHandle, /* the flags, */
+        m: usize, /* .. , */ a: *const Self, lda: usize, /* .. */
+    ) -> Result<()>;
+}
+```
+
+- The signature mirrors the CPU `driver_*` method: flags and `usize` in,
+  one call out. The enum mapping, the `i32` checks, the handle lock and the
+  math mode live in the impl.
+- The `#[duplicate_item]` table has four rows — `f32`, `f64`,
+  `Complex<f32>`, `Complex<f64>` — naming the library routine and the FFI
+  atom (`cuFloatComplex`, `cuDoubleComplex` for the complex rows); pointers
+  go in as `(ptr as *const T).cast::<FFIAtom>()`.
+- The status becomes `crate::cublas_wrap::check("trsm", status)` or
+  `crate::cusolver_wrap::check("potrf", status)`: an `Err` means nothing
+  was enqueued (the one exception: a math mode that could not be restored
+  *after* the cuBLAS call).
+- The trait is bound on the scalar, not on the device: one vendor library
+  behind one device type, and the dtype is what varies.
+
+## 4. Layout and memory (per operand)
+
+The CPU builders' own logic, unchanged: a row-major slice is the
+column-major reading of the same bytes (`Aᵀ`), served by views and flag
+flips, never by a copy. Extra memory per call beyond the result
+(`N = n²` elements):
+
+| routine class · input | extra memory | how |
+|---|---|---|
+| Hermitian (`potrf`; later `potrs`, `lauum`, `sytrf`, `syevd`) · mutable, either order | 0 | in place: pointer and `ld` derived from the stride; a c-prefer buffer through `uplo.flip()` |
+| · read-only, either order | 1·N | the fresh result |
+| · no unit stride, mutable | 1·N work + write-back | `overwritable_convert` |
+| `trsm` · `a` in either order, `NoTrans` / `Trans` | 0 | `flip_trans` by view; `uplo` flipped when `trans` changed |
+| `trsm` · `a` off-order, `ConjTrans`, through `cho_solve` | 0 | conj `y`, `Trans`, conj `y` (`trsm_in_place`, the CPU's own reference impl) |
+| `trsm` · `a` off-order, `ConjTrans`, by a direct builder call | 1·N | `conj(Aᵀ)` materialized, as the CPU builder does |
+| `trsm` · `b` with one unit stride | 0 | in place; a row-major `b` by reversed axes with `side` and `uplo` flipped (the role swap), the result reversed back |
+| general class (`getrf`, `geqrf`, `gesvd`, …) | not translated yet | a per-slice pack by device-to-device transpose is the designed route — **gap notice** on the first one |
+
+Rules inherited unchanged: `ld` floors at one (`testify_ld`); offsets fold
+into the pointer; a zero size returns before the library (the converted
+input, `n == 0`); 1-D arguments are made contiguous; a dimension over
+`i32` is refused by `i32::try_from`, never clamped. A stack is converted
+**once** by the entry (`overwritable_convert_with_order` over the whole
+stack) and every slice is derived from its own layout; the builder is per
+matrix, so a pack buffer would be one slice, never a whole-stack pack.
+
+## 5. The info contract (`linalg/info.rs`, `linalg/poison.rs`)
+
+`info` lives in device memory. An info-bearing builder allocates its slots,
+passes one to the library, then replaces `map_lapack_info(info, "<what>")`
+by the same two arguments — a rule and the same name string:
+
+```rust
+let info = InfoSlots::new_f(device.stream(), 1)?;   // zeroed: the pool hands back dirty memory
+// .. the library writes through `info.buf().device_ptr() as *mut i32`
+if device.flags().linalg_check_info {
+    check_info_f(&device, &info, InfoRule::AnyNonzero, "Lapack POTRF")?;
+} else if let Some(slot) = device.stream().linalg_poison() {
+    info.poison_and_mark(&device, ptr_a, &[0], n, n, stride0, stride1, InfoRule::AnyNonzero, "Lapack POTRF", slot)?;
+}
+```
+
+- The rule: `InfoRule::AnyNonzero` when every nonzero `info` is a failure
+  (`potrf`); `InfoRule::NegativeOnly` when a positive `info` is a valid
+  result (`getrf` and its exactly-zero pivot, once translated).
+- **Default: no host read, no sync.** Right after the library call one
+  fused kernel NaN-fills the failed slice and records the first failure —
+  `{poisoned, routine, slice, info}`, 4 × `i32` in the stream's
+  `PoisonSlot`. A failed `potrf` may leave its buffer *unchanged* (probe
+  P4: the exactly-singular case returns a plausible factor), so this
+  kernel is the guarantee that a failed slice is NaN. It stays.
+- `rt::cuda::poisoned_f(&device) -> Result<Option<LinalgPoison>>` is the
+  only synchronization of the policy: one read, then an async clear —
+  `Ok(None)` means no failure since the previous query.
+  `rt::cuda::poisoned(&device)` is the infallible form. Per stream.
+- The opt-in flag `linalg_check_info` (`CudaRuntimeFlags`, default off)
+  reads the info back once per call (one D2H copy and one stream wait) and
+  raises what the CPU raises: `InvalidValue`, naming the slice.
+- In a stack, the `potrf` entries (`cholesky`, `cho_factor`) run each
+  slice's call inside `poison::with_slice_index(i, ..)` — a thread-local,
+  restored on drop — so a failure is reported by its index in the stack.
+- A routine without `info` (`trsm`) records nothing: the solve entries are
+  fully async, and a singular factor is silent, as cuBLAS is.
+
+## 6. The machine layer (`cublas_wrap/`, `cusolver_wrap/`)
+
+- FFI is cudarc only (`cudarc::cublas::sys`, `cudarc::cusolver::sys`); no
+  `rstsr-ffi` crate. cudarc resolves symbols at run time
+  (`fallback-dynamic-loading`): a missing binding or library fails at
+  **run time** — probe it (§8).
+- Handles: one per `CudaStreamObj`, created lazily on first use. A
+  `cublasHandle_t` is not thread-safe, so every linalg call goes through
+  `with_math_mode(&blas, mode, |h| ..)`, which takes the handle's lock and
+  holds it for the call (the `GemmEx` matmul driver locks the handle
+  directly). A `cusolverDnHandle_t` is documented thread-safe and carries
+  no lock.
+- Math modes: `trsm` pins `MathMode::Pedantic`, so that its arithmetic
+  never depends on a handle-wide math mode; cuSOLVER runs at
+  `CUSOLVER_DEFAULT_MATH`. The mode functions are cfg-gated by
+  `cublas_math_mode`: bound from CUDA 12.9 on, absent at the CUDA 12.6 pin
+  of the `docs` feature (where nothing is pinned) — which is why
+  `cargo check -p rstsr-cuda --features docs` is part of the gate.
+- Workspace: the size is queried once per `WorkspaceKey { routine,
+  dtype_size, n, lower, math_mode }` and the buffer is allocated per call
+  from the stream pool, `lwork.max(1)` elements. Key by the triangle: the
+  lower and the upper blocked `potrf` need different sizes, and a shared
+  key shows as `CUSOLVER_STATUS_INTERNAL_ERROR` on the second call.
+- Allocation is stream-ordered where the context has memory pools
+  (`cuMemAllocAsync` / `cuMemFreeAsync` on the allocation stream): there a
+  dropping `CudaBuffer` adds no synchronization.
+
+## 7. Tests
+
+- **Construction oracles**, not hand-indexed residuals: pick a
+  well-conditioned factor and the solution, form the right-hand side on
+  the host, upload storage-order-aware, compare the solution; check a
+  factorization by reconstruction (`L·Lᵀ = A` in the factored triangle).
+  Hand-written residual oracles were wrong four times before the code was.
+- **The shared conformance body comes first.** `tests/entry_linalg_cuda.rs`
+  runs `rstsr-blas-traits/src/blas_tests_impl/linalg_func` for the entries
+  CUDA implements: symlink a file that runs unchanged, copy and adapt one
+  that uses host-only idioms (the table of differences is in
+  `tests/README.md`); every fingerprint stays the CPU's.
+- **CUDA-specific contracts** go to `tests/entry_develop/`: the builder
+  alone in `test_linalg_builders.rs` (the layout cells, the write-back of
+  mutable inputs, the info contract), through the entry in
+  `test_linalg_entries.rs` (the first failed slice of a stack by its index
+  under both device orders, the NaN fill of a failed slice, the flag's
+  error naming the slice, the silence of the solve entries).
+- **The ownership witness** (`--features alloc_trace`):
+  `rstsr_cuda::buffer::alloc_trace_delta()` is allocations minus drops
+  since process start. Read it with the result alive, after one warm-up
+  call (the first poison-mode call on a stream creates its `PoisonSlot`):
+  0 for a consumed input, 1 for a read-only one — the CPU's cells.
+- A contract that touches a default or the matrix axes runs under both
+  device orders (`device.set_default_order(RowMajor | ColMajor)`): the
+  default triangle is Lower resp. Upper, the matrix axes the last two resp.
+  the first two. The builder tests vary each operand's storage order on the
+  default device instead.
+- Without a GPU (`rstsr_cuda::registry::is_available()` is false) a test
+  returns early; CI compiles the targets and does not run them. On
+  hardware: `--test-threads=1`.
+
+## 8. Step-by-step: a new routine
+
+1. **Probe first.** A small Rust binary depending on cudarc directly — not
+   on rstsr — under the trajectory directory of the task: does the binding
+   link on the toolkit in use; what does the routine leave in its buffer
+   on failure; is the workspace query a pure host call and what does its
+   size depend on; which dtypes are served. Record the results before
+   implementing (the precedent: probes P1, P4, P8 in
+   `rstsr-improve-trajectory/2026-12-03-cuda-linalg/PROBES.md`).
+2. Machine layer: a missing flag conversion goes into `*_wrap::flags`; a
+   missing binding in cudarc is a **gap notice** (the FFI crate is not the
+   route).
+3. The scalar trait and its `#[duplicate_item]` table (§3).
+4. The builder twin: copy the CPU file to the same path under `linalg/`,
+   apply the substitution table, run the normalized diff (§2).
+5. The info contract, if the routine has an `info` (§5).
+6. The per-slice reference impl in `ref_impl_blas.rs`, then the entry twin
+   in `func_impl/<entry>.rs` — the `LinalgAPI` impl for `DeviceCuda`. The
+   stack loop stays the shared `stack.rs` walker; the entry keeps the CPU
+   entry's shape.
+7. The rows of `linalg/doc.md` and of the crate doc in `lib.rs` (a
+   function CUDA does not get is a declared gap there), and the tests (§7).
+8. Verify:
+
+   ```bash
+   cargo test -p rstsr-cuda --lib
+   cargo test -p rstsr-cuda --test entry_linalg_cuda -- --test-threads=1
+   cargo test -p rstsr-cuda --test entry_develop test_linalg -- --test-threads=1
+   cargo test -p rstsr-cuda --features alloc_trace --test entry_develop test_linalg -- --test-threads=1
+   cargo fmt -p rstsr-cuda -- --check
+   cargo clippy -p rstsr-cuda --all-targets --all-features -- -D warnings
+   cargo check -p rstsr-cuda --features docs
+   ```
+
+   Done when the diff of step 4 is clean and every command above is green
+   on hardware.
+
+## 9. Deviations (deliberate — a change is the owner's decision)
+
+- **The entries keep the CPU shape, the per-slice loop included.** A
+  CUDA-only loop that hoists the builder's resources out of the loop was
+  measured 2.8–3.9× quicker on stacks of small matrices and rejected. A
+  faster stack needs a cheaper builder or a new batched entry, never a
+  rewritten entry loop.
+- No batching in linalg: no `*Batched` / `*StridedBatched` library entry
+  (later, and only where it costs no memory: Hermitian and triangular
+  presentations by pointer arrays; `potrfBatched` for `cholesky`).
+- No `info` read-back by default; the opt-in flag is the CPU behaviour.
+- `ConjTrans`: `cho_solve` runs the conjugated step of an off-order
+  factor as conj `y`, `Trans`, conj `y` (`trsm_in_place`, the CPU's own
+  reference impl, twinned); the `TRSM` builder itself materializes
+  `conj(Aᵀ)` for a direct `ConjTrans`, as the CPU builder does. Moving the
+  rewrite into the builder would break the twin.
+- `lu`, `qr`, `svd`, `eigh`, `eig`, `schur`, `lstsq`, the matrix functions
+  and the norms are absent on CUDA (declared gaps in the crate doc);
+  nothing hops to the host.
+- No TF32 and no f64-emulation opt-in is offered: f64 emulation engages
+  only through the `X` API with an EAGER strategy, at about 5 % on
+  `potrf` n = 4096.
+- `tril`/`triu` write zeros only: one contiguous run per line for a
+  unit-stride matrix, per-element writes otherwise.

@@ -431,6 +431,16 @@ stride, "0-US" = none):
 | · c-prefer view | clone (N) + temp (N): **peak 2·N** | parity: 2·N · alternative: **1·N** if the fresh output is column-major (strides diverge from the CPU result — Q-Grill) |
 | · 0-US | clone/work + write-back | same |
 
+> *Corrected 2026-12-05 (phase 8, against the landed code and its tests):*
+> two cells of the table above were wrong. A **read-only** Hermitian input
+> costs the fresh result (`1·N`) in *either* order — only a mutable input is
+> zero-copy (`overwritable_convert` maps a view to a fresh copy; the test
+> `builders_own_what_the_cpu_result_owns` asserts it). And the
+> `ConjTrans` rewrite is not a CUDA-side idea awaiting a decision: the CPU
+> `trsm_in_place` (behind `cho_solve`) already conjugates `y` twice, and the
+> CUDA twin inherits it; only a direct `ConjTrans` call of the builder
+> materializes `conj(Aᵀ)`.
+
 Rules the CUDA tier inherits unchanged: `ld` floors at one; offsets fold
 into the pointer; a stack is converted **once** by the ownership rule and
 then every slice is derived from its own (identical-stride) layout; the pack

@@ -1,0 +1,191 @@
+---
+rstsr_meta:
+  date: 2026-12-05
+  rstsr_version: "0.10.4"
+  ai_generated: true
+---
+
+# ADR 0013 - CUDA linalg tier: sharing boundary and memory discipline
+
+## Context
+
+The BLAS devices serve `rt::linalg` through four layers: the LAPACKE
+translation layer (ADR-0009), the builder layer (ADR-0010), and above them
+the per-matrix reference impls and the `LinalgAPI<Inp>` traits of
+`rstsr-linalg-traits`, whose entries loop over the matrix slices of a stack.
+`DeviceCuda` could not join any of the lower layers: `BlasDriverBaseAPI<T>`
+pins `Raw = Vec<T>`, the CPU drivers are synchronous calls that return
+`info` on the host, and cuBLAS / cuSOLVER are column-major-only C libraries
+whose calls are enqueued on a stream, write `info` to **device memory**, and
+are reached through cudarc, not through `rstsr-ffi`.
+
+The maintainers' principle for the CUDA work was *"direct translation of
+CPU (BLAS) algorithms, just in a CUDA framework"*: for a concrete dtype and
+argument shape, the high-level API must read the same on CUDA as on
+OpenBLAS, and the device code should be checkable against the CPU code
+rather than designed anew.
+
+## Decision
+
+### 1. Sharing boundary
+
+`DeviceCuda` implements **no** CPU `*DriverAPI` trait and reuses **no** CPU
+builder; no bound of a CPU trait is narrowed for it. What is shared: the
+`LinalgAPI<Inp>` traits, the device-generic `stack.rs` walker, and the
+device-generic helpers of `rstsr-core` — `overwritable_convert[_with_order]`
+and `TensorMutable`, `get_output_order`, `flip_trans` (the last three moved
+from `rstsr-blas-traits` into core so that a device without a BLAS library
+can call them). `rstsr-cuda` depends on `rstsr-core` and
+`rstsr-linalg-traits` only.
+
+### 2. Twins, not parameterized builders
+
+Every CUDA builder (`rstsr-cuda/src/linalg/blas3/trsm.rs`,
+`linalg/lapack_solve/potrf.rs`) and every entry
+(`linalg/func_impl/<entry>.rs`, with the per-matrix reference impls in
+`linalg/ref_impl_blas.rs`) is a **line-for-line twin** of its CPU file,
+under the CPU crate's path and name. A normalized diff of the two bodies
+(blank lines, comments and indentation stripped; `DeviceCuda` mapped to the
+CPU device parameter) must leave `run()` identical and `internal_run()`
+different in the driver line only. The permitted differences are a closed
+substitution table:
+
+| CPU | CUDA |
+|---|---|
+| `B::driver_xxx(..)` — blocking, returns `info` | `T::xxx(&handle, ..)?` — enqueued on the handle's stream, `info` written to device memory |
+| `map_lapack_info(info, "<what>")` | the info contract with the same rule and the same name (§4) |
+| `T: BlasFloat`, `B: XxxDriverAPI<T>` | `T: CudaBlasFloat`, `T: XxxScalar`: one scalar trait per routine, the dtype selecting the library routine and its FFI atom |
+| `blas_int` | `usize` in the builder; `i32::try_from(..)?` at the FFI boundary — refused, never clamped |
+| entries: `R: DataAPI<Data = Vec<T>>`, a `LapackDriverAPI` bound | `R: DataAPI<Data = CudaBuffer<T>>`, no driver bound |
+
+No argument structs, derivation enums or separate driver tier are
+introduced: the builder reuses the existing flag types, and per-dtype impls
+are `duplicate_item` tables.
+
+### 3. Memory discipline
+
+Per operand, the CPU tier's preference order is kept: zero-copy `(pointer,
+ld)`; then flag flips on the same buffer; a pack (a device-to-device
+transpose) only when the library cannot address the buffer; never an
+unconditional clone. In the cells of the accounting table the CUDA tier
+equals the CPU tier — a Hermitian **mutable** input costs 0 in either storage
+order (a c-prefer buffer through `uplo` flipped on the transposed view) and
+a read-only one costs the fresh result; `trsm` costs 0 for a factor in
+either storage order and for a right-hand side with one unit stride (the
+role swap), and `cho_solve` conjugates the right-hand side twice instead of
+materializing a conjugate-transposed off-order factor; a mutable tensor
+without a unit stride costs one work buffer written back. A stack is
+converted once by the ownership rule, every
+slice is derived from its own layout, and a per-call buffer (workspace,
+info slot, pack) is one slice, never a whole stack.
+
+### 4. Failure reporting — the one divergence
+
+By default an info-bearing call does not read `info` back and does not
+synchronize. Right after the library call, one fused kernel NaN-fills a
+failed slice and records the first failure — `{poisoned, routine, slice,
+info}` — in a per-stream poison slot; `poisoned()` reads and clears that
+slot and is the only synchronization of the policy. The opt-in runtime flag
+`linalg_check_info` reads the `info` array back once per call and raises
+what the CPU raises. The NaN fill is a guarantee, not a convenience: a
+failed `potrf` may leave its buffer unchanged (the exactly-singular case
+returns a plausible factor). Calls without an `info` (`trsm`) stay fully
+asynchronous and record nothing.
+
+### 5. Machine layer
+
+Two modules wrap the libraries: `cublas_wrap` and `cusolver_wrap` — one
+handle per stream, created lazily; status → `Error`, where `Err` means
+nothing was enqueued; flag conversion as free functions; the math-mode
+policy (`trsm` pinned to pedantic math so that it does not inherit a
+TF32 mode set by matmul; cuSOLVER at its default mode); workspace sizes
+cached by `(routine, dtype, n, triangle, math mode)`, the buffers allocated
+per call from the stream-ordered pool.
+
+### 6. Scope of the first wave
+
+The routines `trsm` and `potrf`, the entries `solve_triangular`,
+`cholesky`, `cho_factor` and `cho_solve`; no batched library entry (the
+per-slice loop, as on the CPU); `eig`, `eigvals`, `schur`, the matrix
+functions and `lstsq` declared absent on CUDA, with no hop to the host.
+
+## Considered
+
+- **Narrowing the CPU builders' bounds to share them with CUDA.** The first
+  proposal. Rejected by the maintainer: CUDA does not implement the CPU
+  driver traits and shares nothing below the `LinalgAPI` traits. (The
+  `Raw = Vec<T>` pin *was* dropped from `overwritable_convert` and
+  `solve_stack`, where it blocked CPU devices, and those helpers moved to
+  core — a change that serves every device and narrows no driver trait.)
+- **A separate argument-derivation tier** — a pure layout-to-argument table
+  (`args.rs`), a pack module, and driver functions between the builders and
+  the libraries. Rejected in review: it invents argument structs and enums
+  the CPU code does not have, so the CUDA builder stops diffing against its
+  source ("OpenBLAS do not have such struct"; translate the CPU builders
+  mechanically).
+- **A synchronous `info` read-back per call**, the CPU behaviour. Rejected
+  as the default: one synchronization per slice forfeits the enqueue-ahead
+  that makes a stack of small calls cheap to submit. Kept as the opt-in
+  flag for callers who need the error.
+- **Returning `Err` without reading `info`.** Not available: the library
+  writes `info` to device memory, and the host cannot branch on it without
+  a copy and a wait.
+- **Moving the conjugate-transpose rewrite into the builder.** The entry
+  path already avoids the copy: the reference impl behind `cho_solve` runs
+  the conjugated step of an off-order factor as conj `b`, `Trans`, conj `b`
+  (on the CPU devices and on CUDA alike). A *direct* `ConjTrans` call of the
+  `trsm` builder still materializes `conj(Aᵀ)`. Deferred: the builder is a
+  twin, and moving the rewrite into it would depart from the CPU builder for
+  a call no entry makes.
+- **A leaner CUDA-only entry loop** — the builder's per-call resources
+  (workspace, info slots, the poison and zeroing launches) hoisted out of
+  the per-slice loop. Measured: the host cost of a `potrf` entry falls from
+  16.6 to 5.7 µs per 16 × 16 matrix and a stack call is 2.8–3.9× quicker.
+  Rejected by the maintainer: the entries keep the CPU shape, the loop
+  included; a faster stack is to come from a cheaper builder or from a new
+  batched entry.
+- **Batched library entries** (`potrfBatched`, pointer arrays). Deferred:
+  the first wave is the per-slice loop as on the CPU; batched entries are a
+  later wave, and only where they add no memory (Hermitian and triangular
+  presentations by pointer arrays; `potrfBatched` for `cholesky`).
+- **An `rstsr-ffi` crate for cuBLAS / cuSOLVER.** Not needed: cudarc
+  carries the bindings of both libraries.
+
+## Consequences
+
+- A CUDA builder or entry is reviewed by a diff against its CPU file; the
+  values, the ownership of results, the layout handling and the defaults
+  follow from the twin, and the shared conformance body of the CPU devices
+  runs on CUDA unchanged wherever its idioms compile.
+- The two builders exist twice (CPU and CUDA); a change to a twinned CPU
+  body must be mirrored by hand, and the normalized diff is the tool that
+  finds an unmirrored change.
+- A failed factorization is silent by default: callers who need the error
+  query `poisoned()` or set `linalg_check_info`; a failed slice is NaN, so
+  it is visible in any later result.
+- The entry loop costs the host 16–22 µs per slice of a stack, so stacks of
+  small matrices are host-bound (PyTorch's batched `cholesky` is 76–350×
+  quicker there); for single large matrices `matmul` and the triangular
+  solves sit within ±10 % of PyTorch and CuPy, and `cholesky` is 1.3–1.7×
+  behind PyTorch (the triangle cuSOLVER factors, not the entry). This is
+  the accepted price of the CPU shape in the first wave.
+- `rstsr-cuda` gains a dependency on `rstsr-linalg-traits`, which is pure
+  (its `rstsr-blas-traits` edge pulls no BLAS library).
+- The recipe for extending the tier is the skill `cuda-linalg-translation`
+  (`skills/` of this repository).
+
+## Prior state
+
+`rstsr-cuda/src/linalg.rs` held the device-generic expression impls
+(`outer`, `cross`) only; `DeviceCuda` had no `rt::linalg` entry, and
+`tril`/`triu` were not implemented for it.
+
+## References
+
+- Fact base and measurements:
+  `rstsr-improve-trajectory/2026-12-03-cuda-linalg/` (`DECISIONS.md`,
+  `PROBES.md`, `PLAN.md`, `bench/results/`).
+- ADR-0009 (LAPACKE translation layer), ADR-0010 (LAPACK interface layer):
+  the CPU tiers this one twins.
+- ADR-0012 (entry-binary test matrix): how the shared linalg body reaches
+  the CUDA crate.
