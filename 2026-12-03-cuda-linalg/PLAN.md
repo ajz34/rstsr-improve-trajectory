@@ -572,9 +572,10 @@ landing differs from §8 as written:
 - `entry_develop::test_linalg_entries` — the CUDA-specific contracts: the
   first failed slice of a stack by its index under both device orders, the
   NaN fill in the factored triangle only, the `linalg_check_info` error naming
-  the slice, the silence of the solve entries on a singular factor, and the
-  ownership witness under `alloc_trace` (0 for a consumed input, 1 for a
-  read-only one — the CPU's cells).
+  the slice, the silence of the solve entries on a singular factor, `f32` and
+  `c32` (residual 1e-5; the shared body is f64/c64), and the ownership
+  witness under `alloc_trace` (0 for a consumed input, 1 for a read-only one
+  — the CPU's cells).
 
 **What the shared body found** (diagnosis in [`PROBES.md`](PROBES.md) P10;
 all fixed in the same tree):
@@ -592,8 +593,8 @@ CUDA (6/6) and is listed in `entry_row_cuda` (now 249 tests); its README
 row moved from the exclusions to the enabled subset.
 
 Verification on the RTX 5070 (CUDA 13.2, nightly): `--lib` 170,
-`entry_row_cuda` 249, `entry_develop` 212, `entry_linalg_cuda` 35, the
-linalg filter under `alloc_trace` 11; clippy `--all-targets -- -D warnings`
+`entry_row_cuda` 249, `entry_develop` 213, `entry_linalg_cuda` 35, the
+linalg filter under `alloc_trace` 12; clippy `--all-targets -- -D warnings`
 and `cargo fmt --check` clean; `cargo check --features docs` clean; stable
 `cargo check --all-targets` clean; facade `--features "backtrace row_major
 cuda linalg" --no-default-features --lib` 2 passed.

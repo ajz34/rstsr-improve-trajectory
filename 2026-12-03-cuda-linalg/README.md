@@ -71,7 +71,8 @@ Probe numbers only so far ([`PROBES.md`](PROBES.md) P1–P9c, and the `tri` micr
    tree `patches/0009`): the four `rt::linalg` entries on `DeviceCuda`
    (`linalg/blas_impl/`, `linalg/ref_impl_blas.rs`), `poisoned` in the
    prelude, the `lib.rs` gaps, the shared conformance body
-   `entry_linalg_cuda` (35/35) and `entry_develop::test_linalg_entries`; in
+   `entry_linalg_cuda` (35/35) and `entry_develop::test_linalg_entries`
+   (5 tests, `f32`/`c32` included); in
    the same tree four fixes the body forced in the committed 3a/3b code and
    the `docs`-build repair. **Waiting on the owner**: review of the tree and
    of the flagged calls in [`DECISIONS.md`](DECISIONS.md) (the slice-index
