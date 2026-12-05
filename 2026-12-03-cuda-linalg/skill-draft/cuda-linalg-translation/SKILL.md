@@ -249,14 +249,15 @@ info.report(&device, a.view())?;
 - **The shared conformance body comes first.** `tests/entry_linalg_cuda.rs`
   runs `rstsr-blas-traits/src/blas_tests_impl/linalg_func` for the entries
   CUDA implements, every test file a symlink as in the BLAS crates. The
-  shared body is device-neutral by construction: it reads a tensor through
-  `host_nd` / `host_rows` (one device read) and `storage().as_ptr()`, and
-  asks the device through hooks that live in the per-dtype `mod.rs`:
-  `raising_device` (a device on which a failed factorization raises) and
-  the solve oracles (`None` where the device has no `solve_general`; the
-  residual is then the check). A device crate's real `func_*/mod.rs`
-  lists the modules it implements and provides the hooks; every
-  fingerprint stays the CPU's.
+  shared body is device-neutral by construction: a result moves to the host
+  as a tensor (`host(&t)`, a row-major `DeviceCpuSerial` copy), triangles
+  are compared with `rt::tril` / `rt::triu` and `rt::allclose` on it, and
+  aliasing checks use `storage().as_ptr()`. The device is asked through
+  hooks that live in the per-dtype `mod.rs`: `raising_device` (a device on
+  which a failed factorization raises) and the solve oracles (`None` where
+  the device has no `solve_general`; the residual is then the check). A
+  device crate's real `func_*/mod.rs` lists the modules it implements and
+  provides the hooks; every fingerprint stays the CPU's.
 - **CUDA-specific contracts** go to `tests/entry_develop/`: the builder
   alone in `test_linalg_builders.rs` (the layout cells, the write-back of
   mutable inputs, the info contract), through the entry in

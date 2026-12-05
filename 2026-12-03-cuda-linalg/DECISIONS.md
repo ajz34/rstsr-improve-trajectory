@@ -512,4 +512,22 @@ Agent's calls inside D46/D47, flagged for the owner's review (not settled):
   four BLAS crates compile; and a policy remark for `rstsr-agents` — a
   non-BLAS device runs the linalg conformance body through two hooks,
   where ADR-0012 says it skips the conformance bodies. Details in PLAN
-  §11.2. Still open: O7, O12 and the PR 1 prelude question.
+  §11.2. Still open: O7, O12 and the PR 1 prelude question. (Its
+  `Vec`-returning helpers were reshaped into tensors by D57.)
+
+## The reshaping word (2026-12-05, 22:06, verbatim) → D57
+
+> "I may suggest to convert to host (like DeviceCpuSerial) as tensor, instead
+> of some `Vec<Vec<T>>`; I mean functions like `host_rows` and `host_nd` like
+> this is suggested to change."
+>
+> "Also, you can see if such kind of test can be simplified in code."
+
+- **D57 — the host side of the seam is a tensor, and the element loops are
+  tensor statements.** `host(&t)` returns a row-major owned
+  `DeviceCpuSerial` tensor (the `Vec<Vec<T>>` helpers are gone);
+  `check_factor_triangle` is an `rt::allclose` of the called triangles; the
+  other-triangle loops are one-line assertions. The five shared test files
+  end 70 lines shorter than at HEAD (the shared body +26 net with its
+  helpers and hooks). Green again on both sides (CUDA gate; OpenBLAS 403 →
+  403). Still uncommitted as `patches/0016`; the owner decides.

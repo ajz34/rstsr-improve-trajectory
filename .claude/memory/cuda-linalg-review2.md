@@ -1,6 +1,6 @@
 ---
 name: cuda-linalg-review2
-description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — NaN-fill defect COMMITTED (22153ad); six simplification rows COMMITTED (03a016f, f750ad7); InfoRule + trsm pin dropped COMMITTED (f6fef79, 9d2ffcd); the symlinked conformance body (O10) TRIED on D56 and it works, UNCOMMITTED as patches/0016 (shared body made device-neutral + two per-dtype hooks; CUDA and OpenBLAS green). Head 9d2ffcd, nothing pushed. O7 (poisoned), O12 (CI), PR 1 prelude question await the owner; O10 awaits his verdict
+description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — NaN-fill defect COMMITTED (22153ad); six simplification rows COMMITTED (03a016f, f750ad7); InfoRule + trsm pin dropped COMMITTED (f6fef79, 9d2ffcd); the symlinked conformance body (O10) TRIED on D56 and reshaped on D57 (host TENSORS, not Vec<Vec<T>>; element loops simplified to tensor statements) — works, UNCOMMITTED as patches/0016 (CUDA and OpenBLAS green). Head 9d2ffcd, nothing pushed. O7 (poisoned), O12 (CI), PR 1 prelude question await the owner; O10 awaits his verdict
 metadata:
   type: project
 ---
@@ -42,21 +42,44 @@ requirement ... all tests should still pass ... we can review the decisions."
   GPU suites caught the NVRTC error.
 - **D56 (owner: "the symlinked conformance body — You can try that out.")
   → tried, works, UNCOMMITTED as `patches/0016-o10-symlinked-conformance-body.diff`
-  (19 files +319/−2228).** Seam: shared `linalg_func/mod.rs` defines
-  `host_nd`/`host_rows` (generic over `DeviceBLAS`); the five shared test
-  files use them, `storage().as_ptr()` (storage base, works on CUDA too)
-  and owned `asarray`; per-dtype `mod.rs` hooks `raising_device` (BLAS:
-  clone; CUDA: `linalg_check_info` flag) and `general_solve_oracle` /
-  `symmetric_solve_oracle` (BLAS: `Some(rt::linalg::solve_*)`, CUDA:
-  `None`). CUDA: 8 real files → 2 (`func_*/mod.rs`, 145 lines), 9
-  symlinks; the 2×2 non-PD default-policy block moved to
-  `non_pd_c64_default_policy_and_flag` (f64 twin already covered). Verified:
-  CUDA gate green (entry_develop 214/217), OpenBLAS `tests_linalg_func`
-  403 → 403 with the identical test list, clippy clean there
-  (`allow(clippy::needless_range_loop)` on the two modules), mkl/blis/kml
-  check-compile clean (suites not run). Cost: +86 net lines in the shared
-  body; policy remark for rstsr-agents (ADR-0012 says a non-BLAS device
-  skips the conformance bodies).
+  (19 files +324/−2318).** Seam: shared `linalg_func/mod.rs` defines
+  `host(&t) -> Tensor<T, DeviceCpuSerial, D>` (row-major owned copy:
+  `to_contig(RowMajor)` + `to_cpu_vec` + `asarray(...).into_dim::<D>()`),
+  `called_triangle` / `other_triangle` (device tensor → host triangle via
+  `rt::tril`/`rt::triu`); the five shared test files use them,
+  `storage().as_ptr()` and owned `asarray`; per-dtype `mod.rs` hooks
+  `raising_device` (BLAS: clone; CUDA: `linalg_check_info` flag) and
+  `general_solve_oracle` / `symmetric_solve_oracle` (BLAS:
+  `Some(rt::linalg::solve_*)`, CUDA: `None`). CUDA: 8 real files → 2
+  (`func_*/mod.rs`, 141 lines), 9 symlinks; the 2×2 non-PD default-policy
+  block moved to `non_pd_c64_default_policy_and_flag`.
+- **D57 (owner: "convert to host (like DeviceCpuSerial) as tensor, instead of
+  some `Vec<Vec<T>>`" + "see if such kind of test can be simplified in
+  code") → done.** The first cut used `Vec<Vec<T>>`/`Vec<T>` helpers
+  (`host_rows`, `host_nd`) and turned every `c[[i, j]]` into `c[i][j]`;
+  the owner wants host *tensors*, so tensor idioms survive. With host
+  tensors the element loops simplify: `check_factor_triangle` = `rt::allclose`
+  of the called triangles (17 → 4 lines); "other triangle cleaned / keeps
+  the input" loops (ten sites) = one-line `assert_eq!`s against
+  `other_triangle(..)`. Five test files −70 lines; helpers +52, hooks +44
+  (shared body +26 net). Verified on the final tree: CUDA lib 172, linalg
+  35, entry_develop 214/217, row 249, doctests 14, clippy both feature sets,
+  fmt; OpenBLAS `tests_linalg_func` 403 → 403, clippy + fmt clean;
+  mkl/blis/kml/aocl check-compile clean (suites not run). Trade-off: the
+  triangle checks no longer name the first offending element.
+  `entry_develop`'s own `Vec`-returning `host_nd` (230 uses) left alone.
+- **API traps:** `TensorAny::to_vec()` accepts **1-D only** (2-D host
+  tensor → `host(&t).raw()`); `Layout`-taking `rt::asarray` returns an
+  `IxD` tensor (`.into_dim::<D>()`); `FlagUpLo` has exactly `L`/`U`;
+  `allclose(a, b)` = `|a−b| <= atol + rtol·|b|`; `tril`/`triu` take
+  `(&tensor, k: isize)`, need `num::Num`.
+- **Toolchain traps:** `cargo clippy .. -v` needs `-v` BEFORE `--` (after
+  it, the flag goes to clippy-driver and cargo prints nothing verbose);
+  clippy does lint symlinked shared test files through the device crate
+  (proved with a deliberate unused-variable probe); nightly cargo 1.100
+  keeps artifacts under `target/debug/build/<pkg>/<hash>/out` (no
+  `deps/`), so warm incremental re-lints take a fraction of a second — a
+  fast "Finished" is not a skipped lint.
 - **Environment trap:** the OpenBLAS recipe exports
   `LD_LIBRARY_PATH=/tmp/ob-lib` — that hides the ambient libcutensor path
   (`~/Software/libcutensor-2.8.1-cuda13/lib`) and three `tensordot` tests
