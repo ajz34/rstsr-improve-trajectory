@@ -32,6 +32,11 @@ failure output short.
   `LD_LIBRARY_PATH=$AOCL_ROOT/lib_LP64` is needed at run time (the test
   binary loads `libaoclutils.so` and `libblis-mt.so` from there; without it
   exit 127 "cannot open shared object file").
+- **Do not `export` these variables in a shell that also runs CUDA tests:**
+  `LD_LIBRARY_PATH=/tmp/ob-lib` alone hides the ambient libcutensor path
+  (`~/Software/libcutensor-2.8.1-cuda13/lib`) and three `tensordot` tests
+  of `rstsr-cuda --test entry_develop` go red ("libcutensor is not
+  loadable"). Prefix them to the OpenBLAS command only.
 - Known pre-existing failure: MKL `lapacke`
   `driver_impl::f64::gelsd::test_dgelsd_relations`, whose
   `DGESDD(compute_uv = false)` oracle reports "illegal argument in argument

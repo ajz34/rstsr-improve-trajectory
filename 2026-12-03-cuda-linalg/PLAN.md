@@ -890,8 +890,47 @@ files, +28/−57):**
 
 Verified: lib 172, linalg conformance 35, `entry_develop` 213 (216 under
 `alloc_trace`), `entry_row_cuda` 249, doctests 14, facade; clippy under
-both feature sets, fmt, the `docs` pin, rustdoc clean. Open: O7, O10, O12
-and the PR 1 prelude question.
+both feature sets, fmt, the `docs` pin, rustdoc clean. Open after it: O7,
+O10, O12 and the PR 1 prelude question.
+
+**O10 tried on the owner's word (D56, "You can try that out.") — it works;
+uncommitted as [`patches/0016`](patches/0016-o10-symlinked-conformance-body.diff)
+(19 files, +319/−2228).**
+
+- *The seam.* The five shared files take the device-neutral forms the CUDA
+  copies already had: one device read per tensor (`host_nd`, `host_rows`,
+  now defined once in the shared `linalg_func/mod.rs`), `storage().as_ptr()`
+  for the aliasing checks (the storage base address, defined for every
+  backend), `asarray` of an owned `Vec`, the junk of the "other triangle"
+  test written into a host copy and uploaded. Two semantic differences
+  become device hooks in the per-dtype `mod.rs`: `raising_device` (the
+  non-PD test expects an error; CUDA raises only under
+  `linalg_check_info`) and the solve oracles (`general_solve_oracle`,
+  `symmetric_solve_oracle`: `Some(..)` on a BLAS device, `None` on CUDA,
+  where the tests keep their residual check). The shared per-dtype
+  `mod.rs` files carry the BLAS-side hooks; CUDA's two real
+  `func_*/mod.rs` list the four modules and provide the CUDA side.
+- *Result in this crate:* 8 real files (2 184 lines) → 2 (145 lines); 9
+  symlinks. The 2 × 2 non-PD default-policy block moved to
+  `entry_develop::test_linalg_entries::non_pd_c64_default_policy_and_flag`
+  (its f64 twin was already covered there). The shared body grows by
+  86 lines (+189/−103).
+- *Verified on both sides:* CUDA lib 172, linalg conformance 35,
+  `entry_develop` 214 (217 under `alloc_trace`), `entry_row_cuda` 249,
+  doctests 14, clippy under both feature sets, fmt. OpenBLAS
+  `tests_linalg_func`: 403 passed before and after, identical test list;
+  clippy clean on that target (the hoisted host reads need
+  `allow(clippy::needless_range_loop)` on the two modules, as the CUDA
+  copies had). `cargo check --all-targets` for MKL, BLIS, KML, AOCL: no
+  warnings. MKL/BLIS/KML suites were not *run*.
+- *Cost, honestly:* the shared conformance body (five BLAS crates'
+  territory) changes by 192 lines; a non-BLAS device now runs the linalg
+  conformance body through two hooks, where ADR-0012 and the `test-device`
+  skill say it "skips the conformance bodies" — a policy remark for
+  `rstsr-agents`, if the owner wants it. And one trap met on the way: the
+  OpenBLAS recipe exports `LD_LIBRARY_PATH=/tmp/ob-lib`, which hides the
+  ambient libcutensor path — three `tensordot` tests of `entry_develop`
+  went red until the variable was prefixed to the OpenBLAS commands only.
 
 ## 12. Commit plan and gates
 

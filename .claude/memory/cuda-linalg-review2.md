@@ -1,6 +1,6 @@
 ---
 name: cuda-linalg-review2
-description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — NaN-fill defect for f32/c32 COMMITTED (22153ad); six recommended simplification rows COMMITTED (03a016f sources, f750ad7 tests); InfoRule dropped + trsm pedantic pin dropped COMMITTED (f6fef79, 9d2ffcd; D55). Head 9d2ffcd on 261203/cuda-linalg-w1, tree clean, nothing pushed. O7 (poisoned), O10 (symlinked conformance body), O12 (CI) and the PR 1 prelude question await the owner
+description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — NaN-fill defect COMMITTED (22153ad); six simplification rows COMMITTED (03a016f, f750ad7); InfoRule + trsm pin dropped COMMITTED (f6fef79, 9d2ffcd); the symlinked conformance body (O10) TRIED on D56 and it works, UNCOMMITTED as patches/0016 (shared body made device-neutral + two per-dtype hooks; CUDA and OpenBLAS green). Head 9d2ffcd, nothing pushed. O7 (poisoned), O12 (CI), PR 1 prelude question await the owner; O10 awaits his verdict
 metadata:
   type: project
 ---
@@ -40,6 +40,28 @@ requirement ... all tests should still pass ... we can review the decisions."
   Slip to remember: the first cut left dead CUDA source in the poison
   kernel; `cargo check`, clippy and `--lib` (172) were all green, only the
   GPU suites caught the NVRTC error.
+- **D56 (owner: "the symlinked conformance body — You can try that out.")
+  → tried, works, UNCOMMITTED as `patches/0016-o10-symlinked-conformance-body.diff`
+  (19 files +319/−2228).** Seam: shared `linalg_func/mod.rs` defines
+  `host_nd`/`host_rows` (generic over `DeviceBLAS`); the five shared test
+  files use them, `storage().as_ptr()` (storage base, works on CUDA too)
+  and owned `asarray`; per-dtype `mod.rs` hooks `raising_device` (BLAS:
+  clone; CUDA: `linalg_check_info` flag) and `general_solve_oracle` /
+  `symmetric_solve_oracle` (BLAS: `Some(rt::linalg::solve_*)`, CUDA:
+  `None`). CUDA: 8 real files → 2 (`func_*/mod.rs`, 145 lines), 9
+  symlinks; the 2×2 non-PD default-policy block moved to
+  `non_pd_c64_default_policy_and_flag` (f64 twin already covered). Verified:
+  CUDA gate green (entry_develop 214/217), OpenBLAS `tests_linalg_func`
+  403 → 403 with the identical test list, clippy clean there
+  (`allow(clippy::needless_range_loop)` on the two modules), mkl/blis/kml
+  check-compile clean (suites not run). Cost: +86 net lines in the shared
+  body; policy remark for rstsr-agents (ADR-0012 says a non-BLAS device
+  skips the conformance bodies).
+- **Environment trap:** the OpenBLAS recipe exports
+  `LD_LIBRARY_PATH=/tmp/ob-lib` — that hides the ambient libcutensor path
+  (`~/Software/libcutensor-2.8.1-cuda13/lib`) and three `tensordot` tests
+  of `entry_develop` go red. Prefix the variables to the OpenBLAS command
+  only; never export them in a shell that runs CUDA tests.
 - **Export trap (cost a false alarm):** `entry_linalg_cuda` reads the
   git-ignored `.npy` files in `rstsr-test-manifest/resources/`; a `git
   archive` export without them fails 31/35 with `NotFound` at

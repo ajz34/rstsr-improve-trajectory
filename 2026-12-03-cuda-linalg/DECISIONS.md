@@ -495,3 +495,21 @@ Agent's calls inside D46/D47, flagged for the owner's review (not settled):
   feature sets from an export (the GPU gate ran on the final tree, which
   differs from it by the `trsm` mode argument and three doc files). The
   open items: O7, O10, O12 and the PR 1 prelude question.
+
+## The experiment word (2026-12-05, 21:25, verbatim) → D56
+
+> "> the symlinked conformance body
+> You can try that out."
+
+- **D56 — O10 is tried and it works; uncommitted (`patches/0016`, 19
+  files, +319/−2228) — the owner decides.** All five copied conformance
+  files are symlinks now. The shared body is device-neutral (one device
+  read per tensor, `storage().as_ptr()`, owned uploads) plus two hooks in
+  the per-dtype `mod.rs` (`raising_device`, the solve oracles); CUDA's two
+  real `func_*/mod.rs` provide them. Green on both sides (CUDA gate;
+  OpenBLAS `tests_linalg_func` 403 → 403 with an identical test list).
+  What it costs: +86 net lines in the shared conformance body, which the
+  four BLAS crates compile; and a policy remark for `rstsr-agents` — a
+  non-BLAS device runs the linalg conformance body through two hooks,
+  where ADR-0012 says it skips the conformance bodies. Details in PLAN
+  §11.2. Still open: O7, O12 and the PR 1 prelude question.
