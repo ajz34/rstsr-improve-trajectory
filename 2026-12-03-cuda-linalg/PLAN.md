@@ -710,7 +710,7 @@ same library).
   solve_triangular, cholesky, cho_factor, cho_solve` (phases 2–7, stacked
   on PR 1). Opened only when the owner says so.
 
-### 11.1 Phase-8 outcome (2026-12-05 evening): drafted, waiting on the owner
+### 11.1 Phase-8 outcome (2026-12-05): committed; skill, ADR and PR texts drafted
 
 Started on the owner's word ("You are going to proceed to phase 8.").
 
@@ -718,9 +718,9 @@ Started on the owner's word ("You are going to proceed to phase 8.").
 side: `matmul/doc.md`, `cublas_wrap/`; the cuSOLVER and linalg side:
 `cusolver_wrap/doc.md`, `linalg/doc.md`, the module docs) and a
 fact-check of the skill draft found stale, wrong or missing statements; all
-are fixed in the rstsr working tree, **uncommitted**, as
-[`patches/0011-phase8-docs-audit-fixes.diff`](patches/0011-phase8-docs-audit-fixes.diff)
-(17 files, against `5959ea7`):
+are fixed in rstsr — committed as `164fa5d` / `3e87fc2` / `0026992`; patch
+record [`patches/0011-phase8-docs-audit-fixes.diff`](patches/0011-phase8-docs-audit-fixes.diff),
+17 files against `5959ea7`:
 
 | what | where |
 |---|---|
@@ -744,7 +744,7 @@ handle the real/complex distinction yet (`eigh` and the like name `T::Real`),
 and the FFI atom might live on `CudaBlasFloat` or an auxiliary trait rather
 than on the routine traits.** Done as
 [`patches/0012-scalar-traits-atom-and-real.diff`](patches/0012-scalar-traits-atom-and-real.diff)
-(on top of 0011; 10 files):
+— committed as `afcf88c` (on top of 0011; 10 files):
 
 - `CudaBlasFloat` gains `num::complex::ComplexFloat`, so `T::Real` is
   nameable under the builders' one bound (the route `BlasFloat` takes).
@@ -774,15 +774,21 @@ drafted at [`adr-draft/`](adr-draft/adr-0013-cuda-linalg-tier.md).
 **PR titles and bodies** per `pr-writeup`: [`pr-draft/PR-1.md`](pr-draft/PR-1.md),
 [`pr-draft/PR-2.md`](pr-draft/PR-2.md) (PR 2 gains the phase-8 commit).
 
-**Waiting on the owner**: (1) the commit of `patches/0011` + `0012` in rstsr
-(suggested as three commits — the two bug fixes, the docs, the scalar
-traits); (2) the go for `rstsr-agents` (no auto-commit there): copy
+**Committed on the owner's word** (18:14, "You can git commit this."), as
+four commits on `261203/cuda-linalg-w1`: `164fa5d` the witness fix,
+`3e87fc2` the cfg gate, `0026992` the docs, `afcf88c` the scalar traits;
+rstsr clean at `afcf88c`. (Split without touching the working tree: the
+four patches were cut from `git archive` exports in `/tmp` and applied
+with `git apply --cached`; no stash.)
+
+**Waiting on the owner**: (1) the go for `rstsr-agents` (no auto-commit
+there): copy
 `skill-draft/cuda-linalg-translation/SKILL.md` to
 `skills/cuda-linalg-translation/SKILL.md`, add the README tree line
 `├── cuda-linalg-translation/ #   translate/retrofit CUDA linalg builders + entries in rstsr-cuda (policy: ADR-0013)`
 after the `lapacke-translation` line, and
 `adr-draft/adr-0013-cuda-linalg-tier.md` to
-`adr/adr-0013-cuda-linalg-tier.md`; (3) the go for the pushes and the
+`adr/adr-0013-cuda-linalg-tier.md`; (2) the go for the pushes and the
 PRs. **Open, offered:** no test guards the `trsm`
 pedantic-math pin (§9 item 11 — the pin exists; a ~40-line unit test would
 set a TF32 mode on the handle and assert an f32 solve's residual).

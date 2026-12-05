@@ -1,4 +1,4 @@
-<!-- Draft; opened only on the owner's word. Base: the PR 1 branch (9312542); head: 261203/cuda-linalg-w1 (167aebc..5959ea7, plus the phase-8 docs commit if approved). -->
+<!-- Draft; opened only on the owner's word. Base: the PR 1 branch (9312542); head: 261203/cuda-linalg-w1 (167aebc..afcf88c). -->
 
 Title: `rstsr-cuda: linalg wave 1 — solve_triangular, cholesky, cho_factor, cho_solve on cuBLAS and cuSOLVER`
 
