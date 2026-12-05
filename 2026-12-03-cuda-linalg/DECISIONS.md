@@ -428,3 +428,20 @@ Agent's calls inside D46/D47, flagged for the owner's review (not settled):
 | **O10** | the five copied conformance files (2 040 lines) → symlinks, by routing six `Vec`-only idioms of the shared body through the per-dtype `mod.rs` seam (+≈50 lines there, compiled by five BLAS crates) | ADR-0012 §6 (test policy) | −2 000 lines in this crate |
 | **O11** | the `trsm` pedantic pin: keep it with the missing test, or drop it (2 fewer cuBLAS calls per solve; no in-crate observable effect) | D26 | ±40 lines |
 | **O12** | the `alloc_trace` tests run in no documented command and no CI job: add `--features alloc_trace` to the tier-3 workflow | — | CI |
+
+## Review round 2 — the owner's answers (2026-12-05, 19:59, verbatim) → D52
+
+> "Okay.
+> - You can proceed the fix and commit this.
+> - You can make the 6 rows, not auto commit this.
+> - Wait on additional decision."
+
+- **D52 — the NaN-fill fix is committed (`22153ad`); the six recommended
+  rows are made and left uncommitted (`patches/0014`, 27 files, +374/−759);
+  everything else waits.** The six rows were the table of the report: O4
+  (the cache and the cuSOLVER `MathMode`), O5 (the one-slot info policy),
+  O9 (cudarc's `DnHandle`, `GemmEx` through `with_math_mode`), O8
+  (`cusolver_wrap` crate-private), the twin leftovers and the test helpers.
+  Open for the owner: O6 (`InfoRule`), O7 (`poisoned()`), O10 (symlinked
+  conformance body), O11 (the `trsm` pin), O12 (CI), and the PR 1 prelude
+  question. Outcome in PLAN §11.2.

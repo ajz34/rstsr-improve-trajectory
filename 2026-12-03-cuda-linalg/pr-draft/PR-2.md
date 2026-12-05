@@ -49,7 +49,7 @@ Title: `rstsr-cuda: linalg wave 1 — solve_triangular, cholesky, cho_factor, ch
 
 - The cuBLAS machine layer (per-stream handle, scalar type facts, handle math mode,
   status mapping) moves from `matmul` into `cublas_wrap`, so non-GEMM BLAS routines share
-  it; `cusolver_wrap` is its cuSOLVER twin (per-stream handle, workspace-size cache).
+  it; `cusolver_wrap` is its cuSOLVER twin (per-stream handle).
   `matmul` behaviour is unchanged. Each layer has a developer doc (`doc.md`), as has the
   linalg tier (layout and memory contracts, the info policy).
 - `flip_trans` moves from `rstsr-blas-traits` to `rstsr-core` (re-exported at the old

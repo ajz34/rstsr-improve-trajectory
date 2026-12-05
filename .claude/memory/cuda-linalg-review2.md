@@ -1,6 +1,6 @@
 ---
 name: cuda-linalg-review2
-description: Review round 2 of the CUDA linalg wave (2026-12-05 evening) — a NaN-fill defect for f32/c32 fixed as UNCOMMITTED patches/0013 (ready to commit on the owner's word), and a ranked simplification proposal (O4–O12: drop the cuSOLVER workspace cache and MathMode, one-slot info policy, cudarc DnHandle, pub(crate) cusolver_wrap, symlinked conformance body, ...) awaiting the owner's decisions
+description: Review round 2 of the CUDA linalg wave (2026-12-05 evening) — the NaN-fill defect for f32/c32 is COMMITTED (22153ad); the six recommended simplification rows are done and UNCOMMITTED as patches/0014 (O4 cache+MathMode gone, O5 one-slot info policy, O9 cudarc DnHandle, O8 pub(crate) cusolver_wrap, twin leftovers, test helpers; all suites green); O6, O7, O10, O11, O12 and the PR 1 prelude question await the owner
 metadata:
   type: project
 ---
@@ -16,16 +16,20 @@ requirement ... all tests should still pass ... we can review the decisions."
   Fix = `patches/0013-nan-fill-f32-c32.diff` (pattern per real width, keyed
   also on `T::CNAME == "rstsr_c32"`; kernel copies the two words byte by
   byte) + test `failed_f32_and_c32_slices_are_nan_in_both_components`
-  (red without the fix). **UNCOMMITTED in rstsr** (tree = `afcf88c` + 0013);
-  verified: lib 171, linalg 35, entry_develop 214 (217 alloc_trace),
-  entry_row_cuda 249, doctests 14, clippy/fmt/docs-pin/rustdoc clean.
+  (red without the fix). **Committed as `22153ad`** on the owner's word
+  ("You can proceed the fix and commit this.").
+- **Six rows done, UNCOMMITTED** (`patches/0014-simplification-six-rows.diff`,
+  27 files +374/−759; owner: "You can make the 6 rows, not auto commit
+  this. Wait on additional decision."): O4, O5, O8, O9, twin leftovers,
+  test helpers (`require_cuda!`, `host_nd`, `witness!` once in
+  `entry_develop/main.rs`). Verified: lib 172, linalg 35, entry_develop 213
+  (216 alloc_trace), entry_row_cuda 249, doctests 14, clippy both feature
+  sets. Only unobservable differences: cudarc `DnHandle` edge paths (leak
+  on SetStream failure, unwrapping Drop); the NaN fill now uses many blocks.
 - **Lesson**: never build a typed kernel constant by punning through a wider
   integer lvalue; test every failure path per dtype, not only f64.
-- **Proposal awaiting the owner** (DECISIONS O4–O12, PLAN §11.2): O4 drop the
-  cuSOLVER workspace cache + MathMode (query is 0.02–0.15 µs; the cache was
-  the P10 bug); O5 one-slot info policy (no batch axis, `d2h_full` not a
-  gather, one `report()` call); O9 cudarc `DnHandle`, GemmEx via
-  `with_math_mode`; O8 `cusolver_wrap` → `pub(crate)`; O10 five copied
+- **Still awaiting the owner** (PLAN §11.2): O6 drop `InfoRule`, O7 drop
+  `poisoned()`, O10 five copied
   conformance files (2040 lines) → symlinks via per-dtype `mod.rs` seam
   (edits the shared body: needs a BLAS crate suite run); decisions: O6 drop
   `InfoRule`, O7 drop `poisoned()`, O11 `trsm` pin test-or-drop, O12 CI for

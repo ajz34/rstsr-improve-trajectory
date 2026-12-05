@@ -97,10 +97,12 @@ asynchronous and record nothing.
 Two modules wrap the libraries: `cublas_wrap` and `cusolver_wrap` — one
 handle per stream, created lazily; status → `Error`, where `Err` means
 nothing was enqueued; flag conversion as free functions; the math-mode
-policy (`trsm` pinned to pedantic math so that it does not inherit a
-TF32 mode set by matmul; cuSOLVER at its default mode); workspace sizes
-cached by `(routine, dtype, n, triangle, math mode)`, the buffers allocated
-per call from the stream-ordered pool.
+policy (`trsm` pinned to pedantic math so that its arithmetic never
+depends on a handle-wide mode; cuSOLVER at its default mode); the
+workspace size queried on every call (a host call of 0.02–0.15 µs), the
+buffer allocated from the stream-ordered pool. The cuBLAS handle carries
+the lock — every call of the crate goes through `with_math_mode`; the
+cuSOLVER handle is cudarc's `DnHandle`, documented thread-safe.
 
 ### 6. Scope of the first wave
 
@@ -150,6 +152,10 @@ functions and `lstsq` declared absent on CUDA, with no hop to the host.
   presentations by pointer arrays; `potrfBatched` for `cholesky`).
 - **An `rstsr-ffi` crate for cuBLAS / cuSOLVER.** Not needed: cudarc
   carries the bindings of both libraries.
+- **A cache of cuSOLVER workspace sizes.** Tried first, dropped on review:
+  the query is a host call of 0.02–0.15 µs; a cached key omitted the
+  triangle and failed with `INTERNAL_ERROR`; and every routine to come
+  would have had to remember what its key must contain.
 
 ## Consequences
 

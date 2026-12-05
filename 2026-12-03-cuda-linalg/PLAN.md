@@ -817,8 +817,8 @@ doctests 14; clippy, fmt, the `docs` pin, rustdoc clean.
 | **now** | O9: cudarc's `DnHandle`; `GemmEx` through `with_math_mode` | −52 lines |
 | **now** | O8: `cusolver_wrap` and the info internals `pub(crate)` | −15 public items |
 | **now** | twin leftovers: `alpha_one` → the CPU's own `default = "T::one()"`, an unneeded `drop(b_view)`, `.cloned()` of a handle `Arc` | −12 lines |
-| **now** | the witness `Drop` under cfg and one `count()`; a `probe` helper; `Arc<PoisonSlot>` → `PoisonSlot` | −25 lines |
-| **now** | docs: six stale `catch_unwind` wrappers in `matmul/doc.md` (they contradict its own text), the `outer.rs` module doc, the crate `readme.md` gaps | — |
+| not instructed | the witness `Drop` under cfg and one `count()`; a `probe` helper; `Arc<PoisonSlot>` → `PoisonSlot` | −25 lines |
+| not instructed | docs: six stale `catch_unwind` wrappers in `matmul/doc.md` (they contradict its own text), the `outer.rs` module doc, the crate `readme.md` gaps | — |
 | **now** | tests: `require_cuda!` defined once (16 hand-rolled skips here, 8 older copies), `host_nd` once, fixture helpers in the builders test, a witness-cell macro | −250 lines |
 | **own step** | O10: the five copied conformance files → symlinks (edits the shared body; needs a BLAS crate's suite run) | −2 000 lines |
 | **decision** | O6 drop `InfoRule`; O7 drop `poisoned()`; O11 the `trsm` pin (test or drop); O12 CI for `alloc_trace`; PR 1: the two moved `overwritable_convert*` functions now sit in the `rstsr::prelude::*` root glob (on main they were `rt::blas`-only) | small |
@@ -830,6 +830,46 @@ replacing the `tri` kernels by masked ops (more launches and a mask
 allocation); removing the info-slot memset; a shared `default_uplo(order)`
 (23 CPU sites, a main-branch refactor); PR 1's `overwritable_copy` via
 `to_contig_f` (its borrowed branch and its `Raw: Clone` bound defeat it).
+
+**Done (2026-12-05 night, on the owner's word — D52).** The fix is committed
+as `22153ad`. The six rows are made and left **uncommitted** as
+[`patches/0014`](patches/0014-simplification-six-rows.diff) (27 files,
++374/−759):
+
+- **O4**: the workspace-size cache and the cuSOLVER `MathMode` are gone;
+  `potrf` queries the size on every call (the 17-line lookup became 3).
+- **O5**: one `InfoSlot` carries the rule and the name; `report()` applies
+  the policy after the call. The kernel lost its batch axis, its offsets
+  upload and its single block (a grid-stride fill now); both reads are
+  plain D2H copies (`d2h_full`) and both zeroings the shared `memset_zero`,
+  which takes `&CudaBuffer<T>` (three older callers pass `&raw` now).
+- **O9**: cudarc's `cusolver::safe::DnHandle` replaces the hand-written
+  handle (71 lines → a type alias and a constructor); `cublasGemmEx` goes
+  through `with_math_mode(.., None, ..)`, and `CublasHandle::{lock, blas}`
+  are visible inside `cublas_wrap` only.
+- **O8**: `cusolver_wrap` is `pub(crate)` but `CusolverScalar`;
+  `CudaStreamObj::cusolver()` is crate-private; its integration test became
+  the unit test `stream::tests::cusolver_handle_is_per_stream`.
+- **Twin leftovers**: `alpha`'s default is the CPU's `T::one()`, no
+  `drop(b_view)`, the handles are borrowed, not cloned. The normalized
+  diffs: `trsm` differs in the driver line and the handle lookup; `potrf` in
+  the handle lookup, the query, the workspace, the slot and
+  `info.report(&device, a.view())?` — 19 lines against the CPU's 2.
+- **Test helpers**: `require_cuda!`, `host_nd` and `witness!` defined once
+  in `entry_develop/main.rs` (16 hand-rolled skips, 3 local `host_nd`
+  copies gone); the builders' fixtures `trsm_a` / `trsm_x` /
+  `lower_system` / `eye`; `indefinite_f64` in six lines.
+
+Public items of `cusolver_wrap` + `linalg::info`: 26 → 5. Per `potrf` call:
+3 → 2 allocations, 1 → 0 H2D uploads. Verified: lib 172, linalg conformance
+35, `entry_develop` 213 (216 under `alloc_trace`), `entry_row_cuda` 249,
+doctests 14, facade; clippy under both feature sets, fmt, the `docs` pin,
+rustdoc clean. Two differences no test can observe: cudarc's
+`DnHandle::new` leaks the handle if `SetStream` fails (ours destroyed it)
+and its `Drop` unwraps `DnDestroy` (ours ignored the status); the fill of a
+failed matrix now runs on many blocks. Left alone besides the open items:
+the eight older local `require_cuda!` copies of pre-existing test files, and
+the two rows marked "not instructed" above.
 
 ## 12. Commit plan and gates
 

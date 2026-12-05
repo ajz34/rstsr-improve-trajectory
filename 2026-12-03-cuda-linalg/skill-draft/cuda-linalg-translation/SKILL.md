@@ -27,8 +27,7 @@ discipline, the info policy); this skill carries the "how". The fact base
 rstsr-cuda/src/
 ├── cublas_wrap/                      # cuBLAS machine layer: per-stream handle, the atom of a
 │                                     #   scalar (CublasScalar), math mode, flags, status → Error
-├── cusolver_wrap/                    # cuSOLVER machine layer: the same shape (CusolverScalar)
-│                                     #   + the workspace-size cache
+├── cusolver_wrap/                    # cuSOLVER machine layer: the same shape, on cudarc's DnHandle
 ├── linalg/
 │   ├── blas3/trsm.rs                 # builder twins at the CPU crate's paths (rstsr-blas-traits/src/...)
 │   ├── lapack_solve/potrf.rs         #   one file per routine: XX_<'a, T> and the routine's scalar trait
@@ -47,8 +46,8 @@ of `traits_def.rs` and the `stack.rs` walker; its `ref_impl_blas` and
 (`overwritable_convert[_with_order]`, `get_output_order`, `flip_trans`,
 `TensorMutable`). Tests: `tests/entry_linalg_cuda.rs` (the shared linalg
 conformance body), `tests/entry_develop/test_linalg_builders.rs` and
-`test_linalg_entries.rs` (the CUDA-specific contracts),
-`test_cusolver_wrap.rs` (the machine layer).
+`test_linalg_entries.rs` (the CUDA-specific contracts); the per-stream
+cuSOLVER handle is a unit test of `stream.rs`.
 
 ## 2. The twin rule (the sharing boundary)
 
@@ -62,7 +61,7 @@ only it:
 | CPU | CUDA |
 |---|---|
 | `B::driver_trsm(ColMajor, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)` | `T::trsm(&blas, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)?`: enqueued on the handle's stream |
-| `B::driver_potrf(..) -> info` and `map_lapack_info(info, "Lapack POTRF")` | the workspace-size query (size cached), `T::potrf(&handle, uplo, n, a, lda, workspace, lwork, info)?`, then the info contract with the same name (§5) |
+| `B::driver_potrf(..) -> info` and `map_lapack_info(info, "Lapack POTRF")` | the workspace-size query (a host call), the workspace buffer, `T::potrf(&handle, uplo, n, a, lda, workspace, lwork, info)?`, then the info contract with the same name (§5) |
 | `T: BlasFloat`, `B: XDriverAPI<T>` | `T: CudaBlasFloat`, `T: XScalar`: a scalar trait per routine, carrying the library functions only; `T::Real` from `CudaBlasFloat`, the FFI atom from the library's scalar trait (§3) |
 | `blas_int` | `usize` in the builder, `i32::try_from(..)?` at the FFI boundary |
 | entries: `R: DataAPI<Data = Vec<T>>`, a `LapackDriverAPI` bound | `R: DataAPI<Data = CudaBuffer<T>>`, no driver bound (the scalar bound sits on the reference impls and the entries) |
@@ -70,8 +69,8 @@ only it:
 **The check of a twin — its completion criterion.** A normalized diff of
 the two bodies: strip blank lines, comments and leading whitespace, map
 `DeviceCuda` → `B`. `run()` must come out identical; `internal_run()` may
-differ in the driver line and what it needs (the handle lookup, a view
-dropped before the result is returned). Diff against the CPU source
+differ in the driver line and what it needs (the handle lookup; for
+`potrf` the workspace and the info slot). Diff against the CPU source
 itself, never against notes of it: a summary of the CPU `trsm` once
 dropped the conditional `uplo` flip, and 8 of 16 layout cells came out
 wrong.
@@ -178,18 +177,15 @@ matrix, so a pack buffer would be one slice, never a whole-stack pack.
 
 ## 5. The info contract (`linalg/info.rs`, `linalg/poison.rs`)
 
-`info` lives in device memory. An info-bearing builder allocates its slots,
-passes one to the library, then replaces `map_lapack_info(info, "<what>")`
-by the same two arguments — a rule and the same name string:
+`info` lives in device memory. An info-bearing builder allocates one
+`InfoSlot` with the two arguments of the CPU's `map_lapack_info(info,
+"<what>")` — a rule and the same name string — passes its pointer to the
+library, and reports it right after the call:
 
 ```rust
-let info = InfoSlots::new_f(device.stream(), 1)?;   // zeroed: the pool hands back dirty memory
-// .. the library writes through `info.buf().device_ptr() as *mut i32`
-if device.flags().linalg_check_info {
-    check_info_f(&device, &info, InfoRule::AnyNonzero, "Lapack POTRF")?;
-} else if let Some(slot) = device.stream().linalg_poison() {
-    info.poison_and_mark(&device, ptr_a, &[0], n, n, stride0, stride1, InfoRule::AnyNonzero, "Lapack POTRF", slot)?;
-}
+let info = InfoSlot::new_f(device.stream(), InfoRule::AnyNonzero, "Lapack POTRF")?;   // zeroed
+// .. the library writes through `info.device_ptr()`
+info.report(&device, a.view())?;
 ```
 
 - The rule: `InfoRule::AnyNonzero` when every nonzero `info` is a failure
@@ -223,20 +219,20 @@ if device.flags().linalg_check_info {
 - Handles: one per `CudaStreamObj`, created lazily on first use. A
   `cublasHandle_t` is not thread-safe, so every linalg call goes through
   `with_math_mode(&blas, mode, |h| ..)`, which takes the handle's lock and
-  holds it for the call (the `GemmEx` matmul driver locks the handle
-  directly). A `cusolverDnHandle_t` is documented thread-safe and carries
-  no lock.
+  holds it for the call (`cublasGemmEx` goes through it with no mode).
+  The cuSOLVER handle is cudarc's `DnHandle`: documented thread-safe, no
+  lock. Every item of both layers is `pub(crate)` but the scalar traits.
 - Math modes: `trsm` pins `MathMode::Pedantic`, so that its arithmetic
   never depends on a handle-wide math mode; cuSOLVER runs at
   `CUSOLVER_DEFAULT_MATH`. The mode functions are cfg-gated by
   `cublas_math_mode`: bound from CUDA 12.9 on, absent at the CUDA 12.6 pin
   of the `docs` feature (where nothing is pinned) — which is why
   `cargo check -p rstsr-cuda --features docs` is part of the gate.
-- Workspace: the size is queried once per `WorkspaceKey { routine,
-  dtype_size, n, lower, math_mode }` and the buffer is allocated per call
-  from the stream pool, `lwork.max(1)` elements. Key by the triangle: the
-  lower and the upper blocked `potrf` need different sizes, and a shared
-  key shows as `CUSOLVER_STATUS_INTERNAL_ERROR` on the second call.
+- Workspace: the size is queried on every call (`*_bufferSize` is a host
+  call of 0.02–0.15 µs) and the buffer is allocated from the stream pool,
+  `lwork.max(1)` elements. No cache: a cached key once omitted the triangle
+  — the lower and the upper blocked `potrf` need different sizes — and the
+  query takes `uplo` itself.
 - Allocation is stream-ordered where the context has memory pools
   (`cuMemAllocAsync` / `cuMemFreeAsync` on the allocation stream): there a
   dropping `CudaBuffer` adds no synchronization.
