@@ -398,3 +398,33 @@ Agent's calls inside D46/D47, flagged for the owner's review (not settled):
   small matrices the wave-2 candidate remains a batched `potrf` entry
   (68–130×); the `trsm` loops are device-bound (3 µs of host per slice) and
   need nothing.
+
+## Simplification review — the owner (2026-12-05 evening, verbatim) → D51, O4–O12
+
+> "Well from this branch deviation of main, do you think you can make
+> refactor or simplification without correctness change? Note that parity
+> to CPU on implementation is still a requirement currently, and all tests
+> should still pass.
+> Also note that we can review the decisions. These decisions are not fixed,
+> the entire cuda has not been released, and you can make changes on them."
+
+- **D51 — the branch's recorded decisions are open to revision before
+  release.** Parity to the CPU implementation stays a requirement (the
+  twins), and every test must keep passing; a simplification may change a
+  machine-layer decision or an API surface. Review round 2 (four read-only
+  reviews: machine layers and PR 1, the linalg tier, the tests, the
+  decisions; PLAN §11.2) first turned up a **defect** — the NaN fill did not
+  hold for f32 and c32 (PROBES P14), fixed as `patches/0013` — and then
+  proposes the following, **each waiting for the owner's word**:
+
+| item | proposal | touches | size |
+|---|---|---|---|
+| **O4** | drop the cuSOLVER workspace-size cache and its `MathMode`; query per call (a host call of 0.016–0.15 µs, P9b; the key was the P10 defect and omits `lda`) | D16, the D26 clause | ≈ −180 lines, −14 public items |
+| **O5** | the info policy in its wave-1 shape: one info slot (no batch axis, no offsets upload), plain D2H reads instead of a gather kernel, one `report()` call in the `potrf` twin | D12/D24, implementation only | ≈ −130 lines, 3 allocations fewer per call |
+| **O6** | drop `InfoRule`: `NegativeOnly` has no producer, and the CPU `map_lapack_info` has one rule | D39 ("name + rule") | −25 lines |
+| **O7** | drop the infallible `rt::cuda::poisoned()`: no caller, no test, and it reports a read error as "no failure" | D24 (API) | −6 lines |
+| **O8** | `cusolver_wrap` → `pub(crate)` like `cublas_wrap`; `stream::cusolver()` and the `info`/`poison` internals private | D15 | −15 public items |
+| **O9** | cudarc's `cusolver::safe::DnHandle` instead of the hand-written `CusolverHandle`; `GemmEx` through `with_math_mode(.., None, ..)` and a private lock | D15, D17 | −52 lines |
+| **O10** | the five copied conformance files (2 040 lines) → symlinks, by routing six `Vec`-only idioms of the shared body through the per-dtype `mod.rs` seam (+≈50 lines there, compiled by five BLAS crates) | ADR-0012 §6 (test policy) | −2 000 lines in this crate |
+| **O11** | the `trsm` pedantic pin: keep it with the missing test, or drop it (2 fewer cuBLAS calls per solve; no in-crate observable effect) | D26 | ±40 lines |
+| **O12** | the `alloc_trace` tests run in no documented command and no CI job: add `--features alloc_trace` to the tier-3 workflow | — | CI |

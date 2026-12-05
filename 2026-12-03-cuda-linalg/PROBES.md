@@ -422,6 +422,40 @@ calls. The builder twins (`POTRF_`, `TRSM_`) are untouched;
 difference under `linalg_check_info`: every slice is enqueued, then one
 check raises for the first failure (the CPU entry stops at the failure).
 
+## P14 — the NaN fill on the f32 and c32 failure paths (2026-12-05 evening, review round 2)
+
+**Question.** Does the poison kernel's NaN fill hold for every linalg
+scalar? Only the f64 and c64 failure paths were ever exercised (P4, the
+shared body, the entry tests); `entries_serve_f32_and_c32` takes a
+positive-definite input.
+
+**Found — a defect.** `rt::linalg::cho_factor` of the 4 × 4 f32 matrix
+`diag(1, 1, -1, 1)` returned, in the factored triangle (row-major host
+order), `[1.0, 0.0, 1.0, 0.0, 0.0, NaN, 0.0, 0.0, NaN, NaN]`: the first two
+pivots factored, the rest the library's own NaNs — **no fill at all** (the
+same matrix in f64 is NaN-filled). Two causes, both in how the kernel built
+its fill value:
+
+1. `nv` is a `@T@` local written as `*(rstsr_u64*)&nv = nan_a`: for `f32`
+   an 8-byte store into a 4-byte `float` through a `u64` lvalue — undefined
+   behaviour (size and strict aliasing) — and the typed store of `nv` that
+   followed carried no NaN.
+2. The pattern was keyed by `size_of::<T>()`: `Complex<f32>` (8 bytes) took
+   the f64 arm, i.e. one f64 NaN in an 8-byte element (`re = 0.0`,
+   `im = NaN`; by reading — the c32 assertion was not reached before the
+   fix).
+
+**Fix** — `patches/0013-nan-fill-f32-c32.diff`: the pattern follows the
+real width (`0x7fc00000` per f32 for f32 and c32; one or two f64 NaNs), and
+the kernel copies the two words into `nv` byte by byte (aligned at every
+width, no punning). Test
+`failed_f32_and_c32_slices_are_nan_in_both_components`
+(`test_linalg_entries.rs`): red without the fix (the list above), green
+with it; the record names slice 0 with `info = 3`. Through `cho_factor` and
+`cholesky` only the factored triangle shows the fill (the entry zeroes the
+other one afterwards); the builder test `potrf_info_contract_poison_then_check`
+sees the whole buffer.
+
 ## Probe-by status
 
 | probe | PLAN §3 acceptance | status |
@@ -436,6 +470,7 @@ check raises for the first failure (the CPU entry stops at the failure).
 | P10 | (unplanned) the shared body on CUDA: first-run failures | **done** — three causes, all fixed; `patches/0009`, committed `23884dc..5959ea7` |
 | P11 | (phase 7) why `potrf` lags PyTorch | **done** — the upper triangle is the slow one (1.26× f64, 1.70× f32); wave-2 route noted |
 | P12 | (phase 7) is the entry loop host-bound | **done** — 16–22 µs of host per matrix; host-bound at 16 × 16; batched is 76–350× quicker |
+| P14 | (review round 2) does the NaN fill hold for f32 and c32 | **defect found, fixed** — no fill for f32, a wrong pattern for c32; `patches/0013` |
 | P13 | (after phase 7) the lean host path of the `potrf` entries | **tried, dropped by the owner (D50)** — diff kept as `patches/0010` — host 16.6 → 5.7 µs and 24.1 → 6.2 µs per matrix (`cho_factor` / `cholesky`, 16 × 16); the loop is at the bare-call floor, device-bound: 6–69 µs per matrix; `trsm` stacks were device-bound already |
 
 ## Files

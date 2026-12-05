@@ -1,0 +1,105 @@
+diff --git a/crates-device/rstsr-cuda/src/kernels/poison.rs b/crates-device/rstsr-cuda/src/kernels/poison.rs
+index 4924df7..494fe37 100644
+--- a/crates-device/rstsr-cuda/src/kernels/poison.rs
++++ b/crates-device/rstsr-cuda/src/kernels/poison.rs
+@@ -41,10 +41,12 @@ extern "C" __global__ void rstsr_linalg_poison(
+     int rule, int routine, int* slot,
+     rstsr_u64 nan_a, rstsr_u64 nan_b, rstsr_usz batch, rstsr_usz slice_base)
+ {
++    // the NaN pattern, copied byte by byte: a wider store would be unaligned
++    // for the 4-byte real components
+     @T@ nv;
++    const rstsr_u64 words[2] = {nan_a, nan_b};
+     char* p = (char*)&nv;
+-    *(rstsr_u64*)p = nan_a;
+-    if (sizeof(@T@) > 8) { *(rstsr_u64*)(p + 8) = nan_b; }
++    for (int b = 0; b < (int)sizeof(@T@); ++b) { p[b] = ((const char*)words)[b]; }
+     for (rstsr_usz g = blockIdx.x; g < batch; g += gridDim.x) {
+         int v = info[g];
+         bool bad = (rule == 0) ? (v != 0) : (v < 0);
+diff --git a/crates-device/rstsr-cuda/src/linalg/util.rs b/crates-device/rstsr-cuda/src/linalg/util.rs
+index c9dc03f..e1dc63d 100644
+--- a/crates-device/rstsr-cuda/src/linalg/util.rs
++++ b/crates-device/rstsr-cuda/src/linalg/util.rs
+@@ -2,15 +2,16 @@
+ 
+ use crate::dtype::CudaDType;
+ 
+-/// The NaN fill pattern of a dtype as two `u64` words (kernel arguments;
+-/// complex pairs carry two NaNs; half precision carries the canonical f16
+-/// quiet NaN, zero-extended).
++/// The NaN fill pattern of a linalg scalar as up to two `u64` words (kernel
++/// arguments, copied byte by byte into the element): every real component
++/// carries the NaN of its own width — `Complex<f32>` is two f32 NaNs, not
++/// one f64 NaN.
+ pub(crate) fn nan_words<T: CudaDType>() -> (u64, u64) {
+-    match core::mem::size_of::<T>() {
+-        4 => (f32::NAN.to_bits() as u64, 0),
+-        8 => (f64::NAN.to_bits(), 0),
+-        16 => (f64::NAN.to_bits(), f64::NAN.to_bits()),
+-        2 => (0x7E00u64, 0),
++    let f32_nan = f32::NAN.to_bits() as u64;
++    match (core::mem::size_of::<T>(), T::CNAME == "rstsr_c32") {
++        (4, _) => (f32_nan, 0),
++        (8, true) => (f32_nan | f32_nan << 32, 0),
++        (8, false) => (f64::NAN.to_bits(), 0),
+         _ => (f64::NAN.to_bits(), f64::NAN.to_bits()),
+     }
+ }
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_entries.rs b/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_entries.rs
+index fc0bc35..be96218 100644
+--- a/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_entries.rs
++++ b/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_entries.rs
+@@ -202,6 +202,52 @@ fn entries_serve_f32_and_c32() {
+     assert!(residual < 1e-5, "c32 solve_triangular residual {residual}");
+ }
+ 
++/// A failed f32 or c32 slice is NaN in every real component: the fill
++/// pattern follows the width of the real type, not the size of the element
++/// (`Complex<f32>` is two f32 NaNs). `cho_factor` zeroes the other triangle
++/// after the fill, so the factored one is inspected.
++#[test]
++fn failed_f32_and_c32_slices_are_nan_in_both_components() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let dev = DeviceCuda::default();
++    let n = 4usize;
++    // the identity with one negative pivot: `potrf` stops there (info = 3)
++    let pivot = |idx: usize| match (idx / (n + 1), idx % (n + 1)) {
++        (2, 0) => -1.0,
++        (k, 0) if k < n => 1.0,
++        _ => 0.0,
++    };
++    // the values of the triangle `uplo` names, row-major host order
++    let factored = |uplo: FlagUpLo, n: usize| -> Vec<usize> {
++        (0..n * n)
++            .filter(|&idx| {
++                let (i, j) = (idx / n, idx % n);
++                matches!(uplo, Lower if i >= j) || matches!(uplo, Upper if i <= j)
++            })
++            .collect()
++    };
++
++    let a_data: Vec<f32> = (0..n * n).map(|idx| pivot(idx) as f32).collect();
++    let a = rt::asarray((a_data, [n, n].c(), &dev)).into_dim::<Ix2>();
++    let c = rt::linalg::cho_factor(a.view());
++    let got: Vec<f32> = factored(c.uplo, n).into_iter().map(|idx| host_nd(&c.c)[idx]).collect();
++    assert!(got.iter().all(|v| v.is_nan()), "f32: a failed factor is NaN, got {got:?}");
++
++    let a_data: Vec<Complex<f32>> = (0..n * n).map(|idx| Complex::new(pivot(idx) as f32, 0.0)).collect();
++    let a = rt::asarray((a_data, [n, n].c(), &dev)).into_dim::<Ix2>();
++    let c = rt::linalg::cho_factor(a.view());
++    let got: Vec<Complex<f32>> = factored(c.uplo, n).into_iter().map(|idx| host_nd(&c.c)[idx]).collect();
++    assert!(
++        got.iter().all(|v| v.re.is_nan() && v.im.is_nan()),
++        "c32: a failed factor is NaN in both components, got {got:?}"
++    );
++    let record = rt::cuda::poisoned_f(&dev).unwrap().expect("the failures are recorded");
++    assert_eq!((record.slice, record.info), (0, 3));
++}
++
+ /// A triangular solve reports nothing to `info` (the library documents a
+ /// singular factor as unchecked): the solve entries return a value and record
+ /// no failure.

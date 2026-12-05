@@ -793,6 +793,44 @@ PRs. **Open, offered:** no test guards the `trsm`
 pedantic-math pin (§9 item 11 — the pin exists; a ~40-line unit test would
 set a TF32 mode on the handle and assert an f32 solve's residual).
 
+### 11.2 Review round 2 (2026-12-05 evening): a defect fixed, a simplification proposed
+
+On the owner's word (D51). Four read-only reviews of `678f4fd..afcf88c`
+— the machine layers and PR 1, the linalg tier, the tests, the decisions;
+nothing compiled or run by the reviewers — then every claim re-checked
+here before it entered this section.
+
+**Defect, fixed — [`patches/0013`](patches/0013-nan-fill-f32-c32.diff)
+(uncommitted; PROBES P14).** The NaN fill of a failed slice did not hold
+for f32 (no fill at all: the kernel built its value by an 8-byte store into
+a 4-byte `float`) nor for c32 (one f64 NaN pattern). Fixed with a test that
+is red without the fix. On top of `afcf88c`: lib 171, linalg conformance
+35, `entry_develop` 214 (217 under `alloc_trace`), `entry_row_cuda` 249,
+doctests 14; clippy, fmt, the `docs` pin, rustdoc clean.
+
+**Proposal** (O4–O12 in DECISIONS; behaviour-neutral unless marked):
+
+| recommended | what | size |
+|---|---|---|
+| **now** | O4: drop the cuSOLVER workspace-size cache and `MathMode` | −180 lines, −14 public items |
+| **now** | O5: one-slot info policy (no batch axis, no offsets upload, plain D2H reads, one `report()` call in the twin) | −130 lines, −3 allocations per `potrf` |
+| **now** | O9: cudarc's `DnHandle`; `GemmEx` through `with_math_mode` | −52 lines |
+| **now** | O8: `cusolver_wrap` and the info internals `pub(crate)` | −15 public items |
+| **now** | twin leftovers: `alpha_one` → the CPU's own `default = "T::one()"`, an unneeded `drop(b_view)`, `.cloned()` of a handle `Arc` | −12 lines |
+| **now** | the witness `Drop` under cfg and one `count()`; a `probe` helper; `Arc<PoisonSlot>` → `PoisonSlot` | −25 lines |
+| **now** | docs: six stale `catch_unwind` wrappers in `matmul/doc.md` (they contradict its own text), the `outer.rs` module doc, the crate `readme.md` gaps | — |
+| **now** | tests: `require_cuda!` defined once (16 hand-rolled skips here, 8 older copies), `host_nd` once, fixture helpers in the builders test, a witness-cell macro | −250 lines |
+| **own step** | O10: the five copied conformance files → symlinks (edits the shared body; needs a BLAS crate's suite run) | −2 000 lines |
+| **decision** | O6 drop `InfoRule`; O7 drop `poisoned()`; O11 the `trsm` pin (test or drop); O12 CI for `alloc_trace`; PR 1: the two moved `overwritable_convert*` functions now sit in the `rstsr::prelude::*` root glob (on main they were `rt::blas`-only) | small |
+| also found | coverage to add, not remove: `cho_solve` in the singular-factor silence test; the flag test under `ColMajor` too; `builders_write_back_mutable_inputs` never takes the work-buffer arm (its comment says it does); a strided-mutable cell would | +20 lines |
+
+**Not worth doing** (the reviewers and the lead agree): unifying the two
+`flags`/`check`/atom traits (cudarc declares the types once per library);
+replacing the `tri` kernels by masked ops (more launches and a mask
+allocation); removing the info-slot memset; a shared `default_uplo(order)`
+(23 CPU sites, a main-branch refactor); PR 1's `overwritable_copy` via
+`to_contig_f` (its borrowed branch and its `Raw: Clone` bound defeat it).
+
 ## 12. Commit plan and gates
 
 Commits happen **only on the owner's explicit go** (main-repo rule);
