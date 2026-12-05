@@ -66,23 +66,26 @@ Probe numbers only so far ([`PROBES.md`](PROBES.md) P1–P9c, and the `tri` micr
 
 ## What is left (2026-12-05)
 
-1. **O2, the owner's word**: keep the CPU shape for the entries
-   (recommended) or another option; phase 5 starts on it.
-2. **Phase 5, entries**: `linalg/{solve_triangular,cholesky,cho_factor,cho_solve}.rs`
-   as twins of `rstsr-linalg-traits/src/blas_impl/<entry>.rs`, `poisoned()`
-   in the prelude, the declared gaps in `lib.rs`; the `rstsr-linalg-traits`
-   dependency of `rstsr-cuda` (PLAN §4 item 5) is still to add. Not started.
-3. **Phase 6, tests**: `tests/linalg_cuda/` per the PLAN §9 list; only the
-   seven builder tests of phase 3b exist.
-4. **Phase 7, benchmarks**: `bench/` here and the README tables (PLAN §10).
-5. **Phase 8, docs, skill, ADR**: the skill `cuda-linalg-translation` draft
+1. **O2 — settled (owner, 2026-12-05)**: the entries keep the CPU shape.
+2. **Phases 5 + 6 together (owner, 2026-12-05): entries and tests**. Entries:
+   `linalg/{solve_triangular,cholesky,cho_factor,cho_solve}.rs` as twins of
+   `rstsr-linalg-traits/src/blas_impl/<entry>.rs` (impls of
+   `CholeskyAPI<DeviceCuda>` and the like, so `rt::linalg::*` takes CUDA
+   tensors), `poisoned()` in the prelude, the declared gaps in `lib.rs`; the
+   `rstsr-linalg-traits` dependency of `rstsr-cuda` (PLAN §4 item 5) is
+   still to add. Tests: the shared `linalg_func` conformance files of the
+   four entries on CUDA where they compile, plus the CUDA-specific tests in
+   `tests/entry_develop/` (proposed to the owner; replaces the hand-written
+   suite of PLAN §9). Not started.
+3. **Phase 7, benchmarks**: `bench/` here and the README tables (PLAN §10).
+4. **Phase 8, docs, skill, ADR**: the skill `cuda-linalg-translation` draft
    and the ADR (both land in `rstsr-agents` only on the owner's go);
    `matmul/doc.md` does not yet name `cublas_wrap` (PLAN §11); the `lib.rs`
    linalg row lists no linalg entry.
-6. **PRs**: PR 1 = `59ee7a2` + `9312542`, PR 2 = the four CUDA commits
+5. **PRs**: PR 1 = `59ee7a2` + `9312542`, PR 2 = the four CUDA commits
    stacked on it; from the fork remote, opened only on the owner's word. The
    local `main` ref is still at the base `678f4fd` (not fetched).
-7. **Commits** for phases 5–8: each on the owner's explicit instruction.
-8. **Optional measurements, not run**: the `trsm` entry profile (is a stack
+6. **Commits** for phases 5–8: each on the owner's explicit instruction.
+7. **Optional measurements, not run**: the `trsm` entry profile (is a stack
    of small matrices host-bound?); `potrfBatched` or an own small-n kernel
    against the 47.6 µs cuSOLVER kernel.

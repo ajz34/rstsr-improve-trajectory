@@ -589,7 +589,10 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
 
 - **O1 — settled (D33):** the helpers move into `rstsr-core` (move list in
   §4); no `rstsr-cuda → rstsr-blas-traits` edge.
-- **O2 — open, re-scoped (2026-12-04 night, PROBES P9b):** the builders
+- **O2 — settled (owner, 2026-12-05: "we keep CPU shape, and this should do
+  together with #1-#3"):** the entries keep the CPU shape and land together
+  with their tests. The point, as re-scoped 2026-12-04 night (PROBES P9b): the
+  builders
   are per matrix, so a phase-5 entry calls the builder once per slice. One
   `POTRF` call costs the **host ≈ 19 µs** (release; poison launch 8.8,
   cuSOLVER enqueue 6.7, info slots 2.3, workspace 0.8, glue 0.2) and the
