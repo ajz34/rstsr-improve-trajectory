@@ -531,3 +531,22 @@ Agent's calls inside D46/D47, flagged for the owner's review (not settled):
   end 70 lines shorter than at HEAD (the shared body +26 net with its
   helpers and hooks). Green again on both sides (CUDA gate; OpenBLAS 403 →
   403). Still uncommitted as `patches/0016`; the owner decides.
+
+## The third word (2026-12-05, 22:39, verbatim) → D58
+
+> "Well since these are just one liners, is that possible not to use wrapper
+> function, but simply call them? You are going to make lightweighted tests,
+> not full tests."
+
+- **D58 — no device hooks in the shared body; light dedicated files on CUDA
+  where the shared tests need what it lacks.** Uncommitted as
+  `patches/0017` (12 files, +283/−1804). The shared body is HEAD but for
+  three lines of `func_f64/cholesky.rs` (its two storage reads through
+  `into_shape([..]).to_vec()`). CUDA symlinks `cholesky` and
+  `solve_triangular` (both dtypes) and `mod.rs`; `cho_factor`/`cho_solve`
+  are dedicated light files (602 lines for four; 2 040 lines of copies at
+  HEAD): golden fingerprints, the mutable input kinds, the errors, a
+  residual, written as tensor statements on the device. CUDA's linalg entry
+  35 → 21 tests; `entry_develop` 214/217 unchanged. Green on both sides
+  (CUDA gate; OpenBLAS 403 → 403). Details in PLAN §11.2. Still open: O7,
+  O12 and the PR 1 prelude question.

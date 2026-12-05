@@ -893,9 +893,14 @@ Verified: lib 172, linalg conformance 35, `entry_develop` 213 (216 under
 both feature sets, fmt, the `docs` pin, rustdoc clean. Open after it: O7,
 O10, O12 and the PR 1 prelude question.
 
-**O10 tried on the owner's word (D56) and reshaped on his suggestion (D57) —
-it works; uncommitted as [`patches/0016`](patches/0016-o10-symlinked-conformance-body.diff)
-(19 files, +324/−2318).**
+**O10, three shapes (all uncommitted; `patches/0016` = the second, D56/D57;
+[`patches/0017`](patches/0017-light-dedicated-files.diff) = the third and
+current, D58).** The first two shapes symlinked the whole body through
+hooks; the owner's third word dropped the hooks (D58, below).
+
+**Shape 2 (D56/D57): the whole body symlinked through two hooks — works,
+superseded.** [`patches/0016`](patches/0016-o10-symlinked-conformance-body.diff)
+(19 files, +324/−2318).
 
 - *The seam.* The five shared files take device-neutral forms: a result that
   a test reads or edits element-wise is moved to the host **as a tensor**
@@ -935,6 +940,46 @@ it works; uncommitted as [`patches/0016`](patches/0016-o10-symlinked-conformance
   needs `-v` before `--`; the OpenBLAS recipe's `LD_LIBRARY_PATH=/tmp/ob-lib`
   must be prefixed to its own commands — exported, it hides the ambient
   libcutensor path and three `tensordot` tests of `entry_develop` go red.
+
+**Shape 3 (D58, the owner's word: no wrappers, lightweight tests) — the
+current tree: [`patches/0017`](patches/0017-light-dedicated-files.diff)
+(12 files, +283/−1804).**
+
+- *No device hooks.* The wrappers (`raising_device`, the two solve oracles),
+  the `host` seam and the triangle helpers are gone from the shared body,
+  which is HEAD again but for three lines of `func_f64/cholesky.rs`: its two
+  storage reads go through `into_shape([..]).to_vec()` (valid on every
+  device; `TensorAny::to_vec` is 1-D only). The BLAS crates compile exactly
+  what they compiled before, plus nothing.
+- *CUDA:* symlinks `linalg_func/mod.rs`, `cholesky.rs` and
+  `solve_triangular.rs` of both dtypes (4 + 1); `cho_factor.rs` and
+  `cho_solve.rs` of both dtypes are dedicated **light** files — the
+  dedicated-file exception of ADR-0012, since the shared tests of these two
+  entries need what CUDA lacks (the general solves as oracles; the LAPACK
+  error of a non-PD input). 602 lines for the four (2 040 lines of copies at
+  HEAD), written as tensor statements on the device (no host read): the
+  CPU's golden fingerprints, the reconstructions, the mutable input kinds
+  over both device orders (in place with the alias and the other triangle
+  kept, off-order write-back, padded with its frame still NaN), a residual,
+  the shape errors, zero size; non-PD raises "info = 2" under the
+  `linalg_check_info` flag (the default policy stays in `entry_develop`).
+  The two real `func_*/mod.rs` are imports and four `mod` lines (38 lines;
+  104 at HEAD).
+- *What CUDA no longer runs* (35 → 21 tests): the docstring examples, the
+  nd stacks, the overload tables, the situations/relations matrices of
+  `cho_factor`/`cho_solve`. The device-specific contracts (failure policy,
+  ownership, builders) are untouched in `entry_develop` (214, 217).
+- *Verified on the final tree:* CUDA lib 172, linalg 21, `entry_develop`
+  214 (217 under `alloc_trace`), `entry_row_cuda` 249, doctests 14, clippy
+  under both feature sets (the lint of these files proved with a probe),
+  fmt. OpenBLAS `tests_linalg_func`: 403 passed before and after (same
+  tests); clippy and fmt clean. `cargo check --all-targets` for MKL, BLIS,
+  KML, AOCL: no warnings; their suites were not *run*.
+- *Kept for the owner's choice:* the shape-2 simplification of the shared
+  element loops (`check_factor_triangle` as an `rt::allclose` of the called
+  triangles, ten "other triangle" loops as one-line assertions, −70 lines)
+  lives in `patches/0016`; it is a change to the BLAS crates' tests on its
+  own and can be offered separately.
 
 ## 12. Commit plan and gates
 

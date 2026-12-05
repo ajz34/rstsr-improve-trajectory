@@ -1,6 +1,6 @@
 ---
 name: cuda-linalg-review2
-description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — NaN-fill defect COMMITTED (22153ad); six simplification rows COMMITTED (03a016f, f750ad7); InfoRule + trsm pin dropped COMMITTED (f6fef79, 9d2ffcd); the symlinked conformance body (O10) TRIED on D56 and reshaped on D57 (host TENSORS, not Vec<Vec<T>>; element loops simplified to tensor statements) — works, UNCOMMITTED as patches/0016 (CUDA and OpenBLAS green). Head 9d2ffcd, nothing pushed. O7 (poisoned), O12 (CI), PR 1 prelude question await the owner; O10 awaits his verdict
+description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — NaN-fill defect COMMITTED (22153ad); six simplification rows COMMITTED (03a016f, f750ad7); InfoRule + trsm pin dropped COMMITTED (f6fef79, 9d2ffcd); the conformance seam (O10) reshaped three times — D58 is the CURRENT uncommitted tree (patches/0017: NO device hooks, shared body at HEAD but for 3 lines, CUDA symlinks cholesky/solve_triangular + light dedicated cho_factor/cho_solve, 21 tests; CUDA and OpenBLAS green). Head 9d2ffcd, nothing pushed. O7 (poisoned), O12 (CI), PR 1 prelude question await the owner; O10 awaits his verdict
 metadata:
   type: project
 ---
@@ -55,19 +55,31 @@ requirement ... all tests should still pass ... we can review the decisions."
   block moved to `non_pd_c64_default_policy_and_flag`.
 - **D57 (owner: "convert to host (like DeviceCpuSerial) as tensor, instead of
   some `Vec<Vec<T>>`" + "see if such kind of test can be simplified in
-  code") → done.** The first cut used `Vec<Vec<T>>`/`Vec<T>` helpers
-  (`host_rows`, `host_nd`) and turned every `c[[i, j]]` into `c[i][j]`;
-  the owner wants host *tensors*, so tensor idioms survive. With host
-  tensors the element loops simplify: `check_factor_triangle` = `rt::allclose`
-  of the called triangles (17 → 4 lines); "other triangle cleaned / keeps
-  the input" loops (ten sites) = one-line `assert_eq!`s against
-  `other_triangle(..)`. Five test files −70 lines; helpers +52, hooks +44
-  (shared body +26 net). Verified on the final tree: CUDA lib 172, linalg
-  35, entry_develop 214/217, row 249, doctests 14, clippy both feature sets,
-  fmt; OpenBLAS `tests_linalg_func` 403 → 403, clippy + fmt clean;
-  mkl/blis/kml/aocl check-compile clean (suites not run). Trade-off: the
-  triangle checks no longer name the first offending element.
-  `entry_develop`'s own `Vec`-returning `host_nd` (230 uses) left alone.
+  code") → done in shape 2 (patches/0016): `host(&t)` → row-major owned
+  `DeviceCpuSerial` tensor; element loops simplified to tensor statements
+  (`check_factor_triangle` = `rt::allclose` of the called triangles, ten
+  other-triangle loops = one-line assertions, −70 lines). Kept in
+  `patches/0016` only.**
+- **D58 (owner: "since these are just one liners, is that possible not to use
+  wrapper function, but simply call them? You are going to make lightweighted
+  tests, not full tests") → CURRENT tree, `patches/0017-light-dedicated-files.diff`
+  (12 files +283/−1804).** No hooks anywhere: shared body = HEAD except three
+  lines of `func_f64/cholesky.rs` (`into_shape([..]).to_vec()` instead of
+  `raw().to_vec()`). CUDA: symlinks `mod.rs`, `cholesky.rs` ×2,
+  `solve_triangular.rs` ×2; real `func_*/mod.rs` = imports + 4 `mod` lines
+  (38 lines); dedicated LIGHT `cho_factor.rs`/`cho_solve.rs` ×2 dtypes (602
+  lines; the old copies were 2 040): golden fingerprints, reconstructions,
+  mutable kinds over both orders (in place/alias/other triangle kept,
+  off-order write-back, padded frame NaN via two frame slices), residual,
+  shape errors, zero size, non-PD raises "info = 2" under
+  `linalg_check_info` (`device.clone().with_flags(flags)`). Written as
+  device tensor statements (`rt::tril`/`triu`, `rt::allclose`, `storage()
+  .as_ptr()`, `into_shape([n]).to_vec()`), no host read. CUDA linalg tests
+  35 → 21; entry_develop 214/217 unchanged. Verified: CUDA gate green,
+  OpenBLAS 403 → 403 + clippy/fmt clean, mkl/blis/kml/aocl check clean.
+  Lesson: "lightweight tests, not full tests" = for a device lacking an API
+  the shared test uses, write a light dedicated file (ADR-0012 exception);
+  never add hooks/wrappers to the shared body for a device's sake.
 - **API traps:** `TensorAny::to_vec()` accepts **1-D only** (2-D host
   tensor → `host(&t).raw()`); `Layout`-taking `rt::asarray` returns an
   `IxD` tensor (`.into_dim::<D>()`); `FlagUpLo` has exactly `L`/`U`;
