@@ -582,3 +582,17 @@ BLAS crates, +2 tests per dtype there), or (2) keep the two hook functions.
   untouched beyond the shared body's own edit (+26 net lines). It remains
   uncommitted on `9d2ffcd`; the commit decision is the owner's. Still open:
   O7, O12 and the PR 1 prelude question.
+
+## The commit word (2026-12-05, ~23:40, verbatim) → D61
+
+> "Okay. You can commit this change."
+
+- **D61 — O10 is committed, in the two commits suggested with it.**
+  `bc3e2ea4` `rstsr-blas-traits (test): make the Cholesky conformance tests
+  device-neutral` (8 files, +220/−194) and `92bc4561` `rstsr-cuda (test):
+  symlink the linalg conformance body instead of copying it` (11 files,
+  +104/−2124), on `261203/cuda-linalg-w1`, with the co-author trailers. The
+  range equals `patches/0016` byte for byte; the tree is clean; nothing
+  pushed (a push needs its own word; the fork remote is `ajz34`). Still
+  open: O7 (`poisoned()`), O12 (CI for `alloc_trace`) and the PR 1 prelude
+  question.

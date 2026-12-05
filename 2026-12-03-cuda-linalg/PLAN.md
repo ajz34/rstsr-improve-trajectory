@@ -989,8 +989,9 @@ on D59; kept as [`patches/0017`](patches/0017-light-dedicated-files.diff)
   sets, fmt; OpenBLAS clippy and fmt clean (its 403 ran on this very tree
   under D57). The wrapper question went to the owner with two choices (a
   BLAS-only shared file for the four checks, or the hooks); D60: the hooks
-  stay. `patches/0016` is therefore the final shape of O10, awaiting the
-  commit decision.
+  stay. `patches/0016` is therefore the final shape of O10, committed on
+  D61 as `bc3e2ea4` (the shared body) + `92bc4561` (the CUDA symlinks and
+  hooks); `git diff 9d2ffcd 92bc4561` is byte-identical to the patch.
 
 ## 12. Commit plan and gates
 

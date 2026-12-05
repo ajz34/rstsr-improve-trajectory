@@ -1,6 +1,6 @@
 ---
 name: cuda-linalg-review2
-description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — NaN-fill defect COMMITTED (22153ad); six simplification rows COMMITTED (03a016f, f750ad7); InfoRule + trsm pin dropped COMMITTED (f6fef79, 9d2ffcd); the conformance seam (O10) FINAL shape = uncommitted patches/0016 (five files symlinked, host tensors, simplified loops, two hook functions kept by the owner's D60; D59 reverted the light-file shape D58; CUDA linalg 35 / OpenBLAS 403 green), awaiting the commit decision. Head 9d2ffcd, nothing pushed. O7 (poisoned), O12 (CI) and the PR 1 prelude question await the owner
+description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — NaN-fill defect COMMITTED (22153ad); six simplification rows COMMITTED (03a016f, f750ad7); InfoRule + trsm pin dropped COMMITTED (f6fef79, 9d2ffcd); the conformance seam (O10) COMMITTED on the owner's D61 as bc3e2ea4 (shared body device-neutral + two hooks) + 92bc4561 (CUDA symlinks the five files; 35 tests) = patches/0016 (D59 reverted the light-file shape D58; D60 kept the hooks). Branch 261203/cuda-linalg-w1 head 92bc4561, tree clean, NOTHING PUSHED (push only on his word, fork remote ajz34). O7 (poisoned), O12 (CI) and the PR 1 prelude question await the owner
 metadata:
   type: project
 ---
@@ -76,9 +76,13 @@ requirement ... all tests should still pass ... we can review the decisions."
   Wrapper question put to the owner (BLAS-only shared file for the four
   BLAS-only checks, or the hooks): **D60 — "Keep the two hook functions".**
   So `patches/0016` is the FINAL shape of O10 (five files symlinked, host
-  tensors, simplified loops, hooks `raising_device` + two solve oracles);
-  uncommitted on 9d2ffcd, awaiting the commit decision (suggested split:
-  shared body first, then the CUDA wiring).
+  tensors, simplified loops, hooks `raising_device` + two solve oracles).
+- **D61 (owner: "Okay. You can commit this change.") → COMMITTED in the
+  suggested two commits: `bc3e2ea4` rstsr-blas-traits (test) device-neutral
+  Cholesky conformance tests (8 files +220/−194) and `92bc4561` rstsr-cuda
+  (test) symlink the linalg conformance body (11 files +104/−2124).**
+  `git diff 9d2ffcd 92bc4561` == patches/0016 byte for byte; tree clean;
+  nothing pushed (push needs its own word; fork remote `ajz34`).
 - **API traps:** `TensorAny::to_vec()` accepts **1-D only** (2-D host
   tensor → `host(&t).raw()`); `Layout`-taking `rt::asarray` returns an
   `IxD` tensor (`.into_dim::<D>()`); `FlagUpLo` has exactly `L`/`U`;
