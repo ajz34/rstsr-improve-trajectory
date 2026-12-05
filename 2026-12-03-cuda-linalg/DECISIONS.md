@@ -357,9 +357,21 @@ Agent's calls inside D46/D47, flagged for the owner's review (not settled):
 - the stack index of a failed slice travels in a thread-local
   (`poison::with_slice_index`), because the shared stack helpers take a
   closure that has no parameter for it;
-- the entries live at `linalg/blas_impl/<entry>.rs` with
-  `linalg/ref_impl_blas.rs` beside them (the CPU directory names, not flat
-  `linalg/<entry>.rs`);
+- the entries lived at `linalg/blas_impl/<entry>.rs` with
+  `linalg/ref_impl_blas.rs` beside them — *settled, D49 below*;
 - `rstsr-linalg-traits` is an unconditional dependency of `rstsr-cuda`;
 - `poisoned`/`poisoned_f` reach the user as `rt::cuda::poisoned_f` (no
   `rt::cuda::linalg` module).
+
+## Placement — the owner (2026-12-05, verbatim) → D49
+
+> "Placement. `linalg/blas_impl/` rather than flat `linalg/<entry>.rs`.
+> Rename to func_impl."
+
+- **D49 — the entry directory is `linalg/func_impl/`.** Done in the
+  `patches/0009` tree: `func_impl/{cholesky,cho_factor,cho_solve,
+  solve_triangular}.rs`, the module docs and `linalg/doc.md` updated; lib
+  170, linalg filter 10, conformance 35, clippy/fmt/`docs` clean. The
+  *function* names keep the CPU's `blas_impl_*_f`, so that a twin differs
+  from its source `rstsr_linalg_traits::blas_impl::<f>` in no identifier —
+  flagged for the owner.

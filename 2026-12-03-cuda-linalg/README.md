@@ -69,15 +69,16 @@ Probe numbers only so far ([`PROBES.md`](PROBES.md) P1–P9c, and the `tri` micr
 1. **O2 — settled (owner, 2026-12-05, D46)**: the entries keep the CPU shape.
 2. **Phases 5 + 6 — implemented, uncommitted** ([`PLAN.md`](PLAN.md) §9.1,
    tree `patches/0009`): the four `rt::linalg` entries on `DeviceCuda`
-   (`linalg/blas_impl/`, `linalg/ref_impl_blas.rs`), `poisoned` in the
+   (`linalg/func_impl/`, `linalg/ref_impl_blas.rs`), `poisoned` in the
    prelude, the `lib.rs` gaps, the shared conformance body
    `entry_linalg_cuda` (35/35) and `entry_develop::test_linalg_entries`
    (5 tests, `f32`/`c32` included); in
    the same tree four fixes the body forced in the committed 3a/3b code and
    the `docs`-build repair. **Waiting on the owner**: review of the tree and
    of the flagged calls in [`DECISIONS.md`](DECISIONS.md) (the slice-index
-   thread-local, the file placement, the unconditional dependency, the
-   `rt::cuda::` route of `poisoned`), then the commit instruction.
+   thread-local, the CPU function names under `func_impl/` (D49), the
+   unconditional dependency, the `rt::cuda::` route of `poisoned`), then
+   the commit instruction.
 3. **Phase 7, benchmarks**: `bench/` here and the README tables (PLAN §10).
    Unmeasured so far: the `trsm` entry profile (is a stack of small matrices
    host-bound?).

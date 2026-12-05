@@ -535,7 +535,7 @@ CI: hardware tests skip silently; the pure parts (`args.rs` table,
 > the hand-written suite — and in a few placements. Uncommitted on
 > `261203/cuda-linalg-w1` (HEAD `ee0fdb4`); the tree is `patches/0009`.
 
-**Entries (plan rows 10 and 12).** `rstsr-cuda/src/linalg/blas_impl/{cholesky,
+**Entries (plan rows 10 and 12).** `rstsr-cuda/src/linalg/func_impl/{cholesky,
 cho_factor,cho_solve,solve_triangular}.rs`: line-for-line twins of
 `rstsr-linalg-traits/src/blas_impl/<entry>.rs` for `DeviceCuda` (the
 `CholeskyAPI<DeviceCuda>` impls and the like, so `rt::linalg::*` takes CUDA
@@ -543,8 +543,10 @@ tensors), over `linalg/ref_impl_blas.rs`, the twin of
 `rstsr_linalg_traits::ref_impl_blas` for these four functions. Where the
 landing differs from §8 as written:
 
-- **Location**: `linalg/blas_impl/` and `linalg/ref_impl_blas.rs`, the CPU
-  directory names, not the flat `linalg/<entry>.rs`.
+- **Location**: `linalg/func_impl/<entry>.rs` with `linalg/ref_impl_blas.rs`
+  beside it (the owner, 2026-12-05: "Rename to func_impl" — D49; the first
+  cut had the CPU directory name `blas_impl/`; the function names stay the
+  CPU's `blas_impl_*_f`).
 - **The stack index**: the shared `rstsr_linalg_traits::stack` helpers take a
   closure per slice and know nothing of the entry, so each slice's call runs
   inside `poison::with_slice_index(i, ..)`. That is a thread-local (restored

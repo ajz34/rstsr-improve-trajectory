@@ -303,11 +303,57 @@ index 5e74950..bf3d3cb 100644
  //! CUDARC_CUDA_VERSION=12060 cargo test -p rstsr-cuda --test entry_develop test_kernels
  //! CUDARC_CUDA_VERSION=12060 cargo test -p rstsr-cuda --test entry_develop test_matmul_tiled
  //! CUDARC_CUDA_VERSION=12060 cargo test -p rstsr-cuda --test entry_develop test_matmul_naive
-diff --git a/crates-device/rstsr-cuda/src/linalg/blas_impl/cho_factor.rs b/crates-device/rstsr-cuda/src/linalg/blas_impl/cho_factor.rs
+diff --git a/crates-device/rstsr-cuda/src/linalg/doc.md b/crates-device/rstsr-cuda/src/linalg/doc.md
+index 25bea17..9fcd344 100644
+--- a/crates-device/rstsr-cuda/src/linalg/doc.md
++++ b/crates-device/rstsr-cuda/src/linalg/doc.md
+@@ -6,6 +6,8 @@ The linalg drivers, laid out like `rstsr-blas-traits`:
+ |---|---|
+ | `blas3/trsm.rs` | the `trsm` builder (cuBLAS) |
+ | `lapack_solve/potrf.rs` | the `potrf` builder (cuSOLVER) |
++| `ref_impl_blas.rs` | the per-matrix reference impls the entries loop over (`rstsr_linalg_traits::ref_impl_blas` minus its LAPACK half) |
++| `func_impl/{cholesky,cho_factor,cho_solve,solve_triangular}.rs` | the `rt::linalg` entries: the `LinalgAPI` impls for `DeviceCuda`, one file per function |
+ | `info.rs`, `poison.rs`, `kernels/poison.rs` | the info contract |
+ | `util.rs` | shared helpers: the NaN fill pattern |
+ | `outer.rs`, `cross.rs` | the device-generic expression impls |
+@@ -28,7 +30,7 @@ bound is narrowed.
+ | CPU | CUDA |
+ |---|---|
+ | `B::driver_trsm(ColMajor, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)` | `T::trsm(&blas, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)?`: enqueued on the handle's stream, pedantic math pinned |
+-| `B::driver_potrf(ColMajor, uplo_call, n, a, lda) -> info` | the workspace-size query (size cached per routine, dtype, n and math mode), then `T::potrf(&handle, uplo_call, n, a, lda, workspace, lwork, info)?`: enqueued, `info` written to device memory |
++| `B::driver_potrf(ColMajor, uplo_call, n, a, lda) -> info` | the workspace-size query (size cached per routine, dtype, n, triangle and math mode), then `T::potrf(&handle, uplo_call, n, a, lda, workspace, lwork, info)?`: enqueued, `info` written to device memory |
+ | `map_lapack_info(info, "Lapack POTRF")` | the info contract below |
+ | `T: BlasFloat`, `B: XDriverAPI<T>` | `T: CudaBlasFloat`, `T: XScalar`: a scalar trait per routine — the dtype selects the library routine and its FFI atom |
+ | `blas_int` | `usize` in the builder, `i32::try_from(..)?` at the FFI boundary |
+@@ -74,4 +76,22 @@ first failure is atomically recorded into the per-stream `PoisonSlot`
+ clear. `LinalgPoison.routine` is the name the builder passed; the slot
+ stores a small integer assigned on first use, so there is no closed list of
+ routines to maintain. Under the opt-in `linalg_check_info` flag the info
+-value is read back instead, and the call raises what the CPU raises.
++value is read back instead, and the call raises what the CPU raises, naming
++the slice by its index in the stack the entry is solving.
++
++## Entries (`func_impl/`)
++
++The four entries `cholesky`, `cho_factor`, `cho_solve` and
++`solve_triangular` are line-for-line twins of
++`rstsr_linalg_traits::blas_impl`, where the API traits live (`rt::linalg` is
++`rstsr_linalg_traits::prelude::rstsr_funcs`; the function names keep the CPU
++`blas_impl_*_f`); the impls sit here because `DeviceCuda` is local to this
++crate. The substitution table is the builders'
++plus `R: DataAPI<Data = Vec<T>>` → `R: DataAPI<Data = CudaBuffer<T>>`, and no
++`LapackDriverAPI` bound (the `potrf` scalar bound is on the reference impl).
++The stack loop is the shared one (`rstsr_linalg_traits::stack`), and each
++slice's call runs inside `with_slice_index(i, ..)`: a thread-local the
++poison kernel and the check read as the base slice index, so a failure in a
++stack is reported by its position in the stack. It is a thread-local because
++the shared stack helpers take a closure that knows nothing of the entry; the
++guard resets it on drop, including on an early `?` return.
+diff --git a/crates-device/rstsr-cuda/src/linalg/func_impl/cho_factor.rs b/crates-device/rstsr-cuda/src/linalg/func_impl/cho_factor.rs
 new file mode 100644
 index 0000000..0711743
 --- /dev/null
-+++ b/crates-device/rstsr-cuda/src/linalg/blas_impl/cho_factor.rs
++++ b/crates-device/rstsr-cuda/src/linalg/func_impl/cho_factor.rs
 @@ -0,0 +1,169 @@
 +//! n-dim `cho_factor` on the CUDA device, a line-for-line twin of
 +//! `rstsr_linalg_traits::blas_impl::cho_factor` (the CPU entry cannot be
@@ -478,11 +524,11 @@ index 0000000..0711743
 +}
 +
 +/* #endregion */
-diff --git a/crates-device/rstsr-cuda/src/linalg/blas_impl/cho_solve.rs b/crates-device/rstsr-cuda/src/linalg/blas_impl/cho_solve.rs
+diff --git a/crates-device/rstsr-cuda/src/linalg/func_impl/cho_solve.rs b/crates-device/rstsr-cuda/src/linalg/func_impl/cho_solve.rs
 new file mode 100644
 index 0000000..04b688c
 --- /dev/null
-+++ b/crates-device/rstsr-cuda/src/linalg/blas_impl/cho_solve.rs
++++ b/crates-device/rstsr-cuda/src/linalg/func_impl/cho_solve.rs
 @@ -0,0 +1,186 @@
 +//! n-dim `cho_solve` on the CUDA device, a line-for-line twin of
 +//! `rstsr_linalg_traits::blas_impl::cho_solve` (the CPU entry cannot be shared:
@@ -670,11 +716,11 @@ index 0000000..04b688c
 +}
 +
 +/* #endregion */
-diff --git a/crates-device/rstsr-cuda/src/linalg/blas_impl/cholesky.rs b/crates-device/rstsr-cuda/src/linalg/blas_impl/cholesky.rs
+diff --git a/crates-device/rstsr-cuda/src/linalg/func_impl/cholesky.rs b/crates-device/rstsr-cuda/src/linalg/func_impl/cholesky.rs
 new file mode 100644
 index 0000000..1d04738
 --- /dev/null
-+++ b/crates-device/rstsr-cuda/src/linalg/blas_impl/cholesky.rs
++++ b/crates-device/rstsr-cuda/src/linalg/func_impl/cholesky.rs
 @@ -0,0 +1,135 @@
 +//! n-dim `cholesky` on the CUDA device, a line-for-line twin of
 +//! `rstsr_linalg_traits::blas_impl::cholesky` (the CPU entry cannot be shared:
@@ -811,14 +857,15 @@ index 0000000..1d04738
 +}
 +
 +/* #endregion */
-diff --git a/crates-device/rstsr-cuda/src/linalg/blas_impl/mod.rs b/crates-device/rstsr-cuda/src/linalg/blas_impl/mod.rs
+diff --git a/crates-device/rstsr-cuda/src/linalg/func_impl/mod.rs b/crates-device/rstsr-cuda/src/linalg/func_impl/mod.rs
 new file mode 100644
-index 0000000..e04fa2e
+index 0000000..c5b5208
 --- /dev/null
-+++ b/crates-device/rstsr-cuda/src/linalg/blas_impl/mod.rs
-@@ -0,0 +1,9 @@
++++ b/crates-device/rstsr-cuda/src/linalg/func_impl/mod.rs
+@@ -0,0 +1,10 @@
 +//! The linalg API entries of the CUDA device: one file per function, each a
-+//! line-for-line twin of the file at the same path in `rstsr-linalg-traits`.
++//! line-for-line twin of `blas_impl/<function>.rs` in `rstsr-linalg-traits`
++//! (the function names are the CPU's).
 +//! The BLAS devices include those files by symlink; here they are real files,
 +//! since the bodies name the CUDA builders and the CUDA device type.
 +
@@ -826,11 +873,11 @@ index 0000000..e04fa2e
 +pub mod cho_solve;
 +pub mod cholesky;
 +pub mod solve_triangular;
-diff --git a/crates-device/rstsr-cuda/src/linalg/blas_impl/solve_triangular.rs b/crates-device/rstsr-cuda/src/linalg/blas_impl/solve_triangular.rs
+diff --git a/crates-device/rstsr-cuda/src/linalg/func_impl/solve_triangular.rs b/crates-device/rstsr-cuda/src/linalg/func_impl/solve_triangular.rs
 new file mode 100644
 index 0000000..828a077
 --- /dev/null
-+++ b/crates-device/rstsr-cuda/src/linalg/blas_impl/solve_triangular.rs
++++ b/crates-device/rstsr-cuda/src/linalg/func_impl/solve_triangular.rs
 @@ -0,0 +1,136 @@
 +//! n-dim `solve_triangular` on the CUDA device, a line-for-line twin of
 +//! `rstsr_linalg_traits::blas_impl::solve_triangular` (the CPU entry cannot be
@@ -968,51 +1015,6 @@ index 0000000..828a077
 +        Ok(b)
 +    }
 +}
-diff --git a/crates-device/rstsr-cuda/src/linalg/doc.md b/crates-device/rstsr-cuda/src/linalg/doc.md
-index 25bea17..c1b5413 100644
---- a/crates-device/rstsr-cuda/src/linalg/doc.md
-+++ b/crates-device/rstsr-cuda/src/linalg/doc.md
-@@ -6,6 +6,8 @@ The linalg drivers, laid out like `rstsr-blas-traits`:
- |---|---|
- | `blas3/trsm.rs` | the `trsm` builder (cuBLAS) |
- | `lapack_solve/potrf.rs` | the `potrf` builder (cuSOLVER) |
-+| `ref_impl_blas.rs` | the per-matrix reference impls the entries loop over (`rstsr_linalg_traits::ref_impl_blas` minus its LAPACK half) |
-+| `blas_impl/{cholesky,cho_factor,cho_solve,solve_triangular}.rs` | the `rt::linalg` entries: the `LinalgAPI` impls for `DeviceCuda`, one file per function |
- | `info.rs`, `poison.rs`, `kernels/poison.rs` | the info contract |
- | `util.rs` | shared helpers: the NaN fill pattern |
- | `outer.rs`, `cross.rs` | the device-generic expression impls |
-@@ -28,7 +30,7 @@ bound is narrowed.
- | CPU | CUDA |
- |---|---|
- | `B::driver_trsm(ColMajor, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)` | `T::trsm(&blas, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)?`: enqueued on the handle's stream, pedantic math pinned |
--| `B::driver_potrf(ColMajor, uplo_call, n, a, lda) -> info` | the workspace-size query (size cached per routine, dtype, n and math mode), then `T::potrf(&handle, uplo_call, n, a, lda, workspace, lwork, info)?`: enqueued, `info` written to device memory |
-+| `B::driver_potrf(ColMajor, uplo_call, n, a, lda) -> info` | the workspace-size query (size cached per routine, dtype, n, triangle and math mode), then `T::potrf(&handle, uplo_call, n, a, lda, workspace, lwork, info)?`: enqueued, `info` written to device memory |
- | `map_lapack_info(info, "Lapack POTRF")` | the info contract below |
- | `T: BlasFloat`, `B: XDriverAPI<T>` | `T: CudaBlasFloat`, `T: XScalar`: a scalar trait per routine — the dtype selects the library routine and its FFI atom |
- | `blas_int` | `usize` in the builder, `i32::try_from(..)?` at the FFI boundary |
-@@ -74,4 +76,21 @@ first failure is atomically recorded into the per-stream `PoisonSlot`
- clear. `LinalgPoison.routine` is the name the builder passed; the slot
- stores a small integer assigned on first use, so there is no closed list of
- routines to maintain. Under the opt-in `linalg_check_info` flag the info
--value is read back instead, and the call raises what the CPU raises.
-+value is read back instead, and the call raises what the CPU raises, naming
-+the slice by its index in the stack the entry is solving.
-+
-+## Entries (`blas_impl/`)
-+
-+The four entries `cholesky`, `cho_factor`, `cho_solve` and
-+`solve_triangular` are line-for-line twins of
-+`rstsr_linalg_traits::blas_impl`, where the API traits live (`rt::linalg` is
-+`rstsr_linalg_traits::prelude::rstsr_funcs`); the impls sit here because
-+`DeviceCuda` is local to this crate. The substitution table is the builders'
-+plus `R: DataAPI<Data = Vec<T>>` → `R: DataAPI<Data = CudaBuffer<T>>`, and no
-+`LapackDriverAPI` bound (the `potrf` scalar bound is on the reference impl).
-+The stack loop is the shared one (`rstsr_linalg_traits::stack`), and each
-+slice's call runs inside `with_slice_index(i, ..)`: a thread-local the
-+poison kernel and the check read as the base slice index, so a failure in a
-+stack is reported by its position in the stack. It is a thread-local because
-+the shared stack helpers take a closure that knows nothing of the entry; the
-+guard resets it on drop, including on an early `?` return.
 diff --git a/crates-device/rstsr-cuda/src/linalg/info.rs b/crates-device/rstsr-cuda/src/linalg/info.rs
 index 5a4f64b..39233e7 100644
 --- a/crates-device/rstsr-cuda/src/linalg/info.rs
@@ -1078,7 +1080,7 @@ index 799421c..6441013 100644
          };
          let lwork = match handle.workspace().size(&key) {
 diff --git a/crates-device/rstsr-cuda/src/linalg/mod.rs b/crates-device/rstsr-cuda/src/linalg/mod.rs
-index 2c7f5ab..36686db 100644
+index 2c7f5ab..ad6a59f 100644
 --- a/crates-device/rstsr-cuda/src/linalg/mod.rs
 +++ b/crates-device/rstsr-cuda/src/linalg/mod.rs
 @@ -1,16 +1,20 @@
@@ -1091,15 +1093,15 @@ index 2c7f5ab..36686db 100644
 +//! The linalg drivers and entries, laid out like `rstsr-blas-traits` and
 +//! `rstsr-linalg-traits`: one file per routine under the same directory names
 +//! ([`blas3`], [`lapack_solve`]), each a line-for-line twin of the CPU
-+//! builder; the linalg API entries ([`blas_impl`]) over the per-slice functions
-+//! ([`ref_impl_blas`]), twins of the CPU files at the same paths; the info and
++//! builder; the linalg API entries ([`func_impl`]) over the per-slice functions
++//! ([`ref_impl_blas`]), twins of the `rstsr-linalg-traits` files; the info and
 +//! poison contract ([`info`], [`poison`]); the shared helpers ([`util`]). The
 +//! device-generic expression impls are [`outer`] and [`cross`]. Design notes:
 +//! `doc.md` in this directory.
  
  pub mod blas3;
-+pub mod blas_impl;
  pub mod cross;
++pub mod func_impl;
  pub mod info;
  pub mod lapack_solve;
  pub mod outer;
