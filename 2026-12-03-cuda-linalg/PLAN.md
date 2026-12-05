@@ -987,10 +987,10 @@ on D59; kept as [`patches/0017`](patches/0017-light-dedicated-files.diff)
   restores shape 2 — verified byte-identical to the patch. Sanity on the
   restored tree: CUDA linalg 35, `entry_develop` 214, clippy both feature
   sets, fmt; OpenBLAS clippy and fmt clean (its 403 ran on this very tree
-  under D57). The wrapper question stays open for the owner: with the two
-  files symlinked unchanged, the three BLAS-only calls need either the two
-  hook functions (current) or a BLAS-only shared file for the four checks
-  (one new file per dtype, ten symlinks in the BLAS crates).
+  under D57). The wrapper question went to the owner with two choices (a
+  BLAS-only shared file for the four checks, or the hooks); D60: the hooks
+  stay. `patches/0016` is therefore the final shape of O10, awaiting the
+  commit decision.
 
 ## 12. Commit plan and gates
 

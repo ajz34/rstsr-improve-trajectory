@@ -1,6 +1,6 @@
 ---
 name: cuda-linalg-review2
-description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — NaN-fill defect COMMITTED (22153ad); six simplification rows COMMITTED (03a016f, f750ad7); InfoRule + trsm pin dropped COMMITTED (f6fef79, 9d2ffcd); the conformance seam (O10): CURRENT uncommitted tree = patches/0016 (five files symlinked, host tensors, two hook functions; D59 reverted the light-file shape D58 on the owner's word "Still let the linalg_func tests to be symlinked"; CUDA linalg 35 and OpenBLAS 403 green). Head 9d2ffcd, nothing pushed. O7 (poisoned), O12 (CI), PR 1 prelude question, and the wrapper question await the owner
+description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — NaN-fill defect COMMITTED (22153ad); six simplification rows COMMITTED (03a016f, f750ad7); InfoRule + trsm pin dropped COMMITTED (f6fef79, 9d2ffcd); the conformance seam (O10) FINAL shape = uncommitted patches/0016 (five files symlinked, host tensors, simplified loops, two hook functions kept by the owner's D60; D59 reverted the light-file shape D58; CUDA linalg 35 / OpenBLAS 403 green), awaiting the commit decision. Head 9d2ffcd, nothing pushed. O7 (poisoned), O12 (CI) and the PR 1 prelude question await the owner
 metadata:
   type: project
 ---
@@ -73,11 +73,12 @@ requirement ... all tests should still pass ... we can review the decisions."
   `git apply -R patches/0017` lands on HEAD (0017 was a diff against HEAD),
   then `git apply patches/0016`; diff byte-identical to the patch. Verified:
   CUDA linalg 35, entry_develop 214, clippy both, fmt; OpenBLAS clippy/fmt.
-  OPEN QUESTION put to the owner: keep the two hook functions, or move the
-  four BLAS-only checks (non-PD error; three solve_general/solve_symmetric
-  parity assertions) into one BLAS-only shared file per dtype (new file +
-  `mod` line + ten symlinks in the five BLAS crates) so the shared tests
-  call the functions directly.
+  Wrapper question put to the owner (BLAS-only shared file for the four
+  BLAS-only checks, or the hooks): **D60 — "Keep the two hook functions".**
+  So `patches/0016` is the FINAL shape of O10 (five files symlinked, host
+  tensors, simplified loops, hooks `raising_device` + two solve oracles);
+  uncommitted on 9d2ffcd, awaiting the commit decision (suggested split:
+  shared body first, then the CUDA wiring).
 - **API traps:** `TensorAny::to_vec()` accepts **1-D only** (2-D host
   tensor → `host(&t).raw()`); `Layout`-taking `rt::asarray` returns an
   `IxD` tensor (`.into_dim::<D>()`); `FlagUpLo` has exactly `L`/`U`;

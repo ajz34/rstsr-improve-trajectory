@@ -565,3 +565,20 @@ Agent's calls inside D46/D47, flagged for the owner's review (not settled):
   that carries them; whether to trade them for a BLAS-only shared file is
   put to him. Still uncommitted; still open: O7, O12 and the PR 1 prelude
   question.
+
+## The answer to the wrapper question (2026-12-05, ~23:30) → D60
+
+Question put: with the two files symlinked unchanged, the three BLAS-only
+calls need either the hooks or their own file — (1) move the four checks to
+a BLAS-only shared file (one new file per dtype, ten symlinks in the five
+BLAS crates, +2 tests per dtype there), or (2) keep the two hook functions.
+
+> Selected: "Keep the two hook functions"
+
+- **D60 — the hooks stay; `patches/0016` is the final shape of O10.** Five
+  shared files symlinked on CUDA, the host-tensor seam, the simplified
+  element loops, and the two hook functions (`raising_device`, the solve
+  oracles) in the per-dtype `mod.rs`. The BLAS crates' test layout is
+  untouched beyond the shared body's own edit (+26 net lines). It remains
+  uncommitted on `9d2ffcd`; the commit decision is the owner's. Still open:
+  O7, O12 and the PR 1 prelude question.
