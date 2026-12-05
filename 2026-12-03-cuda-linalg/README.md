@@ -1,6 +1,6 @@
 # 2026-12-03 — CUDA linalg: pre-grill discussion
 
-**Status (2026-12-04): executing on the owner's go.** Phases 0–3a are committed on the single pinned branch `261203/cuda-linalg-w1` (phase 1 `59ee7a2`, `9312542`; phase 2 `167aebc`; phase 3a `7898d41`); **phase 3b is done 2026-12-04 as the builder twins — uncommitted; the owner's review round 1 (D39–D44) is applied, tree = `patches/0007`, awaiting approval; `O3` closed the same night — `flip_trans` moved to `rstsr-core`, tree = `patches/0008`, which lands before `0007`; `O2` re-measured (host ≈ 19 µs, device ≈ 54 µs per `potrf`).** Plan approved at gate G0 ("Approved, but not implement now."), grill closed 2026-12-03 (D0–D33 agreed; O1 settled); D34–D38 (2026-12-04) redirect phase 3b/4 to a line-for-line translation of the CPU builders ([`PLAN.md`](PLAN.md) §6.2); review round 1 in [`PLAN.md`](PLAN.md) §6.3. Nothing pushed, no PR opened; `rstsr-ffi` and `rstsr-agents` untouched. Nothing was edited in `rstsr`, `rstsr-ffi` or `rstsr-agents` (feasibility probes of the `Raw` relaxation were run on scratch branches and reverted; their patches are in `patches/`). The purpose of this directory is to reach a shared understanding of the *shape* (FFI wrapper, driver tier, high-level API), turn it into decisions through a grilling session, and plan the implementation.
+**Status (2026-12-05): executing on the owner's go.** Phases 0–3b are committed on the single pinned branch `261203/cuda-linalg-w1` (phase 1 `59ee7a2`, `9312542`; phase 2 `167aebc`; phase 3a `7898d41`); `flip_trans` to core `c658a2e`; phase 3b as the builder twins, after the owner's review round 1 (D39–D44), `ee0fdb4`; working tree clean). **`O3` closed; `O2` traced (PROBES P9c): one `potrf` builder call costs the host ≈ 19 µs and the device ≈ 48 µs for n ≤ 64, one cuSOLVER 64 × 64-tile kernel; the entry shape (O2) awaits the owner's word.** Plan approved at gate G0 ("Approved, but not implement now."), grill closed 2026-12-03 (D0–D33 agreed; O1 settled); D34–D38 (2026-12-04) redirect phase 3b/4 to a line-for-line translation of the CPU builders ([`PLAN.md`](PLAN.md) §6.2); review round 1 in [`PLAN.md`](PLAN.md) §6.3. Nothing pushed, no PR opened; `rstsr-ffi` and `rstsr-agents` untouched. The purpose of this directory is to reach a shared understanding of the *shape* (FFI wrapper, driver tier, high-level API), turn it into decisions through a grilling session, and plan the implementation.
 
 | file | what it is |
 |---|---|
@@ -14,7 +14,7 @@
 | [`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md) | round 1: the premise re-asked, the driver-tier memory discipline, failure reporting, machine layer, batching, scope (22 questions) — answered on screen 2026-12-03 |
 | [`GRILL-R2-QUESTIONS.md`](GRILL-R2-QUESTIONS.md) | round 2: the owner's round-1 answers transcribed verbatim, the `Raw` relaxation and compute-mode facts, 10 questions — answered on screen 2026-12-03 |
 | [`GRILL-R3-QUESTIONS.md`](GRILL-R3-QUESTIONS.md) | round 3: the owner's round-2 answers transcribed verbatim; the bound-free relaxation (verified), `potri` has no caller, the `cublas_wrap` split; 4 questions + the shared-understanding confirmation — all agreed 2026-12-03 |
-| `patches/` | one diff per phase against the rstsr tree: `0001` (superseded), `0002` (pre-plan bound-free drop), `0003` phase 1, `0004` phase 2, `0005` phase 3a — committed on `261203/cuda-linalg-w1`; `0006` (superseded — the phase-3b tree before the owner's review); `0007-phase3b-review-r1.diff` — the phase-3b tree against `7898d41` after review round 1 (needs `0008`), **awaiting approval**; `0008-flip-trans-to-core.diff` — `flip_trans` moved from blas-traits to core, against `7898d41`, **awaiting approval, lands first** |
+| `patches/` | one diff per phase against the rstsr tree: `0001` (superseded), `0002` (pre-plan bound-free drop), `0003` phase 1, `0004` phase 2, `0005` phase 3a — committed on `261203/cuda-linalg-w1`; `0006` (superseded — the phase-3b tree before the owner's review); `0008-flip-trans-to-core.diff` — `flip_trans` moved from blas-traits to core, against `7898d41` (commit `c658a2e`); `0007-phase3b-review-r1.diff` — the phase-3b tree against `7898d41` after review round 1, needs `0008` (commit `ee0fdb4`) |
 
 ## Revision trail
 
@@ -62,6 +62,27 @@
 
 ## Numbers
 
-None yet — no code was written. DISCUSSION §7 lists the probes whose
-numbers the grill needs (workspace sizes, what cuSOLVER leaves in `A` on a
-non-PD input, the price of the opt-in check, W1 perf vs the CPU device).
+Probe numbers only so far ([`PROBES.md`](PROBES.md) P1–P9c, and the `tri` micro-benchmark); the entry benchmarks against the CPU device (phase 7) have not been run.
+
+## What is left (2026-12-05)
+
+1. **O2, the owner's word**: keep the CPU shape for the entries
+   (recommended) or another option; phase 5 starts on it.
+2. **Phase 5, entries**: `linalg/{solve_triangular,cholesky,cho_factor,cho_solve}.rs`
+   as twins of `rstsr-linalg-traits/src/blas_impl/<entry>.rs`, `poisoned()`
+   in the prelude, the declared gaps in `lib.rs`; the `rstsr-linalg-traits`
+   dependency of `rstsr-cuda` (PLAN §4 item 5) is still to add. Not started.
+3. **Phase 6, tests**: `tests/linalg_cuda/` per the PLAN §9 list; only the
+   seven builder tests of phase 3b exist.
+4. **Phase 7, benchmarks**: `bench/` here and the README tables (PLAN §10).
+5. **Phase 8, docs, skill, ADR**: the skill `cuda-linalg-translation` draft
+   and the ADR (both land in `rstsr-agents` only on the owner's go);
+   `matmul/doc.md` does not yet name `cublas_wrap` (PLAN §11); the `lib.rs`
+   linalg row lists no linalg entry.
+6. **PRs**: PR 1 = `59ee7a2` + `9312542`, PR 2 = the four CUDA commits
+   stacked on it; from the fork remote, opened only on the owner's word. The
+   local `main` ref is still at the base `678f4fd` (not fetched).
+7. **Commits** for phases 5–8: each on the owner's explicit instruction.
+8. **Optional measurements, not run**: the `trsm` entry profile (is a stack
+   of small matrices host-bound?); `potrfBatched` or an own small-n kernel
+   against the 47.6 µs cuSOLVER kernel.

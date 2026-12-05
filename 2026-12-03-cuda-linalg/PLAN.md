@@ -38,9 +38,9 @@ the CUDA work.
 | phase | product | proves / verifies | size | gate |
 |---|---|---|---|---|
 | 0 | probes P1, P4, P8 under `probes/` | cudarc `cusolver` links on 13.2; what `potrf` leaves on non-PD input; whether `Xpotrf` engages f64 emulation | S | results reviewed before phase 2 |
-| 1 | helper relocation + bound-free drop (core, blas-traits, linalg-traits) | `overwritable_convert`/`solve_stack` callable from any device; every CPU consumer compiles; 403/403 OpenBLAS linalg entries | S–M | **PR 1** |
-| 2 | `cublas_wrap/` (refactor) + `cusolver_wrap/` (new) | matmul behaviour-neutral (tests + bench spot check); handles per stream; math-mode round trip | M | **done 2026-12-04** (one combined commit `rstsr-cuda: add the cublas_wrap and cusolver_wrap machine layers`, awaiting approval; patches/0004) |
-| 3 | linalg infrastructure: `linalg/{args,pack,info}.rs`, `kernels/tri.rs`, poison kernel, flag bit | the derivation table unit-tested cell by cell; allocation counter witness | M | **3a done 2026-12-04** (`kernels/tri.rs` + `DeviceCreationTriAPI` + hardware tests, commit `7898d41`); **3b done 2026-12-04, uncommitted (patches/0006)** — as *builder twins* `linalg/blas3/trsm.rs` and `linalg/lapack_solve/potrf.rs` by the owner's direction (§6.2), reorganized after the owner's review round 1 (§6.3; tree = `patches/0007`, `0006` superseded) |
+| 1 | helper relocation + bound-free drop (core, blas-traits, linalg-traits) | `overwritable_convert`/`solve_stack` callable from any device; every CPU consumer compiles; 403/403 OpenBLAS linalg entries | S–M | **done 2026-12-04** (`59ee7a2`, `9312542`); **PR 1** not opened |
+| 2 | `cublas_wrap/` (refactor) + `cusolver_wrap/` (new) | matmul behaviour-neutral (tests + bench spot check); handles per stream; math-mode round trip | M | **done 2026-12-04** (one combined commit `rstsr-cuda: add the cublas_wrap and cusolver_wrap machine layers`; commit `167aebc`; patches/0004) |
+| 3 | linalg infrastructure: `linalg/{args,pack,info}.rs`, `kernels/tri.rs`, poison kernel, flag bit | the derivation table unit-tested cell by cell; allocation counter witness | M | **3a done 2026-12-04** (`kernels/tri.rs` + `DeviceCreationTriAPI` + hardware tests, commit `7898d41`); **3b done 2026-12-04, commit `ee0fdb4`** — as *builder twins* `linalg/blas3/trsm.rs` and `linalg/lapack_solve/potrf.rs` by the owner's direction (§6.2), reorganized after the owner's review round 1 (§6.3; tree = `patches/0007`, `0006` superseded; it imports `flip_trans` from core, commit `c658a2e`) |
 | 4 | drivers `trsm`, `potrf` | driver-level layout matrix; pinned math mode; i32 refusal | M | **superseded 2026-12-04** — merged into 3b: under the twin design the builders *are* the drivers (§6.2) |
 | 5 | entries `solve_triangular`, `cholesky`, `cho_factor`, `cho_solve`; `poisoned()`; `lib.rs` declarations | SciPy fingerprints; oracles; parity with the CPU devices | M | — |
 | 6 | tests (CUDA-native) + allocation-counter feature | D21 list green on hardware; pure parts green in CI | M | — |
@@ -106,7 +106,7 @@ Alternative (a) — a `rstsr-cuda → rstsr-blas-traits` dependency for `util`
 only — rejected: it contradicts the letter of D1 and pulls the CPU driver
 traits into the CUDA build graph.
 
-Implemented 2026-12-04 on `261203/linalg-util-bound-free`
+Implemented 2026-12-04 on `261203/linalg-util-bound-free` (now commits `59ee7a2` and `9312542` on `261203/cuda-linalg-w1`)
 (`patches/0003-phase1-helper-relocation.diff`, 6 files; **`to_contig.rs`
 untouched** — the owner directed minimal change there, so no new core
 functions were added):
@@ -562,7 +562,7 @@ warm-ups, 100 reps, median. Table for README (baseline = today's numbers):
 
 Commits happen **only on the owner's explicit go** (main-repo rule);
 until then each phase's diff is saved under `patches/` here. Branches:
-PR 1 `261203/linalg-util-bound-free`, PR 2 `261203/cuda-linalg-w1`.
+planned as PR 1 `261203/linalg-util-bound-free` and PR 2 `261203/cuda-linalg-w1`; in fact all commits sit on `261203/cuda-linalg-w1`, so PR 1 opens from a branch at `9312542` and PR 2 stacks on it.
 
 | # | repo · scope | subject |
 |---|---|---|
@@ -572,14 +572,16 @@ PR 1 `261203/linalg-util-bound-free`, PR 2 `261203/cuda-linalg-w1`.
 | 4 | linalg-traits | `rstsr-linalg-traits: drop Raw = Vec<T> from solve_stack` |
 | 5 | cuda | `rstsr-cuda: split the cuBLAS machine layer into cublas_wrap` |
 | 6 | cuda | `rstsr-cuda: add cusolver_wrap machine layer` |
-| 6a | core (+ blas-traits) | `rstsr-core: move flip_trans from rstsr-blas-traits` — *proposed 2026-12-04 night on the owner's go (the `59ee7a2` pattern: one commit, both crates); the tree = `patches/0008`; must land before row 7* |
-| 7 | cuda | `rstsr-cuda: add the linalg builders (trsm, potrf), info/poison contract` — *proposed 2026-12-04, awaiting approval; replaces the planned rows 7 + 9 (`args`/`pack`/driver tier not built); the tree = `patches/0007` (after review round 1; imports `flip_trans` from core, so it needs `patches/0008`; body lists the incidental comment cleanups in phase-2 files)* |
+| 6a | core (+ blas-traits) | `rstsr-core: move flip_trans from rstsr-blas-traits` — *committed 2026-12-04 `c658a2e` (one commit, both crates; the tree = `patches/0008`)* |
+| 7 | cuda | `rstsr-cuda: add the linalg builders (trsm, potrf), info/poison contract` — *committed 2026-12-04 `ee0fdb4`; replaces the planned rows 7 + 9 (`args`/`pack`/driver tier not built); the tree = `patches/0007` (after review round 1; imports `flip_trans` from core, so it landed after row 6a; body lists the incidental comment cleanups in phase-2 files)* |
 | 8 | cuda | `rstsr-cuda: add the tril/triu kernel (DeviceCreationTriAPI)` |
 | 9 | cuda | ~~`rstsr-cuda: add trsm and potrf linalg drivers`~~ — superseded by row 7 (§6.2) |
 | 10 | cuda | `rstsr-cuda: add solve_triangular, cholesky, cho_factor, cho_solve entries and poisoned()` |
 | 11 | cuda | `rstsr-cuda: add the linalg test suite and the alloc_trace witness` |
 | 12 | cuda | `rstsr-cuda: document the linalg surface and declared gaps` |
 | 13 | rstsr-agents | `skills: add cuda-linalg-translation` + `adr: …` *(owner's go)* |
+
+Landed 2026-12-04 on `261203/cuda-linalg-w1` (six commits on base `678f4fd`): `59ee7a2` covers rows 1–3 (the bound-free copy is private to `overwritable_convert`, so the two named constructors of row 1 were not added), `9312542` row 4, `167aebc` rows 5 + 6, `7898d41` row 8, `c658a2e` row 6a, `ee0fdb4` row 7. Rows 10–13 are not started.
 
 Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-04, execution deferred by the owner* → **G0-exec: the owner started phase 0 on 2026-12-04** ("You can proceed to P0"; commits need manual approval) → phase 0 probes — *done 2026-12-04, see [`PROBES.md`](PROBES.md); **G1 passed*** → PR 1 (commits 1–4) opened on go → PR 2 (5–12) opened on go → skill/ADR (13) on go.
 
@@ -611,8 +613,8 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
   `flip_trans` moved to `rstsr-core/src/tensor/manipulation/flip_trans.rs`
   (body byte-identical; docstring added), re-exported from
   `rstsr_blas_traits::util::util_tensor`, now a pure re-export file; the
-  CUDA twin deleted. Tree = `patches/0008` (core + blas-traits), to land
-  **before** `patches/0007`. Verified as phase 1 was: OpenBLAS `lapacke`
+  CUDA twin deleted. Committed 2026-12-04 as `c658a2e` (the tree of `patches/0008`, core + blas-traits),
+  before the phase-3b commit `ee0fdb4`. Verified as phase 1 was: OpenBLAS `lapacke`
   `tests_linalg_func` 403/403, `tests_driver_impl` 132/132; core 201 lib
   + 365 doc; every CPU consumer `cargo check --all-targets` clean; CUDA
   170/208/7, clippy clean.
