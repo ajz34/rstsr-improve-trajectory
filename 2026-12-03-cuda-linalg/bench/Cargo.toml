@@ -1,0 +1,36 @@
+[package]
+name = "rstsr-cuda-linalg-bench"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+publish = false
+
+# Phase 7 of ../PLAN.md: the four `rt::linalg` entries on DeviceCuda, with
+# DeviceOpenBLAS of the same facade build as the CPU column. Path-depends on
+# the local rstsr checkout (branch 261203/cuda-linalg-w1).
+
+[workspace]
+
+[dependencies]
+# the runner lives in src/lib.rs, shared with the python-free summary tools
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+rstsr = { path = "../../../rstsr/rstsr", default-features = false, features = [
+    "std",
+    "row_major",
+    "cuda",
+    "linalg",
+    "openblas",
+] }
+
+[lib]
+name = "linalg_bench"
+
+[[bench]]
+name = "linalg"
+harness = false
+
+[profile.release]
+opt-level = 3
+debug = false
+lto = false
+codegen-units = 16

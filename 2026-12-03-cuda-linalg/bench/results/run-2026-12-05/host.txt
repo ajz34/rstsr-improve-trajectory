@@ -1,0 +1,10 @@
+2026-12-05T13:36:41+08:00
+name, driver_version, clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W], temperature.gpu
+NVIDIA GeForce RTX 5070 Laptop GPU, 595.99.02, 3090 MHz, 12001 MHz, [N/A], 42
+Model name:                              AMD Ryzen 9 9955HX 16-Core Processor
+Thread(s) per core:                      1
+Core(s) per socket:                      16
+Socket(s):                               1
+governor: performance
+OPENBLAS_NUM_THREADS: 16
+5959ea7 rstsr-cuda: add the linalg test suite and the alloc_trace witness

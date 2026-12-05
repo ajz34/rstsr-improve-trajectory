@@ -1,0 +1,32 @@
+[1796449391607] torch/default/f32/matmul/n4096
+f32/matmul/n4096                                         9.5940 ms
+[1796449393054] torch/default/f32/cholesky/read_only/n256
+f32/cholesky/read_only/n256                              0.0750 ms
+[1796449393289] torch/default/f32/cholesky/read_only/n1024
+f32/cholesky/read_only/n1024                             0.2990 ms
+[1796449394786] torch/default/f32/cholesky/read_only/n4096
+f32/cholesky/read_only/n4096                             4.4759 ms
+[1796449395533] torch/default/f32/solve_triangular/read_only/n4096/rhs32
+f32/solve_triangular/read_only/n4096/rhs32               0.9077 ms
+[1796449395862] torch/default/f32/solve_triangular/read_only/n4096/rhs4096
+f32/solve_triangular/read_only/n4096/rhs4096             9.9498 ms
+[1796449397295] torch/default/f32/cho_factor/stack_1000x16
+f32/cho_factor/stack_1000x16                             0.0490 ms
+[1796449397544] torch/default/f32/cho_factor/stack_1000x64
+f32/cho_factor/stack_1000x64                             0.3224 ms
+[1796449400104] torch/default/f64/matmul/n4096
+f64/matmul/n4096                                       391.1682 ms
+[1796449447696] torch/default/f64/cholesky/read_only/n256
+f64/cholesky/read_only/n256                              0.5812 ms
+[1796449447977] torch/default/f64/cholesky/read_only/n1024
+f64/cholesky/read_only/n1024                             2.7174 ms
+[1796449449784] torch/default/f64/cholesky/read_only/n4096
+f64/cholesky/read_only/n4096                            70.3661 ms
+[1796449458571] torch/default/f64/solve_triangular/read_only/n4096/rhs32
+f64/solve_triangular/read_only/n4096/rhs32               4.9942 ms
+[1796449459396] torch/default/f64/solve_triangular/read_only/n4096/rhs4096
+f64/solve_triangular/read_only/n4096/rhs4096           227.7785 ms
+[1796449487172] torch/default/f64/cho_factor/stack_1000x16
+f64/cho_factor/stack_1000x16                             0.0982 ms
+[1796449487420] torch/default/f64/cho_factor/stack_1000x64
+f64/cho_factor/stack_1000x64                             1.0125 ms

@@ -617,6 +617,70 @@ warm-ups, 100 reps, median. Table for README (baseline = today's numbers):
 | `cholesky` with the `tril` zeroing, c-contig input (zero-copy path) and non-contig input (clone path) | — | — |
 | per-slice loop: 1000 × 64×64 `potrf` | P-extra | — |
 
+### 10.1 Phase-7 outcome (2026-12-05): the numbers and what they say
+
+Run of 2026-12-05 against rstsr `5959ea7`; harness, protocol and the full
+tables: [`bench/README.md`](bench/README.md),
+[`bench/results/run-2026-12-05/summary.md`](bench/results/run-2026-12-05/summary.md).
+Criterion 100 samples (≥ 100 timed calls), medians; PyTorch 2.13.0+cu132 and
+CuPy 14.1.1 with 20 + 100 calls; no clock lock (deprecated on this driver),
+a software warm-up to 2790 MHz and a guard before every case. The CPU column
+is the OpenBLAS device of the same build, 16 threads.
+
+| case (the table of §10) | rstsr CUDA | PyTorch | CuPy | CPU OpenBLAS |
+|---|---|---|---|---|
+| `potrf` f32, n = 256 / 1024 / 4096 (in place) | 119 µs / 663 µs / 7.38 ms | 75 µs / 299 µs / 4.48 ms | 122 µs / 683 µs / 7.4 ms | 68.7 µs / 710 µs / 19.7 ms |
+| `potrf` f64, 256 / 1024 / 4096 | 345 µs / 2.97 ms / 91.5 ms | 581 µs / 2.72 ms / 70.4 ms | 349 µs / 2.95 ms / 88.4 ms | 71.8 µs / 1.6 ms / 30.4 ms |
+| `solve_triangular` f32, n = 4096, 32 / 4096 columns | 1.06 ms / 8.55 ms | 908 µs / 9.95 ms | 1.39 ms / 10.2 ms | 17.7 ms / 34.7 ms |
+| `solve_triangular` f64, 32 / 4096 columns | 5.11 ms / 223 ms | 4.99 ms / 228 ms | 5.78 ms / 228 ms | 34.3 ms / 71.6 ms |
+| `cholesky` f64 n = 4096: in place / from a view / off-order view | 91.7 / 92.1 / 92.2 ms | 70.4 ms | 88.4 ms | 34.8 ms |
+| `cholesky` f32 n = 4096: in place / from a view / off-order view | 7.52 / 7.66 / 7.84 ms | 4.48 ms | 7.4 ms | 23.1 ms |
+| loop, 1000 × 64 × 64 `potrf`, f32 / f64 | 33.1 ms / 77 ms | 322 µs / 1.01 ms | 400 µs / 1.27 ms | 6.6 ms / 9.43 ms |
+| loop, 1000 × 16 × 16, f32 / f64 | 17.2 ms / 17.8 ms | 49 µs / 98 µs | 77 µs / 128 µs | 1.43 ms / 1.44 ms |
+| roofline `matmul` n = 4096, f32 / f64 | 10.6 ms / 408 ms | 9.59 ms / 391 ms | 9.48 ms / 391 ms | 67 ms / 120 ms |
+
+(PyTorch and CuPy allocate; their `cholesky` compares with the "from a view"
+column. The baseline "4.46 / 70.8 ms @ 4096" of the table in §10 is the
+*lower-triangle* call, see P11.)
+
+**Findings.**
+
+1. **Parity where cuBLAS does the work.** `matmul` and `solve_triangular`
+   sit within ±10 % of PyTorch and CuPy (the f32 solve with 4096 columns is
+   14 % quicker than PyTorch's). The entry adds nothing visible: the three
+   `cholesky` input paths differ by < 0.5 % at n = 4096 (the pack copy of
+   128 MB costs ≈ 0.4 ms of 92).
+2. **`potrf` takes the slow triangle.** 1.3× (f64) to 1.7× (f32) behind
+   PyTorch from n = 1024 up; CuPy, which also factors the upper triangle and
+   transposes, is where we are. cuSOLVER's lower-triangle path is the quick
+   one on this machine (P11: f32 4.46 vs 7.57 ms, f64 74.1 vs 93.1 ms at
+   n = 4096, the same cuSOLVER 12.2.0 for PyTorch and us). The row-major
+   device's default (`cholesky` → row-major lower triangle) is the
+   column-major upper one, so the default takes the slow path; the
+   column-major device's default (upper) does too. A wave-2 route: factor
+   the quick triangle and transpose the factor into the requested one (one
+   triangular transpose, ≈ 1 ms at n = 4096 f64) — for a symmetric input
+   only, so not for `cho_factor` of a matrix whose other triangle is junk.
+3. **The loop is host-bound for small matrices (closes the `trsm` question
+   of O2 for `potrf`).** The entry costs the host 16 µs per 16 × 16 matrix
+   and 22 µs per 64 × 64 one (P12: the enqueue time of a 16-matrix stack);
+   at 64 × 64 the device adds 11 µs (f32) or 55 µs (f64, the blocked
+   cuSOLVER kernel of P9c). PyTorch's batched `cholesky` needs 0.05–1 µs per
+   matrix: 76–350× quicker than the loop, and quicker than the CPU device
+   (1.4–9.4 µs per matrix). A batched `potrf` entry is the wave-2 item with
+   the largest factor; a leaner per-slice host path (PLAN §13 (c)) would
+   gain at most 16 µs of 17–33 µs per matrix at these sizes.
+4. **What the GPU is worth on this laptop.** f32: quicker than 16 OpenBLAS
+   threads from n ≈ 1000 (`cholesky` 1.2× at 1024, 3.1× at 4096; triangular
+   solves 4–17×); f64: only triangular solves with few right-hand sides
+   (6.7× at 32 columns) — the GeForce FP64 rate is 1/64 of FP32, so the CPU
+   wins f64 `potrf` (3×) and f64 matmul (3.4×). A data-center GPU with full
+   FP64 turns the f64 column; it was not measured.
+
+Not measured: the `trsm` entry loop (the method is P12's); c32/c64 (the
+entries serve them; the factorization kernels are the complex ones of the
+same library).
+
 ## 11. Phase 8 — docs, skill, ADR, PRs
 
 - Crate docs: `linalg/doc.md` (derivation table, memory accounting, info
@@ -696,8 +760,10 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
   would make `trsm` stacks of small matrices host-bound — not measured
   (the sweep was stopped as too slow). Recommendation: **(a)** now;
   revisit **(c)** in phase 5 against a measured `trsm` entry.
-  **Settled 2026-12-05 (D46): (a)**; the entries landed in §9.1. The
-  `trsm` entry profile was not measured.
+  **Settled 2026-12-05 (D46): (a)**; the entries landed in §9.1. Measured
+  2026-12-05 for `potrf` (§10.1, P12): the entry costs the host 16–22 µs per
+  matrix and the loop is host-bound at 16 × 16 and for f32 at 64 × 64.
+  The `trsm` loop was not measured.
 - **O3 — closed (owner, 2026-12-04 night: "Okay. Transfer the flip_trans."):**
   `flip_trans` moved to `rstsr-core/src/tensor/manipulation/flip_trans.rs`
   (body byte-identical; docstring added), re-exported from
@@ -742,7 +808,8 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
       `entry_develop::test_linalg_entries`).
 - [ ] `trsm` pinned to `CUBLAS_PEDANTIC_MATH` (§9 item 11).
 - [ ] matmul numbers unchanged after `cublas_wrap` (§5.1).
-- [ ] README here carries baseline/post-change tables (§10).
+- [x] README here carries the post-change tables (§10.1; there is no
+      CUDA linalg baseline to time).
 - [ ] Skill + ADR landed (owner's go) and `lib.rs` declares the gaps.
 - [ ] No push, no PR, no commit in any main repo without the owner's word.
 

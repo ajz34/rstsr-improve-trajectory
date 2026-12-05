@@ -251,6 +251,60 @@ every `n` from 8 to 512 and success only at 1024. The lower triangle at
 Run of the adapted body after the fixes: 35 passed in 4.4 s
 (`--test-threads=1`).
 
+## P11 — cuSOLVER's `potrf`: the upper triangle is the slow one (2026-12-05, phase 7)
+
+`bench/py/p11_triangle.py`: PyTorch's `torch.linalg.cholesky(A, upper=...)`
+on the same f32/f64 matrix of n = 4096, median of 9 calls after a 1.5 s spin
+(PyTorch 2.13.0+cu132; its cuSOLVER is 12.2.0, byte-identical in size to the
+toolkit's, `cusolverGetVersion` 12200 for both). Two matrices — the
+diagonally dominant fixture of the bench and a Gram matrix — gave the same
+times; the values do not matter.
+
+| triangle factored, n = 4096 | f32 | f64 |
+|---|---|---|
+| lower (`upper=False`) | **4.46 ms** | **74.1 ms** |
+| upper (`upper=True`) | 7.57 ms | 93.1 ms |
+| ratio | 1.70× | 1.26× |
+
+This is the gap of the phase-7 table: the rstsr row-major device factors the
+row-major lower triangle, which is the column-major *upper* one, so its
+default takes the slow path (7.38 ms / 91.5 ms in place); CuPy, which also
+computes the upper factor and transposes it, sits at the same numbers
+(7.4 ms / 88.4 ms); PyTorch's default takes the quick one (4.48 / 70.4 ms
+with its copy). The earlier "4.46 / 70.8 ms" baseline (COMPUTE-MODES.md) was
+the lower-triangle call. The 3b finding that the two triangles need
+different workspace sizes (P10) is the same fact seen from the size query.
+
+Consequence for wave 2 (not decided): for a symmetric input the entry could
+factor the quick triangle and transpose the factor into the requested one —
+one triangular transpose (≈ 1 ms at n = 4096, f64) against 3.1 ms (f32) /
+19 ms (f64) saved. `cho_factor` of a matrix whose other triangle is junk
+must read the requested triangle, as the contract says.
+
+## P12 — the entry loop over a stack: 16–22 µs of host per matrix (2026-12-05, phase 7)
+
+From the bench (`cho_factor` in place on stacks, release build, medians):
+
+| stack | call, per matrix | enqueue of a 16-matrix stack, per matrix | beyond the host | PyTorch batched, per matrix |
+|---|---|---|---|---|
+| 1000 × 16 × 16, f32 | 17.2 µs | 16.6 µs | 0.6 µs | 0.049 µs |
+| 1000 × 16 × 16, f64 | 17.8 µs | 16.4 µs | 1.4 µs | 0.098 µs |
+| 1000 × 64 × 64, f32 | 33.1 µs | 21.7 µs | 11.4 µs | 0.32 µs |
+| 1000 × 64 × 64, f64 | 77.0 µs | 21.5 µs | 55.5 µs | 1.0 µs |
+
+The enqueue time is the host cost of the entry per matrix: it is the same for
+f32 and f64 and grows with the cuSOLVER call's own enqueue work (P9b: 19 µs
+for the builder at these sizes). At 16 × 16 the loop is host-bound (the
+device adds ≤ 1.4 µs); at 64 × 64 f32 a third of the time is device work;
+at 64 × 64 f64 the blocked cuSOLVER kernel (47.6 µs, P9c) dominates. The
+CPU OpenBLAS device needs 1.4 µs (16 × 16) to 9.4 µs (64 × 64 f64) per matrix
+through the same entry; PyTorch's batched `cholesky` 0.05–1 µs.
+
+Method note: the enqueue time of the *1000*-matrix stack equals its call time
+(17–77 µs per matrix) — once the launch queue fills, the host blocks on it,
+so the queue never filling (16 matrices) is what makes the enqueue time a
+host measurement.
+
 ## Probe-by status
 
 | probe | PLAN §3 acceptance | status |
@@ -263,9 +317,14 @@ Run of the adapted body after the fixes: 35 passed in 4.4 s
 | P9c | what the 54 µs of device time is (nsys) | **done** — one cuSOLVER kernel, 47.6 µs at n = 16: a blocked 64 × 64-tile kernel on a 16 × 16 matrix |
 | P-extra (loop vs batch) | not required for wave 1 | deferred |
 | P10 | (unplanned) the shared body on CUDA: first-run failures | **done** — three causes, all fixed; `patches/0009`, committed `23884dc..5959ea7` |
+| P11 | (phase 7) why `potrf` lags PyTorch | **done** — the upper triangle is the slow one (1.26× f64, 1.70× f32); wave-2 route noted |
+| P12 | (phase 7) is the entry loop host-bound | **done** — 16–22 µs of host per matrix; host-bound at 16 × 16; batched is 76–350× quicker |
 
 ## Files
 
+- `bench/` (phase 7): the criterion bench, `py/ref_gpu.py`, `py/p11_triangle.py`,
+  `tools/run_all.sh`, `tools/summarize.py`, `results/run-2026-12-05/`
+  (`bench/README.md`).
 - `probes/Cargo.toml`, `probes/.gitignore` (`/target`), `probes/src/lib.rs`
   (shared `Gpu`/helpers), `probes/src/bin/{p1_link_abi,p4_nonpd,
   p8_xpotrf_emul}.rs`.

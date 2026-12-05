@@ -1,0 +1,223 @@
+    Finished `bench` profile [optimized] target(s) in 0.02s
+     Running benches/linalg.rs (target/release/build/rstsr-cuda-linalg-bench/bd7ef7639d719b2f/out/linalg-bd7ef7639d719b2f)
+check cholesky n = 256: relative residual 2.38e-7
+check cholesky n = 1024: relative residual 3.58e-7
+check cholesky n = 4096: relative residual 2.38e-7
+check solve_triangular rhs = 32: relative residual 1.16e-10
+check solve_triangular rhs = 4096: relative residual 1.02e-10
+Benchmarking cuda/f32/cho_factor/stack_1000x16/run
+Benchmarking cuda/f32/cho_factor/stack_1000x16/run: Warming up for 405.91 ms
+[1796449899364] cuda/f32/cho_factor/stack_1000x16
+
+Warning: Unable to complete 100 samples in 811.8ms. You may wish to increase target time to 1.7s, or reduce sample count to 40.
+Benchmarking cuda/f32/cho_factor/stack_1000x16/run: Collecting 100 samples in estimated 1.7163 s (100 iterations)
+Benchmarking cuda/f32/cho_factor/stack_1000x16/run: Analyzing
+cuda/f32/cho_factor/stack_1000x16/run
+                        time:   [17.113 ms 17.125 ms 17.139 ms]
+                        change: [−0.2736% −0.0246% +0.2969%] (p = 0.87 > 0.05)
+                        No change in performance detected.
+Found 6 outliers among 100 measurements (6.00%)
+  2 (2.00%) low mild
+  2 (2.00%) high mild
+  2 (2.00%) high severe
+
+Benchmarking cuda/f32/cho_factor/stack_1000x16_enqueue/run
+Benchmarking cuda/f32/cho_factor/stack_1000x16_enqueue/run: Warming up for 408.81 ms
+[1796449902105] cuda/f32/cho_factor/stack_1000x16_enqueue
+
+Warning: Unable to complete 100 samples in 817.6ms. You may wish to increase target time to 1.7s, or reduce sample count to 40.
+Benchmarking cuda/f32/cho_factor/stack_1000x16_enqueue/run: Collecting 100 samples in estimated 1.7228 s (100 iterations)
+Benchmarking cuda/f32/cho_factor/stack_1000x16_enqueue/run: Analyzing
+cuda/f32/cho_factor/stack_1000x16_enqueue/run
+                        time:   [17.107 ms 17.153 ms 17.192 ms]
+Found 8 outliers among 100 measurements (8.00%)
+  3 (3.00%) low severe
+  2 (2.00%) low mild
+  1 (1.00%) high mild
+  2 (2.00%) high severe
+
+Benchmarking cuda/f32/cho_factor/stack_1000x64/run
+Benchmarking cuda/f32/cho_factor/stack_1000x64/run: Warming up for 722.81 ms
+[1796449904723] cuda/f32/cho_factor/stack_1000x64
+
+Warning: Unable to complete 100 samples in 1.4s. You may wish to increase target time to 3.3s, or reduce sample count to 40.
+Benchmarking cuda/f32/cho_factor/stack_1000x64/run: Collecting 100 samples in estimated 3.3013 s (100 iterations)
+Benchmarking cuda/f32/cho_factor/stack_1000x64/run: Analyzing
+cuda/f32/cho_factor/stack_1000x64/run
+                        time:   [33.068 ms 33.098 ms 33.128 ms]
+                        change: [−0.1189% +0.0230% +0.1669%] (p = 0.76 > 0.05)
+                        No change in performance detected.
+
+Benchmarking cuda/f32/cho_factor/stack_1000x64_enqueue/run
+Benchmarking cuda/f32/cho_factor/stack_1000x64_enqueue/run: Warming up for 643.21 ms
+[1796449909552] cuda/f32/cho_factor/stack_1000x64_enqueue
+
+Warning: Unable to complete 100 samples in 1.3s. You may wish to increase target time to 3.3s, or reduce sample count to 30.
+Benchmarking cuda/f32/cho_factor/stack_1000x64_enqueue/run: Collecting 100 samples in estimated 3.3131 s (100 iterations)
+Benchmarking cuda/f32/cho_factor/stack_1000x64_enqueue/run: Analyzing
+cuda/f32/cho_factor/stack_1000x64_enqueue/run
+                        time:   [29.142 ms 29.194 ms 29.245 ms]
+
+check cholesky n = 256: relative residual 5.55e-16
+check cholesky n = 1024: relative residual 6.66e-16
+check cholesky n = 4096: relative residual 8.88e-16
+check solve_triangular rhs = 32: relative residual 2.17e-19
+check solve_triangular rhs = 4096: relative residual 2.17e-19
+Benchmarking cuda/f64/cho_factor/stack_1000x16/run
+Benchmarking cuda/f64/cho_factor/stack_1000x16/run: Warming up for 420.00 ms
+[1796449920376] cuda/f64/cho_factor/stack_1000x16
+
+Warning: Unable to complete 100 samples in 840.0ms. You may wish to increase target time to 1.8s, or reduce sample count to 40.
+Benchmarking cuda/f64/cho_factor/stack_1000x16/run: Collecting 100 samples in estimated 1.7658 s (100 iterations)
+Benchmarking cuda/f64/cho_factor/stack_1000x16/run: Analyzing
+cuda/f64/cho_factor/stack_1000x16/run
+                        time:   [17.597 ms 17.625 ms 17.653 ms]
+                        change: [−1.2811% −1.0310% −0.7712%] (p = 0.00 < 0.05)
+                        Change within noise threshold.
+
+Benchmarking cuda/f64/cho_factor/stack_1000x16_enqueue/run
+Benchmarking cuda/f64/cho_factor/stack_1000x16_enqueue/run: Warming up for 410.27 ms
+[1796449923164] cuda/f64/cho_factor/stack_1000x16_enqueue
+
+Warning: Unable to complete 100 samples in 820.5ms. You may wish to increase target time to 1.8s, or reduce sample count to 40.
+Benchmarking cuda/f64/cho_factor/stack_1000x16_enqueue/run: Collecting 100 samples in estimated 1.7656 s (100 iterations)
+Benchmarking cuda/f64/cho_factor/stack_1000x16_enqueue/run: Analyzing
+cuda/f64/cho_factor/stack_1000x16_enqueue/run
+                        time:   [17.274 ms 17.301 ms 17.324 ms]
+Found 4 outliers among 100 measurements (4.00%)
+  1 (1.00%) low severe
+  1 (1.00%) low mild
+  1 (1.00%) high mild
+  1 (1.00%) high severe
+
+Benchmarking cuda/f64/cho_factor/stack_1000x64/run
+Benchmarking cuda/f64/cho_factor/stack_1000x64/run: Warming up for 1.5952 s
+[1796449925892] cuda/f64/cho_factor/stack_1000x64
+
+Warning: Unable to complete 100 samples in 3.2s. You may wish to increase target time to 7.7s, or reduce sample count to 40.
+Benchmarking cuda/f64/cho_factor/stack_1000x64/run: Collecting 100 samples in estimated 7.7029 s (100 iterations)
+Benchmarking cuda/f64/cho_factor/stack_1000x64/run: Analyzing
+cuda/f64/cho_factor/stack_1000x64/run
+                        time:   [76.977 ms 77.020 ms 77.063 ms]
+                        change: [−0.0561% +0.0153% +0.0872%] (p = 0.69 > 0.05)
+                        No change in performance detected.
+Found 2 outliers among 100 measurements (2.00%)
+  1 (1.00%) low mild
+  1 (1.00%) high mild
+
+Benchmarking cuda/f64/cho_factor/stack_1000x64_enqueue/run
+Benchmarking cuda/f64/cho_factor/stack_1000x64_enqueue/run: Warming up for 1.4184 s
+[1796449936519] cuda/f64/cho_factor/stack_1000x64_enqueue
+
+Warning: Unable to complete 100 samples in 2.8s. You may wish to increase target time to 7.7s, or reduce sample count to 30.
+Benchmarking cuda/f64/cho_factor/stack_1000x64_enqueue/run: Collecting 100 samples in estimated 7.7129 s (100 iterations)
+Benchmarking cuda/f64/cho_factor/stack_1000x64_enqueue/run: Analyzing
+cuda/f64/cho_factor/stack_1000x64_enqueue/run
+                        time:   [68.020 ms 68.067 ms 68.113 ms]
+Found 9 outliers among 100 measurements (9.00%)
+  7 (7.00%) low mild
+  2 (2.00%) high mild
+
+check cholesky n = 256: relative residual 1.19e-7
+check cholesky n = 1024: relative residual 1.79e-7
+check cholesky n = 4096: relative residual 2.38e-7
+check solve_triangular rhs = 32: relative residual 8.73e-11
+check solve_triangular rhs = 4096: relative residual 8.73e-11
+Benchmarking cpu/f32/cho_factor/stack_1000x16/run
+Benchmarking cpu/f32/cho_factor/stack_1000x16/run: Warming up for 93.150 ms
+[1796449948022] cpu/f32/cho_factor/stack_1000x16
+Benchmarking cpu/f32/cho_factor/stack_1000x16/run: Collecting 100 samples in estimated 340.72 ms (200 iterations)
+Benchmarking cpu/f32/cho_factor/stack_1000x16/run: Analyzing
+cpu/f32/cho_factor/stack_1000x16/run
+                        time:   [1.5182 ms 1.5370 ms 1.5546 ms]
+                        change: [+6.3247% +7.3926% +8.6230%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 27 outliers among 100 measurements (27.00%)
+  22 (22.00%) low severe
+  5 (5.00%) high mild
+
+Benchmarking cpu/f32/cho_factor/stack_1000x16_enqueue/run
+Benchmarking cpu/f32/cho_factor/stack_1000x16_enqueue/run: Warming up for 87.940 ms
+[1796449948699] cpu/f32/cho_factor/stack_1000x16_enqueue
+Benchmarking cpu/f32/cho_factor/stack_1000x16_enqueue/run: Collecting 100 samples in estimated 299.26 ms (200 iterations)
+Benchmarking cpu/f32/cho_factor/stack_1000x16_enqueue/run: Analyzing
+cpu/f32/cho_factor/stack_1000x16_enqueue/run
+                        time:   [1.5820 ms 1.5849 ms 1.5902 ms]
+Found 3 outliers among 100 measurements (3.00%)
+  1 (1.00%) low mild
+  2 (2.00%) high severe
+
+Benchmarking cpu/f32/cho_factor/stack_1000x64/run
+Benchmarking cpu/f32/cho_factor/stack_1000x64/run: Warming up for 202.90 ms
+[1796449949252] cpu/f32/cho_factor/stack_1000x64
+
+Warning: Unable to complete 100 samples in 405.8ms. You may wish to increase target time to 738.2ms, or reduce sample count to 50.
+Benchmarking cpu/f32/cho_factor/stack_1000x64/run: Collecting 100 samples in estimated 738.21 ms (100 iterations)
+Benchmarking cpu/f32/cho_factor/stack_1000x64/run: Analyzing
+cpu/f32/cho_factor/stack_1000x64/run
+                        time:   [6.8473 ms 6.8604 ms 6.8755 ms]
+                        change: [+3.7962% +3.9828% +4.2004%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 4 outliers among 100 measurements (4.00%)
+  3 (3.00%) high mild
+  1 (1.00%) high severe
+
+Benchmarking cpu/f32/cho_factor/stack_1000x64_enqueue/run
+Benchmarking cpu/f32/cho_factor/stack_1000x64_enqueue/run: Warming up for 204.00 ms
+[1796449950484] cpu/f32/cho_factor/stack_1000x64_enqueue
+
+Warning: Unable to complete 100 samples in 408.0ms. You may wish to increase target time to 742.7ms, or reduce sample count to 50.
+Benchmarking cpu/f32/cho_factor/stack_1000x64_enqueue/run: Collecting 100 samples in estimated 742.65 ms (100 iterations)
+Benchmarking cpu/f32/cho_factor/stack_1000x64_enqueue/run: Analyzing
+cpu/f32/cho_factor/stack_1000x64_enqueue/run
+                        time:   [6.8992 ms 6.9115 ms 6.9243 ms]
+
+check cholesky n = 256: relative residual 2.22e-16
+check cholesky n = 1024: relative residual 3.33e-16
+check cholesky n = 4096: relative residual 4.44e-16
+check solve_triangular rhs = 32: relative residual 1.63e-19
+check solve_triangular rhs = 4096: relative residual 1.63e-19
+Benchmarking cpu/f64/cho_factor/stack_1000x16/run
+Benchmarking cpu/f64/cho_factor/stack_1000x16/run: Warming up for 92.703 ms
+[1796449953628] cpu/f64/cho_factor/stack_1000x16
+Benchmarking cpu/f64/cho_factor/stack_1000x16/run: Collecting 100 samples in estimated 343.79 ms (200 iterations)
+Benchmarking cpu/f64/cho_factor/stack_1000x16/run: Analyzing
+cpu/f64/cho_factor/stack_1000x16/run
+                        time:   [1.5825 ms 1.5849 ms 1.5875 ms]
+                        change: [+10.009% +10.214% +10.412%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 4 outliers among 100 measurements (4.00%)
+  4 (4.00%) high mild
+
+Benchmarking cpu/f64/cho_factor/stack_1000x16_enqueue/run
+Benchmarking cpu/f64/cho_factor/stack_1000x16_enqueue/run: Warming up for 91.464 ms
+[1796449954321] cpu/f64/cho_factor/stack_1000x16_enqueue
+Benchmarking cpu/f64/cho_factor/stack_1000x16_enqueue/run: Collecting 100 samples in estimated 322.63 ms (200 iterations)
+Benchmarking cpu/f64/cho_factor/stack_1000x16_enqueue/run: Analyzing
+cpu/f64/cho_factor/stack_1000x16_enqueue/run
+                        time:   [1.5827 ms 1.5841 ms 1.5856 ms]
+
+Benchmarking cpu/f64/cho_factor/stack_1000x64/run
+Benchmarking cpu/f64/cho_factor/stack_1000x64/run: Warming up for 251.91 ms
+[1796449954888] cpu/f64/cho_factor/stack_1000x64
+
+Warning: Unable to complete 100 samples in 503.8ms. You may wish to increase target time to 1.2s, or reduce sample count to 40.
+Benchmarking cpu/f64/cho_factor/stack_1000x64/run: Collecting 100 samples in estimated 1.1531 s (100 iterations)
+Benchmarking cpu/f64/cho_factor/stack_1000x64/run: Analyzing
+cpu/f64/cho_factor/stack_1000x64/run
+                        time:   [9.5544 ms 9.5765 ms 9.5998 ms]
+                        change: [+1.0815% +1.3970% +1.6955%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 5 outliers among 100 measurements (5.00%)
+  5 (5.00%) high mild
+
+Benchmarking cpu/f64/cho_factor/stack_1000x64_enqueue/run
+Benchmarking cpu/f64/cho_factor/stack_1000x64_enqueue/run: Warming up for 249.83 ms
+[1796449956661] cpu/f64/cho_factor/stack_1000x64_enqueue
+
+Warning: Unable to complete 100 samples in 499.7ms. You may wish to increase target time to 1.2s, or reduce sample count to 40.
+Benchmarking cpu/f64/cho_factor/stack_1000x64_enqueue/run: Collecting 100 samples in estimated 1.1583 s (100 iterations)
+Benchmarking cpu/f64/cho_factor/stack_1000x64_enqueue/run: Analyzing
+cpu/f64/cho_factor/stack_1000x64_enqueue/run
+                        time:   [9.3157 ms 9.3457 ms 9.3763 ms]
+

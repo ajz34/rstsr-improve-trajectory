@@ -1,6 +1,6 @@
 # 2026-12-03 — CUDA linalg: pre-grill discussion
 
-**Status (2026-12-05 evening): phases 5 + 6 committed.** Phases 0–3b are committed on the single pinned branch `261203/cuda-linalg-w1` (phase 1 `59ee7a2`, `9312542`; phase 2 `167aebc`; phase 3a `7898d41`); `flip_trans` to core `c658a2e`; phase 3b as the builder twins, after the owner's review round 1 (D39–D44), `ee0fdb4`). **On top of it, six commits on the owner's instruction ("You can proceed to git commit now."): four fixes the shared body forced in the 3a/3b code (`23884dc` workspace key by triangle, `fb4cded` reduce size-1 axes, `7d6c37b` `tril`/`triu` `k` clamp, `07fc02e` the `docs` build), the entries `d420661`, the tests `5959ea7`; the range equals `patches/0009`. `O2` settled by the owner (D46); the entry directory is `func_impl/` (D49).** Plan approved at gate G0 ("Approved, but not implement now."), grill closed 2026-12-03 (D0–D33 agreed; O1 settled); D34–D38 (2026-12-04) redirect phase 3b/4 to a line-for-line translation of the CPU builders ([`PLAN.md`](PLAN.md) §6.2); review round 1 in [`PLAN.md`](PLAN.md) §6.3. Nothing pushed, no PR opened; `rstsr-ffi` and `rstsr-agents` untouched. The purpose of this directory is to reach a shared understanding of the *shape* (FFI wrapper, driver tier, high-level API), turn it into decisions through a grilling session, and plan the implementation.
+**Status (2026-12-05 evening): phases 5 + 6 committed.** Phases 0–3b are committed on the single pinned branch `261203/cuda-linalg-w1` (phase 1 `59ee7a2`, `9312542`; phase 2 `167aebc`; phase 3a `7898d41`); `flip_trans` to core `c658a2e`; phase 3b as the builder twins, after the owner's review round 1 (D39–D44), `ee0fdb4`). **On top of it, six commits on the owner's instruction ("You can proceed to git commit now."): four fixes the shared body forced in the 3a/3b code (`23884dc` workspace key by triangle, `fb4cded` reduce size-1 axes, `7d6c37b` `tril`/`triu` `k` clamp, `07fc02e` the `docs` build), the entries `d420661`, the tests `5959ea7`; the range equals `patches/0009`. `O2` settled by the owner (D46); the entry directory is `func_impl/` (D49).** **Phase 7 measured (2026-12-05, `bench/`): `matmul` and `solve_triangular` at parity with PyTorch/CuPy; `potrf` 1.3–1.7× behind on cuSOLVER's slow triangle (P11); the entry loop host-bound on stacks, batched PyTorch 76–350× quicker (P12); see Numbers.** Plan approved at gate G0 ("Approved, but not implement now."), grill closed 2026-12-03 (D0–D33 agreed; O1 settled); D34–D38 (2026-12-04) redirect phase 3b/4 to a line-for-line translation of the CPU builders ([`PLAN.md`](PLAN.md) §6.2); review round 1 in [`PLAN.md`](PLAN.md) §6.3. Nothing pushed, no PR opened; `rstsr-ffi` and `rstsr-agents` untouched. The purpose of this directory is to reach a shared understanding of the *shape* (FFI wrapper, driver tier, high-level API), turn it into decisions through a grilling session, and plan the implementation.
 
 | file | what it is |
 |---|---|
@@ -15,6 +15,7 @@
 | [`GRILL-R2-QUESTIONS.md`](GRILL-R2-QUESTIONS.md) | round 2: the owner's round-1 answers transcribed verbatim, the `Raw` relaxation and compute-mode facts, 10 questions — answered on screen 2026-12-03 |
 | [`GRILL-R3-QUESTIONS.md`](GRILL-R3-QUESTIONS.md) | round 3: the owner's round-2 answers transcribed verbatim; the bound-free relaxation (verified), `potri` has no caller, the `cublas_wrap` split; 4 questions + the shared-understanding confirmation — all agreed 2026-12-03 |
 | `patches/` | one diff per phase against the rstsr tree: `0001` (superseded), `0002` (pre-plan bound-free drop), `0003` phase 1, `0004` phase 2, `0005` phase 3a — committed on `261203/cuda-linalg-w1`; `0006` (superseded — the phase-3b tree before the owner's review); `0008-flip-trans-to-core.diff` — `flip_trans` moved from blas-traits to core, against `7898d41` (commit `c658a2e`); `0007-phase3b-review-r1.diff` — the phase-3b tree against `7898d41` after review round 1, needs `0008` (commit `ee0fdb4`); `0009-phase5-6-entries-tests.diff` — phases 5 + 6 against `ee0fdb4`: the entries, the tests, four fixes to 3a/3b code and the `docs`-build repair (**uncommitted**) |
+| [`bench/`](bench/README.md) | **phase 7**: the criterion bench of the entries on CUDA and on the CPU OpenBLAS device, the PyTorch/CuPy reference script, the run chain and the summarizer; the run of 2026-12-05 (tables: [`summary.md`](bench/results/run-2026-12-05/summary.md)) |
 
 ## Revision trail
 
@@ -62,9 +63,58 @@
 
 ## Numbers
 
-Probe numbers only so far ([`PROBES.md`](PROBES.md) P1–P9c, and the `tri` micro-benchmark); the entry benchmarks against the CPU device (phase 7) have not been run.
+**Phase 7 (2026-12-05, rstsr `5959ea7`): the entries on CUDA against PyTorch
+2.13.0+cu132, CuPy 14.1.1 and the CPU OpenBLAS device.** Full tables:
+[`bench/results/run-2026-12-05/summary.md`](bench/results/run-2026-12-05/summary.md);
+method and protocol: [`bench/README.md`](bench/README.md). Medians; RTX 5070
+Laptop (sm_120, cuSOLVER 12.2.0 — the library PyTorch loads too; 2790 MHz under
+load), Ryzen 9 9955HX, OpenBLAS 0.3.34 with 16 threads. `in place` is the
+library call on a mutable tensor; PyTorch and CuPy always allocate.
 
-## What is left (2026-12-05, after the commits)
+| case | rstsr CUDA | PyTorch | CuPy | rstsr CPU | CPU / CUDA |
+|---|---|---|---|---|---|
+| matmul n = 4096, f32 / f64 | 10.6 ms / 408 ms | 9.59 ms / 391 ms | 9.48 ms / 391 ms | 67 ms / 120 ms | 6.3× / 0.29× |
+| cholesky n = 1024, f32 | 668 µs | 299 µs | 683 µs | 822 µs | 1.2× |
+| cholesky n = 4096, f32 | 7.52 ms | 4.48 ms | 7.4 ms | 23.1 ms | 3.1× |
+| cholesky n = 256 / 1024 / 4096, f64 | 348 µs / 2.97 ms / 91.7 ms | 581 µs / 2.72 ms / 70.4 ms | 349 µs / 2.95 ms / 88.4 ms | 80.5 µs / 1.81 ms / 34.8 ms | 0.23× / 0.61× / 0.38× |
+| solve_triangular n = 4096, 32 / 4096 columns, f32 | 1.06 ms / 8.55 ms | 908 µs / 9.95 ms | 1.39 ms / 10.2 ms | 17.7 ms / 34.7 ms | 17× / 4.1× |
+| solve_triangular, 32 / 4096 columns, f64 | 5.11 ms / 223 ms | 4.99 ms / 228 ms | 5.78 ms / 228 ms | 34.3 ms / 71.6 ms | 6.7× / 0.32× |
+| cho_factor, stack 1000 × 64 × 64, f32 / f64 | 33.1 ms / 77 ms | 322 µs / 1.01 ms | 400 µs / 1.27 ms | 6.6 ms / 9.43 ms | 0.20× / 0.12× |
+
+What the numbers say (PLAN §10.1, PROBES P11–P12):
+
+1. **`matmul` and `solve_triangular` are at parity** with PyTorch and CuPy
+   (within ±10 %; the f32 solve with 4096 columns is 14 % quicker than
+   PyTorch's). The entry's own cost is invisible: in place, from a view and
+   from an off-order view differ by < 0.5 % at n = 4096.
+2. **`potrf` is 1.3× (f64) to 1.7× (f32) behind PyTorch at n ≥ 1024, and
+   CuPy is where we are.** Cause (P11): cuSOLVER's upper-triangle path is
+   slower than its lower one on this machine (f32 7.57 vs 4.46 ms, f64 93.1
+   vs 74.1 ms at n = 4096; the same library for PyTorch and us). The row-major
+   device factors the row-major lower triangle, which is the column-major
+   *upper* one — the slow path; the column-major device's default is the
+   same. A "factor the fast triangle, transpose the factor" route would
+   recover 1.3–1.7× for the price of one triangular transpose (≈ 1 ms at
+   n = 4096, f64).
+3. **The entry loop over a stack is host-bound for small matrices**: the
+   entry costs the host 16 µs (16 × 16) to 22 µs (64 × 64) per matrix, f32 and
+   f64 alike (P12); at 64 × 64 the device adds 11 µs (f32) or 55 µs (f64,
+   cuSOLVER's blocked kernel). PyTorch's batched `cholesky` takes 0.05–1 µs
+   per matrix: **76–350× quicker** than the loop, and quicker than the CPU
+   device too (1.4–9.4 µs per matrix).
+4. **On this laptop the GPU is worth it for f32 from n ≈ 1000** (cholesky 1.2×
+   at 1024, 3.1× at 4096; triangular solves 4–17×), **and for f64 only with
+   few right-hand sides** (6.7× at 32 columns): a GeForce's FP64 rate is
+   1/64 of its FP32, so the 16 cores win f64 `potrf` (3×) and f64 matmul
+   (3.4×).
+
+Earlier numbers: the probes of [`PROBES.md`](PROBES.md) (P1–P9c: one `potrf`
+builder call ≈ 19 µs of host and ≈ 54 µs of device time at n ≤ 64; cuSOLVER
+f32 `potrf` 4.46 ms / f64 70.8 ms at n = 4096 for the *lower* triangle), and
+the `tri` micro-benchmark. The pre-wave-1 baseline has no linalg entry on
+CUDA at all.
+
+## What is left (2026-12-05, after phase 7)
 
 1. **O2 — settled (owner, 2026-12-05, D46)**: the entries keep the CPU shape.
 2. **Phases 5 + 6 — committed** ([`PLAN.md`](PLAN.md) §9.1; six commits
@@ -79,9 +129,11 @@ Probe numbers only so far ([`PROBES.md`](PROBES.md) P1–P9c, and the `tri` micr
    `rstsr-linalg-traits` dependency, the `rt::cuda::` route of `poisoned`),
    and the dropped `solve_general` parity lines of the CUDA
    `cho_solve` copies (residual only, until CUDA has `solve_general`).
-3. **Phase 7, benchmarks**: `bench/` here and the README tables (PLAN §10).
-   Unmeasured so far: the `trsm` entry profile (is a stack of small matrices
-   host-bound?).
+3. **Phase 7, benchmarks — done** ([`bench/`](bench/README.md), tables in
+   the Numbers section above): the entries against PyTorch, CuPy and the CPU
+   device. Open afterwards: the `trsm` entry loop was not measured (the
+   `potrf` loop sets the method); the README tables are the "post-change"
+   numbers — the baseline has no CUDA linalg entry to time.
 4. **Phase 8, docs, skill, ADR**: the skill `cuda-linalg-translation` draft
    and the ADR (both land in `rstsr-agents` only on the owner's go);
    `matmul/doc.md` does not yet name `cublas_wrap` (PLAN §11). The `lib.rs`
@@ -96,3 +148,8 @@ Probe numbers only so far ([`PROBES.md`](PROBES.md) P1–P9c, and the `tri` micr
    kernel against the 47.6 µs cuSOLVER kernel.
 8. **Outside this wave, noticed on the way**: `core_func/operators/test_tri`
    (packed triangular pack/unpack) stays excluded on CUDA.
+9. **Candidates for wave 2, from the phase-7 numbers** (not decided):
+   a batched `potrf` entry (`potrfBatched`; 76–350× on stacks of small
+   matrices, P12); the fast-triangle route for the row-major default
+   (1.3–1.7× at n ≥ 1024, P11); less host work per slice of the entry loop
+   (16–22 µs per matrix today).

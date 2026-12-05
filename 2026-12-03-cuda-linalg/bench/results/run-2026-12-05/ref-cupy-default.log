@@ -1,0 +1,32 @@
+[1796449493778] cupy/default/f32/matmul/n4096
+f32/matmul/n4096                                         9.4786 ms
+[1796449495221] cupy/default/f32/cholesky/read_only/n256
+f32/cholesky/read_only/n256                              0.1223 ms
+[1796449495454] cupy/default/f32/cholesky/read_only/n1024
+f32/cholesky/read_only/n1024                             0.6828 ms
+[1796449496913] cupy/default/f32/cholesky/read_only/n4096
+f32/cholesky/read_only/n4096                             7.3982 ms
+[1796449498011] cupy/default/f32/solve_triangular/read_only/n4096/rhs32
+f32/solve_triangular/read_only/n4096/rhs32               1.3900 ms
+[1796449498390] cupy/default/f32/solve_triangular/read_only/n4096/rhs4096
+f32/solve_triangular/read_only/n4096/rhs4096            10.1590 ms
+[1796449499849] cupy/default/f32/cho_factor/stack_1000x16
+f32/cho_factor/stack_1000x16                             0.0774 ms
+[1796449500098] cupy/default/f32/cho_factor/stack_1000x64
+f32/cho_factor/stack_1000x64                             0.4000 ms
+[1796449502541] cupy/default/f64/matmul/n4096
+f64/matmul/n4096                                       391.1674 ms
+[1796449550104] cupy/default/f64/cholesky/read_only/n256
+f64/cholesky/read_only/n256                              0.3491 ms
+[1796449550359] cupy/default/f64/cholesky/read_only/n1024
+f64/cholesky/read_only/n1024                             2.9513 ms
+[1796449552204] cupy/default/f64/cholesky/read_only/n4096
+f64/cholesky/read_only/n4096                            88.3603 ms
+[1796449563100] cupy/default/f64/solve_triangular/read_only/n4096/rhs32
+f64/solve_triangular/read_only/n4096/rhs32               5.7787 ms
+[1796449564019] cupy/default/f64/solve_triangular/read_only/n4096/rhs4096
+f64/solve_triangular/read_only/n4096/rhs4096           228.2664 ms
+[1796449591854] cupy/default/f64/cho_factor/stack_1000x16
+f64/cho_factor/stack_1000x16                             0.1276 ms
+[1796449592112] cupy/default/f64/cho_factor/stack_1000x64
+f64/cho_factor/stack_1000x64                             1.2706 ms
