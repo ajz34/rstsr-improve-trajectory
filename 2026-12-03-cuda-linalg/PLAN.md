@@ -669,7 +669,10 @@ column. The baseline "4.46 / 70.8 ms @ 4096" of the table in §10 is the
    matrix: 76–350× quicker than the loop, and quicker than the CPU device
    (1.4–9.4 µs per matrix). A batched `potrf` entry is the wave-2 item with
    the largest factor; a leaner per-slice host path (PLAN §13 (c)) would
-   gain at most 16 µs of 17–33 µs per matrix at these sizes.
+   gain at most 16 µs of 17–33 µs per matrix at these sizes. *Tried the
+   same evening on the owner's word (PROBES P13, uncommitted): the loop
+   reaches the floor of the bare call — 6–69 µs of device time per
+   matrix —, 68–130× behind the batched libraries.*
 4. **What the GPU is worth on this laptop.** f32: quicker than 16 OpenBLAS
    threads from n ≈ 1000 (`cholesky` 1.2× at 1024, 3.1× at 4096; triangular
    solves 4–17×); f64: only triangular solves with few right-hand sides
@@ -764,6 +767,20 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
   2026-12-05 for `potrf` (§10.1, P12): the entry costs the host 16–22 µs per
   matrix and the loop is host-bound at 16 × 16 and for f32 at 64 × 64.
   The `trsm` loop was not measured.
+  **Reopened on the owner's word and tried (2026-12-05 evening, PROBES P13,
+  uncommitted, `patches/0010`):** the floor of a per-matrix loop is the bare
+  `cusolverDn<t>potrf` call — 5 µs of host and 6–67 µs of device per
+  matrix — so (b)'s "≈ 3 of the 19 µs" and (c)'s "≈ 13 µs" undersold what
+  hoisting everything out of the loop gives: one workspace, one info
+  array, one poison launch and one zeroing launch per stack bring the
+  entry's host cost to the bare call's (16.6 → 5.7 µs per 16 × 16 matrix;
+  `cholesky` 24.1 → 6.2) and make the loop device-bound at every size
+  (2.8–3.9× quicker on f32 16 × 16 stacks, 1.1–1.4× at 64 × 64). The
+  `trsm` loop was measured too: 3 µs of host per slice against 5–68 µs of
+  device — device-bound, no lean path for the solve entries. The price is
+  (a)'s condition: the `potrf` entries' loop is no longer the CPU's (two
+  calls instead of one builder call per slice); the owner decides whether
+  the gain is worth it.
 - **O3 — closed (owner, 2026-12-04 night: "Okay. Transfer the flip_trans."):**
   `flip_trans` moved to `rstsr-core/src/tensor/manipulation/flip_trans.rs`
   (body byte-identical; docstring added), re-exported from

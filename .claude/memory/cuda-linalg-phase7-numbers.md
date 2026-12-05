@@ -23,5 +23,5 @@ rstsr `261203/cuda-linalg-w1` @ `5959ea7`; medians; full tables in
   f64 the CPU wins potrf (3×) and matmul (3.4×), CUDA wins only trsm with 32
   columns (6.7×) — GeForce FP64 is 1/64 of FP32.
 - Wave-2 candidates that follow: batched `potrf` (largest factor), the
-  quick-triangle route (1.3–1.7×), a leaner per-slice host path (≤ 16 of
-  17–33 µs).
+  quick-triangle route (1.3–1.7×), a leaner per-slice host path (tried the
+  same evening: `cuda-linalg-lean-host-path`).

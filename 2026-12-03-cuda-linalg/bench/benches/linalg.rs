@@ -127,12 +127,17 @@ macro_rules! cases {
             });
         }
 
-        // the entry loop over a stack of small matrices: the call closed by
-        // the sync, and the entry's enqueue time alone (the host cost of the loop)
+        // the entry loops over stacks of small matrices: the call closed by
+        // the sync, and the entry's enqueue time alone (the host cost of the
+        // loop; the short stack keeps the launch queue from filling)
         for m in [16usize, 64] {
             let (h, _) = spd_host::<$t>(m, 5);
             let stack: Vec<$t> = (0..1000).flat_map(|_| h.iter().copied()).collect();
             let orig = rt::asarray((stack, [1000, m, m].c(), dev));
+            let short: Vec<$t> = (0..16).flat_map(|_| h.iter().copied()).collect();
+            let short = rt::asarray((short, [16, m, m].c(), dev));
+
+            // cho_factor in place (no zeroing of the other triangle)
             guard();
             run($c, &format!("{pfx}cho_factor/stack_1000x{m}"), || {
                 let mut w = orig.clone();
@@ -141,16 +146,66 @@ macro_rules! cases {
                 sync();
                 t0.elapsed()
             });
-            // the host cost per matrix, from a stack short enough that the
-            // launch queue never fills (a long stack would block on it)
-            let short: Vec<$t> = (0..16).flat_map(|_| h.iter().copied()).collect();
-            let short = rt::asarray((short, [16, m, m].c(), dev));
             guard();
             run($c, &format!("{pfx}cho_factor/stack_16x{m}_enqueue"), || {
                 let mut w = short.clone();
                 sync();
                 let t0 = Instant::now();
                 let _ = rt::linalg::cho_factor(w.view_mut());
+                let dt = t0.elapsed();
+                sync();
+                dt
+            });
+
+            // cholesky in place: the factor plus the zeroed other triangle,
+            // checked against cholesky of the first matrix alone
+            let l0 = rt::linalg::cholesky(orig.view().i(0));
+            let l_stack = rt::linalg::cholesky(orig.view());
+            let r = (l_stack.view().i(0) - l0.view()).abs().max_f().unwrap() as f64 / m as f64;
+            assert!(r < tol, "cholesky stack m = {m}: first factor off by {r:.2e}");
+            guard();
+            run($c, &format!("{pfx}cholesky/stack_1000x{m}"), || {
+                let mut w = orig.clone();
+                let t0 = Instant::now();
+                let _ = rt::linalg::cholesky(w.view_mut());
+                sync();
+                t0.elapsed()
+            });
+            guard();
+            run($c, &format!("{pfx}cholesky/stack_16x{m}_enqueue"), || {
+                let mut w = short.clone();
+                sync();
+                let t0 = Instant::now();
+                let _ = rt::linalg::cholesky(w.view_mut());
+                let dt = t0.elapsed();
+                sync();
+                dt
+            });
+
+            // solve_triangular in place: the factor stack against b of 8 columns
+            let rt::linalg::ChoFactorResult { c: l, uplo } = rt::linalg::cho_factor(orig.view());
+            let k = 8usize;
+            let one = <$t as linalg_bench::FromF64>::of(1.0);
+            let b = rt::asarray((vec![one; 1000 * m * k], [1000, m, k].c(), dev));
+            let x = rt::linalg::solve_triangular((l.view(), b.view(), uplo));
+            let r = (&l % x.view() - b.view()).abs().max_f().unwrap() as f64 / m as f64;
+            assert!(r < tol, "solve_triangular stack m = {m}: relative residual {r:.2e}");
+            guard();
+            run($c, &format!("{pfx}solve_triangular/stack_1000x{m}_rhs{k}"), || {
+                let mut w = b.clone();
+                let t0 = Instant::now();
+                let _ = rt::linalg::solve_triangular((l.view(), w.view_mut(), uplo));
+                sync();
+                t0.elapsed()
+            });
+            let rt::linalg::ChoFactorResult { c: l_short, .. } = rt::linalg::cho_factor(short.view());
+            let b_short = rt::asarray((vec![one; 16 * m * k], [16, m, k].c(), dev));
+            guard();
+            run($c, &format!("{pfx}solve_triangular/stack_16x{m}_rhs{k}_enqueue"), || {
+                let mut w = b_short.clone();
+                sync();
+                let t0 = Instant::now();
+                let _ = rt::linalg::solve_triangular((l_short.view(), w.view_mut(), uplo));
                 let dt = t0.elapsed();
                 sync();
                 dt

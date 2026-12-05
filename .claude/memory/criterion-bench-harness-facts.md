@@ -38,3 +38,10 @@ Learned 2026-12-05 writing `2026-12-03-cuda-linalg/bench/`.
   --format=csv,noheader,nounits` once a second is a cheap clock log; the
   laptop GPU sits at 2790 MHz under linalg load and at 2.3–2.6 GHz, ~115 W,
   under f32 matmul/trsm.
+- Run directly, the executable needs `--bench` before the filter
+  (`<bin> --bench stack`): without it criterion runs every selected case
+  once, prints "Success" and saves nothing under `target/criterion` — a
+  `perf record` of such a run profiles the fixtures, not the cases. The
+  direct run is how two binaries (before/after a change) are compared:
+  copy the executable out, `CARGO_TARGET_DIR` or a copied-away
+  `target/criterion` per run.

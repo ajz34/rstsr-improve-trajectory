@@ -1,0 +1,22 @@
+| piece | µs per call (median, stream busy) |
+|---|---|
+| memory pools supported (cuMemAllocAsync available) | 1 |
+| empty closure (timer floor) | 0.00 |
+| cuMemAllocAsync(192 B) alone | 0.39 |
+| cuMemFreeAsync(192 B) alone (pre-allocated outside the timed part) | 0.31 |
+| cuMemAllocAsync(192 B) + cuMemFreeAsync, same position in the stream | 2.76 |
+| 2 x (cuEventCreate + cuEventDestroy) — cudarc's per-allocation tracking events | 0.12 |
+| allocation as cudarc makes it: alloc + 2 events + free + 2 destroys | 2.92 |
+| cuMemsetD8Async(4 B) — the info zero-fill | 1.04 |
+| cuMemcpyHtoDAsync(8 B) — one offsets upload | 1.25 |
+| cuEventRecord — cudarc's read/write guards | 0.09 |
+| cuLaunchKernel (empty kernel, 1 thread) | 1.39 |
+
+| the entry's per-slice model (f64, n = 16) | µs per slice (median, stream busy) |
+|---|---|
+| A. bare potrf | 4.77 |
+| B. A + workspace alloc + free | 7.63 |
+| C. B + info alloc + memset + free | 9.37 |
+| D. C + the poison launch (8 B scratch: alloc + H2D + free, and one kernel) | 12.64 |
+| E. D + the tril launch (8 B scratch: alloc + H2D + free, and one kernel) | 15.68 |
+| F. E with the four buffers allocated once before the loop (the hoisted form) | 5.10 |

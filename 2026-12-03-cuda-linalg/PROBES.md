@@ -209,6 +209,10 @@ The 6.7 µs enqueue of `cusolverDnDpotrf` is that list of internal calls:
 two launches, two memsets and six events per call. First use adds about
 0.25 ms once (five `cudaMalloc`, ~24 events, slow first launches).
 
+*Corrected by P13 (2026-12-05): the 47.6 µs was an idle-clocked reading;
+at the linalg clock the same kernel takes 6.3 µs (f32) / 12.6 µs (f64) at
+n = 16 and 25 / 67 µs at n = 64.*
+
 ## P10 — the shared conformance body on CUDA: what it found (2026-12-05)
 
 Temporary integration tests (deleted), debug build, RTX 5070, CUDA 13.2. The
@@ -305,6 +309,117 @@ Method note: the enqueue time of the *1000*-matrix stack equals its call time
 so the queue never filling (16 matrices) is what makes the enqueue time a
 host measurement.
 
+## P13 — the lean host path of the `potrf` entries (2026-12-05, after phase 7)
+
+Owner, on the phase-7 report: *"A leaner host path per slice, worth at most
+16 of 17–33 µs per matrix. You can try this, note you are not auto commit
+this."* Tried; the tree is **uncommitted** in rstsr and saved as
+[`patches/0010-lean-host-path.diff`](patches/0010-lean-host-path.diff).
+Tables: [`bench/results/run-2026-12-05-lean/summary.md`](bench/results/run-2026-12-05-lean/summary.md).
+
+### The floor — the bare `cusolverDn<t>potrf` call (`probes/src/bin/p13_potrf_floor.rs`)
+
+Release build, GPU at its linalg clock (3 s of `potrf` 4096² before each
+dtype, a 4096² `potrf` in flight ahead of every device sample). Host
+enqueue: 16 calls behind a sync, the queue never fills (median of 200).
+Device: 200 calls enqueued behind the blocker, events around them (median
+of 10).
+
+| dtype | n | host enqueue, µs/call | device, µs/call | loop of 1000 bare calls, µs/matrix |
+|---|---|---|---|---|
+| f32 | 16 | 5.0 | 6.3 | 6.0 |
+| f32 | 64 | 9.9 | 24.9 | 23.7 |
+| f64 | 16 | 4.9 | 12.6 | 12.2 |
+| f64 | 64 | 9.8 | 66.8 | 65.9 |
+
+So the floor of *any* per-matrix loop is 6–67 µs of **device** time per
+matrix: cuSOLVER's legacy `potrf` is one blocked kernel per call. This
+corrects P9b/P9c in two points: their 47–54 µs per call was taken on an
+idle-clocked GPU (the same kernel takes 12.6 µs for f64 n = 16, 6.3 µs
+for f32, at the linalg clock), and the cost is not "whatever n is": n = 64
+costs 2× (f32) to 5× (f64) of n = 16.
+
+### Where the entry's 16.6 µs of host time went (`probes/src/bin/p13b_host_pieces.rs`)
+
+Every piece enqueued behind the blocker (the stream busy, as in the entry
+loop); 16 calls per sample, median of 300; f64, n = 16.
+
+| the entry's per-slice model | µs per slice |
+|---|---|
+| A. bare `potrf` | 4.8 |
+| B. A + workspace alloc + free | 5.2–7.6 |
+| C. B + info slot (alloc + memset + free) | 6.8–9.4 |
+| D. C + the poison launch (8 B scratch alloc + H2D + free, one kernel) | 10.1–12.6 |
+| E. D + the `tril` launch (the same) | 13.4–15.7 |
+| F. E with the buffers allocated once before the loop (the hoisted form) | 5.1 |
+
+Two runs; the spread is the stream-ordered allocation pair, which costs
+0.3 µs or 3 µs depending on the pool's state (7.3 µs on an idle stream).
+Single pieces behind the busy stream: a launch 1.4 µs, an 8-byte H2D
+1.3 µs, a 4-byte memset 1.0 µs, an event record 0.09 µs, cudarc's two
+tracking events per allocation 0.12 µs. The model's 13.4–15.7 µs plus the
+entry's own host work (the kernel source re-assembled and hashed per
+launch, the locked lookups, the slice views) is the measured 16.6 µs.
+
+### What changed (`patches/0010`, uncommitted)
+
+- `cholesky` and `cho_factor` no longer call the per-slice twin:
+  `potrf_stack` (in `lapack_solve/potrf.rs`) creates the builder's
+  per-call resources once — handle, workspace, one info slot per slice —
+  and enqueues one `potrf` per slice; the info policy runs once over the
+  stack (one poison launch over every slice, or the flag's check).
+- `tri_stack` (in `ref_impl_blas.rs`): the other triangle of the whole
+  stack in one `tril`/`triu` (under a column-major device the matrix
+  axes are moved to the end for the call).
+- The per-slice twins `ref_impl_cholesky_f` / `ref_impl_cho_factor_f`
+  are gone; the slice-index thread-local is gone (the index is the slot's).
+- Poison kernel: one launch covers a whole stack, whose blocks race, so
+  the first failed slice is now found by one thread scanning the infos
+  in order (block 0); a multi-block launch could record slice 3 before
+  slice 1 (caught by `entries_record_the_first_failed_slice`).
+- New test `stack_forms_write_through_every_layout`: in place with a
+  leading dimension and a stack offset, an off-order mutable stack, a
+  failed slice of a strided stack, both device orders. All suites green
+  (lib 170, `entry_linalg_cuda` 35, `entry_develop` 214, `alloc_trace`
+  linalg 13, `entry_row_cuda` 249, clippy, both CUDA pins).
+
+### Result (medians, µs per matrix; "host" = enqueue of a 16-matrix stack)
+
+| | f32 16 × 16 | f32 64 × 64 | f64 16 × 16 | f64 64 × 64 |
+|---|---|---|---|---|
+| `cho_factor`, host | 16.6 → **5.7** | 21.8 → **10.6** | 16.4 → **5.6** | 21.4 → **10.4** |
+| `cho_factor`, call | 17.2 → **6.2** (2.8×) | 33.2 → **25.6** (1.3×) | 17.7 → **12.7** (1.4×) | 77.0 → **69.2** (1.1×) |
+| `cholesky`, host | 24.1 → **6.2** | 28.4 → **11.0** | 24.0 → **6.1** | 28.1 → **10.9** |
+| `cholesky`, call | 24.7 → **6.3** (3.9×) | 35.3 → **25.4** (1.4×) | 24.8 → **12.7** (1.9×) | 79.9 → **69.1** (1.2×) |
+| bare call (the floor) | 6.0 | 23.7 | 12.2 | 65.9 |
+| PyTorch batched | 0.049 | 0.32 | 0.098 | 1.0 |
+| loop / batched, before → after | 350× → 127× | 103× → 80× | 181× → 130× | 76× → 68× |
+
+Reading:
+
+- The loop now costs the bare call's **host** time (5–11 µs per matrix,
+  cuSOLVER's own enqueue) and the call time is the bare call's **device**
+  time: the loop is at its floor and device-bound at every size. What is
+  left (68–130× to PyTorch's batched `cholesky`) is cuSOLVER's unbatched
+  kernel — only a batched `potrf` entry removes it.
+- `cholesky` gains most: its per-slice zeroing launch (7.7 µs of host)
+  is one launch per stack now.
+- **`solve_triangular` stacks are device-bound already**: 3.0 µs of host
+  per slice against 5–68 µs of device (unchanged control in the table).
+  No lean path for the `trsm` entries; this closes O2's open `trsm`
+  question.
+- Single matrices: unchanged (34 cases within ±6 %, the spread of two
+  runs — the untouched `solve_triangular` cases move by the same amount).
+
+### The shape cost (for the owner's decision)
+
+The `potrf` entries' loop is no longer the CPU entry's loop: the
+line-for-line part stops at `overwritable_convert`; the loop is two
+calls. The builder twins (`POTRF_`, `TRSM_`) are untouched;
+`potrf_stack` repeats the builder's 25 preparation lines. One behaviour
+difference under `linalg_check_info`: every slice is enqueued, then one
+check raises for the first failure (the CPU entry stops at the failure).
+
 ## Probe-by status
 
 | probe | PLAN §3 acceptance | status |
@@ -319,6 +434,7 @@ host measurement.
 | P10 | (unplanned) the shared body on CUDA: first-run failures | **done** — three causes, all fixed; `patches/0009`, committed `23884dc..5959ea7` |
 | P11 | (phase 7) why `potrf` lags PyTorch | **done** — the upper triangle is the slow one (1.26× f64, 1.70× f32); wave-2 route noted |
 | P12 | (phase 7) is the entry loop host-bound | **done** — 16–22 µs of host per matrix; host-bound at 16 × 16; batched is 76–350× quicker |
+| P13 | (after phase 7) the lean host path of the `potrf` entries | **tried, uncommitted** (`patches/0010`) — host 16.6 → 5.7 µs and 24.1 → 6.2 µs per matrix (`cho_factor` / `cholesky`, 16 × 16); the loop is at the bare-call floor, device-bound: 6–69 µs per matrix; `trsm` stacks were device-bound already |
 
 ## Files
 
@@ -327,7 +443,10 @@ host measurement.
   (`bench/README.md`).
 - `probes/Cargo.toml`, `probes/.gitignore` (`/target`), `probes/src/lib.rs`
   (shared `Gpu`/helpers), `probes/src/bin/{p1_link_abi,p4_nonpd,
-  p8_xpotrf_emul}.rs`.
+  p8_xpotrf_emul,p13_potrf_floor,p13b_host_pieces}.rs`.
+- `bench/` (after phase 7): the stack cases of `cholesky` and
+  `solve_triangular`, `tools/stacks.py`, `tools/lean_summary.py`,
+  `results/run-2026-12-05-lean/` (PROBES P13).
 - Run recipe: `cargo build --release` then
   `LD_LIBRARY_PATH=/usr/local/cuda-13.2/targets/x86_64-linux/lib:$LD_LIBRARY_PATH ./target/release/p{1_link_abi,4_nonpd,8_xpotrf_emul}`
   (the explicit toolkit lib dir guards against another toolkit's

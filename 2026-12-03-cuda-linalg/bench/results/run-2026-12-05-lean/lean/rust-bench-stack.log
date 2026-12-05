@@ -1,0 +1,280 @@
+check cholesky n = 256: relative residual 2.38e-7
+check cholesky n = 1024: relative residual 3.58e-7
+check cholesky n = 4096: relative residual 2.38e-7
+check solve_triangular rhs = 32: relative residual 1.16e-10
+check solve_triangular rhs = 4096: relative residual 1.02e-10
+Benchmarking cuda/f32/cho_factor/stack_1000x16/run
+Benchmarking cuda/f32/cho_factor/stack_1000x16/run: Warming up for 180.69 ms
+[1796453843385] cuda/f32/cho_factor/stack_1000x16
+
+Warning: Unable to complete 100 samples in 361.4ms. You may wish to increase target time to 621.8ms, or reduce sample count to 50.
+Benchmarking cuda/f32/cho_factor/stack_1000x16/run: Collecting 100 samples in estimated 621.80 ms (100 iterations)
+Benchmarking cuda/f32/cho_factor/stack_1000x16/run: Analyzing
+cuda/f32/cho_factor/stack_1000x16/run
+                        time:   [6.1808 ms 6.2243 ms 6.2689 ms]
+
+Benchmarking cuda/f32/cho_factor/stack_16x16_enqueue/run
+Benchmarking cuda/f32/cho_factor/stack_16x16_enqueue/run: Warming up for 62.781 ms
+[1796453844528] cuda/f32/cho_factor/stack_16x16_enqueue
+Benchmarking cuda/f32/cho_factor/stack_16x16_enqueue/run: Collecting 100 samples in estimated 131.94 ms (1100 iterations)
+Benchmarking cuda/f32/cho_factor/stack_16x16_enqueue/run: Analyzing
+cuda/f32/cho_factor/stack_16x16_enqueue/run
+                        time:   [91.395 µs 91.592 µs 91.782 µs]
+Found 5 outliers among 100 measurements (5.00%)
+  1 (1.00%) low severe
+  1 (1.00%) low mild
+  3 (3.00%) high mild
+
+Benchmarking cuda/f32/cholesky/stack_1000x16/run
+Benchmarking cuda/f32/cholesky/stack_1000x16/run: Warming up for 187.60 ms
+[1796453845390] cuda/f32/cholesky/stack_1000x16
+
+Warning: Unable to complete 100 samples in 375.2ms. You may wish to increase target time to 626.4ms, or reduce sample count to 50.
+Benchmarking cuda/f32/cholesky/stack_1000x16/run: Collecting 100 samples in estimated 626.43 ms (100 iterations)
+Benchmarking cuda/f32/cholesky/stack_1000x16/run: Analyzing
+cuda/f32/cholesky/stack_1000x16/run
+                        time:   [6.2242 ms 6.2686 ms 6.3144 ms]
+
+Benchmarking cuda/f32/cholesky/stack_16x16_enqueue/run
+Benchmarking cuda/f32/cholesky/stack_16x16_enqueue/run: Warming up for 63.143 ms
+[1796453846538] cuda/f32/cholesky/stack_16x16_enqueue
+Benchmarking cuda/f32/cholesky/stack_16x16_enqueue/run: Collecting 100 samples in estimated 137.30 ms (1100 iterations)
+Benchmarking cuda/f32/cholesky/stack_16x16_enqueue/run: Analyzing
+cuda/f32/cholesky/stack_16x16_enqueue/run
+                        time:   [94.069 µs 95.428 µs 96.739 µs]
+
+Benchmarking cuda/f32/solve_triangular/stack_1000x16_rhs8/run
+Benchmarking cuda/f32/solve_triangular/stack_1000x16_rhs8/run: Warming up for 170.41 ms
+[1796453847084] cuda/f32/solve_triangular/stack_1000x16_rhs8
+
+Warning: Unable to complete 100 samples in 340.8ms. You may wish to increase target time to 521.1ms, or reduce sample count to 60.
+Benchmarking cuda/f32/solve_triangular/stack_1000x16_rhs8/run: Collecting 100 samples in estimated 521.07 ms (100 iterations)
+Benchmarking cuda/f32/solve_triangular/stack_1000x16_rhs8/run: Analyzing
+cuda/f32/solve_triangular/stack_1000x16_rhs8/run
+                        time:   [5.1245 ms 5.1899 ms 5.2565 ms]
+
+Benchmarking cuda/f32/solve_triangular/stack_16x16_rhs8_enqueue/run
+Benchmarking cuda/f32/solve_triangular/stack_16x16_rhs8_enqueue/run: Warming up for 61.660 ms
+[1796453848261] cuda/f32/solve_triangular/stack_16x16_rhs8_enqueue
+Benchmarking cuda/f32/solve_triangular/stack_16x16_rhs8_enqueue/run: Collecting 100 samples in estimated 131.09 ms (1600 iterations)
+Benchmarking cuda/f32/solve_triangular/stack_16x16_rhs8_enqueue/run: Analyzing
+cuda/f32/solve_triangular/stack_16x16_rhs8_enqueue/run
+                        time:   [48.350 µs 48.417 µs 48.485 µs]
+Found 4 outliers among 100 measurements (4.00%)
+  2 (2.00%) low mild
+  2 (2.00%) high mild
+
+Benchmarking cuda/f32/cho_factor/stack_1000x64/run
+Benchmarking cuda/f32/cho_factor/stack_1000x64/run: Warming up for 581.57 ms
+[1796453848834] cuda/f32/cho_factor/stack_1000x64
+
+Warning: Unable to complete 100 samples in 1.2s. You may wish to increase target time to 2.6s, or reduce sample count to 40.
+Benchmarking cuda/f32/cho_factor/stack_1000x64/run: Collecting 100 samples in estimated 2.5640 s (100 iterations)
+Benchmarking cuda/f32/cho_factor/stack_1000x64/run: Analyzing
+cuda/f32/cho_factor/stack_1000x64/run
+                        time:   [25.494 ms 25.572 ms 25.651 ms]
+
+Benchmarking cuda/f32/cho_factor/stack_16x64_enqueue/run
+Benchmarking cuda/f32/cho_factor/stack_16x64_enqueue/run: Warming up for 64.329 ms
+[1796453852512] cuda/f32/cho_factor/stack_16x64_enqueue
+Benchmarking cuda/f32/cho_factor/stack_16x64_enqueue/run: Collecting 100 samples in estimated 165.99 ms (400 iterations)
+Benchmarking cuda/f32/cho_factor/stack_16x64_enqueue/run: Analyzing
+cuda/f32/cho_factor/stack_16x64_enqueue/run
+                        time:   [169.15 µs 169.56 µs 169.95 µs]
+Found 10 outliers among 100 measurements (10.00%)
+  2 (2.00%) low severe
+  1 (1.00%) low mild
+  5 (5.00%) high mild
+  2 (2.00%) high severe
+
+Benchmarking cuda/f32/cholesky/stack_1000x64/run
+Benchmarking cuda/f32/cholesky/stack_1000x64/run: Warming up for 562.74 ms
+[1796453853160] cuda/f32/cholesky/stack_1000x64
+
+Warning: Unable to complete 100 samples in 1.1s. You may wish to increase target time to 2.6s, or reduce sample count to 40.
+Benchmarking cuda/f32/cholesky/stack_1000x64/run: Collecting 100 samples in estimated 2.5726 s (100 iterations)
+Benchmarking cuda/f32/cholesky/stack_1000x64/run: Analyzing
+cuda/f32/cholesky/stack_1000x64/run
+                        time:   [25.309 ms 25.420 ms 25.528 ms]
+
+Benchmarking cuda/f32/cholesky/stack_16x64_enqueue/run
+Benchmarking cuda/f32/cholesky/stack_16x64_enqueue/run: Warming up for 64.573 ms
+[1796453856826] cuda/f32/cholesky/stack_16x64_enqueue
+Benchmarking cuda/f32/cholesky/stack_16x64_enqueue/run: Collecting 100 samples in estimated 166.65 ms (400 iterations)
+Benchmarking cuda/f32/cholesky/stack_16x64_enqueue/run: Analyzing
+cuda/f32/cholesky/stack_16x64_enqueue/run
+                        time:   [176.26 µs 177.86 µs 180.14 µs]
+Found 11 outliers among 100 measurements (11.00%)
+  5 (5.00%) low mild
+  3 (3.00%) high mild
+  3 (3.00%) high severe
+
+Benchmarking cuda/f32/solve_triangular/stack_1000x64_rhs8/run
+Benchmarking cuda/f32/solve_triangular/stack_1000x64_rhs8/run: Warming up for 435.96 ms
+[1796453857486] cuda/f32/solve_triangular/stack_1000x64_rhs8
+
+Warning: Unable to complete 100 samples in 871.9ms. You may wish to increase target time to 1.9s, or reduce sample count to 40.
+Benchmarking cuda/f32/solve_triangular/stack_1000x64_rhs8/run: Collecting 100 samples in estimated 1.8676 s (100 iterations)
+Benchmarking cuda/f32/solve_triangular/stack_1000x64_rhs8/run: Analyzing
+cuda/f32/solve_triangular/stack_1000x64_rhs8/run
+                        time:   [18.658 ms 18.687 ms 18.717 ms]
+Found 1 outliers among 100 measurements (1.00%)
+  1 (1.00%) high mild
+
+Benchmarking cuda/f32/solve_triangular/stack_16x64_rhs8_enqueue/run
+Benchmarking cuda/f32/solve_triangular/stack_16x64_rhs8_enqueue/run: Warming up for 61.506 ms
+[1796453860260] cuda/f32/solve_triangular/stack_16x64_rhs8_enqueue
+Benchmarking cuda/f32/solve_triangular/stack_16x64_rhs8_enqueue/run: Collecting 100 samples in estimated 130.23 ms (500 iterations)
+Benchmarking cuda/f32/solve_triangular/stack_16x64_rhs8_enqueue/run: Analyzing
+cuda/f32/solve_triangular/stack_16x64_rhs8_enqueue/run
+                        time:   [47.769 µs 47.849 µs 47.930 µs]
+Found 2 outliers among 100 measurements (2.00%)
+  1 (1.00%) low mild
+  1 (1.00%) high mild
+
+check cholesky n = 256: relative residual 5.55e-16
+check cholesky n = 1024: relative residual 6.66e-16
+check cholesky n = 4096: relative residual 8.88e-16
+check solve_triangular rhs = 32: relative residual 2.17e-19
+check solve_triangular rhs = 4096: relative residual 2.17e-19
+Benchmarking cuda/f64/cho_factor/stack_1000x16/run
+Benchmarking cuda/f64/cho_factor/stack_1000x16/run: Warming up for 316.27 ms
+[1796453867120] cuda/f64/cho_factor/stack_1000x16
+
+Warning: Unable to complete 100 samples in 632.5ms. You may wish to increase target time to 1.3s, or reduce sample count to 50.
+Benchmarking cuda/f64/cho_factor/stack_1000x16/run: Collecting 100 samples in estimated 1.2612 s (100 iterations)
+Benchmarking cuda/f64/cho_factor/stack_1000x16/run: Analyzing
+cuda/f64/cho_factor/stack_1000x16/run
+                        time:   [12.581 ms 12.630 ms 12.678 ms]
+
+Benchmarking cuda/f64/cho_factor/stack_16x16_enqueue/run
+Benchmarking cuda/f64/cho_factor/stack_16x16_enqueue/run: Warming up for 62.661 ms
+[1796453869102] cuda/f64/cho_factor/stack_16x16_enqueue
+Benchmarking cuda/f64/cho_factor/stack_16x16_enqueue/run: Collecting 100 samples in estimated 132.26 ms (600 iterations)
+Benchmarking cuda/f64/cho_factor/stack_16x16_enqueue/run: Analyzing
+cuda/f64/cho_factor/stack_16x16_enqueue/run
+                        time:   [89.143 µs 89.879 µs 90.949 µs]
+Found 12 outliers among 100 measurements (12.00%)
+  3 (3.00%) low severe
+  1 (1.00%) low mild
+  6 (6.00%) high mild
+  2 (2.00%) high severe
+
+Benchmarking cuda/f64/cholesky/stack_1000x16/run
+Benchmarking cuda/f64/cholesky/stack_1000x16/run: Warming up for 305.40 ms
+[1796453869748] cuda/f64/cholesky/stack_1000x16
+
+Warning: Unable to complete 100 samples in 610.8ms. You may wish to increase target time to 1.3s, or reduce sample count to 40.
+Benchmarking cuda/f64/cholesky/stack_1000x16/run: Collecting 100 samples in estimated 1.2668 s (100 iterations)
+Benchmarking cuda/f64/cholesky/stack_1000x16/run: Analyzing
+cuda/f64/cholesky/stack_1000x16/run
+                        time:   [12.614 ms 12.661 ms 12.707 ms]
+
+Benchmarking cuda/f64/cholesky/stack_16x16_enqueue/run
+Benchmarking cuda/f64/cholesky/stack_16x16_enqueue/run: Warming up for 63.175 ms
+[1796453871733] cuda/f64/cholesky/stack_16x16_enqueue
+Benchmarking cuda/f64/cholesky/stack_16x16_enqueue/run: Collecting 100 samples in estimated 135.25 ms (600 iterations)
+Benchmarking cuda/f64/cholesky/stack_16x16_enqueue/run: Analyzing
+cuda/f64/cholesky/stack_16x16_enqueue/run
+                        time:   [97.137 µs 97.642 µs 98.474 µs]
+Found 10 outliers among 100 measurements (10.00%)
+  1 (1.00%) low severe
+  3 (3.00%) low mild
+  5 (5.00%) high mild
+  1 (1.00%) high severe
+
+Benchmarking cuda/f64/solve_triangular/stack_1000x16_rhs8/run
+Benchmarking cuda/f64/solve_triangular/stack_1000x16_rhs8/run: Warming up for 400.15 ms
+[1796453872357] cuda/f64/solve_triangular/stack_1000x16_rhs8
+
+Warning: Unable to complete 100 samples in 800.3ms. You may wish to increase target time to 1.7s, or reduce sample count to 40.
+Benchmarking cuda/f64/solve_triangular/stack_1000x16_rhs8/run: Collecting 100 samples in estimated 1.6842 s (100 iterations)
+Benchmarking cuda/f64/solve_triangular/stack_1000x16_rhs8/run: Analyzing
+cuda/f64/solve_triangular/stack_1000x16_rhs8/run
+                        time:   [16.831 ms 16.846 ms 16.862 ms]
+Found 2 outliers among 100 measurements (2.00%)
+  2 (2.00%) high mild
+
+Benchmarking cuda/f64/solve_triangular/stack_16x16_rhs8_enqueue/run
+Benchmarking cuda/f64/solve_triangular/stack_16x16_rhs8_enqueue/run: Warming up for 61.557 ms
+[1796453874891] cuda/f64/solve_triangular/stack_16x16_rhs8_enqueue
+Benchmarking cuda/f64/solve_triangular/stack_16x16_rhs8_enqueue/run: Collecting 100 samples in estimated 139.74 ms (500 iterations)
+Benchmarking cuda/f64/solve_triangular/stack_16x16_rhs8_enqueue/run: Analyzing
+cuda/f64/solve_triangular/stack_16x16_rhs8_enqueue/run
+                        time:   [47.521 µs 47.619 µs 47.720 µs]
+Found 7 outliers among 100 measurements (7.00%)
+  2 (2.00%) low mild
+  3 (3.00%) high mild
+  2 (2.00%) high severe
+
+Benchmarking cuda/f64/cho_factor/stack_1000x64/run
+Benchmarking cuda/f64/cho_factor/stack_1000x64/run: Warming up for 1.4465 s
+[1796453875508] cuda/f64/cho_factor/stack_1000x64
+
+Warning: Unable to complete 100 samples in 2.9s. You may wish to increase target time to 6.9s, or reduce sample count to 40.
+Benchmarking cuda/f64/cho_factor/stack_1000x64/run: Collecting 100 samples in estimated 6.9170 s (100 iterations)
+Benchmarking cuda/f64/cho_factor/stack_1000x64/run: Analyzing
+cuda/f64/cho_factor/stack_1000x64/run
+                        time:   [69.170 ms 69.205 ms 69.241 ms]
+
+Benchmarking cuda/f64/cho_factor/stack_16x64_enqueue/run
+Benchmarking cuda/f64/cho_factor/stack_16x64_enqueue/run: Warming up for 64.232 ms
+[1796453884901] cuda/f64/cho_factor/stack_16x64_enqueue
+Benchmarking cuda/f64/cho_factor/stack_16x64_enqueue/run: Collecting 100 samples in estimated 221.83 ms (200 iterations)
+Benchmarking cuda/f64/cho_factor/stack_16x64_enqueue/run: Analyzing
+cuda/f64/cho_factor/stack_16x64_enqueue/run
+                        time:   [166.46 µs 166.95 µs 167.47 µs]
+Found 6 outliers among 100 measurements (6.00%)
+  2 (2.00%) low mild
+  2 (2.00%) high mild
+  2 (2.00%) high severe
+
+Benchmarking cuda/f64/cholesky/stack_1000x64/run
+Benchmarking cuda/f64/cholesky/stack_1000x64/run: Warming up for 1.4589 s
+[1796453885657] cuda/f64/cholesky/stack_1000x64
+
+Warning: Unable to complete 100 samples in 2.9s. You may wish to increase target time to 6.9s, or reduce sample count to 40.
+Benchmarking cuda/f64/cholesky/stack_1000x64/run: Collecting 100 samples in estimated 6.9166 s (100 iterations)
+Benchmarking cuda/f64/cholesky/stack_1000x64/run: Analyzing
+cuda/f64/cholesky/stack_1000x64/run
+                        time:   [69.146 ms 69.189 ms 69.233 ms]
+Found 2 outliers among 100 measurements (2.00%)
+  2 (2.00%) high mild
+
+Benchmarking cuda/f64/cholesky/stack_16x64_enqueue/run
+Benchmarking cuda/f64/cholesky/stack_16x64_enqueue/run: Warming up for 64.733 ms
+[1796453895077] cuda/f64/cholesky/stack_16x64_enqueue
+Benchmarking cuda/f64/cholesky/stack_16x64_enqueue/run: Collecting 100 samples in estimated 221.43 ms (200 iterations)
+Benchmarking cuda/f64/cholesky/stack_16x64_enqueue/run: Analyzing
+cuda/f64/cholesky/stack_16x64_enqueue/run
+                        time:   [173.82 µs 174.26 µs 174.70 µs]
+Found 13 outliers among 100 measurements (13.00%)
+  2 (2.00%) low severe
+  1 (1.00%) low mild
+  7 (7.00%) high mild
+  3 (3.00%) high severe
+
+Benchmarking cuda/f64/solve_triangular/stack_1000x64_rhs8/run
+Benchmarking cuda/f64/solve_triangular/stack_1000x64_rhs8/run: Warming up for 1.4088 s
+[1796453895900] cuda/f64/solve_triangular/stack_1000x64_rhs8
+
+Warning: Unable to complete 100 samples in 2.8s. You may wish to increase target time to 6.7s, or reduce sample count to 40.
+Benchmarking cuda/f64/solve_triangular/stack_1000x64_rhs8/run: Collecting 100 samples in estimated 6.7403 s (100 iterations)
+Benchmarking cuda/f64/solve_triangular/stack_1000x64_rhs8/run: Analyzing
+cuda/f64/solve_triangular/stack_1000x64_rhs8/run
+                        time:   [67.376 ms 67.406 ms 67.436 ms]
+Found 2 outliers among 100 measurements (2.00%)
+  2 (2.00%) high mild
+
+Benchmarking cuda/f64/solve_triangular/stack_16x64_rhs8_enqueue/run
+Benchmarking cuda/f64/solve_triangular/stack_16x64_rhs8_enqueue/run: Warming up for 61.554 ms
+[1796453905058] cuda/f64/solve_triangular/stack_16x64_rhs8_enqueue
+Benchmarking cuda/f64/solve_triangular/stack_16x64_rhs8_enqueue/run: Collecting 100 samples in estimated 208.60 ms (200 iterations)
+Benchmarking cuda/f64/solve_triangular/stack_16x64_rhs8_enqueue/run: Analyzing
+cuda/f64/solve_triangular/stack_16x64_rhs8_enqueue/run
+                        time:   [47.338 µs 47.477 µs 47.632 µs]
+Found 8 outliers among 100 measurements (8.00%)
+  1 (1.00%) low mild
+  5 (5.00%) high mild
+  2 (2.00%) high severe
+

@@ -1,0 +1,712 @@
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/workspace.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/workspace.rs
+index f80cbc1..c72560a 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/workspace.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/workspace.rs
+@@ -4,8 +4,8 @@
+ //! this toolkit), and the returned sizes depend on the routine, the dtype, the
+ //! dimension, the triangle and the math mode (the cuSOLVER documentation names the math mode
+ //! as an input of the size query). The cache holds the sizes; the buffers
+-//! themselves are allocated per call from the driver pool (~0.6 µs) and reused
+-//! across the slices of one stack on the same stream.
++//! themselves are allocated per call from the driver pool (~0.6 µs) — once
++//! per matrix in the builder, once per stack in the entries' stack form.
+ 
+ use std::collections::HashMap;
+ use std::sync::Mutex;
+diff --git a/crates-device/rstsr-cuda/src/kernels/poison.rs b/crates-device/rstsr-cuda/src/kernels/poison.rs
+index 4924df7..6c0f6bb 100644
+--- a/crates-device/rstsr-cuda/src/kernels/poison.rs
++++ b/crates-device/rstsr-cuda/src/kernels/poison.rs
+@@ -45,16 +45,27 @@ extern "C" __global__ void rstsr_linalg_poison(
+     char* p = (char*)&nv;
+     *(rstsr_u64*)p = nan_a;
+     if (sizeof(@T@) > 8) { *(rstsr_u64*)(p + 8) = nan_b; }
++    // the record names the first failed slice of the launch: one thread scans
++    // the infos in order (the blocks run concurrently, so the first to reach
++    // the slot need not be the first in the stack); a later launch keeps the
++    // record of an earlier one
++    if (blockIdx.x == 0 && threadIdx.x == 0) {
++        for (rstsr_usz g = 0; g < batch; g++) {
++            int v = info[g];
++            bool bad = (rule == 0) ? (v != 0) : (v < 0);
++            if (!bad) continue;
++            if (atomicExch(&slot[0], 1) == 0) {
++                slot[1] = routine;
++                slot[2] = (int)(slice_base + g);
++                slot[3] = v;
++            }
++            break;
++        }
++    }
+     for (rstsr_usz g = blockIdx.x; g < batch; g += gridDim.x) {
+         int v = info[g];
+         bool bad = (rule == 0) ? (v != 0) : (v < 0);
+         if (!bad) continue;
+-        // first failure wins: only the thread that flips 0 -> 1 records details
+-        if (threadIdx.x == 0 && atomicExch(&slot[0], 1) == 0) {
+-            slot[1] = routine;
+-            slot[2] = (int)(slice_base + g);
+-            slot[3] = v;
+-        }
+         for (rstsr_usz k = threadIdx.x; k < n_slice; k += blockDim.x) {
+             rstsr_usz i = k / cols;
+             rstsr_usz j = k - i * cols;
+@@ -71,8 +82,8 @@ const BLOCK: u32 = 256;
+ 
+ /// Launch the fused poison-and-mark over `batch` slices of `data` (per-slice
+ /// element offsets in `offsets`, one 2-D stride geometry shared by all
+-/// slices); a failure of slice `g` is recorded as stack slice `slice_base + g`.
+-/// Enqueues only; nothing waits.
++/// slices); the first failed slice `g` of the launch is recorded as stack
++/// slice `slice_base + g`. Enqueues only; nothing waits.
+ #[allow(clippy::too_many_arguments)]
+ pub(crate) fn poison_and_mark<T: CudaDType>(
+     device: &DeviceCuda,
+diff --git a/crates-device/rstsr-cuda/src/linalg/doc.md b/crates-device/rstsr-cuda/src/linalg/doc.md
+index 9fcd344..7a0f93b 100644
+--- a/crates-device/rstsr-cuda/src/linalg/doc.md
++++ b/crates-device/rstsr-cuda/src/linalg/doc.md
+@@ -5,8 +5,8 @@ The linalg drivers, laid out like `rstsr-blas-traits`:
+ | path | content |
+ |---|---|
+ | `blas3/trsm.rs` | the `trsm` builder (cuBLAS) |
+-| `lapack_solve/potrf.rs` | the `potrf` builder (cuSOLVER) |
+-| `ref_impl_blas.rs` | the per-matrix reference impls the entries loop over (`rstsr_linalg_traits::ref_impl_blas` minus its LAPACK half) |
++| `lapack_solve/potrf.rs` | the `potrf` builder (cuSOLVER) and its stack form `potrf_stack` |
++| `ref_impl_blas.rs` | the per-matrix reference impls of the `trsm` entries (`rstsr_linalg_traits::ref_impl_blas` minus its LAPACK half), and `tri_stack`, the one-launch zeroing of a stack's other triangle |
+ | `func_impl/{cholesky,cho_factor,cho_solve,solve_triangular}.rs` | the `rt::linalg` entries: the `LinalgAPI` impls for `DeviceCuda`, one file per function |
+ | `info.rs`, `poison.rs`, `kernels/poison.rs` | the info contract |
+ | `util.rs` | shared helpers: the NaN fill pattern |
+@@ -65,6 +65,19 @@ call. The builders are per matrix as on the CPU; the stack loop belongs to
+ the entry. The `alloc_trace` feature counts the buffers
+ (`rstsr_cuda::buffer::alloc_trace_delta`).
+ 
++The `potrf` entries (`cholesky`, `cho_factor`) do not call the builder per
++slice: `potrf_stack` makes the builder's per-call resources once — the
++handle, the workspace, one info slot per slice — and enqueues one `potrf`
++per slice, then runs the info policy once over the stack (one poison launch
++over every slice, or the flag's check). The other triangle is zeroed by one
++`tril`/`triu` over the whole stack (`tri_stack`). A per-slice builder call
++costs about 16 µs of host time (three scratch buffers, two launches with a
++source hash and a scratch upload each); the stack form costs the bare
++cuSOLVER enqueue (about 5 µs at n = 16, 10 µs at n = 64 on the machine the
++numbers were taken). The `trsm` entries keep the per-slice loop: their
++builder call costs about 3 µs of host time per slice and the loop is bound
++by the device.
++
+ ## Info and poison (`info.rs`, `poison.rs`)
+ 
+ `potrf` passes its rule and its name — `InfoRule::AnyNonzero`,
+@@ -89,9 +102,10 @@ The four entries `cholesky`, `cho_factor`, `cho_solve` and
+ crate. The substitution table is the builders'
+ plus `R: DataAPI<Data = Vec<T>>` → `R: DataAPI<Data = CudaBuffer<T>>`, and no
+ `LapackDriverAPI` bound (the `potrf` scalar bound is on the reference impl).
+-The stack loop is the shared one (`rstsr_linalg_traits::stack`), and each
+-slice's call runs inside `with_slice_index(i, ..)`: a thread-local the
+-poison kernel and the check read as the base slice index, so a failure in a
+-stack is reported by its position in the stack. It is a thread-local because
+-the shared stack helpers take a closure that knows nothing of the entry; the
+-guard resets it on drop, including on an early `?` return.
++The stack loop is the shared one (`rstsr_linalg_traits::stack`) for the
++`trsm` entries, whose per-slice call is the reference impl twin. The `potrf`
++entries replace the loop by the stack form above: a failure in a stack is
++reported by its position in the stack, the index of its slot in the info
++array. Under the `linalg_check_info` flag the check runs once after the
++whole stack is enqueued, so the slices after the first failed one are
++factored too (the CPU entry stops at the failure).
+diff --git a/crates-device/rstsr-cuda/src/linalg/func_impl/cho_factor.rs b/crates-device/rstsr-cuda/src/linalg/func_impl/cho_factor.rs
+index 0711743..9077133 100644
+--- a/crates-device/rstsr-cuda/src/linalg/func_impl/cho_factor.rs
++++ b/crates-device/rstsr-cuda/src/linalg/func_impl/cho_factor.rs
+@@ -1,8 +1,10 @@
+ //! n-dim `cho_factor` on the CUDA device, a line-for-line twin of
+ //! `rstsr_linalg_traits::blas_impl::cho_factor` (the CPU entry cannot be
+-//! shared: it is bound on `LapackDriverAPI`): the Cholesky factorization of
+-//! every square matrix slice of the stack (`?POTRF`), in SciPy's `cho_factor`
+-//! form.
++//! shared: it is bound on `LapackDriverAPI`), except for the per-slice loop:
++//! the stack goes through the builder's `potrf` with its per-call resources
++//! created once (`potrf_stack`), and the other triangle is zeroed by one
++//! launch: the Cholesky factorization of every square matrix slice of the
++//! stack (`?POTRF`), in SciPy's `cho_factor` form.
+ //!
+ //! Matrix slices: the two matrix axes are the last two shape axes under a
+ //! row-major device and the first two under a column-major one; the rest is
+@@ -32,16 +34,17 @@
+ //! `InvalidLayout` error.
+ 
+ use crate::device::DeviceCuda;
+-use crate::linalg::lapack_solve::potrf::CusolverPotrfScalar;
+-use crate::linalg::poison::with_slice_index;
++use crate::linalg::lapack_solve::potrf::{potrf_stack, CusolverPotrfScalar};
+ use crate::linalg::ref_impl_blas::*;
+ use crate::prelude_dev::*;
+ use duplicate::duplicate_item;
+-use rstsr_linalg_traits::stack::{stack_slice_at_mut, StackLayout};
++use rstsr_linalg_traits::stack::StackLayout;
+ use rstsr_linalg_traits::traits_def::{ChoFactorAPI, ChoFactorResult};
+ 
+ /// Device-facing entry of the n-dim `cho_factor`; see the module
+-/// documentation for the shapes and the input policy.
++/// documentation for the shapes and the input policy. Every slice is one
++/// `potrf` enqueue on the shared workspace and info slots; a failed slice is
++/// reported by its stack index.
+ #[allow(clippy::type_complexity)]
+ pub fn blas_impl_cho_factor_f<T>(
+     a: TensorReference<'_, T, DeviceCuda, IxD>,
+@@ -73,11 +76,11 @@ where
+     let mut converted = overwritable_convert_with_order(a, order)?;
+     let converted_stack = StackLayout::new(converted.view().layout(), 2, order)?;
+ 
+-    for i in 0..stack.len() {
+-        let slice = stack_slice_at_mut(converted.view_mut(), &converted_stack, i)?.into_dim::<Ix2>();
+-        // a failed slice is reported by its stack index
+-        let result = with_slice_index(i, || ref_impl_cho_factor_f(slice.into(), uplo, clean))?;
+-        result.clone_to_mut();
++    // one `potrf` per slice with the builder's per-call resources hoisted out
++    // of the loop, then the other triangle of every slice in one launch
++    potrf_stack(converted.view_mut(), &converted_stack, uplo)?;
++    if clean {
++        tri_stack(converted.view_mut(), uplo)?;
+     }
+     Ok((converted, uplo))
+ }
+diff --git a/crates-device/rstsr-cuda/src/linalg/func_impl/cholesky.rs b/crates-device/rstsr-cuda/src/linalg/func_impl/cholesky.rs
+index 1d04738..6d973d2 100644
+--- a/crates-device/rstsr-cuda/src/linalg/func_impl/cholesky.rs
++++ b/crates-device/rstsr-cuda/src/linalg/func_impl/cholesky.rs
+@@ -1,16 +1,18 @@
+ //! n-dim `cholesky` on the CUDA device, a line-for-line twin of
+ //! `rstsr_linalg_traits::blas_impl::cholesky` (the CPU entry cannot be shared:
+-//! it is bound on `LapackDriverAPI`). A slice that is not positive definite is
+-//! NaN-filled and recorded ([`crate::linalg::poisoned`]); under the
+-//! `linalg_check_info` flag the call raises the `POTRF` error as the CPU does.
++//! it is bound on `LapackDriverAPI`), except for the per-slice loop: the
++//! stack goes through the builder's `potrf` with its per-call resources
++//! created once (`potrf_stack`), and the other triangle is zeroed by one
++//! launch. A slice that is not positive definite is NaN-filled and recorded
++//! ([`crate::linalg::poisoned`]); under the `linalg_check_info` flag the call
++//! raises the `POTRF` error as the CPU does.
+ 
+ use crate::device::DeviceCuda;
+-use crate::linalg::lapack_solve::potrf::CusolverPotrfScalar;
+-use crate::linalg::poison::with_slice_index;
++use crate::linalg::lapack_solve::potrf::{potrf_stack, CusolverPotrfScalar};
+ use crate::linalg::ref_impl_blas::*;
+ use crate::prelude_dev::*;
+ use duplicate::duplicate_item;
+-use rstsr_linalg_traits::stack::{stack_slice_at_mut, StackLayout};
++use rstsr_linalg_traits::stack::StackLayout;
+ use rstsr_linalg_traits::traits_def::CholeskyAPI;
+ 
+ /* #region full-args */
+@@ -24,7 +26,9 @@ use rstsr_linalg_traits::traits_def::CholeskyAPI;
+ /// layout matches the device order is factored in place, even when strided
+ /// (the leading dimension covers the gap); a mutable input whose layout
+ /// disagrees with the device order is factored in a contiguous work buffer,
+-/// written back by `clone_to_mut` at the call site.
++/// written back by `clone_to_mut` at the call site. Every slice is one
++/// `potrf` enqueue on the shared workspace and info slots; a failed slice is
++/// reported by its stack index.
+ pub fn blas_impl_cholesky_f<T>(
+     a: TensorReference<'_, T, DeviceCuda, IxD>,
+     uplo: Option<FlagUpLo>,
+@@ -45,15 +49,18 @@ where
+         inner_shape[1]
+     )?;
+ 
++    let uplo = uplo.unwrap_or(match order {
++        RowMajor => Lower,
++        ColMajor => Upper,
++    });
++
+     let mut converted = overwritable_convert_with_order(a, order)?;
+     let converted_stack = StackLayout::new(converted.view().layout(), 2, order)?;
+ 
+-    for i in 0..stack.len() {
+-        let slice = stack_slice_at_mut(converted.view_mut(), &converted_stack, i)?.into_dim::<Ix2>();
+-        // a failed slice is reported by its stack index
+-        let result = with_slice_index(i, || ref_impl_cholesky_f(slice.into(), uplo))?;
+-        result.clone_to_mut();
+-    }
++    // one `potrf` per slice with the builder's per-call resources hoisted out
++    // of the loop, then the other triangle of every slice in one launch
++    potrf_stack(converted.view_mut(), &converted_stack, uplo)?;
++    tri_stack(converted.view_mut(), uplo)?;
+     Ok(converted)
+ }
+ 
+diff --git a/crates-device/rstsr-cuda/src/linalg/info.rs b/crates-device/rstsr-cuda/src/linalg/info.rs
+index 39233e7..26ac8ff 100644
+--- a/crates-device/rstsr-cuda/src/linalg/info.rs
++++ b/crates-device/rstsr-cuda/src/linalg/info.rs
+@@ -48,7 +48,7 @@ impl InfoSlots {
+ 
+     /// The fused launch: NaN-fill every failed slice (base pointer `data`,
+     /// per-slice `offsets`) and record the first failure into the stream's
+-    /// poison slot, by its stack index. Fully async.
++    /// poison slot, by its index in `offsets`. Fully async.
+     #[allow(clippy::too_many_arguments)]
+     pub(crate) fn poison_and_mark<T: CudaDType>(
+         &self,
+@@ -76,26 +76,24 @@ impl InfoSlots {
+             rule,
+             crate::linalg::poison::routine_id(routine),
+             slot.buf(),
+-            crate::linalg::poison::slice_index(),
++            0,
+         )
+     }
+ }
+ 
+ /// The opt-in check: read the info array back once (one D2H + one stream
+ /// wait) and raise what the CPU raises, naming the slice by its index in the
+-/// stack the entry is solving (a lone matrix is slice 0). Only flag users pay
+-/// the sync.
++/// slots (a lone matrix is slice 0). Only flag users pay the sync.
+ pub fn check_info_f(device: &DeviceCuda, info: &InfoSlots, rule: InfoRule, what: &str) -> Result<()> {
+     let idx: Vec<usize> = (0..info.batch()).collect();
+     let vals = gather_to_host(device, info.buf(), &idx)?;
+-    let base = crate::linalg::poison::slice_index();
+     for (i, v) in vals.iter().enumerate() {
+         let bad = match rule {
+             InfoRule::AnyNonzero => *v != 0,
+             InfoRule::NegativeOnly => *v < 0,
+         };
+         if bad {
+-            rstsr_raise!(InvalidValue, "cuda linalg: {what} failed at slice {} (info = {v})", base + i)?;
++            rstsr_raise!(InvalidValue, "cuda linalg: {what} failed at slice {i} (info = {v})")?;
+         }
+     }
+     Ok(())
+diff --git a/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs b/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs
+index 6441013..e7c1a39 100644
+--- a/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs
++++ b/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs
+@@ -7,6 +7,9 @@
+ //! info contract — a failed matrix is NaN-filled and recorded in the stream's
+ //! poison slot without a host read or, under the `linalg_check_info` flag, read
+ //! back and raised as on the CPU.
++//!
++//! The stack form (`potrf_stack`) is the builder's call over every slice of
++//! a stack with the per-call resources created once.
+ 
+ use crate::cusolver_wrap::{flags, CusolverHandle, MathMode, WorkspaceKey};
+ use crate::device::DeviceCuda;
+@@ -22,6 +25,7 @@ use cudarc::cusolver::sys::{
+ use derive_builder::Builder;
+ use duplicate::duplicate_item;
+ use num::Complex;
++use rstsr_linalg_traits::stack::{stack_slice_at_mut, StackLayout};
+ use std::sync::Arc;
+ 
+ /// The scalars `cusolverDn<t>potrf` covers: one routine per dtype.
+@@ -252,6 +256,97 @@ where
+     }
+ }
+ 
++/// `potrf` over every matrix slice of the stack `a`: the per-call resources of
++/// the builder — the handle, the workspace and the info slots — created once,
++/// one `potrf` enqueue per slice, then the builder's info policy once over the
++/// stack (a failed slice is NaN-filled and the first is recorded, or under the
++/// `linalg_check_info` flag the first failure is raised, by its stack index).
++/// `uplo` names the triangle of each slice as the builder's does; every slice
++/// shares the geometry of the first.
++pub(crate) fn potrf_stack<T>(
++    a: TensorViewMut<'_, T, DeviceCuda, IxD>,
++    stack: &StackLayout,
++    uplo: FlagUpLo,
++) -> Result<()>
++where
++    T: CusolverPotrfScalar,
++{
++    let device = a.device().clone();
++    let n = stack.inner_shape()[0];
++
++    // empty A: nothing to factor
++    if n == 0 || stack.is_empty() {
++        return Ok(());
++    }
++
++    // every slice has the geometry of the first
++    let mut first = stack_slice_at_mut(a, stack, 0)?.into_dim::<Ix2>();
++    let layout_order = get_output_order(&[], &[(first.c_prefer(), first.f_prefer())], device.default_order());
++    let uplo_call = match layout_order {
++        ColMajor => uplo,
++        RowMajor => uplo.flip(),
++    };
++    let lda = first.testify_ld(layout_order, "A")?;
++    let (stride0, stride1) = {
++        let stride = first.stride();
++        (stride[0] as usize, stride[1] as usize)
++    };
++    let data = first.raw_mut().device_ptr_mut();
++
++    // perform the call: the workspace size is cached per (routine, dtype, n,
++    // triangle, math mode), the workspace and the info slots are allocated once
++    let handle: Arc<CusolverHandle> = device
++        .stream()
++        .cusolver()
++        .cloned()
++        .ok_or_else(|| rstsr_error!(UnImplemented, "cusolver: cuSOLVER is not available on this device"))?;
++    let key = WorkspaceKey {
++        routine: "potrf",
++        dtype_size: core::mem::size_of::<T>(),
++        n: n as i64,
++        lower: uplo_call == Lower,
++        math_mode: MathMode::Default.discriminant(),
++    };
++    let lwork = match handle.workspace().size(&key) {
++        Some(bytes) => bytes / core::mem::size_of::<T>(),
++        None => {
++            let mut lwork = 0;
++            // SAFETY: `data` is a live device pointer (alignment only)
++            unsafe { T::potrf_buffer_size(&handle, uplo_call, n, data, lda, &mut lwork)? };
++            handle.workspace().insert(key, lwork * core::mem::size_of::<T>());
++            lwork
++        },
++    };
++    let mut workspace = crate::buffer::CudaBuffer::<T>::new_f(device.stream(), lwork.max(1))?;
++    let info = InfoSlots::new_f(device.stream(), stack.len())?;
++    let (workspace_ptr, info_ptr) = (workspace.device_ptr_mut() as *mut T::Atom, info.buf().device_ptr() as *mut i32);
++    for (i, offset) in stack.offsets()?.enumerate() {
++        // SAFETY: slice `i` is a live n x n window at `offset` with leading
++        // dimension `lda` (checked above); the workspace is sized by the query
++        unsafe { T::potrf(&handle, uplo_call, n, data.add(offset), lda, workspace_ptr, lwork, info_ptr.add(i))? };
++    }
++
++    // the info policy: NaN-fill and record (no host read), or read back and raise
++    if device.flags().linalg_check_info {
++        check_info_f(&device, &info, InfoRule::AnyNonzero, "Lapack POTRF")?;
++    } else if let Some(slot) = device.stream().linalg_poison() {
++        let offsets: Vec<u64> = stack.offsets()?.map(|offset| offset as u64).collect();
++        info.poison_and_mark(
++            &device,
++            data,
++            &offsets,
++            n,
++            n,
++            stride0,
++            stride1,
++            InfoRule::AnyNonzero,
++            "Lapack POTRF",
++            slot,
++        )?;
++    }
++    Ok(())
++}
++
+ pub type POTRF<'a, T> = POTRF_Builder<'a, T>;
+ pub type SPOTRF<'a> = POTRF<'a, f32>;
+ pub type DPOTRF<'a> = POTRF<'a, f64>;
+diff --git a/crates-device/rstsr-cuda/src/linalg/poison.rs b/crates-device/rstsr-cuda/src/linalg/poison.rs
+index 7d6f886..03dfe4c 100644
+--- a/crates-device/rstsr-cuda/src/linalg/poison.rs
++++ b/crates-device/rstsr-cuda/src/linalg/poison.rs
+@@ -7,7 +7,6 @@ use crate::buffer::CudaBuffer;
+ use crate::device::DeviceCuda;
+ use crate::kernels_ops::gather_to_host;
+ use crate::prelude_dev::*;
+-use std::cell::Cell;
+ use std::sync::{Arc, Mutex, OnceLock};
+ 
+ /// The names of the info-bearing routines: the poison slot stores a small
+@@ -37,31 +36,6 @@ fn routine_names() -> &'static Mutex<Vec<&'static str>> {
+     NAMES.get_or_init(|| Mutex::new(Vec::new()))
+ }
+ 
+-thread_local! {
+-    /// The stack index of the slice an entry is on (see [`with_slice_index`]).
+-    static SLICE_INDEX: Cell<usize> = const { Cell::new(0) };
+-}
+-
+-/// Run `f` as the call on stack slice `i`: a matrix failing inside is reported
+-/// by [`poisoned_f`] with that index (the builders add it to the slice index
+-/// they pass the poison kernel, `0` for a single-matrix call). The previous
+-/// index is restored on return, including on an early `?`.
+-pub(crate) fn with_slice_index<R>(i: usize, f: impl FnOnce() -> R) -> R {
+-    struct Restore(usize);
+-    impl Drop for Restore {
+-        fn drop(&mut self) {
+-            SLICE_INDEX.with(|index| index.set(self.0));
+-        }
+-    }
+-    let _restore = Restore(SLICE_INDEX.with(|index| index.replace(i)));
+-    f()
+-}
+-
+-/// The stack index of the slice the current entry call is on.
+-pub(crate) fn slice_index() -> usize {
+-    SLICE_INDEX.with(Cell::get)
+-}
+-
+ /// The 4 × `i32` per-stream record: `{poisoned, routine, slice, info}`,
+ /// zero at creation, flipped by the poison kernel's `atomicExch`.
+ #[derive(Debug)]
+diff --git a/crates-device/rstsr-cuda/src/linalg/ref_impl_blas.rs b/crates-device/rstsr-cuda/src/linalg/ref_impl_blas.rs
+index f9686fb..1ef9a2b 100644
+--- a/crates-device/rstsr-cuda/src/linalg/ref_impl_blas.rs
++++ b/crates-device/rstsr-cuda/src/linalg/ref_impl_blas.rs
+@@ -5,62 +5,53 @@
+ //! The substitutions: the CPU thread-pool pin (`with_blas_num_threads`) has no
+ //! counterpart, and the in-place conjugation of `trsm_in_place` is the
+ //! device's `conj` kernel instead of a host function over the raw buffer.
++//!
++//! The `potrf` entries have no per-slice twin: their loop is the builder's
++//! call over the stack (`potrf_stack`) and one zeroing of the other
++//! triangle (`tri_stack`).
+ 
+ use crate::device::DeviceCuda;
+ use crate::linalg::blas3::trsm::{CublasTrsmScalar, TRSM};
+-use crate::linalg::lapack_solve::potrf::{CusolverPotrfScalar, POTRF};
++use crate::linalg::lapack_solve::potrf::CusolverPotrfScalar;
+ use crate::prelude_dev::*;
+ 
+ /* #region cholesky */
+ 
+-/// Factor one matrix slice and zero the other triangle (the twin of the CPU
+-/// `ref_impl_cholesky_f`); a failed matrix is NaN-filled, see
+-/// [`crate::linalg::poisoned`].
+-pub fn ref_impl_cholesky_f<T>(
+-    a: TensorReference<T, DeviceCuda, Ix2>,
+-    uplo: Option<FlagUpLo>,
+-) -> Result<TensorMutable<T, DeviceCuda, Ix2>>
++/// Zero the other triangle of every matrix slice of the stack `a` in one
++/// launch: the per-slice `tril`/`triu` of the CPU `ref_impl_cholesky_f` and
++/// `ref_impl_cho_factor_f` — `tril` keeps the `Lower` triangle, `triu` the
++/// `Upper` one.
++///
++/// `tril`/`triu` take the last two axes, the matrix axes under a row-major
++/// device; under a column-major device the matrix axes come first and are
++/// moved to the end (the same block, `tril`'s axis rule).
++pub(crate) fn tri_stack<T>(a: TensorViewMut<'_, T, DeviceCuda, IxD>, uplo: FlagUpLo) -> Result<()>
+ where
+     T: CusolverPotrfScalar,
+ {
+-    let device = a.device().clone();
+-    let uplo = uplo.unwrap_or_else(|| match device.default_order() {
+-        RowMajor => Lower,
+-        ColMajor => Upper,
+-    });
+-    let task = || POTRF::default().a(a).uplo(uplo).build()?.run();
+-    let mut result = task()?;
++    let ndim = a.ndim();
++    if !(ndim > 2 && a.device().default_order() == ColMajor) {
++        match uplo {
++            Upper => triu(a),
++            Lower => tril(a),
++        };
++        return Ok(());
++    }
++    let axes: Vec<isize> = (2..ndim as isize).chain(0..2).collect();
++    let (storage, layout) = a.into_raw_parts();
++    let layout = layout.permute_dims(&axes)?;
++    // SAFETY: the permuted layout covers the same block of the same storage
++    let a = unsafe { TensorMut::new_unchecked(storage, layout) };
+     match uplo {
+-        Upper => triu(result.view_mut()),
+-        Lower => tril(result.view_mut()),
++        Upper => triu(a),
++        Lower => tril(a),
+     };
+-    Ok(result.clone_to_mut())
++    Ok(())
+ }
+ 
+ /* #endregion */
+ 
+-/* #region cho_factor */
+-
+-/// Factor one slice from the Cholesky decomposition in place (the twin of the
+-/// CPU `ref_impl_cho_factor_f`); with `clean`, the other triangle is zeroed.
+-pub fn ref_impl_cho_factor_f<T>(
+-    a: TensorReference<T, DeviceCuda, Ix2>,
+-    uplo: FlagUpLo,
+-    clean: bool,
+-) -> Result<TensorMutable<T, DeviceCuda, Ix2>>
+-where
+-    T: CusolverPotrfScalar,
+-{
+-    let task = || POTRF::default().a(a).uplo(uplo).build()?.run();
+-    let mut result = task()?;
+-    if clean {
+-        match uplo {
+-            Upper => triu(result.view_mut()),
+-            Lower => tril(result.view_mut()),
+-        };
+-    }
+-    Ok(result.clone_to_mut())
+-}
++/* #region cho_solve */
+ 
+ /// Solve from the Cholesky factors of one slice (the twin of the CPU
+ /// `ref_impl_cho_solve_f`): two triangular solves on `b`, overwritten in place
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_entries.rs b/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_entries.rs
+index fc0bc35..6f80047 100644
+--- a/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_entries.rs
++++ b/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_entries.rs
+@@ -284,3 +284,164 @@ fn entries_own_what_the_cpu_result_owns() {
+         drop(x);
+     }
+ }
++
++/// The stack form writes through every layout the per-slice loop served, under
++/// both device orders: in place with a leading dimension and a stack offset
++/// (each slice inside a larger page), and an off-order mutable stack (a work
++/// buffer, written back). A failed slice of a strided stack is NaN-filled in
++/// the factored triangle only, and the first failed slice is recorded.
++#[test]
++fn stack_forms_write_through_every_layout() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let (n, batch) = (4usize, 4usize);
++    let slots: Vec<Vec<f64>> = (0..batch).map(|k| matrix(true, k, n)).collect();
++    for order in [RowMajor, ColMajor] {
++        let mut dev = DeviceCuda::default().new_stream();
++        dev.set_default_order(order);
++        let uplo = match order {
++            RowMajor => Lower,
++            ColMajor => Upper,
++        };
++        // the reference factor of slot `k`: the 2-D call
++        let reference = |k: usize| -> Vec<f64> {
++            let a = rt::asarray((slots[k].clone(), [n, n].c(), &dev)).into_dim::<Ix2>();
++            host_nd(&rt::linalg::cholesky((a.view(), uplo)))
++        };
++
++        // in place: slice (i, j) of slot `k` sits inside an (batch + 2) x p x p
++        // row-major tensor of NaN pages, p = n + 2, so the leading dimension is
++        // p and the stack has an offset; under ColMajor the stack is the
++        // reversed tensor, whose pages hold the transposed matrices
++        let p = n + 2;
++        let at = |k: usize, i: usize, j: usize| -> usize {
++            match order {
++                RowMajor => (k + 1) * p * p + (i + 1) * p + (j + 1),
++                ColMajor => (k + 1) * p * p + (j + 1) * p + (i + 1),
++            }
++        };
++        let mut page = vec![f64::NAN; (batch + 2) * p * p];
++        let mut inside = vec![false; page.len()];
++        for k in 0..batch {
++            for i in 0..n {
++                for j in 0..n {
++                    page[at(k, i, j)] = slots[k][i * n + j];
++                    inside[at(k, i, j)] = true;
++                }
++            }
++        }
++        let mut a = rt::asarray((page, [batch + 2, p, p].c(), &dev));
++        match order {
++            RowMajor => {
++                rt::linalg::cholesky(a.i_mut((1..1 + batch, 1..1 + n, 1..1 + n)));
++            },
++            ColMajor => {
++                rt::linalg::cholesky(a.view_mut().into_reverse_axes().i_mut((1..1 + n, 1..1 + n, 1..1 + batch)));
++            },
++        }
++        let got = host_nd(&a);
++        for k in 0..batch {
++            let want = reference(k);
++            for i in 0..n {
++                for j in 0..n {
++                    let (g, w) = (got[at(k, i, j)], want[i * n + j]);
++                    assert!((g - w).abs() < 1e-12, "({i}, {j}) of slot {k}: {g} vs {w}, {order:?}");
++                }
++            }
++        }
++        for idx in 0..got.len() {
++            assert!(inside[idx] || got[idx].is_nan(), "the page around the stack changed at {idx}, {order:?}");
++        }
++
++        // an off-order mutable stack: factored in a work buffer and written
++        // back through the same layout; `cho_factor` keeps the input's other
++        // triangle (a column-major [batch, n, n] resp. a row-major [n, n, batch])
++        let pos = |k: usize, i: usize, j: usize| -> usize {
++            match order {
++                RowMajor => k + i * batch + j * n * batch,
++                ColMajor => i * n * batch + j * batch + k,
++            }
++        };
++        let mut flat = vec![0.0; batch * n * n];
++        for k in 0..batch {
++            for i in 0..n {
++                for j in 0..n {
++                    flat[pos(k, i, j)] = slots[k][i * n + j];
++                }
++            }
++        }
++        let mut a = match order {
++            RowMajor => rt::asarray((flat, [batch, n, n].f(), &dev)),
++            ColMajor => rt::asarray((flat, [n, n, batch].c(), &dev)),
++        };
++        let rt::linalg::ChoFactorResult { c, uplo: got_uplo } = rt::linalg::cho_factor(a.view_mut());
++        assert_eq!(got_uplo, uplo, "{order:?}");
++        drop(c);
++        // `host_nd` reads a shape in the row-major order, whatever the strides
++        let out = |k: usize, i: usize, j: usize| -> usize {
++            match order {
++                RowMajor => k * n * n + i * n + j,
++                ColMajor => i * n * batch + j * batch + k,
++            }
++        };
++        let got = host_nd(&a);
++        for k in 0..batch {
++            let want = reference(k);
++            for i in 0..n {
++                for j in 0..n {
++                    let kept = if uplo == Lower { i >= j } else { i <= j };
++                    let w = if kept { want[i * n + j] } else { slots[k][i * n + j] };
++                    let g = got[out(k, i, j)];
++                    assert!((g - w).abs() < 1e-12, "off-order ({i}, {j}) of slot {k}: {g} vs {w}, {order:?}");
++                }
++            }
++        }
++
++        // a failed slice of the strided stack: NaN in the factored triangle,
++        // zero in the other one, the pages untouched, the first one recorded
++        let mut page = vec![f64::NAN; (batch + 2) * p * p];
++        for k in 0..batch {
++            let m = matrix(k != 1 && k != 3, k, n);
++            for i in 0..n {
++                for j in 0..n {
++                    page[at(k, i, j)] = m[i * n + j];
++                }
++            }
++        }
++        let mut a = rt::asarray((page, [batch + 2, p, p].c(), &dev));
++        match order {
++            RowMajor => {
++                rt::linalg::cholesky(a.i_mut((1..1 + batch, 1..1 + n, 1..1 + n)));
++            },
++            ColMajor => {
++                rt::linalg::cholesky(a.view_mut().into_reverse_axes().i_mut((1..1 + n, 1..1 + n, 1..1 + batch)));
++            },
++        }
++        let poison = rt::cuda::poisoned_f(&dev).unwrap().expect("recorded, {order:?}");
++        assert_eq!((poison.routine, poison.slice, poison.info), ("Lapack POTRF", 1, 2), "{order:?}");
++        let got = host_nd(&a);
++        for k in 0..batch {
++            for i in 0..n {
++                for j in 0..n {
++                    let kept = if uplo == Lower { i >= j } else { i <= j };
++                    let g = got[at(k, i, j)];
++                    if k == 1 || k == 3 {
++                        if kept {
++                            assert!(g.is_nan(), "({i}, {j}) of failed slot {k}: {g}, {order:?}");
++                        } else {
++                            assert_eq!(g, 0.0, "({i}, {j}) of failed slot {k}: {g}, {order:?}");
++                        }
++                    } else {
++                        let w = reference(k)[i * n + j];
++                        assert!((g - w).abs() < 1e-12, "({i}, {j}) of slot {k}: {g} vs {w}, {order:?}");
++                    }
++                }
++            }
++        }
++        for idx in 0..got.len() {
++            assert!(inside[idx] || got[idx].is_nan(), "the page around the stack changed at {idx}, {order:?}");
++        }
++    }
++}

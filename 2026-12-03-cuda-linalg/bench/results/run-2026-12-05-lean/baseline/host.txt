@@ -1,0 +1,6 @@
+2026-12-05T14:37:05+08:00
+name, driver_version, clocks.max.sm [MHz], power.limit [W], temperature.gpu
+NVIDIA GeForce RTX 5070 Laptop GPU, 595.99.02, 3090 MHz, [N/A], 43
+5959ea7 rstsr-cuda: add the linalg test suite and the alloc_trace witness
+rstsr status: 0 changed files
+governor: performance

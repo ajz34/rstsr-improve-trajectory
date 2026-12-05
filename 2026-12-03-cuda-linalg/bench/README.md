@@ -22,7 +22,9 @@ the reading is in [`../README.md`](../README.md#numbers) and
     and from a view.
   - `cho_factor` on a stack of 1000 matrices of 16 × 16 and of 64 × 64 — the
     entry's per-slice loop; and its enqueue time on a stack of 16 (the host
-    cost per matrix, measured where the launch queue never fills).
+    cost per matrix, measured where the launch queue never fills). The same
+    four cases for `cholesky` (in place) and for `solve_triangular` (a
+    factor stack against 8 right-hand-side columns; added for PROBES P13).
 - Python (`py/ref_gpu.py`): the same cases on PyTorch and on CuPy (default
   error mode and `linalg='ignore'`); PyTorch and CuPy allocate, so their
   numbers compare with the `from a view` column. The stacks go through their
@@ -58,7 +60,9 @@ the reading is in [`../README.md`](../README.md#numbers) and
 | `py/p11_triangle.py` | the triangle probe of PROBES P11 |
 | `tools/run_all.sh` | the whole chain, one GPU user at a time |
 | `tools/summarize.py` | the markdown tables of a run (`results/<run>/summary.md`) |
+| `tools/stacks.py`, `tools/lean_summary.py` | the stack cases before/after, and the whole summary of a two-binary run |
 | `results/run-2026-12-05/` | logs, clocks, markers, the criterion statistics, the reference JSON, the summary |
+| `results/run-2026-12-05-lean/` | the lean-host-path comparison (PROBES P13): `baseline/` (rstsr `5959ea7`) and `lean/` (the working tree with `patches/0010`), each the stack cases and the whole CUDA case set; `probes/`, `summary.md` |
 
 `target/` (and criterion's raw tree in it) is not committed.
 
@@ -74,3 +78,14 @@ Single cases: `RSTSR_DEV=1 LD_LIBRARY_PATH=…/OpenBLAS/lib cargo bench --bench
 linalg -- "f64/cholesky/in_place/n4096"` (one substring filter; `BENCH_DEVICE`
 = `cuda` | `cpu` | `all` restricts the devices). `RSTSR_DEV` makes the
 OpenBLAS device link the system library; `LD_LIBRARY_PATH` must name it.
+The substring `stack` selects the twelve stack cases.
+
+Two binaries of one bench (before and after a change in rstsr): build and
+copy the executable out (`cargo bench --no-run --bench linalg` prints its
+path under `target/release/build/<pkg>/<hash>/out/`), change rstsr, build
+again, then run each with `--bench` (without it criterion runs every case
+once and saves nothing) and `BENCH_DEVICE=cuda`, e.g. `--bench stack` for
+the stack cases and `--bench` for all; after each run copy
+`target/criterion` away. `tools/lean_summary.py results/<run>` reads
+`<run>/{baseline,lean}/{criterion,full-criterion}` and
+`<run>/probes/*.txt`.

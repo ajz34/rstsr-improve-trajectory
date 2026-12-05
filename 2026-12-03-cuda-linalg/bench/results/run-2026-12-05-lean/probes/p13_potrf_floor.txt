@@ -1,0 +1,6 @@
+| dtype | n | host enqueue, µs/call (median) | host min | device, µs/call (events) | loop of 1000, µs/matrix | check |
+|---|---|---|---|---|---|---|
+| f32 | 16 | 5.0 | 4.8 | 6.3 | 6.0 | blocker 13.0 ms vs enqueue of 200 1.0 ms |
+| f32 | 64 | 9.9 | 9.3 | 24.9 | 23.7 | blocker 10.9 ms vs enqueue of 200 2.0 ms |
+| f64 | 16 | 4.9 | 4.7 | 12.6 | 12.2 | blocker 14.3 ms vs enqueue of 200 1.0 ms |
+| f64 | 64 | 9.8 | 9.2 | 66.8 | 65.9 | blocker 18.1 ms vs enqueue of 200 2.0 ms |
