@@ -1,6 +1,6 @@
 ---
 name: cuda-linalg-review2
-description: Review round 2 of the CUDA linalg wave (2026-12-05 evening) — the NaN-fill defect for f32/c32 is COMMITTED (22153ad); the six recommended simplification rows are done and UNCOMMITTED as patches/0014 (O4 cache+MathMode gone, O5 one-slot info policy, O9 cudarc DnHandle, O8 pub(crate) cusolver_wrap, twin leftovers, test helpers; all suites green); O6, O7, O10, O11, O12 and the PR 1 prelude question await the owner
+description: Review round 2 of the CUDA linalg wave (2026-12-05 evening) — the NaN-fill defect for f32/c32 is COMMITTED (22153ad) and the six recommended simplification rows are COMMITTED too (03a016f sources, f750ad7 tests; head f750ad7, tree clean, nothing pushed): O4 cache+MathMode gone, O5 one-slot info policy, O9 cudarc DnHandle, O8 pub(crate) cusolver_wrap, twin leftovers, test helpers; O6, O7, O10, O11, O12 and the PR 1 prelude question await the owner
 metadata:
   type: project
 ---
@@ -18,14 +18,21 @@ requirement ... all tests should still pass ... we can review the decisions."
   byte) + test `failed_f32_and_c32_slices_are_nan_in_both_components`
   (red without the fix). **Committed as `22153ad`** on the owner's word
   ("You can proceed the fix and commit this.").
-- **Six rows done, UNCOMMITTED** (`patches/0014-simplification-six-rows.diff`,
-  27 files +374/−759; owner: "You can make the 6 rows, not auto commit
-  this. Wait on additional decision."): O4, O5, O8, O9, twin leftovers,
+- **Six rows COMMITTED** (owner, 20:45: "Okay. You can git commit
+  this." → D53): `03a016f` (refactor: sources + the old integration test's
+  removal, 24 files +218/−524) and `f750ad7` (test: shared helpers, 5 files
+  +159/−236); record `patches/0014-simplification-six-rows.diff` (28 files
+  +377/−760). Head `f750ad7`, tree clean, nothing pushed. The rows: O4, O5, O8, O9, twin leftovers,
   test helpers (`require_cuda!`, `host_nd`, `witness!` once in
   `entry_develop/main.rs`). Verified: lib 172, linalg 35, entry_develop 213
   (216 alloc_trace), entry_row_cuda 249, doctests 14, clippy both feature
   sets. Only unobservable differences: cudarc `DnHandle` edge paths (leak
   on SetStream failure, unwrapping Drop); the NaN fill now uses many blocks.
+- **Export trap (cost a false alarm):** `entry_linalg_cuda` reads the
+  git-ignored `.npy` files in `rstsr-test-manifest/resources/`; a `git
+  archive` export without them fails 31/35 with `NotFound` at
+  `rstsr-test-manifest/src/lib.rs:78`. Copy the `.npy` files (and the
+  untracked `Cargo.lock`) before trusting an export's red.
 - **Lesson**: never build a typed kernel constant by punning through a wider
   integer lvalue; test every failure path per dtype, not only f64.
 - **Still awaiting the owner** (PLAN §11.2): O6 drop `InfoRule`, O7 drop

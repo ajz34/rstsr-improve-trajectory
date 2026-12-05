@@ -832,9 +832,12 @@ allocation); removing the info-slot memset; a shared `default_uplo(order)`
 `to_contig_f` (its borrowed branch and its `Raw: Clone` bound defeat it).
 
 **Done (2026-12-05 night, on the owner's word — D52).** The fix is committed
-as `22153ad`. The six rows are made and left **uncommitted** as
-[`patches/0014`](patches/0014-simplification-six-rows.diff) (27 files,
-+374/−759):
+as `22153ad`. The six rows are
+[`patches/0014`](patches/0014-simplification-six-rows.diff) (28 files,
++377/−760), committed on the owner's next word (D53, "Okay. You can git
+commit this.") as `03a016f` — sources, with the removal of the old
+integration test that must travel with the crate-private change — and
+`f750ad7` — the test helpers:
 
 - **O4**: the workspace-size cache and the cuSOLVER `MathMode` are gone;
   `potrf` queries the size on every call (the 17-line lookup became 3).

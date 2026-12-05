@@ -445,3 +445,26 @@ Agent's calls inside D46/D47, flagged for the owner's review (not settled):
   Open for the owner: O6 (`InfoRule`), O7 (`poisoned()`), O10 (symlinked
   conformance body), O11 (the `trsm` pin), O12 (CI), and the PR 1 prelude
   question. Outcome in PLAN §11.2.
+
+## The commit word (2026-12-05, 20:45, verbatim) → D53
+
+> "Okay. You can git commit this."
+
+- **D53 — the six rows are committed.** Two commits, each green on its
+  own: `03a016f` "rstsr-cuda (refactor): simplify the cuSOLVER layer and
+  the info contract" (24 files, +218/−524; it also removes the old
+  `test_cusolver_wrap.rs`, which cannot compile against a crate-private
+  module) and `f750ad7` "rstsr-cuda (test): share the linalg test helpers"
+  (5 files, +159/−236). Branch `261203/cuda-linalg-w1` head `f750ad7`,
+  tree clean, nothing pushed, no PR. The open items are unchanged: O6,
+  O7, O10, O11, O12 and the PR 1 prelude question.
+
+  *Both commits verified separately.* `03a016f` from a `git archive` export
+  (the old test files against the new sources): check under three feature
+  sets, linalg conformance 35, `entry_develop test_linalg` 11 (13 under
+  `alloc_trace`), lib 172, `entry_row_cuda` 249, clippy all-features clean.
+  `f750ad7` is the tree the full gate ran on. **Export trap:** the
+  conformance suite reads the git-ignored `.npy` files of
+  `rstsr-test-manifest/resources/`; without them copied in, 31 of 35 tests
+  fail with `NotFound` at `rstsr-test-manifest/src/lib.rs:78` — a false red,
+  not a regression.
