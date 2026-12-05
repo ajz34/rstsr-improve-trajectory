@@ -468,3 +468,16 @@ Agent's calls inside D46/D47, flagged for the owner's review (not settled):
   `rstsr-test-manifest/resources/`; without them copied in, 31 of 35 tests
   fail with `NotFound` at `rstsr-test-manifest/src/lib.rs:78` — a false red,
   not a regression.
+
+## Two more rows (2026-12-05 night, verbatim) → D54
+
+> "You are going to try drop InfoRule, drop trsm pedantic pin. Not auto
+> commit."
+
+- **D54 — O6 and O11 are done in the working tree, uncommitted
+  (`patches/0015`, 7 files, +28/−57).** *O6:* `InfoRule` is gone; a nonzero
+  `info` is a failure in the kernel and in `report()` (the rule comes back
+  with `getrf`, if ever). *O11:* `trsm` asks for no math mode; PROBES P15
+  shows the pin was inert (bit-identical under default, pedantic and TF32).
+  Full gate green on the result. Still open: O7 (`poisoned()`), O10
+  (symlinked conformance body), O12 (CI) and the PR 1 prelude question.

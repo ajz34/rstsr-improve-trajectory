@@ -1,6 +1,6 @@
 ---
 name: cuda-linalg-review2
-description: Review round 2 of the CUDA linalg wave (2026-12-05 evening) — the NaN-fill defect for f32/c32 is COMMITTED (22153ad) and the six recommended simplification rows are COMMITTED too (03a016f sources, f750ad7 tests; head f750ad7, tree clean, nothing pushed): O4 cache+MathMode gone, O5 one-slot info policy, O9 cudarc DnHandle, O8 pub(crate) cusolver_wrap, twin leftovers, test helpers; O6, O7, O10, O11, O12 and the PR 1 prelude question await the owner
+description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — the NaN-fill defect for f32/c32 is COMMITTED (22153ad); the six recommended simplification rows are COMMITTED (03a016f sources, f750ad7 tests; head f750ad7, nothing pushed); two more rows done and UNCOMMITTED as patches/0015 (D54: InfoRule dropped; trsm pedantic pin dropped — PROBES P15 shows the pin was inert, bit-identical under default/pedantic/TF32); O7 (poisoned), O10 (symlinked conformance body), O12 (CI) and the PR 1 prelude question await the owner
 metadata:
   type: project
 ---
@@ -28,6 +28,16 @@ requirement ... all tests should still pass ... we can review the decisions."
   (216 alloc_trace), entry_row_cuda 249, doctests 14, clippy both feature
   sets. Only unobservable differences: cudarc `DnHandle` edge paths (leak
   on SetStream failure, unwrapping Drop); the NaN fill now uses many blocks.
+- **D54 (owner: "You are going to try drop InfoRule, drop trsm pedantic
+  pin. Not auto commit.") → both done, UNCOMMITTED as
+  `patches/0015-o6-o11-info-rule-trsm-pin.diff` (7 files +28/−57), full gate
+  green.** InfoRule gone (nonzero info = failure; the rule returns with
+  getrf if ever). trsm asks for no math mode. Probe P15 (temporary test,
+  deleted): solves bit-identical under no mode / Pedantic / TF32 for f64,
+  f32, c32, c64 on CUDA 13.2, RTX 5070 Laptop — the pin protected nothing.
+  Slip to remember: the first cut left dead CUDA source in the poison
+  kernel; `cargo check`, clippy and `--lib` (172) were all green, only the
+  GPU suites caught the NVRTC error.
 - **Export trap (cost a false alarm):** `entry_linalg_cuda` reads the
   git-ignored `.npy` files in `rstsr-test-manifest/resources/`; a `git
   archive` export without them fails 31/35 with `NotFound` at

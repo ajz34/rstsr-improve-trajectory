@@ -874,6 +874,24 @@ failed matrix now runs on many blocks. Left alone besides the open items:
 the eight older local `require_cuda!` copies of pre-existing test files, and
 the two rows marked "not instructed" above.
 
+**Two more rows on the owner's word (D54, "You are going to try drop
+InfoRule, drop trsm pedantic pin. Not auto commit.") — done, uncommitted as
+[`patches/0015`](patches/0015-o6-o11-info-rule-trsm-pin.diff) (7 files,
++28/−57):**
+
+- **O6**: `InfoRule` (and its `NegativeOnly` arm) is gone. The kernel
+  fails on a nonzero `info`, and so does `report()`; `InfoSlot::new_f`
+  takes the routine name only. The rule returns with `getrf` if that is
+  ever translated.
+- **O11**: `trsm` goes through `with_math_mode` with no mode. PROBES P15:
+  the pin was inert on this library — bit-identical solves under the
+  default, `Pedantic` and `TF32` modes (f64, f32, c32, c64).
+
+Verified: lib 172, linalg conformance 35, `entry_develop` 213 (216 under
+`alloc_trace`), `entry_row_cuda` 249, doctests 14, facade; clippy under
+both feature sets, fmt, the `docs` pin, rustdoc clean. Open: O7, O10, O12
+and the PR 1 prelude question.
+
 ## 12. Commit plan and gates
 
 Commits happen **only on the owner's explicit go** (main-repo rule);

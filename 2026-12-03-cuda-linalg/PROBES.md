@@ -456,6 +456,48 @@ with it; the record names slice 0 with `info = 3`. Through `cho_factor` and
 other one afterwards); the builder test `potrf_info_contract_poison_then_check`
 sees the whole buffer.
 
+## P15 — is the `trsm` pedantic pin observable? (2026-12-05 night, before dropping O11)
+
+**Question.** `trsm` pinned `MathMode::Pedantic` "so that its arithmetic
+never depends on a handle-wide math mode". Before dropping the pin on the
+owner's word: does the mode change a solve at all?
+
+**Method.** A temporary integration test (deleted afterwards; not in the
+tree): one lower 256 × 256 system with 32 right-hand sides, solved by the
+public builders — `DTRSM` (f64), `STRSM` (f32, the same values rounded),
+`CTRSM` (c32) and `ZTRSM` (c64, `ConjTrans` on the lower factor: `B = Aᴴ·X`)
+— column-major, the results read back and folded into a 64-bit FNV hash;
+for the real cases the relative error against an f64 forward substitution
+on the host. The driver line was switched between three modes and the test
+rebuilt each time. Machine: GeForce RTX 5070 Laptop, CUDA 13.2, the 12.9+
+bindings (`cublas_math_mode` on), so the mode calls are real.
+
+| case | hash, no mode | hash, `Pedantic` | hash, `TF32` | rel. error vs f64 |
+|---|---|---|---|---|
+| f64 | `de091226a9ac2d6c` | same | same | 5.3e-15 |
+| f32 | `e59fa592493c5ab0` | same | same | 1.99e-6 |
+| c32, left | `1dd689e126aeec9a` | same | same | — |
+| c64, `ConjTrans` | `db2f25e1da865204` | same | same | — |
+
+**Found.** The handle math mode does not reach `?trsm`: all three runs are
+bit-identical, and f32 keeps full f32 accuracy under the TF32 mode (TF32
+would show as ~1e-3). The pin protected nothing on this library — the same
+as the `?syrk` measurement recorded in `matmul/drivers/syrk.rs`.
+
+**Consequence.** The pin is dropped (O11, `patches/0015`): `trsm` goes
+through `with_math_mode` with no mode, like `cublasGemmEx`. What the pin
+still covered, on paper: a mode leaked onto the handle by a failed restore
+in `with_math_mode` — an `Err` path no test reaches. Not covered by this
+probe: another GPU or cuBLAS where `?trsm` honours the mode; the
+conformance suite (`entry_linalg_cuda`, f32 and c32 included) is the guard
+there.
+
+**Also learned.** The first cut of O6 left a line of dead CUDA source
+(`if (!bad) return;`) in the poison kernel. Rust cannot see a kernel's
+body; the GPU suites caught it at the first launch (an NVRTC compile error,
+31 of 35 conformance tests) — `cargo check`, clippy and the 172 unit tests
+were all green on it. Never trust a green `--lib` for a kernel edit.
+
 ## Probe-by status
 
 | probe | PLAN §3 acceptance | status |
@@ -471,6 +513,7 @@ sees the whole buffer.
 | P11 | (phase 7) why `potrf` lags PyTorch | **done** — the upper triangle is the slow one (1.26× f64, 1.70× f32); wave-2 route noted |
 | P12 | (phase 7) is the entry loop host-bound | **done** — 16–22 µs of host per matrix; host-bound at 16 × 16; batched is 76–350× quicker |
 | P14 | (review round 2) does the NaN fill hold for f32 and c32 | **defect found, fixed** — no fill for f32, a wrong pattern for c32; `patches/0013` |
+| P15 | (O11) is the `trsm` pedantic pin observable | **done** — the mode does not reach `?trsm`; bit-identical under default / pedantic / TF32 |
 | P13 | (after phase 7) the lean host path of the `potrf` entries | **tried, dropped by the owner (D50)** — diff kept as `patches/0010` — host 16.6 → 5.7 µs and 24.1 → 6.2 µs per matrix (`cho_factor` / `cholesky`, 16 × 16); the loop is at the bare-call floor, device-bound: 6–69 µs per matrix; `trsm` stacks were device-bound already |
 
 ## Files

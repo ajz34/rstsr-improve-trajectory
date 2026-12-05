@@ -178,19 +178,19 @@ matrix, so a pack buffer would be one slice, never a whole-stack pack.
 ## 5. The info contract (`linalg/info.rs`, `linalg/poison.rs`)
 
 `info` lives in device memory. An info-bearing builder allocates one
-`InfoSlot` with the two arguments of the CPU's `map_lapack_info(info,
-"<what>")` — a rule and the same name string — passes its pointer to the
-library, and reports it right after the call:
+`InfoSlot` with the CPU's `map_lapack_info(info, "<what>")` name string,
+passes its pointer to the library, and reports it right after the call:
 
 ```rust
-let info = InfoSlot::new_f(device.stream(), InfoRule::AnyNonzero, "Lapack POTRF")?;   // zeroed
+let info = InfoSlot::new_f(device.stream(), "Lapack POTRF")?;   // zeroed
 // .. the library writes through `info.device_ptr()`
 info.report(&device, a.view())?;
 ```
 
-- The rule: `InfoRule::AnyNonzero` when every nonzero `info` is a failure
-  (`potrf`); `InfoRule::NegativeOnly` when a positive `info` is a valid
-  result (`getrf` and its exactly-zero pivot, once translated).
+- A nonzero `info` is a failure, as in the CPU's `map_lapack_info`. A
+  routine whose positive `info` is a valid result — `getrf`, where it is
+  the pivot at which the factor became exactly singular — needs a rule;
+  add it with that routine, not before.
 - **Default: no host read, no sync.** Right after the library call one
   fused kernel NaN-fills the failed slice and records the first failure —
   `{poisoned, routine, slice, info}`, 4 × `i32` in the stream's
@@ -222,12 +222,14 @@ info.report(&device, a.view())?;
   holds it for the call (`cublasGemmEx` goes through it with no mode).
   The cuSOLVER handle is cudarc's `DnHandle`: documented thread-safe, no
   lock. Every item of both layers is `pub(crate)` but the scalar traits.
-- Math modes: `trsm` pins `MathMode::Pedantic`, so that its arithmetic
-  never depends on a handle-wide math mode; cuSOLVER runs at
-  `CUSOLVER_DEFAULT_MATH`. The mode functions are cfg-gated by
+- Math modes: only matmul sets one (`gemm`, `?syrk`), per call, restoring
+  the previous mode inside the lock. `trsm`, `cublasGemmEx` and cuSOLVER
+  ask for none: measured, `?trsm` is bit-identical under the default,
+  `Pedantic` and `TF32` modes. The mode functions are cfg-gated by
   `cublas_math_mode`: bound from CUDA 12.9 on, absent at the CUDA 12.6 pin
-  of the `docs` feature (where nothing is pinned) — which is why
-  `cargo check -p rstsr-cuda --features docs` is part of the gate.
+  of the `docs` feature (where matmul's classic driver declines a mode) —
+  which is why `cargo check -p rstsr-cuda --features docs` is part of the
+  gate.
 - Workspace: the size is queried on every call (`*_bufferSize` is a host
   call of 0.02–0.15 µs) and the buffer is allocated from the stream pool,
   `lwork.max(1)` elements. No cache: a cached key once omitted the triangle

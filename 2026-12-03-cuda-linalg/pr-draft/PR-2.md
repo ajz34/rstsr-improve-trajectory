@@ -64,8 +64,8 @@ Title: `rstsr-cuda: linalg wave 1 — solve_triangular, cholesky, cho_factor, ch
 - Failure policy: `info` lives in device memory, and reading it back per call would cost
   one synchronization per slice. The default is one fused NaN-fill-and-mark kernel per
   info-bearing call and a per-stream poison slot; the NaN fill is a guarantee, since
-  cuSOLVER may leave a failed `potrf` buffer unchanged. `trsm` is pinned to pedantic math
-  so that it cannot inherit a TF32 mode.
+  cuSOLVER may leave a failed `potrf` buffer unchanged. A nonzero `info` is a failure, as
+  on the CPU.
 - Numbers on a GeForce RTX 5070 Laptop (CUDA 13.2, n = 4096): `matmul` and the triangular
   solves are within ±10 % of PyTorch and CuPy; `cholesky` is 1.3–1.7× behind PyTorch,
   cuSOLVER's upper-triangle path being the slow one. Stacks of small matrices are

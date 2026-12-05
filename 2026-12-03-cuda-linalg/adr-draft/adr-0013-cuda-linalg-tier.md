@@ -97,8 +97,9 @@ asynchronous and record nothing.
 Two modules wrap the libraries: `cublas_wrap` and `cusolver_wrap` — one
 handle per stream, created lazily; status → `Error`, where `Err` means
 nothing was enqueued; flag conversion as free functions; the math-mode
-policy (`trsm` pinned to pedantic math so that its arithmetic never
-depends on a handle-wide mode; cuSOLVER at its default mode); the
+policy (matmul's classic driver and `?syrk` set a mode per call and
+restore it; `trsm`, `cublasGemmEx` and cuSOLVER ask for none — `?trsm` was
+measured bit-identical under the default, pedantic and TF32 modes); the
 workspace size queried on every call (a host call of 0.02–0.15 µs), the
 buffer allocated from the stream-ordered pool. The cuBLAS handle carries
 the lock — every call of the crate goes through `with_math_mode`; the
