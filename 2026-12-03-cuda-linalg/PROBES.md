@@ -313,7 +313,9 @@ host measurement.
 
 Owner, on the phase-7 report: *"A leaner host path per slice, worth at most
 16 of 17–33 µs per matrix. You can try this, note you are not auto commit
-this."* Tried; the tree is **uncommitted** in rstsr and saved as
+this."* Tried, then **dropped by the owner** (D50: *"I still feel keep CPU
+shape at now is still important issue"*); rstsr is back at the clean
+`5959ea7`, the diff is kept as
 [`patches/0010-lean-host-path.diff`](patches/0010-lean-host-path.diff).
 Tables: [`bench/results/run-2026-12-05-lean/summary.md`](bench/results/run-2026-12-05-lean/summary.md).
 
@@ -361,7 +363,7 @@ tracking events per allocation 0.12 µs. The model's 13.4–15.7 µs plus the
 entry's own host work (the kernel source re-assembled and hashed per
 launch, the locked lookups, the slice views) is the measured 16.6 µs.
 
-### What changed (`patches/0010`, uncommitted)
+### What the change was (`patches/0010`; not in rstsr)
 
 - `cholesky` and `cho_factor` no longer call the per-slice twin:
   `potrf_stack` (in `lapack_solve/potrf.rs`) creates the builder's
@@ -411,7 +413,7 @@ Reading:
 - Single matrices: unchanged (34 cases within ±6 %, the spread of two
   runs — the untouched `solve_triangular` cases move by the same amount).
 
-### The shape cost (for the owner's decision)
+### The shape cost (why it was dropped, D50)
 
 The `potrf` entries' loop is no longer the CPU entry's loop: the
 line-for-line part stops at `overwritable_convert`; the loop is two
@@ -434,7 +436,7 @@ check raises for the first failure (the CPU entry stops at the failure).
 | P10 | (unplanned) the shared body on CUDA: first-run failures | **done** — three causes, all fixed; `patches/0009`, committed `23884dc..5959ea7` |
 | P11 | (phase 7) why `potrf` lags PyTorch | **done** — the upper triangle is the slow one (1.26× f64, 1.70× f32); wave-2 route noted |
 | P12 | (phase 7) is the entry loop host-bound | **done** — 16–22 µs of host per matrix; host-bound at 16 × 16; batched is 76–350× quicker |
-| P13 | (after phase 7) the lean host path of the `potrf` entries | **tried, uncommitted** (`patches/0010`) — host 16.6 → 5.7 µs and 24.1 → 6.2 µs per matrix (`cho_factor` / `cholesky`, 16 × 16); the loop is at the bare-call floor, device-bound: 6–69 µs per matrix; `trsm` stacks were device-bound already |
+| P13 | (after phase 7) the lean host path of the `potrf` entries | **tried, dropped by the owner (D50)** — diff kept as `patches/0010` — host 16.6 → 5.7 µs and 24.1 → 6.2 µs per matrix (`cho_factor` / `cholesky`, 16 × 16); the loop is at the bare-call floor, device-bound: 6–69 µs per matrix; `trsm` stacks were device-bound already |
 
 ## Files
 

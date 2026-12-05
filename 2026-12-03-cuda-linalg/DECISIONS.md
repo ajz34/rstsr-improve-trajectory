@@ -381,3 +381,20 @@ Agent's calls inside D46/D47, flagged for the owner's review (not settled):
   *function* names keep the CPU's `blas_impl_*_f`, so that a twin differs
   from its source `rstsr_linalg_traits::blas_impl::<f>` in no identifier —
   flagged for the owner.
+
+## The lean host path — the owner (2026-12-05 evening, verbatim) → D50
+
+> "Well okay, I think that we revert the current code, I still feel keep
+> CPU shape at now is still important issue."
+
+- **D50 — the lean host path of the `potrf` entries is dropped; the entries
+  keep the CPU shape** (D46/O2 (a) stands). The `rstsr` working tree on
+  `261203/cuda-linalg-w1` was restored to `5959ea7` (clean; linalg
+  conformance 35, linalg develop tests 12, fmt clean afterwards). The
+  change and its numbers stay on record — `patches/0010`, PROBES P13,
+  `bench/results/run-2026-12-05-lean/` — for a later wave: it brought the
+  entry loop to the floor of the bare `potrf` call (2.8–3.9× on 16 × 16
+  f32 stacks), and the price was the entries' loop shape. For stacks of
+  small matrices the wave-2 candidate remains a batched `potrf` entry
+  (68–130×); the `trsm` loops are device-bound (3 µs of host per slice) and
+  need nothing.

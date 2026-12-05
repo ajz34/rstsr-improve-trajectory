@@ -670,9 +670,10 @@ column. The baseline "4.46 / 70.8 ms @ 4096" of the table in §10 is the
    (1.4–9.4 µs per matrix). A batched `potrf` entry is the wave-2 item with
    the largest factor; a leaner per-slice host path (PLAN §13 (c)) would
    gain at most 16 µs of 17–33 µs per matrix at these sizes. *Tried the
-   same evening on the owner's word (PROBES P13, uncommitted): the loop
-   reaches the floor of the bare call — 6–69 µs of device time per
-   matrix —, 68–130× behind the batched libraries.*
+   same evening on the owner's word (PROBES P13): the loop reaches the
+   floor of the bare call — 6–69 µs of device time per matrix —, 68–130×
+   behind the batched libraries; dropped by the owner (D50), the entries
+   keep the CPU shape.*
 4. **What the GPU is worth on this laptop.** f32: quicker than 16 OpenBLAS
    threads from n ≈ 1000 (`cholesky` 1.2× at 1024, 3.1× at 4096; triangular
    solves 4–17×); f64: only triangular solves with few right-hand sides
@@ -768,7 +769,7 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
   matrix and the loop is host-bound at 16 × 16 and for f32 at 64 × 64.
   The `trsm` loop was not measured.
   **Reopened on the owner's word and tried (2026-12-05 evening, PROBES P13,
-  uncommitted, `patches/0010`):** the floor of a per-matrix loop is the bare
+  `patches/0010`):** the floor of a per-matrix loop is the bare
   `cusolverDn<t>potrf` call — 5 µs of host and 6–67 µs of device per
   matrix — so (b)'s "≈ 3 of the 19 µs" and (c)'s "≈ 13 µs" undersold what
   hoisting everything out of the loop gives: one workspace, one info
@@ -779,8 +780,10 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
   `trsm` loop was measured too: 3 µs of host per slice against 5–68 µs of
   device — device-bound, no lean path for the solve entries. The price is
   (a)'s condition: the `potrf` entries' loop is no longer the CPU's (two
-  calls instead of one builder call per slice); the owner decides whether
-  the gain is worth it.
+  calls instead of one builder call per slice). **Dropped by the owner
+  (2026-12-05 evening, D50: "I still feel keep CPU shape at now is still
+  important issue")**: rstsr restored to the clean `5959ea7`; the diff
+  stays as `patches/0010` for a later wave.
 - **O3 — closed (owner, 2026-12-04 night: "Okay. Transfer the flip_trans."):**
   `flip_trans` moved to `rstsr-core/src/tensor/manipulation/flip_trans.rs`
   (body byte-identical; docstring added), re-exported from

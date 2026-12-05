@@ -1,6 +1,6 @@
 # 2026-12-03 — CUDA linalg: pre-grill discussion
 
-**Status (2026-12-05 evening): phases 5 + 6 committed.** Phases 0–3b are committed on the single pinned branch `261203/cuda-linalg-w1` (phase 1 `59ee7a2`, `9312542`; phase 2 `167aebc`; phase 3a `7898d41`); `flip_trans` to core `c658a2e`; phase 3b as the builder twins, after the owner's review round 1 (D39–D44), `ee0fdb4`). **On top of it, six commits on the owner's instruction ("You can proceed to git commit now."): four fixes the shared body forced in the 3a/3b code (`23884dc` workspace key by triangle, `fb4cded` reduce size-1 axes, `7d6c37b` `tril`/`triu` `k` clamp, `07fc02e` the `docs` build), the entries `d420661`, the tests `5959ea7`; the range equals `patches/0009`. `O2` settled by the owner (D46); the entry directory is `func_impl/` (D49).** **Phase 7 measured (2026-12-05, `bench/`): `matmul` and `solve_triangular` at parity with PyTorch/CuPy; `potrf` 1.3–1.7× behind on cuSOLVER's slow triangle (P11); the entry loop host-bound on stacks, batched PyTorch 76–350× quicker (P12); see Numbers.** **The lean host path of the `potrf` entries was tried afterwards on the owner's word (uncommitted, `patches/0010`, PROBES P13): the entry loop is at the bare-call floor, 2.8–3.9× quicker on 16 × 16 stacks; the owner's call on the entries' shape.** Plan approved at gate G0 ("Approved, but not implement now."), grill closed 2026-12-03 (D0–D33 agreed; O1 settled); D34–D38 (2026-12-04) redirect phase 3b/4 to a line-for-line translation of the CPU builders ([`PLAN.md`](PLAN.md) §6.2); review round 1 in [`PLAN.md`](PLAN.md) §6.3. Nothing pushed, no PR opened; `rstsr-ffi` and `rstsr-agents` untouched. The purpose of this directory is to reach a shared understanding of the *shape* (FFI wrapper, driver tier, high-level API), turn it into decisions through a grilling session, and plan the implementation.
+**Status (2026-12-05 evening): phases 5 + 6 committed.** Phases 0–3b are committed on the single pinned branch `261203/cuda-linalg-w1` (phase 1 `59ee7a2`, `9312542`; phase 2 `167aebc`; phase 3a `7898d41`); `flip_trans` to core `c658a2e`; phase 3b as the builder twins, after the owner's review round 1 (D39–D44), `ee0fdb4`). **On top of it, six commits on the owner's instruction ("You can proceed to git commit now."): four fixes the shared body forced in the 3a/3b code (`23884dc` workspace key by triangle, `fb4cded` reduce size-1 axes, `7d6c37b` `tril`/`triu` `k` clamp, `07fc02e` the `docs` build), the entries `d420661`, the tests `5959ea7`; the range equals `patches/0009`. `O2` settled by the owner (D46); the entry directory is `func_impl/` (D49).** **Phase 7 measured (2026-12-05, `bench/`): `matmul` and `solve_triangular` at parity with PyTorch/CuPy; `potrf` 1.3–1.7× behind on cuSOLVER's slow triangle (P11); the entry loop host-bound on stacks, batched PyTorch 76–350× quicker (P12); see Numbers.** **The lean host path of the `potrf` entries was tried afterwards on the owner's word (2.8–3.9× quicker on 16 × 16 stacks, PROBES P13) and dropped by the owner — the entries keep the CPU shape (D50); rstsr is back at the clean `5959ea7`, the diff is kept as `patches/0010`.** Plan approved at gate G0 ("Approved, but not implement now."), grill closed 2026-12-03 (D0–D33 agreed; O1 settled); D34–D38 (2026-12-04) redirect phase 3b/4 to a line-for-line translation of the CPU builders ([`PLAN.md`](PLAN.md) §6.2); review round 1 in [`PLAN.md`](PLAN.md) §6.3. Nothing pushed, no PR opened; `rstsr-ffi` and `rstsr-agents` untouched. The purpose of this directory is to reach a shared understanding of the *shape* (FFI wrapper, driver tier, high-level API), turn it into decisions through a grilling session, and plan the implementation.
 
 | file | what it is |
 |---|---|
@@ -14,7 +14,7 @@
 | [`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md) | round 1: the premise re-asked, the driver-tier memory discipline, failure reporting, machine layer, batching, scope (22 questions) — answered on screen 2026-12-03 |
 | [`GRILL-R2-QUESTIONS.md`](GRILL-R2-QUESTIONS.md) | round 2: the owner's round-1 answers transcribed verbatim, the `Raw` relaxation and compute-mode facts, 10 questions — answered on screen 2026-12-03 |
 | [`GRILL-R3-QUESTIONS.md`](GRILL-R3-QUESTIONS.md) | round 3: the owner's round-2 answers transcribed verbatim; the bound-free relaxation (verified), `potri` has no caller, the `cublas_wrap` split; 4 questions + the shared-understanding confirmation — all agreed 2026-12-03 |
-| `patches/` | one diff per phase against the rstsr tree: `0001` (superseded), `0002` (pre-plan bound-free drop), `0003` phase 1, `0004` phase 2, `0005` phase 3a — committed on `261203/cuda-linalg-w1`; `0006` (superseded — the phase-3b tree before the owner's review); `0008-flip-trans-to-core.diff` — `flip_trans` moved from blas-traits to core, against `7898d41` (commit `c658a2e`); `0007-phase3b-review-r1.diff` — the phase-3b tree against `7898d41` after review round 1, needs `0008` (commit `ee0fdb4`); `0009-phase5-6-entries-tests.diff` — phases 5 + 6 against `ee0fdb4`: the entries, the tests, four fixes to 3a/3b code and the `docs`-build repair (**uncommitted**) |
+| `patches/` | one diff per phase against the rstsr tree: `0001` (superseded), `0002` (pre-plan bound-free drop), `0003` phase 1, `0004` phase 2, `0005` phase 3a — committed on `261203/cuda-linalg-w1`; `0006` (superseded — the phase-3b tree before the owner's review); `0008-flip-trans-to-core.diff` — `flip_trans` moved from blas-traits to core, against `7898d41` (commit `c658a2e`); `0007-phase3b-review-r1.diff` — the phase-3b tree against `7898d41` after review round 1, needs `0008` (commit `ee0fdb4`); `0009-phase5-6-entries-tests.diff` — phases 5 + 6 against `ee0fdb4`: the entries, the tests, four fixes to 3a/3b code and the `docs`-build repair (**uncommitted**); `0010-lean-host-path.diff` — the lean host path of the `potrf` entries against `5959ea7`, tried and dropped by the owner (D50, PROBES P13) |
 | [`bench/`](bench/README.md) | **phase 7**: the criterion bench of the entries on CUDA and on the CPU OpenBLAS device, the PyTorch/CuPy reference script, the run chain and the summarizer; the run of 2026-12-05 (tables: [`summary.md`](bench/results/run-2026-12-05/summary.md)) |
 
 ## Revision trail
@@ -108,12 +108,13 @@ What the numbers say (PLAN §10.1, PROBES P11–P12):
    1/64 of its FP32, so the 16 cores win f64 `potrf` (3×) and f64 matmul
    (3.4×).
 
-**After the lean host path (tried on the owner's word, 2026-12-05 evening;
-uncommitted, [`patches/0010`](patches/0010-lean-host-path.diff), PROBES
-P13).** The `potrf` entries make the builder's per-call resources once per
-stack and enqueue one bare `potrf` per slice; the other triangle is zeroed
-by one launch. Medians, µs per matrix ("host" = enqueue of a 16-matrix
-stack; "call" = a stack of 1000 closed by the sync):
+**The lean host path (tried on the owner's word, 2026-12-05 evening;
+[`patches/0010`](patches/0010-lean-host-path.diff), PROBES P13 — then
+dropped by the owner, D50: the entries keep the CPU shape).** The `potrf`
+entries would make the builder's per-call resources once per stack and
+enqueue one bare `potrf` per slice; the other triangle would be zeroed by
+one launch. Medians of the trial, µs per matrix ("host" = enqueue of a
+16-matrix stack; "call" = a stack of 1000 closed by the sync):
 
 | | f32 16 × 16 | f32 64 × 64 | f64 16 × 16 | f64 64 × 64 |
 |---|---|---|---|---|
@@ -131,7 +132,8 @@ device-bound already (3 µs of host per slice, 5–68 µs of device). The
 price is the entries' shape: the `potrf` loop is no longer the CPU entry's
 loop (two calls instead of one builder call per slice), and the per-slice
 twins of `cholesky`/`cho_factor` and the slice-index thread-local are gone.
-Tables: [`bench/results/run-2026-12-05-lean/summary.md`](bench/results/run-2026-12-05-lean/summary.md).
+Not in rstsr: the owner reverted it the same evening (D50). Tables:
+[`bench/results/run-2026-12-05-lean/summary.md`](bench/results/run-2026-12-05-lean/summary.md).
 
 Earlier numbers: the probes of [`PROBES.md`](PROBES.md) (P1–P9c: one `potrf`
 builder call ≈ 19 µs of host and ≈ 54 µs of device time at n ≤ 64 — the
@@ -160,12 +162,12 @@ linalg entry on CUDA at all.
    device. Measured since (P13): the `trsm` entry loop — device-bound
    (3 µs of host per slice); the README tables are the "post-change"
    numbers — the baseline has no CUDA linalg entry to time.
-   **The lean host path of the `potrf` entries is tried and uncommitted**
-   ([`patches/0010`](patches/0010-lean-host-path.diff); the working tree of
-   `rstsr` on `261203/cuda-linalg-w1` carries it): at the bare-call floor,
-   2.8–3.9× quicker on stacks of 16 × 16 (f32), 1.1–1.4× at 64 × 64.
-   **Waiting for the owner**: adopt (commit, or ask for changes first) or
-   drop (`git checkout -- crates-device/rstsr-cuda` restores `5959ea7`).
+   **The lean host path of the `potrf` entries was tried and dropped**
+   (D50): at the bare-call floor, 2.8–3.9× quicker on stacks of 16 × 16
+   (f32), 1.1–1.4× at 64 × 64 — but the `potrf` entries' loop would no
+   longer be the CPU's. `rstsr` is at the clean `5959ea7`; the diff and its
+   numbers are kept in [`patches/0010`](patches/0010-lean-host-path.diff)
+   and PROBES P13 for a later wave.
 4. **Phase 8, docs, skill, ADR**: the skill `cuda-linalg-translation` draft
    and the ADR (both land in `rstsr-agents` only on the owner's go);
    `matmul/doc.md` does not yet name `cublas_wrap` (PLAN §11). The `lib.rs`
@@ -182,7 +184,8 @@ linalg entry on CUDA at all.
    (packed triangular pack/unpack) stays excluded on CUDA.
 9. **Candidates for wave 2, from the phase-7 numbers** (not decided):
    a batched `potrf` entry (`potrfBatched`; 68–130× on stacks of small
-   matrices once the lean host path is in, P12/P13); the fast-triangle
-   route for the row-major default (1.3–1.7× at n ≥ 1024, P11). The third
-   candidate, less host work per slice of the entry loop, is **tried** (item
-   3; P13): the loop is at the floor of cuSOLVER's unbatched kernel.
+   matrices, P12/P13); the fast-triangle route for the row-major default
+   (1.3–1.7× at n ≥ 1024, P11). The third candidate, less host work per
+   slice of the entry loop, is **tried and dropped** (item 3; D50): it
+   reaches only the floor of cuSOLVER's unbatched kernel, 68–130× behind
+   the batched libraries, at the price of the entries' shape.
