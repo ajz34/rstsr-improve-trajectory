@@ -349,8 +349,14 @@ Context: the first 3b cut brought `linalg/args.rs` (`derive_trsm`,
   proceed."* → `entry_linalg_cuda`: three shared files by symlink, five
   adapted copies (PLAN §9.1).
 - **D48 — no automatic commit (repeated).** Owner: *"Also note, you are not
-  automatically commit."* The phase-5/6 tree is saved as `patches/0009` and
-  waits for the owner's review and explicit instruction.
+  automatically commit."* The phase-5/6 tree was saved as `patches/0009`.
+  **The instruction came 2026-12-05:** *"Okay. You can proceed to git commit
+  now. Also, you can show me on what's remaining for this task."* → six
+  commits `23884dc..5959ea7` on `ee0fdb4` (four fixes, the entries, the
+  tests), the range equal to `patches/0009`. The same "Okay" answered the
+  `solve_general` situation (three options offered): option 1 — the
+  residual stays, the symlinks return when CUDA has `solve_general` — is
+  taken as the default.
 
 Agent's calls inside D46/D47, flagged for the owner's review (not settled):
 

@@ -1,6 +1,6 @@
 # 2026-12-03 — CUDA linalg: pre-grill discussion
 
-**Status (2026-12-05 evening): phases 5 + 6 implemented, uncommitted.** Phases 0–3b are committed on the single pinned branch `261203/cuda-linalg-w1` (phase 1 `59ee7a2`, `9312542`; phase 2 `167aebc`; phase 3a `7898d41`); `flip_trans` to core `c658a2e`; phase 3b as the builder twins, after the owner's review round 1 (D39–D44), `ee0fdb4`). **On top of it, uncommitted (tree `patches/0009`): the four `rt::linalg` entries on CUDA, `poisoned` in the prelude, the shared conformance body `entry_linalg_cuda` 35/35 with the CPU's fingerprints, `entry_develop::test_linalg_entries`, and four fixes the body forced in the 3a/3b code plus the `docs`-build repair. `O2` settled by the owner (D46: CPU shape, entries with tests); the tree awaits the owner's review and commit instruction (D48).** Plan approved at gate G0 ("Approved, but not implement now."), grill closed 2026-12-03 (D0–D33 agreed; O1 settled); D34–D38 (2026-12-04) redirect phase 3b/4 to a line-for-line translation of the CPU builders ([`PLAN.md`](PLAN.md) §6.2); review round 1 in [`PLAN.md`](PLAN.md) §6.3. Nothing pushed, no PR opened; `rstsr-ffi` and `rstsr-agents` untouched. The purpose of this directory is to reach a shared understanding of the *shape* (FFI wrapper, driver tier, high-level API), turn it into decisions through a grilling session, and plan the implementation.
+**Status (2026-12-05 evening): phases 5 + 6 committed.** Phases 0–3b are committed on the single pinned branch `261203/cuda-linalg-w1` (phase 1 `59ee7a2`, `9312542`; phase 2 `167aebc`; phase 3a `7898d41`); `flip_trans` to core `c658a2e`; phase 3b as the builder twins, after the owner's review round 1 (D39–D44), `ee0fdb4`). **On top of it, six commits on the owner's instruction ("You can proceed to git commit now."): four fixes the shared body forced in the 3a/3b code (`23884dc` workspace key by triangle, `fb4cded` reduce size-1 axes, `7d6c37b` `tril`/`triu` `k` clamp, `07fc02e` the `docs` build), the entries `d420661`, the tests `5959ea7`; the range equals `patches/0009`. `O2` settled by the owner (D46); the entry directory is `func_impl/` (D49).** Plan approved at gate G0 ("Approved, but not implement now."), grill closed 2026-12-03 (D0–D33 agreed; O1 settled); D34–D38 (2026-12-04) redirect phase 3b/4 to a line-for-line translation of the CPU builders ([`PLAN.md`](PLAN.md) §6.2); review round 1 in [`PLAN.md`](PLAN.md) §6.3. Nothing pushed, no PR opened; `rstsr-ffi` and `rstsr-agents` untouched. The purpose of this directory is to reach a shared understanding of the *shape* (FFI wrapper, driver tier, high-level API), turn it into decisions through a grilling session, and plan the implementation.
 
 | file | what it is |
 |---|---|
@@ -64,21 +64,21 @@
 
 Probe numbers only so far ([`PROBES.md`](PROBES.md) P1–P9c, and the `tri` micro-benchmark); the entry benchmarks against the CPU device (phase 7) have not been run.
 
-## What is left (2026-12-05, after phases 5 + 6)
+## What is left (2026-12-05, after the commits)
 
 1. **O2 — settled (owner, 2026-12-05, D46)**: the entries keep the CPU shape.
-2. **Phases 5 + 6 — implemented, uncommitted** ([`PLAN.md`](PLAN.md) §9.1,
-   tree `patches/0009`): the four `rt::linalg` entries on `DeviceCuda`
-   (`linalg/func_impl/`, `linalg/ref_impl_blas.rs`), `poisoned` in the
-   prelude, the `lib.rs` gaps, the shared conformance body
-   `entry_linalg_cuda` (35/35) and `entry_develop::test_linalg_entries`
-   (5 tests, `f32`/`c32` included); in
-   the same tree four fixes the body forced in the committed 3a/3b code and
-   the `docs`-build repair. **Waiting on the owner**: review of the tree and
-   of the flagged calls in [`DECISIONS.md`](DECISIONS.md) (the slice-index
-   thread-local, the CPU function names under `func_impl/` (D49), the
-   unconditional dependency, the `rt::cuda::` route of `poisoned`), then
-   the commit instruction.
+2. **Phases 5 + 6 — committed** ([`PLAN.md`](PLAN.md) §9.1; six commits
+   `23884dc..5959ea7` on `ee0fdb4`, the range = `patches/0009`): the four
+   `rt::linalg` entries on `DeviceCuda` (`linalg/func_impl/`,
+   `linalg/ref_impl_blas.rs`), `poisoned` in the prelude, the `lib.rs` gaps,
+   the shared conformance body `entry_linalg_cuda` (35/35) and
+   `entry_develop::test_linalg_entries` (5 tests, `f32`/`c32` included).
+   **Still open with the owner**, now in the branch: the calls flagged in
+   [`DECISIONS.md`](DECISIONS.md) (the slice-index thread-local, the CPU
+   function names under `func_impl/`, the unconditional
+   `rstsr-linalg-traits` dependency, the `rt::cuda::` route of `poisoned`),
+   and the dropped `solve_general` parity lines of the CUDA
+   `cho_solve` copies (residual only, until CUDA has `solve_general`).
 3. **Phase 7, benchmarks**: `bench/` here and the README tables (PLAN §10).
    Unmeasured so far: the `trsm` entry profile (is a stack of small matrices
    host-bound?).
@@ -87,10 +87,10 @@ Probe numbers only so far ([`PROBES.md`](PROBES.md) P1–P9c, and the `tri` micr
    `matmul/doc.md` does not yet name `cublas_wrap` (PLAN §11). The `lib.rs`
    linalg row now lists the four entries and the gaps.
 5. **PRs**: PR 1 = `59ee7a2` + `9312542`, PR 2 = the CUDA commits stacked on
-   it (now including the phase-5/6 commit once instructed); from the fork
+   it, plus the six of 2026-12-05; from the fork
    remote, opened only on the owner's word. The local `main` ref is still at
    the base `678f4fd` (not fetched).
-6. **Commits** for phases 5–8: each on the owner's explicit instruction
+6. **Commits** for phases 7–8: each on the owner's explicit instruction
    (D48).
 7. **Optional measurements, not run**: `potrfBatched` or an own small-n
    kernel against the 47.6 µs cuSOLVER kernel.

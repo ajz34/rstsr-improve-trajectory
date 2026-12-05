@@ -532,8 +532,9 @@ CI: hardware tests skip silently; the pure parts (`args.rs` table,
 
 > §8 and §9 above are the plan as written. What landed differs in the test
 > harness — the owner's word of 2026-12-05: the shared conformance body, not
-> the hand-written suite — and in a few placements. Uncommitted on
-> `261203/cuda-linalg-w1` (HEAD `ee0fdb4`); the tree is `patches/0009`.
+> the hand-written suite — and in a few placements. Committed 2026-12-05
+> on the owner's instruction as `23884dc..5959ea7` on `ee0fdb4` (§12); the
+> range is `patches/0009`.
 
 **Entries (plan rows 10 and 12).** `rstsr-cuda/src/linalg/func_impl/{cholesky,
 cho_factor,cho_solve,solve_triangular}.rs`: line-for-line twins of
@@ -657,10 +658,14 @@ planned as PR 1 `261203/linalg-util-bound-free` and PR 2 `261203/cuda-linalg-w1`
 | 12 | cuda | `rstsr-cuda: document the linalg surface and declared gaps` |
 | 13 | rstsr-agents | `skills: add cuda-linalg-translation` + `adr: …` *(owner's go)* |
 
-Landed 2026-12-04 on `261203/cuda-linalg-w1` (six commits on base `678f4fd`): `59ee7a2` covers rows 1–3 (the bound-free copy is private to `overwritable_convert`, so the two named constructors of row 1 were not added), `9312542` row 4, `167aebc` rows 5 + 6, `7898d41` row 8, `c658a2e` row 6a, `ee0fdb4` row 7. Rows 10–12 (the entries,
-the tests, the `lib.rs` gaps) are **implemented but uncommitted** as of
-2026-12-05 (§9.1; the tree is `patches/0009`, which also carries four fixes
-to the committed 3a/3b code). Row 13 is not started.
+Landed 2026-12-04 on `261203/cuda-linalg-w1` (six commits on base `678f4fd`): `59ee7a2` covers rows 1–3 (the bound-free copy is private to `overwritable_convert`, so the two named constructors of row 1 were not added), `9312542` row 4, `167aebc` rows 5 + 6, `7898d41` row 8, `c658a2e` row 6a, `ee0fdb4` row 7. Rows 10–12 landed
+2026-12-05 on the owner's instruction ("You can proceed to git commit now.")
+as six commits on `ee0fdb4`: `23884dc` (fix: the `potrf` workspace key by
+triangle), `fb4cded` (fix: size-1 axes in the reduce block run), `7d6c37b`
+(fix: `tril`/`triu` `k` clamp, `test_tril_triu` enabled), `07fc02e` (fix:
+the `docs` build), `d420661` rows 10 + 12 (the entries, `poisoned`, the
+crate doc), `5959ea7` row 11 (the tests). The range `ee0fdb4..5959ea7`
+equals `patches/0009`. Row 13 is not started.
 
 Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-04, execution deferred by the owner* → **G0-exec: the owner started phase 0 on 2026-12-04** ("You can proceed to P0"; commits need manual approval) → phase 0 probes — *done 2026-12-04, see [`PROBES.md`](PROBES.md); **G1 passed*** → PR 1 (commits 1–4) opened on go → PR 2 (5–12) opened on go → skill/ADR (13) on go.
 
@@ -732,7 +737,7 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
       entries, core tests green, docs per convention.
 - [x] PR 2 content: the four entries on `DeviceCuda` pass the shared body
       (§9.1) on this GPU, and the allocation witness gives the CPU's cells
-      *(uncommitted, `patches/0009`)*.
+      *(committed `d420661`, `5959ea7`)*.
 - [x] `poisoned()` and the flag behave per D12/D13/D24 (§9.1;
       `entry_develop::test_linalg_entries`).
 - [ ] `trsm` pinned to `CUBLAS_PEDANTIC_MATH` (§9 item 11).
