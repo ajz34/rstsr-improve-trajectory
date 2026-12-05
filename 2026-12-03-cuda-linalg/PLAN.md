@@ -528,6 +528,79 @@ The list (D21, D27), each over f32/f64/c32/c64 unless noted:
 CI: hardware tests skip silently; the pure parts (`args.rs` table,
 `derive_*` guards, `PoisonSlot` bookkeeping on host) run everywhere.
 
+### 9.1 Phase-5/6 outcome (2026-12-05): the entries and the shared body
+
+> §8 and §9 above are the plan as written. What landed differs in the test
+> harness — the owner's word of 2026-12-05: the shared conformance body, not
+> the hand-written suite — and in a few placements. Uncommitted on
+> `261203/cuda-linalg-w1` (HEAD `ee0fdb4`); the tree is `patches/0009`.
+
+**Entries (plan rows 10 and 12).** `rstsr-cuda/src/linalg/blas_impl/{cholesky,
+cho_factor,cho_solve,solve_triangular}.rs`: line-for-line twins of
+`rstsr-linalg-traits/src/blas_impl/<entry>.rs` for `DeviceCuda` (the
+`CholeskyAPI<DeviceCuda>` impls and the like, so `rt::linalg::*` takes CUDA
+tensors), over `linalg/ref_impl_blas.rs`, the twin of
+`rstsr_linalg_traits::ref_impl_blas` for these four functions. Where the
+landing differs from §8 as written:
+
+- **Location**: `linalg/blas_impl/` and `linalg/ref_impl_blas.rs`, the CPU
+  directory names, not the flat `linalg/<entry>.rs`.
+- **The stack index**: the shared `rstsr_linalg_traits::stack` helpers take a
+  closure per slice and know nothing of the entry, so each slice's call runs
+  inside `poison::with_slice_index(i, ..)`. That is a thread-local (restored
+  on drop); the poison kernel's `slice_base` argument and the check path read
+  it on the host at launch, so a failure in a stack is reported by its index
+  in the stack.
+- **`poisoned`**: exported through `rstsr_cuda::prelude::{rstsr_funcs,
+  rstsr_structs}`, which the facade forwards as `rt::cuda::poisoned_f`. There
+  is no `rt::cuda::linalg` module (§8's bullet): the facade re-exports
+  exactly those three namespaces.
+- **The dependency**: `rstsr-linalg-traits` is an unconditional dependency of
+  `rstsr-cuda` (the API traits live there). It is pure — its
+  `rstsr-blas-traits` edge pulls no BLAS library — so no feature changes.
+
+**Tests (plan row 11).** Two targets; CI compiles both and does not run them
+(no GPU runner), as for the rest of the hardware suite.
+
+- `entry_linalg_cuda` — the shared body
+  `rstsr-blas-traits/src/blas_tests_impl/linalg_func`: 35 tests (f64 21:
+  `cho_factor` 6, `cholesky` 4, `cho_solve` 8, `solve_triangular` 3; c64 14:
+  5 / 1 / 7 / 1), every fingerprint as on the CPU, 4.4 s. Three files are
+  symlinks; five are copies adapted where the body uses host-only idioms or
+  entries CUDA does not implement (the table is in
+  `rstsr-cuda/tests/README.md`).
+- `entry_develop::test_linalg_entries` — the CUDA-specific contracts: the
+  first failed slice of a stack by its index under both device orders, the
+  NaN fill in the factored triangle only, the `linalg_check_info` error naming
+  the slice, the silence of the solve entries on a singular factor, and the
+  ownership witness under `alloc_trace` (0 for a consumed input, 1 for a
+  read-only one — the CPU's cells).
+
+**What the shared body found** (diagnosis in [`PROBES.md`](PROBES.md) P10;
+all fixed in the same tree):
+
+| finding | symptom | fix |
+|---|---|---|
+| the `potrf` workspace cache key lacked the triangle (3b) | `cholesky((a, Upper))` after `cholesky(a)` at one `n`: `CUSOLVER_STATUS_INTERNAL_ERROR`; the lower and the upper blocked path need different workspaces | `WorkspaceKey.lower` |
+| `block_run` tested the stride of size-1 axes | `max_f()` on a `[n, 1]` matmul result (strides `[1, 1]`) refused as "not one contiguous block" | size-1 axes are left out of the walk |
+| `tril`/`triu` summed `k` in `long long` (3a) | core `test_extreme_k` failed at `k = isize::MIN`/`MAX` | `k` clamped to `[-n, n]` on the host — the CPU's saturating semantics |
+| the `docs` build was broken since 3b (risk R3) | `cargo check -p rstsr-cuda --features docs`: `cusolverMathMode_t` is not bound at the 12.6 pin | the two mode functions gated by `cublas_math_mode` |
+| the check path named the per-call slot | `cho_factor_f` on a stack said "failed at slice 0" whichever slice failed | `check_info_f` adds the stack index |
+
+With the `tril`/`triu` fix the core file `creation/test_tril_triu` passes on
+CUDA (6/6) and is listed in `entry_row_cuda` (now 249 tests); its README
+row moved from the exclusions to the enabled subset.
+
+Verification on the RTX 5070 (CUDA 13.2, nightly): `--lib` 170,
+`entry_row_cuda` 249, `entry_develop` 212, `entry_linalg_cuda` 35, the
+linalg filter under `alloc_trace` 11; clippy `--all-targets -- -D warnings`
+and `cargo fmt --check` clean; `cargo check --features docs` clean; stable
+`cargo check --all-targets` clean; facade `--features "backtrace row_major
+cuda linalg" --no-default-features --lib` 2 passed.
+
+Not measured: the `trsm` entry profile (risk in §13, O2) — the first
+sufficient number for phase 5 was the conformance body passing.
+
 ## 10. Phase 7 — benchmarks (this directory, `bench/`)
 
 Criterion crate depending on the W1 branch by path; locked clocks; 20
@@ -581,7 +654,10 @@ planned as PR 1 `261203/linalg-util-bound-free` and PR 2 `261203/cuda-linalg-w1`
 | 12 | cuda | `rstsr-cuda: document the linalg surface and declared gaps` |
 | 13 | rstsr-agents | `skills: add cuda-linalg-translation` + `adr: …` *(owner's go)* |
 
-Landed 2026-12-04 on `261203/cuda-linalg-w1` (six commits on base `678f4fd`): `59ee7a2` covers rows 1–3 (the bound-free copy is private to `overwritable_convert`, so the two named constructors of row 1 were not added), `9312542` row 4, `167aebc` rows 5 + 6, `7898d41` row 8, `c658a2e` row 6a, `ee0fdb4` row 7. Rows 10–13 are not started.
+Landed 2026-12-04 on `261203/cuda-linalg-w1` (six commits on base `678f4fd`): `59ee7a2` covers rows 1–3 (the bound-free copy is private to `overwritable_convert`, so the two named constructors of row 1 were not added), `9312542` row 4, `167aebc` rows 5 + 6, `7898d41` row 8, `c658a2e` row 6a, `ee0fdb4` row 7. Rows 10–12 (the entries,
+the tests, the `lib.rs` gaps) are **implemented but uncommitted** as of
+2026-12-05 (§9.1; the tree is `patches/0009`, which also carries four fixes
+to the committed 3a/3b code). Row 13 is not started.
 
 Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-04, execution deferred by the owner* → **G0-exec: the owner started phase 0 on 2026-12-04** ("You can proceed to P0"; commits need manual approval) → phase 0 probes — *done 2026-12-04, see [`PROBES.md`](PROBES.md); **G1 passed*** → PR 1 (commits 1–4) opened on go → PR 2 (5–12) opened on go → skill/ADR (13) on go.
 
@@ -612,6 +688,8 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
   would make `trsm` stacks of small matrices host-bound — not measured
   (the sweep was stopped as too slow). Recommendation: **(a)** now;
   revisit **(c)** in phase 5 against a measured `trsm` entry.
+  **Settled 2026-12-05 (D46): (a)**; the entries landed in §9.1. The
+  `trsm` entry profile was not measured.
 - **O3 — closed (owner, 2026-12-04 night: "Okay. Transfer the flip_trans."):**
   `flip_trans` moved to `rstsr-core/src/tensor/manipulation/flip_trans.rs`
   (body byte-identical; docstring added), re-exported from
@@ -628,7 +706,11 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
 - **R3** cudarc cfg drift: `cusolverMathMode_t` differs between 12.x and
   13.x enums — use only `CUSOLVER_DEFAULT_MATH` in wave 1 (present in
   every cfg); the no-nvcc docs build (`12060`) and the hardware build
-  (`13020`) must both compile.
+  (`13020`) must both compile. **It bit (2026-12-05):** the 3b
+  `cusolver_wrap/math.rs` referenced `cusolverMathMode_t` unguarded and
+  `cargo check -p rstsr-cuda --features docs` failed; gated by
+  `cublas_math_mode` in `patches/0009`. The docs-feature check belongs in
+  every phase's verification list.
 - **R4** kernel builds: the new `.cuh` kernels follow the existing
   pattern (build-time compile, kernel-key hash); verify the clippy/docs
   path still works without nvcc.
@@ -645,9 +727,11 @@ Gates: **G0** owner approves this plan (O1 settled — D33) — *passed 2026-12-
 
 - [ ] PR 1 merged: every CPU consumer compiles, 403/403 OpenBLAS linalg
       entries, core tests green, docs per convention.
-- [ ] PR 2: the four entries on `DeviceCuda` pass §9 on this GPU; the
-      layout matrix and the allocation witness prove D3–D11 cell by cell.
-- [ ] `poisoned()` and the flag behave per D12/D13/D24 (§9 item 5).
+- [x] PR 2 content: the four entries on `DeviceCuda` pass the shared body
+      (§9.1) on this GPU, and the allocation witness gives the CPU's cells
+      *(uncommitted, `patches/0009`)*.
+- [x] `poisoned()` and the flag behave per D12/D13/D24 (§9.1;
+      `entry_develop::test_linalg_entries`).
 - [ ] `trsm` pinned to `CUBLAS_PEDANTIC_MATH` (§9 item 11).
 - [ ] matmul numbers unchanged after `cublas_wrap` (§5.1).
 - [ ] README here carries baseline/post-change tables (§10).

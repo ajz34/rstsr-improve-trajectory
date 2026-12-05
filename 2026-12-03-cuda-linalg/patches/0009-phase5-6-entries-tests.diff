@@ -1,0 +1,4078 @@
+diff --git a/crates-device/rstsr-cuda/Cargo.toml b/crates-device/rstsr-cuda/Cargo.toml
+index 27ed31e..aa73e39 100644
+--- a/crates-device/rstsr-cuda/Cargo.toml
++++ b/crates-device/rstsr-cuda/Cargo.toml
+@@ -14,6 +14,8 @@ readme = "readme.md"
+ rstsr-core = { workspace = true, features = ["std"] }
+ rstsr-common = { workspace = true, features = ["std"] }
+ rstsr-dtype-traits = { workspace = true, features = ["half"] }
++# the linalg API traits the entries implement (`rt::linalg` on CUDA tensors)
++rstsr-linalg-traits = { workspace = true }
+ derive_builder = { workspace = true }
+ duplicate = { workspace = true }
+ num = { workspace = true }
+@@ -35,7 +37,9 @@ cudarc = { version = "0.19", default-features = false, features = [
+ # the facade with our own feature: circular dev-dependency (rstsr optionally
+ # depends back on this crate), so tests and doctests exercise the user surface
+ # (`use rstsr::prelude::*` + `cuda::...`) the way downstream writes it
+-rstsr = { path = "../../rstsr", default-features = false, features = ["cuda", "cutensor"] }
++rstsr = { path = "../../rstsr", default-features = false, features = ["cuda", "cutensor", "linalg"] }
++# golden data of the shared linalg conformance body
++rstsr-test-manifest = { workspace = true }
+ 
+ [features]
+ alloc_trace = []
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/math.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/math.rs
+index 3be36a8..909c2cb 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/math.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/math.rs
+@@ -1,6 +1,9 @@
+ //! The handle math mode: `CUSOLVER_DEFAULT_MATH` (the library has no TF32
+ //! knob in CUDA 13; the emulated modes engage only through the `X` API, with
+ //! an emulation strategy).
++//!
++//! The mode API is bound from CUDA 12.9 on (the crate cfg `cublas_math_mode`,
++//! shared with cuBLAS); the earlier pins only know [`MathMode::Default`].
+ 
+ use cudarc::cusolver::sys;
+ use rstsr_core::prelude_dev::*;
+@@ -16,32 +19,42 @@ pub enum MathMode {
+ }
+ 
+ impl MathMode {
+-    /// The raw discriminant, also the workspace-cache key component.
++    /// The raw discriminant, also the workspace-cache key component
++    /// (`CUSOLVER_DEFAULT_MATH` is 0).
+     pub fn discriminant(self) -> u32 {
+         match self {
+-            Self::Default => sys::cusolverMathMode_t::CUSOLVER_DEFAULT_MATH as u32,
++            Self::Default => 0,
+         }
+     }
++}
+ 
+-    fn cusolver(self) -> sys::cusolverMathMode_t {
+-        match self {
+-            Self::Default => sys::cusolverMathMode_t::CUSOLVER_DEFAULT_MATH,
+-        }
+-    }
++/// Set the handle's math mode; nothing to set before CUDA 12.9.
++///
++/// # Safety
++/// The handle must be live and used from one stream's serializing context.
++#[cfg(cublas_math_mode)]
++pub unsafe fn set_math_mode(handle: sys::cusolverDnHandle_t, mode: MathMode) -> Result<()> {
++    let raw = match mode {
++        MathMode::Default => sys::cusolverMathMode_t::CUSOLVER_DEFAULT_MATH,
++    };
++    crate::cusolver_wrap::check("set math mode", unsafe { sys::cusolverDnSetMathMode(handle, raw) })
+ }
+ 
+-/// Set the handle's math mode.
++/// Set the handle's math mode; nothing to set before CUDA 12.9.
+ ///
+ /// # Safety
+ /// The handle must be live and used from one stream's serializing context.
++#[cfg(not(cublas_math_mode))]
+ pub unsafe fn set_math_mode(handle: sys::cusolverDnHandle_t, mode: MathMode) -> Result<()> {
+-    crate::cusolver_wrap::check("set math mode", unsafe { sys::cusolverDnSetMathMode(handle, mode.cusolver()) })
++    let _ = (handle, mode);
++    Ok(())
+ }
+ 
+ /// Read the handle's math mode back.
+ ///
+ /// # Safety
+ /// The handle must be live and used from one stream's serializing context.
++#[cfg(cublas_math_mode)]
+ pub unsafe fn get_math_mode(handle: sys::cusolverDnHandle_t) -> Result<MathMode> {
+     let mut raw = sys::cusolverMathMode_t::CUSOLVER_DEFAULT_MATH;
+     crate::cusolver_wrap::check("get math mode", unsafe { sys::cusolverDnGetMathMode(handle, &mut raw) })?;
+@@ -51,3 +64,13 @@ pub unsafe fn get_math_mode(handle: sys::cusolverDnHandle_t) -> Result<MathMode>
+         rstsr_raise!(UnImplemented, "cusolver: unexpected math mode {raw:?} (the emulated modes are not carried)")
+     }
+ }
++
++/// Read the handle's math mode back; only the default exists before CUDA 12.9.
++///
++/// # Safety
++/// The handle must be live and used from one stream's serializing context.
++#[cfg(not(cublas_math_mode))]
++pub unsafe fn get_math_mode(handle: sys::cusolverDnHandle_t) -> Result<MathMode> {
++    let _ = handle;
++    Ok(MathMode::Default)
++}
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/mod.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/mod.rs
+index 85ec804..e322be5 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/mod.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/mod.rs
+@@ -5,7 +5,7 @@
+ //! unsafe globals. A `cusolverDnHandle_t` is documented thread-safe (unlike
+ //! cuBLAS), and the per-stream object already serializes its users, so the
+ //! handle carries no lock. The workspace-size query is a pure host call; the
+-//! sizes are cached per `(routine, dtype, n, math mode)` and the buffers are
++//! sizes are cached per `(routine, dtype, n, triangle, math mode)` and the buffers are
+ //! allocated per call from the driver pool.
+ 
+ pub mod error;
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/workspace.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/workspace.rs
+index 7faefda..f80cbc1 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/workspace.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/workspace.rs
+@@ -2,7 +2,7 @@
+ //!
+ //! `cusolverDn<...>BufferSize` is a pure host call (measured 0.016 µs/call on
+ //! this toolkit), and the returned sizes depend on the routine, the dtype, the
+-//! dimension and the math mode (the cuSOLVER documentation names the math mode
++//! dimension, the triangle and the math mode (the cuSOLVER documentation names the math mode
+ //! as an input of the size query). The cache holds the sizes; the buffers
+ //! themselves are allocated per call from the driver pool (~0.6 µs) and reused
+ //! across the slices of one stack on the same stream.
+@@ -19,6 +19,9 @@ pub struct WorkspaceKey {
+     pub dtype_size: usize,
+     /// The matrix dimension the query was made for.
+     pub n: i64,
++    /// The triangle of the query (`true`: lower); the lower and upper
++    /// paths of a routine may need different workspaces.
++    pub lower: bool,
+     /// [`MathMode::discriminant`](super::MathMode::discriminant).
+     pub math_mode: u32,
+ }
+diff --git a/crates-device/rstsr-cuda/src/kernels/poison.rs b/crates-device/rstsr-cuda/src/kernels/poison.rs
+index 463a900..4924df7 100644
+--- a/crates-device/rstsr-cuda/src/kernels/poison.rs
++++ b/crates-device/rstsr-cuda/src/kernels/poison.rs
+@@ -39,7 +39,7 @@ extern "C" __global__ void rstsr_linalg_poison(
+     rstsr_usz n_slice, rstsr_usz rows, rstsr_usz cols,
+     rstsr_usz stride_row, rstsr_usz stride_col,
+     int rule, int routine, int* slot,
+-    rstsr_u64 nan_a, rstsr_u64 nan_b, rstsr_usz batch)
++    rstsr_u64 nan_a, rstsr_u64 nan_b, rstsr_usz batch, rstsr_usz slice_base)
+ {
+     @T@ nv;
+     char* p = (char*)&nv;
+@@ -52,7 +52,7 @@ extern "C" __global__ void rstsr_linalg_poison(
+         // first failure wins: only the thread that flips 0 -> 1 records details
+         if (threadIdx.x == 0 && atomicExch(&slot[0], 1) == 0) {
+             slot[1] = routine;
+-            slot[2] = (int)g;
++            slot[2] = (int)(slice_base + g);
+             slot[3] = v;
+         }
+         for (rstsr_usz k = threadIdx.x; k < n_slice; k += blockDim.x) {
+@@ -71,7 +71,8 @@ const BLOCK: u32 = 256;
+ 
+ /// Launch the fused poison-and-mark over `batch` slices of `data` (per-slice
+ /// element offsets in `offsets`, one 2-D stride geometry shared by all
+-/// slices). Enqueues only; nothing waits.
++/// slices); a failure of slice `g` is recorded as stack slice `slice_base + g`.
++/// Enqueues only; nothing waits.
+ #[allow(clippy::too_many_arguments)]
+ pub(crate) fn poison_and_mark<T: CudaDType>(
+     device: &DeviceCuda,
+@@ -86,6 +87,7 @@ pub(crate) fn poison_and_mark<T: CudaDType>(
+     rule: InfoRule,
+     routine: i32,
+     slot: &CudaBuffer<i32>,
++    slice_base: usize,
+ ) -> Result<()> {
+     if offsets.is_empty() {
+         return Ok(());
+@@ -119,5 +121,6 @@ pub(crate) fn poison_and_mark<T: CudaDType>(
+         .arg_u64(nan_a)
+         .arg_u64(nan_b)
+         .arg_u64(batch)
++        .arg_u64(slice_base as u64)
+         .launch()
+ }
+diff --git a/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs b/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs
+index 7f0c5c5..0991e78 100644
+--- a/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs
++++ b/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs
+@@ -390,7 +390,9 @@ impl ReducePlan {
+ /// the caller only gets to assume *constant* stride, not unit stride.
+ ///
+ /// `None` when the block has a gap (strides `[16, 1]` over `[8, 8]`), a repeated stride, or when
+-/// the axes disagree about direction.
++/// the axes disagree about direction. Size-1 axes impose no order and any stride of them is
++/// admissible: they are left out of the walk and of the reported order, so a part of size-1
++/// axes only is one element (walked with step 1).
+ fn block_run(l: &Layout<IxD>) -> Option<(isize, Vec<usize>)> {
+     let n = l.ndim();
+     if n == 0 {
+@@ -398,7 +400,10 @@ fn block_run(l: &Layout<IxD>) -> Option<(isize, Vec<usize>)> {
+     }
+     // Innermost axis first, by absolute stride; the *order* of the axes is exactly what we are
+     // allowed to ignore, so sorting is the whole point rather than a convenience.
+-    let mut order: Vec<usize> = (0..n).collect();
++    let mut order: Vec<usize> = (0..n).filter(|&k| l.shape()[k] > 1).collect();
++    if order.is_empty() {
++        return Some((1, order));
++    }
+     order.sort_by_key(|&k| l.stride()[k].unsigned_abs());
+ 
+     let step = l.stride()[order[0]];
+@@ -660,6 +665,14 @@ mod tests {
+         assert_eq!(block_step(&layout(&[8, 8], &[16, 1], 0)), None);
+         // a hole inside the outer axis
+         assert_eq!(block_step(&layout(&[8, 8], &[9, 1], 0)), None);
++        // a size-1 axis imposes no order: whatever its stride, the block is the other axis
++        assert_eq!(block_step(&layout(&[3, 1], &[1, 1], 0)), Some(1));
++        assert_eq!(block_step(&layout(&[3, 1], &[1, 7], 0)), Some(1));
++        assert_eq!(block_step(&layout(&[1, 3], &[9, 2], 0)), Some(2));
++        // size-1 axes only: one element
++        assert_eq!(block_step(&layout(&[1, 1], &[5, 3], 0)), Some(1));
++        // the gap rule is unchanged next to a size-1 axis
++        assert_eq!(block_step(&layout(&[1, 8, 8], &[1, 16, 1], 0)), None);
+         // rank 0 has nothing to walk
+         assert_eq!(block_step(&layout(&[], &[], 0)), None);
+     }
+@@ -684,6 +697,9 @@ mod tests {
+             Case { shape: &[8, 8], stride: &[1, 8], want: Some((1, &[0, 1])) },
+             Case { shape: &[8, 8], stride: &[16, 2], want: Some((2, &[1, 0])) },
+             Case { shape: &[8, 8], stride: &[16, 1], want: None },
++            // size-1 axes are left out of the reported order
++            Case { shape: &[3, 1], stride: &[1, 1], want: Some((1, &[0])) },
++            Case { shape: &[1, 8, 8], stride: &[9, 8, 1], want: Some((1, &[2, 1])) },
+         ];
+ 
+         for c in &cases {
+diff --git a/crates-device/rstsr-cuda/src/kernels/tri.rs b/crates-device/rstsr-cuda/src/kernels/tri.rs
+index 1ca9892..66d8359 100644
+--- a/crates-device/rstsr-cuda/src/kernels/tri.rs
++++ b/crates-device/rstsr-cuda/src/kernels/tri.rs
+@@ -81,6 +81,11 @@ fn tri_zero<T: CudaDType, D: DimAPI>(
+     let (rest, ix2) = layout.dim_split_at(-2)?;
+     let ix2 = ix2.into_dim::<Ix2>()?;
+     let [nrow, ncol] = *ix2.shape();
++    // saturating like the CPU: `k` may sit near `isize::MAX` (a Python `int`),
++    // where the kernel's `long long` sums would overflow; outside `[-n, n]`
++    // every element is kept or zeroed alike, so the clamp changes no element
++    let n = nrow.max(ncol) as isize;
++    let k = k.clamp(-n, n);
+     let batch = rest.shape().shape_size();
+     if batch == 0 || nrow == 0 || ncol == 0 {
+         return Ok(());
+diff --git a/crates-device/rstsr-cuda/src/lib.rs b/crates-device/rstsr-cuda/src/lib.rs
+index 5e74950..bf3d3cb 100644
+--- a/crates-device/rstsr-cuda/src/lib.rs
++++ b/crates-device/rstsr-cuda/src/lib.rs
+@@ -47,7 +47,7 @@
+ //! | pinned host memory | `PinnedBuffer<T>` on `DeviceCudaPinned` (alloc/zeros/full/from_vec), non-blocking `to_device` both ways against `DeviceCuda`, copies against the CPU devices, zero-copy `host_view`/`host_view_mut`, one ordering event per buffer |
+ //! | elementwise | arithmetic, comparison, transcendentals, unary float families, `where`, `clip` (same dtype) |
+ //! | reductions | `sum`/`prod`/`mean`/`l2_norm`/`min`/`max`/`all`/`any`/`count_nonzero` (+ dtype variants), `var`/`std` (+ dtype), `argmin`/`argmax`/`nanarg*` (raveled, all + axes), `cumsum`/`cumprod` (real dtypes) |
+-//! | linalg | `outer`, `cross`, `matmul`/`matmul_uninit` (driver chain: cuBLASLt, `cublasGemmEx`, classic cuBLAS, tiled kernel, naive kernel; `f32`/`f64`/`c32`/`c64`/`f16`/`bf16` on the cuBLAS drivers, everything else on the naive kernel; compute modes by the flags or per call through `TensorCudaMatMulAPI`), `tensordot` (view-only tier) |
++//! | linalg | `outer`, `cross`, `matmul`/`matmul_uninit` (driver chain: cuBLASLt, `cublasGemmEx`, classic cuBLAS, tiled kernel, naive kernel; `f32`/`f64`/`c32`/`c64`/`f16`/`bf16` on the cuBLAS drivers, everything else on the naive kernel; compute modes by the flags or per call through `TensorCudaMatMulAPI`), `tensordot` (view-only tier), `tril`/`triu`, and the `rt::linalg` entries `solve_triangular`, `cholesky`, `cho_factor`, `cho_solve` (`f32`/`f64`/`c32`/`c64`; cuBLAS `trsm`, cuSOLVER `potrf`; failure policy below) |
+ //! | indexing | `index_select`, `index_put` |
+ //! | cuTENSOR | `cutensor_wrap` (CUDA >= 12.0 pins): contraction (incl. trinary), reduction, permutation, elementwise binary/trinary — RAII descriptors and plans plus one-shot entries over raw `cudarc` enums; the machine layer under the einsum/tensordot entries, no device traits; `libcutensor` is dlopened at first use |
+ //! | cuTENSOR einsum | `einsum` (CUDA >= 12.0 pins): `einsum[_f]` / `einsum_with_output[_f]` / `einsum_from` and `tensordot[_f]` / `tensordot_with_output[_f]` over the cuTENSOR engine — `opt-einsum-path` contraction paths, diagonal / broadcast operand views, a per-ordinal plan cache, and the standalone `cutensor_compute_*` / `trace_einsum` flags; no fallback engine, so both entries decline by name without `libcutensor` |
+@@ -61,7 +61,11 @@
+ //! - `sort`, `argsort`, `unique`, `searchsorted`, `isin`: no caller. A GPU sort is a bitonic or
+ //!   radix kernel family, not an afternoon.
+ //! - `nonzero`: compaction, same shape of work as `mask_select`.
+-//! - `tril`/`triu`, `cumsum`/`cumprod` `_dtype`, `unraveled_arg*`: small, unimplemented, no caller.
++//! - `cumsum`/`cumprod` `_dtype`, `unraveled_arg*`: small, unimplemented, no caller.
++//! - the `rt::linalg` surface beyond the four entries above (`lu`, `qr`, `svd`, `eigh`, `eig`,
++//!   `schur`, `lstsq`, the matrix functions, the norms): not translated. cuSOLVER has no
++//!   non-symmetric eigensolver, no Schur form and no rank-revealing least squares (`gelsd`), so
++//!   those need a different route or stay unimplemented.
+ //! - `allclose`: `allclose_axes` is `unimplemented!()` on the CPU devices too.
+ //! - `mapv` and the `Op_Mut*_Ref*` closure traits: a host closure cannot cross into a kernel, so
+ //!   these are unimplementable on any accelerator rather than missing here.
+@@ -102,11 +106,23 @@
+ //! exact by construction. Reproducibility *across runs* is guaranteed; identity *with the CPU* is
+ //! not, and buying it would cost the kernel.
+ //!
++//! # Linalg: failures without a synchronization
++//!
++//! Every linalg entry is enqueued and returns; nothing waits for the device. A matrix that fails
++//! (a Cholesky factorization of a matrix that is not positive definite) is NaN-filled by a kernel
++//! that runs right after the library call, and the first failure of a stream is recorded in that
++//! stream's poison slot. The entries never raise: read the record with
++//! `linalg::poisoned_f(&device)` (the one synchronizing read; it clears the record), or set the
++//! `linalg_check_info` flag for the CPU behaviour instead — the `info` value is read back and the
++//! call raises `InvalidValue`, at the price of one synchronization per call.
++//!
+ //! # Running the tests
+ //!
+ //! ```text
+ //! CUDARC_CUDA_VERSION=12060 cargo test -p rstsr-cuda --lib            # no device needed
+ //! CUDARC_CUDA_VERSION=12060 cargo test -p rstsr-cuda --test entry_develop
++//! CUDARC_CUDA_VERSION=12060 cargo test -p rstsr-cuda --test entry_linalg_cuda  # the shared linalg conformance files of the four entries, on CUDA
++//! CUDARC_CUDA_VERSION=12060 cargo test -p rstsr-cuda --test entry_develop test_linalg  # builders and entries on hardware: failure contract, ownership
+ //! CUDARC_CUDA_VERSION=12060 cargo test -p rstsr-cuda --test entry_develop test_kernels
+ //! CUDARC_CUDA_VERSION=12060 cargo test -p rstsr-cuda --test entry_develop test_matmul_tiled
+ //! CUDARC_CUDA_VERSION=12060 cargo test -p rstsr-cuda --test entry_develop test_matmul_naive
+diff --git a/crates-device/rstsr-cuda/src/linalg/blas_impl/cho_factor.rs b/crates-device/rstsr-cuda/src/linalg/blas_impl/cho_factor.rs
+new file mode 100644
+index 0000000..0711743
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/blas_impl/cho_factor.rs
+@@ -0,0 +1,169 @@
++//! n-dim `cho_factor` on the CUDA device, a line-for-line twin of
++//! `rstsr_linalg_traits::blas_impl::cho_factor` (the CPU entry cannot be
++//! shared: it is bound on `LapackDriverAPI`): the Cholesky factorization of
++//! every square matrix slice of the stack (`?POTRF`), in SciPy's `cho_factor`
++//! form.
++//!
++//! Matrix slices: the two matrix axes are the last two shape axes under a
++//! row-major device and the first two under a column-major one; the rest is
++//! the batch.
++//!
++//! The result is [`ChoFactorResult`]: `c` of shape `(..., N, N)` holds the
++//! factor of each slice in its `uplo` triangle. `uplo` is the requested
++//! triangle, and by default the device order's own (`Lower` under a row-major
++//! device, `Upper` under a column-major one), so `cho_factor(a).c` and
++//! `cholesky(a)` carry the same triangle on one device. The result converts
++//! to and from the `(c, uplo)` pair:
++//! `let (c, uplo): (_, FlagUpLo) = cho_factor(&a).into();`.
++//!
++//! The other triangle of `c` is zero for an immutable input (the SciPy
++//! default), and keeps the input's values when an owned or mutable input was
++//! factored in place. The input policy follows `lu_factor`: an immutable `a`
++//! is factored into a fresh buffer, an owned or mutable `a` whose layout is
++//! the device order is factored in place and destroyed (strided is fine, the
++//! leading dimension covers the gap), and an off-order mutable `a` is
++//! factored from a contiguous work buffer that is written back into `a`.
++//!
++//! A slice that is not positive definite is NaN-filled and recorded
++//! ([`crate::linalg::poisoned`]); under the `linalg_check_info` flag the call
++//! raises the `POTRF` error (`info = i`) as the CPU does. Zero-size slices are
++//! synthesized without a driver call (the factor is empty, the flag is
++//! returned). An input with fewer than two axes, or a non-square slice, is an
++//! `InvalidLayout` error.
++
++use crate::device::DeviceCuda;
++use crate::linalg::lapack_solve::potrf::CusolverPotrfScalar;
++use crate::linalg::poison::with_slice_index;
++use crate::linalg::ref_impl_blas::*;
++use crate::prelude_dev::*;
++use duplicate::duplicate_item;
++use rstsr_linalg_traits::stack::{stack_slice_at_mut, StackLayout};
++use rstsr_linalg_traits::traits_def::{ChoFactorAPI, ChoFactorResult};
++
++/// Device-facing entry of the n-dim `cho_factor`; see the module
++/// documentation for the shapes and the input policy.
++#[allow(clippy::type_complexity)]
++pub fn blas_impl_cho_factor_f<T>(
++    a: TensorReference<'_, T, DeviceCuda, IxD>,
++    uplo: Option<FlagUpLo>,
++) -> Result<(TensorMutable<'_, T, DeviceCuda, IxD>, FlagUpLo)>
++where
++    T: CusolverPotrfScalar,
++{
++    let device = a.device().clone();
++    let order = device.default_order();
++    let uplo = uplo.unwrap_or(match order {
++        RowMajor => Lower,
++        ColMajor => Upper,
++    });
++    // the other triangle is cleaned exactly for an immutable input; the
++    // mut-ness is read before the conversion consumes the reference
++    let clean = a.is_ref();
++    let stack = StackLayout::new(a.layout(), 2, order)?;
++    let inner_shape = stack.inner_shape();
++    rstsr_assert_eq!(
++        inner_shape[0],
++        inner_shape[1],
++        InvalidLayout,
++        "cho_factor: the matrix must be square, got {}x{}",
++        inner_shape[0],
++        inner_shape[1]
++    )?;
++
++    let mut converted = overwritable_convert_with_order(a, order)?;
++    let converted_stack = StackLayout::new(converted.view().layout(), 2, order)?;
++
++    for i in 0..stack.len() {
++        let slice = stack_slice_at_mut(converted.view_mut(), &converted_stack, i)?.into_dim::<Ix2>();
++        // a failed slice is reported by its stack index
++        let result = with_slice_index(i, || ref_impl_cho_factor_f(slice.into(), uplo, clean))?;
++        result.clone_to_mut();
++    }
++    Ok((converted, uplo))
++}
++
++/* #region full-args, read-only input */
++
++#[duplicate_item(
++    ImplType                          Tr                               ;
++    [T, D, R: DataAPI<Data = CudaBuffer<T>>] [&TensorAny<R, T, DeviceCuda, D> ];
++    [T, D                           ] [TensorView<'_, T, DeviceCuda, D>];
++)]
++impl<ImplType> ChoFactorAPI<DeviceCuda> for (Tr, Option<FlagUpLo>)
++where
++    T: CusolverPotrfScalar,
++    D: DimAPI,
++{
++    type Out = ChoFactorResult<Tensor<T, DeviceCuda, D>>;
++    fn cho_factor_f(self) -> Result<Self::Out> {
++        let (a, uplo) = self;
++        let view = a.view().into_dyn();
++        let (c, uplo) = blas_impl_cho_factor_f(view.into(), uplo)?;
++        Ok(ChoFactorResult { c: c.into_owned().into_dim::<D>(), uplo })
++    }
++}
++
++/* #endregion */
++
++/* #region full-args, consumed input */
++
++#[duplicate_item(
++    ImplType   Tr                              ;
++    ['a, T, D] [TensorMut<'a, T, DeviceCuda, D>];
++    [    T, D] [Tensor<T, DeviceCuda, D>       ];
++)]
++impl<ImplType> ChoFactorAPI<DeviceCuda> for (Tr, Option<FlagUpLo>)
++where
++    T: CusolverPotrfScalar,
++    D: DimAPI,
++{
++    type Out = ChoFactorResult<Tr>;
++    fn cho_factor_f(self) -> Result<Self::Out> {
++        let (mut a, uplo) = self;
++        let view = a.view_mut().into_dim::<IxD>();
++        let (result, uplo) = blas_impl_cho_factor_f(view.into(), uplo)?;
++        result.clone_to_mut();
++        Ok(ChoFactorResult { c: a, uplo })
++    }
++}
++
++/* #endregion */
++
++/* #region sub-args */
++
++#[duplicate_item(
++    ImplStruct        args_tuple  internal_tuple  ;
++    [(Tr, FlagUpLo)] [(a, uplo)] [(a, Some(uplo))];
++)]
++impl<Tr> ChoFactorAPI<DeviceCuda> for ImplStruct
++where
++    (Tr, Option<FlagUpLo>): ChoFactorAPI<DeviceCuda>,
++{
++    type Out = <(Tr, Option<FlagUpLo>) as ChoFactorAPI<DeviceCuda>>::Out;
++    fn cho_factor_f(self) -> Result<Self::Out> {
++        let args_tuple = self;
++        ChoFactorAPI::<DeviceCuda>::cho_factor_f(internal_tuple)
++    }
++}
++
++#[duplicate_item(
++    ImplType                              Tr;
++    ['a, T, D, R: DataAPI<Data = CudaBuffer<T>>] [&'a TensorAny<R, T, DeviceCuda, D>];
++    ['a, T, D,                          ] [TensorView<'a, T, DeviceCuda, D>  ];
++    [    T, D                           ] [Tensor<T, DeviceCuda, D>          ];
++    ['a, T, D                           ] [TensorMut<'a, T, DeviceCuda, D>   ];
++)]
++impl<ImplType> ChoFactorAPI<DeviceCuda> for Tr
++where
++    T: CusolverPotrfScalar,
++    D: DimAPI,
++    (Tr, Option<FlagUpLo>): ChoFactorAPI<DeviceCuda>,
++{
++    type Out = <(Tr, Option<FlagUpLo>) as ChoFactorAPI<DeviceCuda>>::Out;
++    fn cho_factor_f(self) -> Result<Self::Out> {
++        let a = self;
++        ChoFactorAPI::<DeviceCuda>::cho_factor_f((a, None))
++    }
++}
++
++/* #endregion */
+diff --git a/crates-device/rstsr-cuda/src/linalg/blas_impl/cho_solve.rs b/crates-device/rstsr-cuda/src/linalg/blas_impl/cho_solve.rs
+new file mode 100644
+index 0000000..04b688c
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/blas_impl/cho_solve.rs
+@@ -0,0 +1,186 @@
++//! n-dim `cho_solve` on the CUDA device, a line-for-line twin of
++//! `rstsr_linalg_traits::blas_impl::cho_solve` (the CPU entry cannot be shared:
++//! it is bound on `LapackDriverAPI`): solve `A x = b` from the Cholesky
++//! factorization of every square matrix slice of the stack (two triangular
++//! solves per slice, composed like `?POTRS`).
++//!
++//! Matrix slices: the two matrix axes are the last two shape axes under a
++//! row-major device and the first two under a column-major one; the rest is
++//! the batch. The batch dims of the factor and `b` broadcast against each
++//! other.
++//!
++//! # Shapes
++//!
++//! - Factor `c` is `(batch, N, N)` and `b` is `(batch_b, N, K)` or the vector form `(batch_b, N)`;
++//!   the solution `x` has the broadcast shape of `b`, `(N, K)` or `(N,)` per slice.
++//! - The form of `b` is relative to the rank of the factor: `b` with one fewer axis than `c` is the
++//!   vector form. Next to a stacked factor a 2-D `b` is therefore a batch of vectors, not one
++//!   matrix shared by every factor; to share one matrix, give it a size-1 batch axis, `(1, N, K)`.
++//!
++//! # Overloads
++//!
++//! - Flat `cho_solve((c, uplo, b))`; nested as in SciPy `cho_solve(((c, uplo), b))`.
++//! - The result of [`cho_factor`](super::cho_factor), which carries the triangle:
++//!   `cho_solve((cho_factor(a), b))` and `cho_solve((&factors, b))`.
++//! - Any triangular matrix with an explicit flag, e.g. the result of [`cholesky`](super::cholesky):
++//!   `cho_solve(((&l, Lower), &b))`.
++//!
++//! `c` is `&TensorAny`, `TensorView` or an owned `Tensor` with a read-only
++//! `b`, and any operand kind with a consumed `b`. `b` is read-only
++//! (`&TensorAny`, `TensorView`) for a fresh solution, or consumed
++//! (`TensorMut`, `Tensor`) to be solved in place.
++//!
++//! # Policy
++//!
++//! - Only the `uplo` triangle of `c` is read: a factor of `cholesky` or `cho_factor` (cleaned or
++//!   not), or one with arbitrary values elsewhere, serves; the factor is only read. `Lower` reads
++//!   `L z = b`, `Lᴴ x = z`; `Upper` reads `Uᴴ z = b`, `U x = z`.
++//! - A factor in either storage order is solved without copying it; an off-order factor with the
++//!   conjugated step runs as the conjugated transposed solve.
++//! - An immutable `b` is solved into a freshly allocated broadcast solution; an owned or mutable
++//!   `b` is solved in place when its batch is the broadcast batch (the in-place solve cannot grow),
++//!   or in a contiguous work buffer written back into `b`.
++//! - Zero-size (`N == 0` or `K == 0`) is empty without a driver call. Devices that differ are a
++//!   `DeviceMismatch` error; a non-square factor or a `b` breaking the shape or batch rules is an
++//!   `InvalidLayout` error.
++//!
++//! See also [`cho_factor`](super::cho_factor) and
++//! [`solve_triangular`](super::solve_triangular).
++
++use crate::device::DeviceCuda;
++use crate::linalg::blas3::trsm::CublasTrsmScalar;
++use crate::linalg::ref_impl_blas::*;
++use crate::prelude_dev::*;
++use duplicate::duplicate_item;
++use rstsr_linalg_traits::stack::{solve_plan, solve_stack_f, stack_split_shape};
++use rstsr_linalg_traits::traits_def::{ChoFactorResult, ChoSolveAPI};
++
++/// Device-facing entry of the n-dim `cho_solve`; see the module
++/// documentation for the shapes and the input policy.
++pub fn blas_impl_cho_solve_f<'b, T>(
++    c: TensorView<'_, T, DeviceCuda, IxD>,
++    uplo: FlagUpLo,
++    b: TensorReference<'b, T, DeviceCuda, IxD>,
++) -> Result<TensorMutable<'b, T, DeviceCuda, IxD>>
++where
++    T: CublasTrsmScalar,
++{
++    let order = c.device().default_order();
++    rstsr_assert!(
++        c.shape().len() >= 2,
++        InvalidLayout,
++        "cho_solve: the factor must be at least 2-D, got {}-D",
++        c.shape().len()
++    )?;
++    let (_batch, inner) = stack_split_shape(c.shape(), 2, order)?;
++    rstsr_assert_eq!(
++        inner[0],
++        inner[1],
++        InvalidLayout,
++        "cho_solve: the factor must be square, got {}x{}",
++        inner[0],
++        inner[1]
++    )?;
++    let plan = solve_plan(c.shape(), b.shape(), order, "cho_solve")?;
++    solve_stack_f(c, b, &plan, order, |c_slice, b_slice| {
++        ref_impl_cho_solve_f(c_slice, uplo, b_slice.into())?;
++        Ok(())
++    })
++}
++
++/* #region core flat form, read-only b */
++
++#[duplicate_item(
++    ImplTypes                                                                 TrC                                TrB                              ;
++    [T, DA, DB, Ra: DataAPI<Data = CudaBuffer<T>>, Rb: DataAPI<Data = CudaBuffer<T>>] [&TensorAny<Ra, T, DeviceCuda, DA>] [&TensorAny<Rb, T, DeviceCuda, DB>];
++    [T, DA, DB, R: DataAPI<Data = CudaBuffer<T>>                            ] [&TensorAny<R, T, DeviceCuda, DA> ] [TensorView<'_, T, DeviceCuda, DB>];
++    [T, DA, DB, R: DataAPI<Data = CudaBuffer<T>>                            ] [TensorView<'_, T, DeviceCuda, DA>] [&TensorAny<R, T, DeviceCuda, DB> ];
++    [T, DA, DB,                                                      ] [TensorView<'_, T, DeviceCuda, DA>] [TensorView<'_, T, DeviceCuda, DB>];
++    [T, DA, DB, R: DataAPI<Data = CudaBuffer<T>>                            ] [Tensor<T, DeviceCuda, DA>        ] [&TensorAny<R, T, DeviceCuda, DB> ];
++    [T, DA, DB,                                                      ] [Tensor<T, DeviceCuda, DA>        ] [TensorView<'_, T, DeviceCuda, DB>];
++)]
++impl<ImplTypes> ChoSolveAPI<DeviceCuda> for (TrC, FlagUpLo, TrB)
++where
++    T: CublasTrsmScalar,
++    DA: DimAPI,
++    DB: DimAPI,
++{
++    type Out = Tensor<T, DeviceCuda, IxD>;
++    fn cho_solve_f(self) -> Result<Self::Out> {
++        let (c, uplo, b) = self;
++        Ok(blas_impl_cho_solve_f(c.view().to_dyn(), uplo, b.view().to_dyn().into())?.into_owned())
++    }
++}
++
++/* #endregion */
++
++/* #region core flat form, consumed b */
++
++#[duplicate_item(
++    ImplTypes                                  TrC                                TrB                            ;
++    ['b, T, DA, DB, R: DataAPI<Data = CudaBuffer<T>>] [&TensorAny<R, T, DeviceCuda, DA> ] [TensorMut<'b, T, DeviceCuda, DB>];
++    ['b, T, DA, DB,                          ] [TensorView<'_, T, DeviceCuda, DA>] [TensorMut<'b, T, DeviceCuda, DB>];
++    ['b, T, DA, DB,                          ] [TensorMut<'_, T, DeviceCuda, DA> ] [TensorMut<'b, T, DeviceCuda, DB>];
++    ['b, T, DA, DB,                          ] [Tensor<T, DeviceCuda, DA>        ] [TensorMut<'b, T, DeviceCuda, DB>];
++    [    T, DA, DB, R: DataAPI<Data = CudaBuffer<T>>] [&TensorAny<R, T, DeviceCuda, DA> ] [Tensor<T, DeviceCuda, DB>       ];
++    [    T, DA, DB,                          ] [TensorView<'_, T, DeviceCuda, DA>] [Tensor<T, DeviceCuda, DB>       ];
++    [    T, DA, DB,                          ] [TensorMut<'_, T, DeviceCuda, DA> ] [Tensor<T, DeviceCuda, DB>       ];
++    [    T, DA, DB,                          ] [Tensor<T, DeviceCuda, DA>        ] [Tensor<T, DeviceCuda, DB>       ];
++)]
++impl<ImplTypes> ChoSolveAPI<DeviceCuda> for (TrC, FlagUpLo, TrB)
++where
++    T: CublasTrsmScalar,
++    DA: DimAPI,
++    DB: DimAPI,
++{
++    type Out = TrB;
++    fn cho_solve_f(self) -> Result<Self::Out> {
++        let (c, uplo, mut b) = self;
++        let result = blas_impl_cho_solve_f(c.view().to_dyn(), uplo, b.view_mut().into_dim::<IxD>().into())?;
++        result.clone_to_mut();
++        Ok(b)
++    }
++}
++
++/* #endregion */
++
++/* #region SciPy nested form and the cho_factor result */
++
++#[duplicate_item(
++    ImplStruct                 args_tuple       internal_tuple    ;
++    [((TrC, FlagUpLo), TrB)]  [((c, uplo), b)] [(c, uplo, b)    ];
++)]
++impl<TrC, TrB> ChoSolveAPI<DeviceCuda> for ImplStruct
++where
++    (TrC, FlagUpLo, TrB): ChoSolveAPI<DeviceCuda>,
++{
++    type Out = <(TrC, FlagUpLo, TrB) as ChoSolveAPI<DeviceCuda>>::Out;
++    fn cho_solve_f(self) -> Result<Self::Out> {
++        let args_tuple = self;
++        ChoSolveAPI::<DeviceCuda>::cho_solve_f(internal_tuple)
++    }
++}
++
++impl<TrC, TrB> ChoSolveAPI<DeviceCuda> for (ChoFactorResult<TrC>, TrB)
++where
++    (TrC, FlagUpLo, TrB): ChoSolveAPI<DeviceCuda>,
++{
++    type Out = <(TrC, FlagUpLo, TrB) as ChoSolveAPI<DeviceCuda>>::Out;
++    fn cho_solve_f(self) -> Result<Self::Out> {
++        let (ChoFactorResult { c, uplo }, b) = self;
++        ChoSolveAPI::<DeviceCuda>::cho_solve_f((c, uplo, b))
++    }
++}
++
++impl<'x, TrC, TrB> ChoSolveAPI<DeviceCuda> for (&'x ChoFactorResult<TrC>, TrB)
++where
++    (&'x TrC, FlagUpLo, TrB): ChoSolveAPI<DeviceCuda>,
++{
++    type Out = <(&'x TrC, FlagUpLo, TrB) as ChoSolveAPI<DeviceCuda>>::Out;
++    fn cho_solve_f(self) -> Result<Self::Out> {
++        let (factors, b) = self;
++        ChoSolveAPI::<DeviceCuda>::cho_solve_f((&factors.c, factors.uplo, b))
++    }
++}
++
++/* #endregion */
+diff --git a/crates-device/rstsr-cuda/src/linalg/blas_impl/cholesky.rs b/crates-device/rstsr-cuda/src/linalg/blas_impl/cholesky.rs
+new file mode 100644
+index 0000000..1d04738
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/blas_impl/cholesky.rs
+@@ -0,0 +1,135 @@
++//! n-dim `cholesky` on the CUDA device, a line-for-line twin of
++//! `rstsr_linalg_traits::blas_impl::cholesky` (the CPU entry cannot be shared:
++//! it is bound on `LapackDriverAPI`). A slice that is not positive definite is
++//! NaN-filled and recorded ([`crate::linalg::poisoned`]); under the
++//! `linalg_check_info` flag the call raises the `POTRF` error as the CPU does.
++
++use crate::device::DeviceCuda;
++use crate::linalg::lapack_solve::potrf::CusolverPotrfScalar;
++use crate::linalg::poison::with_slice_index;
++use crate::linalg::ref_impl_blas::*;
++use crate::prelude_dev::*;
++use duplicate::duplicate_item;
++use rstsr_linalg_traits::stack::{stack_slice_at_mut, StackLayout};
++use rstsr_linalg_traits::traits_def::CholeskyAPI;
++
++/* #region full-args */
++
++/// n-dim `cholesky`: factor every matrix slice of the stack (the two matrix
++/// axes are the last two shape axes under a row-major device, the first two
++/// under a column-major one; the rest is the batch).
++///
++/// The whole stack goes through `overwritable_convert` once: an immutable
++/// input is factored into a fresh contiguous buffer; a mutable input whose
++/// layout matches the device order is factored in place, even when strided
++/// (the leading dimension covers the gap); a mutable input whose layout
++/// disagrees with the device order is factored in a contiguous work buffer,
++/// written back by `clone_to_mut` at the call site.
++pub fn blas_impl_cholesky_f<T>(
++    a: TensorReference<'_, T, DeviceCuda, IxD>,
++    uplo: Option<FlagUpLo>,
++) -> Result<TensorMutable<'_, T, DeviceCuda, IxD>>
++where
++    T: CusolverPotrfScalar,
++{
++    let device = a.device().clone();
++    let order = device.default_order();
++    let stack = StackLayout::new(a.layout(), 2, order)?;
++    let inner_shape = stack.inner_shape();
++    rstsr_assert_eq!(
++        inner_shape[0],
++        inner_shape[1],
++        InvalidLayout,
++        "cholesky: the matrix must be square, got {}x{}",
++        inner_shape[0],
++        inner_shape[1]
++    )?;
++
++    let mut converted = overwritable_convert_with_order(a, order)?;
++    let converted_stack = StackLayout::new(converted.view().layout(), 2, order)?;
++
++    for i in 0..stack.len() {
++        let slice = stack_slice_at_mut(converted.view_mut(), &converted_stack, i)?.into_dim::<Ix2>();
++        // a failed slice is reported by its stack index
++        let result = with_slice_index(i, || ref_impl_cholesky_f(slice.into(), uplo))?;
++        result.clone_to_mut();
++    }
++    Ok(converted)
++}
++
++#[duplicate_item(
++    ImplType                          Tr                               ;
++   [T, D, R: DataAPI<Data = CudaBuffer<T>>] [&TensorAny<R, T, DeviceCuda, D> ];
++   [T, D                           ] [TensorView<'_, T, DeviceCuda, D>];
++)]
++impl<ImplType> CholeskyAPI<DeviceCuda> for (Tr, Option<FlagUpLo>)
++where
++    T: CusolverPotrfScalar,
++    D: DimAPI,
++{
++    type Out = Tensor<T, DeviceCuda, D>;
++    fn cholesky_f(self) -> Result<Self::Out> {
++        let (a, uplo) = self;
++        Ok(blas_impl_cholesky_f(a.view().to_dyn().into(), uplo)?.into_owned().into_dim::<D>())
++    }
++}
++
++#[duplicate_item(
++    ImplType   Tr                              ;
++    ['a, T, D] [TensorMut<'a, T, DeviceCuda, D>];
++    [    T, D] [Tensor<T, DeviceCuda, D>       ];
++)]
++impl<ImplType> CholeskyAPI<DeviceCuda> for (Tr, Option<FlagUpLo>)
++where
++    T: CusolverPotrfScalar,
++    D: DimAPI,
++{
++    type Out = Tr;
++    fn cholesky_f(self) -> Result<Self::Out> {
++        let (mut a, uplo) = self;
++        let result = blas_impl_cholesky_f(a.view_mut().into_dim::<IxD>().into(), uplo)?;
++        result.clone_to_mut();
++        Ok(a)
++    }
++}
++
++/* #endregion */
++
++/* #region sub-args */
++
++#[duplicate_item(
++    ImplStruct        args_tuple  internal_tuple  ;
++    [(Tr, FlagUpLo)] [(a, uplo)] [(a, Some(uplo))];
++)]
++impl<Tr> CholeskyAPI<DeviceCuda> for ImplStruct
++where
++    (Tr, Option<FlagUpLo>): CholeskyAPI<DeviceCuda>,
++{
++    type Out = <(Tr, Option<FlagUpLo>) as CholeskyAPI<DeviceCuda>>::Out;
++    fn cholesky_f(self) -> Result<Self::Out> {
++        let args_tuple = self;
++        CholeskyAPI::<DeviceCuda>::cholesky_f(internal_tuple)
++    }
++}
++
++#[duplicate_item(
++    ImplType                              Tr;
++    ['a, T, D, R: DataAPI<Data = CudaBuffer<T>>] [&'a TensorAny<R, T, DeviceCuda, D>];
++    ['a, T, D,                          ] [TensorView<'a, T, DeviceCuda, D>  ];
++    [    T, D                           ] [Tensor<T, DeviceCuda, D>          ];
++    ['a, T, D                           ] [TensorMut<'a, T, DeviceCuda, D>   ];
++)]
++impl<ImplType> CholeskyAPI<DeviceCuda> for Tr
++where
++    T: CusolverPotrfScalar,
++    D: DimAPI,
++    (Tr, Option<FlagUpLo>): CholeskyAPI<DeviceCuda>,
++{
++    type Out = <(Tr, Option<FlagUpLo>) as CholeskyAPI<DeviceCuda>>::Out;
++    fn cholesky_f(self) -> Result<Self::Out> {
++        let a = self;
++        CholeskyAPI::<DeviceCuda>::cholesky_f((a, None))
++    }
++}
++
++/* #endregion */
+diff --git a/crates-device/rstsr-cuda/src/linalg/blas_impl/mod.rs b/crates-device/rstsr-cuda/src/linalg/blas_impl/mod.rs
+new file mode 100644
+index 0000000..e04fa2e
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/blas_impl/mod.rs
+@@ -0,0 +1,9 @@
++//! The linalg API entries of the CUDA device: one file per function, each a
++//! line-for-line twin of the file at the same path in `rstsr-linalg-traits`.
++//! The BLAS devices include those files by symlink; here they are real files,
++//! since the bodies name the CUDA builders and the CUDA device type.
++
++pub mod cho_factor;
++pub mod cho_solve;
++pub mod cholesky;
++pub mod solve_triangular;
+diff --git a/crates-device/rstsr-cuda/src/linalg/blas_impl/solve_triangular.rs b/crates-device/rstsr-cuda/src/linalg/blas_impl/solve_triangular.rs
+new file mode 100644
+index 0000000..828a077
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/blas_impl/solve_triangular.rs
+@@ -0,0 +1,136 @@
++//! n-dim `solve_triangular` on the CUDA device, a line-for-line twin of
++//! `rstsr_linalg_traits::blas_impl::solve_triangular` (the CPU entry cannot be
++//! shared: it is bound on `LapackDriverAPI`).
++
++use crate::device::DeviceCuda;
++use crate::linalg::blas3::trsm::CublasTrsmScalar;
++use crate::linalg::ref_impl_blas::*;
++use crate::prelude_dev::*;
++use duplicate::duplicate_item;
++use rstsr_linalg_traits::stack::{solve_plan, solve_stack_f};
++use rstsr_linalg_traits::traits_def::SolveTriangularAPI;
++
++/// n-dim `solve_triangular`: solve `a x = b` for a triangular stack `a` of
++/// `(M, M)` matrices and right-hand side `b` of `(M, K)` matrices or `(M)`
++/// vectors (the two matrix axes are the last two shape axes under a row-major
++/// device, the first two under a column-major one); the batch dims of `a` and
++/// `b` broadcast against each other.
++///
++/// An immutable `b` is solved into a freshly allocated broadcast solution; a
++/// mutable `b` is solved in place when its batch fits the broadcast batch
++/// (the in-place solve cannot grow), or in a contiguous work buffer written
++/// back by `clone_to_mut` at the call site.
++pub fn blas_impl_solve_triangular_f<'b, T>(
++    a: TensorView<'_, T, DeviceCuda, IxD>,
++    b: TensorReference<'b, T, DeviceCuda, IxD>,
++    uplo: Option<FlagUpLo>,
++) -> Result<TensorMutable<'b, T, DeviceCuda, IxD>>
++where
++    T: CublasTrsmScalar,
++{
++    let order = a.device().default_order();
++    let plan = solve_plan(a.shape(), b.shape(), order, "solve_triangular")?;
++    solve_stack_f(a, b, &plan, order, |a_slice, b_slice| {
++        let result = ref_impl_solve_triangular_f(a_slice.into(), b_slice.into(), uplo)?;
++        result.clone_to_mut();
++        Ok(())
++    })
++}
++
++/* #region full-args */
++
++#[duplicate_item(
++    ImplType                                                            TrA                               TrB                              ;
++    [T, DA, DB, Ra: DataAPI<Data = CudaBuffer<T>>, Rb: DataAPI<Data = CudaBuffer<T>>] [&TensorAny<Ra, T, DeviceCuda, DA>] [&TensorAny<Rb, T, DeviceCuda, DB>];
++    [T, DA, DB, R: DataAPI<Data = CudaBuffer<T>>                             ] [&TensorAny<R, T, DeviceCuda, DA> ] [TensorView<'_, T, DeviceCuda, DB>];
++    [T, DA, DB, R: DataAPI<Data = CudaBuffer<T>>                             ] [TensorView<'_, T, DeviceCuda, DA>] [&TensorAny<R, T, DeviceCuda, DB> ];
++    [T, DA, DB,                                                       ] [TensorView<'_, T, DeviceCuda, DA>] [TensorView<'_, T, DeviceCuda, DB>];
++)]
++impl<ImplType> SolveTriangularAPI<DeviceCuda> for (TrA, TrB, Option<FlagUpLo>)
++where
++    T: CublasTrsmScalar,
++    DA: DimAPI,
++    DB: DimAPI,
++{
++    type Out = Tensor<T, DeviceCuda, IxD>;
++    fn solve_triangular_f(self) -> Result<Self::Out> {
++        let (a, b, uplo) = self;
++        let a_view = a.view();
++        let a_dyn = a_view.to_dyn();
++        let b_view = b.view();
++        let b_dyn = b_view.to_dyn();
++        Ok(blas_impl_solve_triangular_f(a_dyn, b_dyn.into(), uplo)?.into_owned())
++    }
++}
++
++#[duplicate_item(
++    ImplType                                   TrA                              TrB                            ;
++    ['b, T, DA, DB, R: DataAPI<Data = CudaBuffer<T>>] [&TensorAny<R, T, DeviceCuda, DA> ] [TensorMut<'b, T, DeviceCuda, DB>];
++    ['b, T, DA, DB,                          ] [TensorView<'_, T, DeviceCuda, DA>] [TensorMut<'b, T, DeviceCuda, DB>];
++    [    T, DA, DB, R: DataAPI<Data = CudaBuffer<T>>] [&TensorAny<R, T, DeviceCuda, DA> ] [Tensor<T, DeviceCuda, DB>       ];
++    [    T, DA, DB,                          ] [TensorView<'_, T, DeviceCuda, DA>] [Tensor<T, DeviceCuda, DB>       ];
++)]
++impl<ImplType> SolveTriangularAPI<DeviceCuda> for (TrA, TrB, Option<FlagUpLo>)
++where
++    T: CublasTrsmScalar,
++    DA: DimAPI,
++    DB: DimAPI,
++{
++    type Out = TrB;
++    fn solve_triangular_f(self) -> Result<Self::Out> {
++        let (a, mut b, uplo) = self;
++        let a_view = a.view();
++        let a_dyn = a_view.to_dyn();
++        let b_ref = b.view_mut().into_dim::<IxD>();
++        let result = blas_impl_solve_triangular_f(a_dyn, b_ref.into(), uplo)?;
++        result.clone_to_mut();
++        Ok(b)
++    }
++}
++
++/* #endregion */
++
++/* #region sub-args */
++
++#[duplicate_item(
++    ImplStruct             args_tuple     internal_tuple     ;
++    [(TrA, TrB, FlagUpLo)] [(a, b, uplo)] [(a, b, Some(uplo))];
++    [(TrA, TrB,         )] [(a, b,     )] [(a, b, None      )];
++)]
++impl<TrA, TrB> SolveTriangularAPI<DeviceCuda> for ImplStruct
++where
++    (TrA, TrB, Option<FlagUpLo>): SolveTriangularAPI<DeviceCuda>,
++{
++    type Out = <(TrA, TrB, Option<FlagUpLo>) as SolveTriangularAPI<DeviceCuda>>::Out;
++    fn solve_triangular_f(self) -> Result<Self::Out> {
++        let args_tuple = self;
++        SolveTriangularAPI::<DeviceCuda>::solve_triangular_f(internal_tuple)
++    }
++}
++
++/* #endregion */
++
++#[duplicate_item(
++    ImplType        TrA                               TrB                             ;
++    ['b, T, DA, DB] [TensorMut<'_, T, DeviceCuda, DA>] [TensorMut<'b, T, DeviceCuda, DB>];
++    [    T, DA, DB] [TensorMut<'_, T, DeviceCuda, DA>] [Tensor<T, DeviceCuda, DB>       ];
++    ['b, T, DA, DB] [Tensor<T, DeviceCuda, DA>       ] [TensorMut<'b, T, DeviceCuda, DB>];
++    [    T, DA, DB] [Tensor<T, DeviceCuda, DA>       ] [Tensor<T, DeviceCuda, DB>       ];
++)]
++impl<ImplType> SolveTriangularAPI<DeviceCuda> for (TrA, TrB, Option<FlagUpLo>)
++where
++    T: CublasTrsmScalar,
++    DA: DimAPI,
++    DB: DimAPI,
++{
++    type Out = TrB;
++    fn solve_triangular_f(self) -> Result<Self::Out> {
++        let (a, mut b, uplo) = self;
++        let a_view = a.view();
++        let a_dyn = a_view.to_dyn();
++        let b_ref = b.view_mut().into_dim::<IxD>();
++        let result = blas_impl_solve_triangular_f(a_dyn, b_ref.into(), uplo)?;
++        result.clone_to_mut();
++        Ok(b)
++    }
++}
+diff --git a/crates-device/rstsr-cuda/src/linalg/doc.md b/crates-device/rstsr-cuda/src/linalg/doc.md
+index 25bea17..c1b5413 100644
+--- a/crates-device/rstsr-cuda/src/linalg/doc.md
++++ b/crates-device/rstsr-cuda/src/linalg/doc.md
+@@ -6,6 +6,8 @@ The linalg drivers, laid out like `rstsr-blas-traits`:
+ |---|---|
+ | `blas3/trsm.rs` | the `trsm` builder (cuBLAS) |
+ | `lapack_solve/potrf.rs` | the `potrf` builder (cuSOLVER) |
++| `ref_impl_blas.rs` | the per-matrix reference impls the entries loop over (`rstsr_linalg_traits::ref_impl_blas` minus its LAPACK half) |
++| `blas_impl/{cholesky,cho_factor,cho_solve,solve_triangular}.rs` | the `rt::linalg` entries: the `LinalgAPI` impls for `DeviceCuda`, one file per function |
+ | `info.rs`, `poison.rs`, `kernels/poison.rs` | the info contract |
+ | `util.rs` | shared helpers: the NaN fill pattern |
+ | `outer.rs`, `cross.rs` | the device-generic expression impls |
+@@ -28,7 +30,7 @@ bound is narrowed.
+ | CPU | CUDA |
+ |---|---|
+ | `B::driver_trsm(ColMajor, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)` | `T::trsm(&blas, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)?`: enqueued on the handle's stream, pedantic math pinned |
+-| `B::driver_potrf(ColMajor, uplo_call, n, a, lda) -> info` | the workspace-size query (size cached per routine, dtype, n and math mode), then `T::potrf(&handle, uplo_call, n, a, lda, workspace, lwork, info)?`: enqueued, `info` written to device memory |
++| `B::driver_potrf(ColMajor, uplo_call, n, a, lda) -> info` | the workspace-size query (size cached per routine, dtype, n, triangle and math mode), then `T::potrf(&handle, uplo_call, n, a, lda, workspace, lwork, info)?`: enqueued, `info` written to device memory |
+ | `map_lapack_info(info, "Lapack POTRF")` | the info contract below |
+ | `T: BlasFloat`, `B: XDriverAPI<T>` | `T: CudaBlasFloat`, `T: XScalar`: a scalar trait per routine — the dtype selects the library routine and its FFI atom |
+ | `blas_int` | `usize` in the builder, `i32::try_from(..)?` at the FFI boundary |
+@@ -74,4 +76,21 @@ first failure is atomically recorded into the per-stream `PoisonSlot`
+ clear. `LinalgPoison.routine` is the name the builder passed; the slot
+ stores a small integer assigned on first use, so there is no closed list of
+ routines to maintain. Under the opt-in `linalg_check_info` flag the info
+-value is read back instead, and the call raises what the CPU raises.
++value is read back instead, and the call raises what the CPU raises, naming
++the slice by its index in the stack the entry is solving.
++
++## Entries (`blas_impl/`)
++
++The four entries `cholesky`, `cho_factor`, `cho_solve` and
++`solve_triangular` are line-for-line twins of
++`rstsr_linalg_traits::blas_impl`, where the API traits live (`rt::linalg` is
++`rstsr_linalg_traits::prelude::rstsr_funcs`); the impls sit here because
++`DeviceCuda` is local to this crate. The substitution table is the builders'
++plus `R: DataAPI<Data = Vec<T>>` → `R: DataAPI<Data = CudaBuffer<T>>`, and no
++`LapackDriverAPI` bound (the `potrf` scalar bound is on the reference impl).
++The stack loop is the shared one (`rstsr_linalg_traits::stack`), and each
++slice's call runs inside `with_slice_index(i, ..)`: a thread-local the
++poison kernel and the check read as the base slice index, so a failure in a
++stack is reported by its position in the stack. It is a thread-local because
++the shared stack helpers take a closure that knows nothing of the entry; the
++guard resets it on drop, including on an early `?` return.
+diff --git a/crates-device/rstsr-cuda/src/linalg/info.rs b/crates-device/rstsr-cuda/src/linalg/info.rs
+index 5a4f64b..39233e7 100644
+--- a/crates-device/rstsr-cuda/src/linalg/info.rs
++++ b/crates-device/rstsr-cuda/src/linalg/info.rs
+@@ -48,7 +48,7 @@ impl InfoSlots {
+ 
+     /// The fused launch: NaN-fill every failed slice (base pointer `data`,
+     /// per-slice `offsets`) and record the first failure into the stream's
+-    /// poison slot. Fully async.
++    /// poison slot, by its stack index. Fully async.
+     #[allow(clippy::too_many_arguments)]
+     pub(crate) fn poison_and_mark<T: CudaDType>(
+         &self,
+@@ -76,23 +76,26 @@ impl InfoSlots {
+             rule,
+             crate::linalg::poison::routine_id(routine),
+             slot.buf(),
++            crate::linalg::poison::slice_index(),
+         )
+     }
+ }
+ 
+ /// The opt-in check: read the info array back once (one D2H + one stream
+-/// wait) and raise what the CPU raises, naming the slice. Only flag users
+-/// pay the sync.
++/// wait) and raise what the CPU raises, naming the slice by its index in the
++/// stack the entry is solving (a lone matrix is slice 0). Only flag users pay
++/// the sync.
+ pub fn check_info_f(device: &DeviceCuda, info: &InfoSlots, rule: InfoRule, what: &str) -> Result<()> {
+     let idx: Vec<usize> = (0..info.batch()).collect();
+     let vals = gather_to_host(device, info.buf(), &idx)?;
++    let base = crate::linalg::poison::slice_index();
+     for (i, v) in vals.iter().enumerate() {
+         let bad = match rule {
+             InfoRule::AnyNonzero => *v != 0,
+             InfoRule::NegativeOnly => *v < 0,
+         };
+         if bad {
+-            rstsr_raise!(InvalidValue, "cuda linalg: {what} failed at slice {i} (info = {v})")?;
++            rstsr_raise!(InvalidValue, "cuda linalg: {what} failed at slice {} (info = {v})", base + i)?;
+         }
+     }
+     Ok(())
+diff --git a/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs b/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs
+index 799421c..6441013 100644
+--- a/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs
++++ b/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs
+@@ -180,7 +180,7 @@ where
+         let ptr_a = a.view_mut().as_mut_ptr();
+ 
+         // perform the call: the workspace size is cached per (routine, dtype, n,
+-        // math mode), the workspace and the info slot are allocated per call
++        // triangle, math mode), the workspace and the info slot are allocated per call
+         let handle: Arc<CusolverHandle> = device
+             .stream()
+             .cusolver()
+@@ -190,6 +190,7 @@ where
+             routine: "potrf",
+             dtype_size: core::mem::size_of::<T>(),
+             n: n as i64,
++            lower: uplo_call == Lower,
+             math_mode: MathMode::Default.discriminant(),
+         };
+         let lwork = match handle.workspace().size(&key) {
+diff --git a/crates-device/rstsr-cuda/src/linalg/mod.rs b/crates-device/rstsr-cuda/src/linalg/mod.rs
+index 2c7f5ab..36686db 100644
+--- a/crates-device/rstsr-cuda/src/linalg/mod.rs
++++ b/crates-device/rstsr-cuda/src/linalg/mod.rs
+@@ -1,16 +1,20 @@
+-//! The linalg drivers, laid out like `rstsr-blas-traits`: one file per routine
+-//! under the same directory names ([`blas3`], [`lapack_solve`]), each a
+-//! line-for-line twin of the CPU builder; the info and poison contract
+-//! ([`info`], [`poison`]); the shared helpers ([`util`]). The device-generic
+-//! expression impls are [`outer`] and [`cross`]. Design notes: `doc.md` in
+-//! this directory.
++//! The linalg drivers and entries, laid out like `rstsr-blas-traits` and
++//! `rstsr-linalg-traits`: one file per routine under the same directory names
++//! ([`blas3`], [`lapack_solve`]), each a line-for-line twin of the CPU
++//! builder; the linalg API entries ([`blas_impl`]) over the per-slice functions
++//! ([`ref_impl_blas`]), twins of the CPU files at the same paths; the info and
++//! poison contract ([`info`], [`poison`]); the shared helpers ([`util`]). The
++//! device-generic expression impls are [`outer`] and [`cross`]. Design notes:
++//! `doc.md` in this directory.
+ 
+ pub mod blas3;
++pub mod blas_impl;
+ pub mod cross;
+ pub mod info;
+ pub mod lapack_solve;
+ pub mod outer;
+ pub mod poison;
++pub mod ref_impl_blas;
+ pub mod util;
+ 
+ pub use poison::{poisoned, poisoned_f, LinalgPoison};
+diff --git a/crates-device/rstsr-cuda/src/linalg/poison.rs b/crates-device/rstsr-cuda/src/linalg/poison.rs
+index 03dfe4c..7d6f886 100644
+--- a/crates-device/rstsr-cuda/src/linalg/poison.rs
++++ b/crates-device/rstsr-cuda/src/linalg/poison.rs
+@@ -7,6 +7,7 @@ use crate::buffer::CudaBuffer;
+ use crate::device::DeviceCuda;
+ use crate::kernels_ops::gather_to_host;
+ use crate::prelude_dev::*;
++use std::cell::Cell;
+ use std::sync::{Arc, Mutex, OnceLock};
+ 
+ /// The names of the info-bearing routines: the poison slot stores a small
+@@ -36,6 +37,31 @@ fn routine_names() -> &'static Mutex<Vec<&'static str>> {
+     NAMES.get_or_init(|| Mutex::new(Vec::new()))
+ }
+ 
++thread_local! {
++    /// The stack index of the slice an entry is on (see [`with_slice_index`]).
++    static SLICE_INDEX: Cell<usize> = const { Cell::new(0) };
++}
++
++/// Run `f` as the call on stack slice `i`: a matrix failing inside is reported
++/// by [`poisoned_f`] with that index (the builders add it to the slice index
++/// they pass the poison kernel, `0` for a single-matrix call). The previous
++/// index is restored on return, including on an early `?`.
++pub(crate) fn with_slice_index<R>(i: usize, f: impl FnOnce() -> R) -> R {
++    struct Restore(usize);
++    impl Drop for Restore {
++        fn drop(&mut self) {
++            SLICE_INDEX.with(|index| index.set(self.0));
++        }
++    }
++    let _restore = Restore(SLICE_INDEX.with(|index| index.replace(i)));
++    f()
++}
++
++/// The stack index of the slice the current entry call is on.
++pub(crate) fn slice_index() -> usize {
++    SLICE_INDEX.with(Cell::get)
++}
++
+ /// The 4 × `i32` per-stream record: `{poisoned, routine, slice, info}`,
+ /// zero at creation, flipped by the poison kernel's `atomicExch`.
+ #[derive(Debug)]
+diff --git a/crates-device/rstsr-cuda/src/linalg/ref_impl_blas.rs b/crates-device/rstsr-cuda/src/linalg/ref_impl_blas.rs
+new file mode 100644
+index 0000000..f9686fb
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/linalg/ref_impl_blas.rs
+@@ -0,0 +1,173 @@
++//! The per-slice functions of the linalg entries, line-for-line twins of the
++//! same-named functions of `rstsr_linalg_traits::ref_impl_blas` (the CPU
++//! functions cannot be shared: they are bound on `LapackDriverAPI`).
++//!
++//! The substitutions: the CPU thread-pool pin (`with_blas_num_threads`) has no
++//! counterpart, and the in-place conjugation of `trsm_in_place` is the
++//! device's `conj` kernel instead of a host function over the raw buffer.
++
++use crate::device::DeviceCuda;
++use crate::linalg::blas3::trsm::{CublasTrsmScalar, TRSM};
++use crate::linalg::lapack_solve::potrf::{CusolverPotrfScalar, POTRF};
++use crate::prelude_dev::*;
++
++/* #region cholesky */
++
++/// Factor one matrix slice and zero the other triangle (the twin of the CPU
++/// `ref_impl_cholesky_f`); a failed matrix is NaN-filled, see
++/// [`crate::linalg::poisoned`].
++pub fn ref_impl_cholesky_f<T>(
++    a: TensorReference<T, DeviceCuda, Ix2>,
++    uplo: Option<FlagUpLo>,
++) -> Result<TensorMutable<T, DeviceCuda, Ix2>>
++where
++    T: CusolverPotrfScalar,
++{
++    let device = a.device().clone();
++    let uplo = uplo.unwrap_or_else(|| match device.default_order() {
++        RowMajor => Lower,
++        ColMajor => Upper,
++    });
++    let task = || POTRF::default().a(a).uplo(uplo).build()?.run();
++    let mut result = task()?;
++    match uplo {
++        Upper => triu(result.view_mut()),
++        Lower => tril(result.view_mut()),
++    };
++    Ok(result.clone_to_mut())
++}
++
++/* #endregion */
++
++/* #region cho_factor */
++
++/// Factor one slice from the Cholesky decomposition in place (the twin of the
++/// CPU `ref_impl_cho_factor_f`); with `clean`, the other triangle is zeroed.
++pub fn ref_impl_cho_factor_f<T>(
++    a: TensorReference<T, DeviceCuda, Ix2>,
++    uplo: FlagUpLo,
++    clean: bool,
++) -> Result<TensorMutable<T, DeviceCuda, Ix2>>
++where
++    T: CusolverPotrfScalar,
++{
++    let task = || POTRF::default().a(a).uplo(uplo).build()?.run();
++    let mut result = task()?;
++    if clean {
++        match uplo {
++            Upper => triu(result.view_mut()),
++            Lower => tril(result.view_mut()),
++        };
++    }
++    Ok(result.clone_to_mut())
++}
++
++/// Solve from the Cholesky factors of one slice (the twin of the CPU
++/// `ref_impl_cho_solve_f`): two triangular solves on `b`, overwritten in place
++/// when mutable and in the device order, or in a work buffer written back.
++pub fn ref_impl_cho_solve_f<'b, T>(
++    c: TensorView<'_, T, DeviceCuda, Ix2>,
++    uplo: FlagUpLo,
++    b: TensorReference<'b, T, DeviceCuda, Ix2>,
++) -> Result<TensorMutable<'b, T, DeviceCuda, Ix2>>
++where
++    T: CublasTrsmScalar,
++{
++    let device = b.device().clone();
++    rstsr_assert!(
++        device.same_device(c.device()),
++        DeviceMismatch,
++        "cho_solve: the factor and b are on different devices"
++    )?;
++    if b.view().shape()[0] == 0 || b.view().shape()[1] == 0 {
++        return overwritable_convert(b);
++    }
++    let order = device.default_order();
++    let mut y = overwritable_convert_with_order(b, order)?;
++    match uplo {
++        Lower => {
++            trsm_in_place(c.view(), Lower, NoTrans, NonUnit, y.view_mut())?;
++            trsm_in_place(c.view(), Lower, ConjTrans, NonUnit, y.view_mut())?;
++        },
++        Upper => {
++            trsm_in_place(c.view(), Upper, ConjTrans, NonUnit, y.view_mut())?;
++            trsm_in_place(c.view(), Upper, NoTrans, NonUnit, y.view_mut())?;
++        },
++    }
++    // a mutable off-order b gets the solution written back
++    Ok(y.clone_to_mut())
++}
++
++/* #endregion */
++
++/* #region solve_triangular */
++
++/// Solve one triangular system in place on `b` (the twin of the CPU
++/// `ref_impl_solve_triangular_f`).
++pub fn ref_impl_solve_triangular_f<'b, T>(
++    a: TensorReference<'_, T, DeviceCuda, Ix2>,
++    b: TensorReference<'b, T, DeviceCuda, Ix2>,
++    uplo: Option<FlagUpLo>,
++) -> Result<TensorMutable<'b, T, DeviceCuda, Ix2>>
++where
++    T: CublasTrsmScalar,
++{
++    let device = a.device().clone();
++    rstsr_assert!(device.same_device(b.device()), DeviceMismatch)?;
++    let task = || TRSM::default().a(a.view()).b(b).uplo(uplo).build()?.run();
++    let result = task()?;
++    Ok(result.clone_to_mut())
++}
++
++/* #endregion */
++
++/// One triangular solve in place on the contiguous `y`: `tri` is taken as it
++/// is (one triangle is read), the system selected by `uplo`, `transa` and
++/// `diag`. The call order follows `y`, as the `TRSM` builder computes it. An
++/// off-order `tri` with the `ConjTrans` step runs as the conjugated `Trans`
++/// solve instead — exact, and it saves the conj-transposed `tri` copy the
++/// builder would materialize.
++fn trsm_in_place<T>(
++    tri: TensorView<'_, T, DeviceCuda, Ix2>,
++    uplo: FlagUpLo,
++    transa: FlagTrans,
++    diag: FlagDiag,
++    mut y: TensorViewMut<'_, T, DeviceCuda, Ix2>,
++) -> Result<()>
++where
++    T: CublasTrsmScalar,
++{
++    let device = y.device().clone();
++    // the TRSM builder picks the call order from b's preference
++    let order = get_output_order(&[None, Some((y.c_prefer(), y.f_prefer()))], &[], device.default_order());
++    let tri_in_order = match order {
++        ColMajor => tri.f_prefer(),
++        RowMajor => tri.c_prefer(),
++    };
++    let step = |transa: FlagTrans, y: TensorViewMut<'_, T, DeviceCuda, Ix2>| -> Result<()> {
++        let task =
++            || TRSM::default().a(tri).b(TensorReference::from(y)).uplo(uplo).diag(diag).transa(transa).build()?.run();
++        task()?.clone_to_mut();
++        Ok(())
++    };
++    match transa {
++        ConjTrans if !tri_in_order => {
++            // Aᴴ x = y as x = conj((Aᵀ)⁻¹ conj(y)); the conjugation is exact
++            conj_in_place(y.view_mut())?;
++            step(Trans, y.view_mut())?;
++            conj_in_place(y.view_mut())?;
++        },
++        _ => step(transa, y)?,
++    }
++    Ok(())
++}
++
++/// Conjugate `y` in place (the CPU `conj_elem` loop, as one kernel launch).
++fn conj_in_place<T>(mut y: TensorViewMut<'_, T, DeviceCuda, Ix2>) -> Result<()>
++where
++    T: CublasTrsmScalar,
++{
++    // SAFETY: `MaybeUninit<T>` has the layout of `T`; the kernel overwrites every element of `y`
++    let raw = unsafe { &mut *(y.raw_mut() as *mut CudaBuffer<T> as *mut CudaBuffer<MaybeUninit<T>>) };
++    OpConjAPI::op_muta(y.device(), raw, y.layout())
++}
+diff --git a/crates-device/rstsr-cuda/src/prelude.rs b/crates-device/rstsr-cuda/src/prelude.rs
+index a31da79..7179ebf 100644
+--- a/crates-device/rstsr-cuda/src/prelude.rs
++++ b/crates-device/rstsr-cuda/src/prelude.rs
+@@ -11,8 +11,8 @@
+ //! - [`rstsr_structs`]: the device and buffer types ([`DeviceCuda`], [`CudaStreamObj`],
+ //!   [`CudaEvent`], [`PinnedBuffer`], ...).
+ //! - [`rstsr_funcs`]: free functions (`device`, `device_count`, `is_available`, `synchronize`,
+-//!   ...), not globbed into the root (the `rstsr-core`/`rstsr` convention); through the `rstsr`
+-//!   facade they are reachable as `rt::cuda::*`.
++//!   `poisoned`, `poisoned_f`, ...), not globbed into the root (the `rstsr-core`/`rstsr`
++//!   convention); through the `rstsr` facade they are reachable as `rt::cuda::*`.
+ //!
+ //! The `rstsr` facade crate forwards these namespaces under its `cuda` feature.
+ 
+@@ -31,6 +31,7 @@ pub mod rstsr_structs {
+     pub use crate::einsum::{CutensorCompute32F, CutensorCompute64F};
+     pub use crate::event::CudaEvent;
+     pub use crate::flags::CudaRuntimeFlags;
++    pub use crate::linalg::LinalgPoison;
+     pub use crate::matmul::{
+         ComputeType16F, ComputeType32F, ComputeType64F, CudaMatMulMode, GemmDriver, MatMulDrivers, MatMulUseSyrk,
+         WithMode,
+@@ -48,6 +49,7 @@ pub mod rstsr_funcs {
+         tensordot_with_output_f,
+     };
+     pub use crate::flags::{default_flags, set_default_flags};
++    pub use crate::linalg::{poisoned, poisoned_f};
+     pub use crate::registry::{device_count, is_available};
+     pub use crate::sync::{synchronize, synchronize_f, synchronize_tensor, synchronize_tensor_f};
+ }
+diff --git a/crates-device/rstsr-cuda/tests/README.md b/crates-device/rstsr-cuda/tests/README.md
+index b8290d7..e2c34a2 100644
+--- a/crates-device/rstsr-cuda/tests/README.md
++++ b/crates-device/rstsr-cuda/tests/README.md
+@@ -1,14 +1,16 @@
+ # rstsr-cuda tests
+ 
+-This crate has one conformance entry, `entry_row_cuda`, and one development
+-entry, `entry_develop`. The conformance entry runs the device-agnostic
+-`core_func/` body shared with `rstsr-core`, plus selected shared issue
+-regressions; the BLAS driver and linalg conformance bodies do not apply to a
+-non-BLAS backend.
++This crate has two conformance entries, `entry_row_cuda` and
++`entry_linalg_cuda`, and one development entry, `entry_develop`. `entry_row_cuda`
++runs the device-agnostic `core_func/` body shared with `rstsr-core`, plus
++selected shared issue regressions; `entry_linalg_cuda` runs the shared linalg
++body for the four `rt::linalg` entries CUDA implements. The BLAS driver
++conformance body does not apply: CUDA calls vendor libraries, not LAPACK.
+ 
+ | Target | Body | Notes |
+ |---|---|---|
+ | `entry_row_cuda` | `core_func/` + `test_issues/` + `test_utils/` (whole-directory symlinks from `rstsr-core/tests/`) | row-major `TESTCFG`; `entry_row_cuda.rs` selects the compiled subset |
++| `entry_linalg_cuda` | `linalg_func/` (per-file symlinks and adapted copies from `rstsr-blas-traits/src/blas_tests_impl/linalg_func/`) | the four entries CUDA implements; see [Linalg conformance body](#linalg-conformance-body) |
+ | `entry_develop` | `entry_develop/` (real files) | CUDA-only development/hardware tests; add new CUDA development tests here |
+ 
+ `tests/entry_develop/main.rs` is the development entry, and its modules live
+@@ -49,11 +51,43 @@ This layout is deliberate for the incomplete CUDA backend (see ADR-0012 for the
+ general per-file rule). It keeps the shared source tree complete and makes the
+ compiled subset explicit in one entry file.
+ 
+-## Enabled subset (243 tests)
++## Linalg conformance body
++
++`entry_linalg_cuda` runs the shared `rt::linalg` body (35 tests, real and
++complex) for `cholesky`, `cho_factor`, `cho_solve` and `solve_triangular`,
++under the same per-file rule:
++
++- `linalg_func/func_f64/solve_triangular.rs`, `func_c64/cholesky.rs` and
++  `func_c64/solve_triangular.rs` are symlinks to the shared sources.
++- The other five files are copies, each with a header naming its shared
++  origin. The shared body uses idioms that are compile errors on CUDA (no
++  element `Index`, no `raw().as_ptr()`/`raw().to_vec()`, no `asarray` of a
++  host slice) or entries CUDA does not implement. The differences:
++
++| Shared body | CUDA copy |
++|---|---|
++| `c[[i, j]]` element reads | one device read per tensor (`host_nd`, `host_rows` in `linalg_func/mod.rs`), then host indexing |
++| `x.raw().as_ptr()` | `x.raw().device_ptr()`; the same aliasing checks |
++| `x.raw().to_vec()`, `raw().iter()` | `host_nd(&x)` |
++| `dirty.raw_mut()[idx] = v` | the junk written into a host copy, uploaded again |
++| `asarray((&v[..n], …))` | `asarray((v[..n].to_vec(), …))` |
++| parity with `solve_general` / `solve_symmetric` | dropped (not implemented); the residual check of the same test remains |
++| a non-PD input raises `… (info = 2)` | both CUDA policies asserted: NaN-filled and recorded by default, the same error under `linalg_check_info` |
++
++- `linalg_func/mod.rs` and the two `func_*/mod.rs` are real files: the
++  shared `mod.rs` declares every linalg module and the stack helpers, the CUDA
++  ones declare the four modules, the helpers, and the two host reads.
++
++A change to a symlinked shared file reaches CUDA directly; a change to one
++of the five copied files does not, and must be re-applied by the table above.
++The failure contract specific to CUDA (the stack index of the first failed
++slice, the opt-in error, ownership) is `entry_develop::test_linalg_entries`.
++
++## Enabled subset (249 tests)
+ 
+ | Category | Shared files |
+ |---|---|
+-| `creation` | `test_arange`, `test_eye`, `test_full`, `test_linspace`, `test_ones`, `test_zeros` |
++| `creation` | `test_arange`, `test_eye`, `test_full`, `test_linspace`, `test_ones`, `test_tril_triu`, `test_zeros` |
+ | `creation_from_tensor` | `test_atleast`, `test_concat`, `test_diag`, `test_hstack`, `test_meshgrid`, `test_stack`, `test_unstack`, `test_vstack` |
+ | `dtype` | `test_astype` |
+ | `linalg` | `test_matmul`, `test_matrix_transpose`, `test_outer` |
+@@ -72,7 +106,6 @@ by declaring it in `entry_row_cuda.rs` once the missing support lands.
+ | Category | Shared files | Reason |
+ |---|---|---|
+ | `creation` | `test_from_scalar` | mixed-dtype `where` promotion is not implemented |
+-| `creation` | `test_tril_triu` | `triu`/`tril` are not implemented |
+ | `manipulation` | `test_diff` | integer `diff` assignment path is not implemented |
+ | `linalg` | `test_cross` | borrowed-slice `asarray` input is not implemented |
+ | `linalg` | `test_tensordot` | integer tensordot is not implemented |
+@@ -114,6 +147,7 @@ The kernel rejects a non-C-contiguous contracted operand and asks the caller to
+ 
+   ```bash
+   CUDARC_CUDA_VERSION=13020 cargo test -p rstsr-cuda --test entry_row_cuda -- --test-threads=1
++  CUDARC_CUDA_VERSION=13020 cargo test -p rstsr-cuda --test entry_linalg_cuda -- --test-threads=1
+   CUDARC_CUDA_VERSION=13020 cargo test -p rstsr-cuda --test entry_develop -- --test-threads=1
+   CUDARC_CUDA_VERSION=13020 cargo test -p rstsr-cuda --test entry_develop test_kernels -- --test-threads=1
+   ```
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/main.rs b/crates-device/rstsr-cuda/tests/entry_develop/main.rs
+index 9dba2f7..34f4897 100644
+--- a/crates-device/rstsr-cuda/tests/entry_develop/main.rs
++++ b/crates-device/rstsr-cuda/tests/entry_develop/main.rs
+@@ -9,6 +9,7 @@ mod test_device_basic;
+ mod test_einsum;
+ mod test_kernels;
+ mod test_linalg_builders;
++mod test_linalg_entries;
+ mod test_matmul_forms;
+ mod test_matmul_modes;
+ mod test_matmul_naive;
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/test_cusolver_wrap.rs b/crates-device/rstsr-cuda/tests/entry_develop/test_cusolver_wrap.rs
+index ee6397a..c0a1ebd 100644
+--- a/crates-device/rstsr-cuda/tests/entry_develop/test_cusolver_wrap.rs
++++ b/crates-device/rstsr-cuda/tests/entry_develop/test_cusolver_wrap.rs
+@@ -35,12 +35,15 @@ fn cusolver_wrap_machine_layer() {
+     unsafe { cusolver_wrap::math::set_math_mode(h1.handle(), cusolver_wrap::MathMode::Default) }.unwrap();
+ 
+     // workspace-size cache: hit for the same key, miss for another
+-    let key = WorkspaceKey { routine: "potrf", dtype_size: 8, n: 4096, math_mode: 1 };
++    let key = WorkspaceKey { routine: "potrf", dtype_size: 8, n: 4096, lower: true, math_mode: 1 };
+     assert_eq!(h1.workspace().size(&key), None);
+     h1.workspace().insert(key, 384);
+     assert_eq!(h1.workspace().size(&key), Some(384));
+-    let other = WorkspaceKey { routine: "potrf", dtype_size: 8, n: 1024, math_mode: 1 };
++    let other = WorkspaceKey { routine: "potrf", dtype_size: 8, n: 1024, lower: true, math_mode: 1 };
+     assert_eq!(h1.workspace().size(&other), None);
++    // the two triangles of one size are different queries
++    let upper = WorkspaceKey { routine: "potrf", dtype_size: 8, n: 4096, lower: false, math_mode: 1 };
++    assert_eq!(h1.workspace().size(&upper), None);
+ 
+     // stream-level synchronization still works with the handles alive
+     s1.synchronize();
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_entries.rs b/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_entries.rs
+new file mode 100644
+index 0000000..dd8bb4a
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_entries.rs
+@@ -0,0 +1,247 @@
++//! The `rt::linalg` entries on hardware, beyond the shared conformance body
++//! (`tests/linalg_func`): the failure contract through the entries (the first
++//! failed slice of a stack by its index, the NaN fill, the opt-in error), the
++//! silence of the solve entries on a singular factor, and what the results own
++//! (allocation witness).
++
++use rstsr::prelude::*;
++use rstsr_cuda::prelude_dev::*;
++use rstsr_cuda::registry::is_available;
++
++/// Row-major host values of a tensor (the house D2H gather).
++fn host_nd<'a, T, Tr, D>(t: &TensorAny<Tr, T, DeviceCuda, D>) -> Vec<T>
++where
++    T: rstsr_cuda::dtype::CudaDType + Copy + Send + Sync + 'static,
++    Tr: DataAPI<Data = CudaBuffer<T>> + DataIntoCowAPI<'a>,
++    D: DimAPI,
++{
++    DeviceToCpuAPI::<T>::to_cpu_vec(t.to_contig(RowMajor).storage()).rstsr_unwrap()
++}
++
++/// A strictly diagonally dominant test matrix (SPD), or one with a negative
++/// second pivot: `potrf` stops there with `info = 2`.
++fn matrix(ok: bool, k: usize, n: usize) -> Vec<f64> {
++    (0..n * n)
++        .map(|idx| {
++            let (i, j) = (idx / n, idx % n);
++            if i == j {
++                match (ok, i) {
++                    (true, _) => 3.0 + k as f64,
++                    (false, 1) => -1.0,
++                    (false, _) => 3.0,
++                }
++            } else {
++                ((i * 5 + j * 3 + k) % 7) as f64 / 50.0
++            }
++        })
++        .collect()
++}
++
++/// A stack of the `n x n` matrices `slots`, batch axis first under `RowMajor`
++/// and last under `ColMajor` (the device order).
++fn stack(dev: &DeviceCuda, slots: &[Vec<f64>], n: usize) -> Tensor<f64, DeviceCuda, IxD> {
++    let batch = slots.len();
++    let mut flat = vec![0.0; batch * n * n];
++    for (k, m) in slots.iter().enumerate() {
++        for i in 0..n {
++            for j in 0..n {
++                let idx = match dev.default_order() {
++                    RowMajor => k * n * n + i * n + j,
++                    ColMajor => i * n * batch + j * batch + k,
++                };
++                flat[idx] = m[i * n + j];
++            }
++        }
++    }
++    let shape = match dev.default_order() {
++        RowMajor => vec![batch, n, n],
++        ColMajor => vec![n, n, batch],
++    };
++    rt::asarray((flat, shape.c(), dev))
++}
++
++/// Slot `k` of a stack of the device order `order`, as a 2-D tensor.
++fn slot(t: &Tensor<f64, DeviceCuda, IxD>, k: usize, order: FlagOrder) -> Tensor<f64, DeviceCuda, Ix2> {
++    match order {
++        RowMajor => t.i((k, .., ..)),
++        ColMajor => t.i((.., .., k)),
++    }
++    .into_owned()
++    .into_dim::<Ix2>()
++}
++
++/// The first failed slice of a stack is the one recorded, under both device orders.
++#[test]
++fn entries_record_the_first_failed_slice() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let (n, batch) = (4usize, 4usize);
++    for order in [RowMajor, ColMajor] {
++        let mut dev = DeviceCuda::default().new_stream();
++        dev.set_default_order(order);
++        let slots: Vec<Vec<f64>> = (0..batch).map(|k| matrix(k != 1 && k != 3, k, n)).collect();
++        let a = stack(&dev, &slots, n);
++
++        let factors = rt::linalg::cho_factor_f(a.view()).expect("the default policy returns the factors");
++        assert_eq!(factors.uplo, match order {
++            RowMajor => Lower,
++            ColMajor => Upper,
++        });
++        let poison = rt::cuda::poisoned_f(&dev).unwrap().expect("the failure is recorded");
++        assert_eq!((poison.routine, poison.slice, poison.info), ("Lapack POTRF", 1, 2), "{order:?}");
++        assert!(rt::cuda::poisoned_f(&dev).unwrap().is_none(), "the query clears the record, {order:?}");
++
++        // the failed slices are NaN in the factored triangle only; the others are factored
++        for k in 0..batch {
++            let c = host_nd(&slot(&factors.c, k, order));
++            for i in 0..n {
++                for j in 0..n {
++                    let factored = match factors.uplo {
++                        Lower => i >= j,
++                        Upper => i <= j,
++                    };
++                    let v = c[i * n + j];
++                    if !factored {
++                        assert_eq!(v, 0.0, "cleaned ({i}, {j}), slot {k}, {order:?}");
++                    } else if k == 1 || k == 3 {
++                        assert!(v.is_nan(), "NaN ({i}, {j}), slot {k}, {order:?}");
++                    } else {
++                        assert!(v.is_finite(), "finite ({i}, {j}), slot {k}, {order:?}");
++                    }
++                }
++            }
++        }
++
++        // a clean call leaves no record, and the mutable form poisons its caller's buffer
++        let good = stack(&dev, &(0..batch).map(|k| matrix(true, k, n)).collect::<Vec<_>>(), n);
++        rt::linalg::cho_factor_f(good.view()).unwrap();
++        assert!(rt::cuda::poisoned_f(&dev).unwrap().is_none(), "a clean stack, {order:?}");
++        let mut bad = stack(&dev, &slots, n);
++        rt::linalg::cholesky(bad.view_mut());
++        let poison = rt::cuda::poisoned_f(&dev).unwrap().expect("recorded through cholesky");
++        assert_eq!(poison.slice, 1, "{order:?}");
++        let c = host_nd(&slot(&bad, 1, order));
++        assert!(c[0].is_nan() && c[n + 1].is_nan(), "the diagonal of the failed slice, {order:?}");
++    }
++}
++
++/// `linalg_check_info` raises what the CPU raises, naming the slice, and
++/// leaves the stream's record clean.
++#[test]
++fn check_info_flag_raises_through_the_entries() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let (n, batch) = (4usize, 3usize);
++    let mut dev = DeviceCuda::default().new_stream();
++    dev.set_default_order(RowMajor);
++    let mut flags = CudaRuntimeFlags::default();
++    flags.linalg_check_info = true;
++    let dev_ci = dev.clone().with_flags(flags);
++    let slots: Vec<Vec<f64>> = (0..batch).map(|k| matrix(k != 2, k, n)).collect();
++
++    let a = stack(&dev_ci, &slots, n);
++    let err = rt::linalg::cho_factor_f(a.view()).err().expect("the failure is raised");
++    assert!(matches!(err.inner, RSTSRError::InvalidValue(_)), "{err:?}");
++    let msg = format!("{err}");
++    assert!(msg.contains("slice 2") && msg.contains("info = 2"), "{msg}");
++    let err = rt::linalg::cholesky_f(a.view()).expect_err("raised through cholesky");
++    assert!(format!("{err}").contains("info = 2"), "{err}");
++    assert!(rt::cuda::poisoned_f(&dev).unwrap().is_none(), "the check path records nothing");
++
++    // the flag is the device's: the same stream under the default policy poisons
++    let a = stack(&dev, &slots, n);
++    rt::linalg::cho_factor_f(a.view()).expect("no error under the default policy");
++    assert_eq!(rt::cuda::poisoned_f(&dev).unwrap().unwrap().slice, 2);
++
++    // a good stack raises nothing under the flag
++    let good = stack(&dev_ci, &(0..batch).map(|k| matrix(true, k, n)).collect::<Vec<_>>(), n);
++    rt::linalg::cho_factor_f(good.view()).unwrap();
++    assert!(rt::cuda::poisoned_f(&dev).unwrap().is_none());
++}
++
++/// A triangular solve reports nothing to `info` (the library documents a
++/// singular factor as unchecked): the solve entries return a value and record
++/// no failure.
++#[test]
++fn solve_entries_are_silent_on_a_singular_factor() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let dev = DeviceCuda::default().new_stream();
++    let n = 3usize;
++    let a = rt::asarray((vec![2.0f64, 0.0, 0.0, 0.5, 0.0, 0.0, 0.25, 0.5, 1.5], [n, n].c(), &dev)).into_dim::<Ix2>();
++    let b = rt::asarray((vec![1.0f64; n], [n].c(), &dev)).into_dim::<Ix1>();
++    let x = rt::linalg::solve_triangular_f((a.view(), b.view(), Lower));
++    assert!(x.is_ok(), "{x:?}");
++    assert!(rt::cuda::poisoned_f(&dev).unwrap().is_none(), "no record from the solve entries");
++}
++
++/// What the results own, the CPU's cells: an input consumed in place borrows
++/// its buffer, a read-only input is solved into one fresh buffer.
++#[cfg(feature = "alloc_trace")]
++#[test]
++fn entries_own_what_the_cpu_result_owns() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let live = rstsr_cuda::buffer::alloc_trace_delta;
++    let dev = DeviceCuda::default();
++    let n = 6usize;
++    let a_data = matrix(true, 0, n);
++    let b_data: Vec<f64> = (0..n).map(|i| 1.0 + i as f64 / 4.0).collect();
++    let a = || rt::asarray((a_data.clone(), [n, n].c(), &dev)).into_dim::<Ix2>();
++    let b = || rt::asarray((b_data.clone(), [n].c(), &dev)).into_dim::<Ix1>();
++
++    // warm-up: the first poisons-mode call creates the stream's record slot
++    drop(rt::linalg::cho_factor(a().view()));
++    drop(rt::linalg::cho_solve((&rt::linalg::cho_factor(a().view()), &b())));
++    drop(rt::linalg::solve_triangular((a().view(), b().view(), Lower)));
++
++    {
++        let before = live();
++        let x = rt::linalg::cholesky(a().view());
++        assert_eq!(live() - before, 1, "cholesky, immutable a: one buffer");
++        drop(x);
++    }
++    {
++        let mut am = a();
++        let before = live();
++        let x = rt::linalg::cholesky(am.view_mut());
++        assert_eq!(live() - before, 0, "cholesky, mutable a: in place");
++        drop(x);
++    }
++    {
++        let factors = rt::linalg::cho_factor(a().view());
++        let before = live();
++        let x = rt::linalg::cho_solve((&factors, &b()));
++        assert_eq!(live() - before, 1, "cho_solve, read-only b: one fresh solution");
++        drop(x);
++    }
++    {
++        let factors = rt::linalg::cho_factor(a().view());
++        let mut bm = b();
++        let before = live();
++        let x = rt::linalg::cho_solve((&factors, bm.view_mut()));
++        assert_eq!(live() - before, 0, "cho_solve, mutable b: in place");
++        drop(x);
++    }
++    {
++        let before = live();
++        let x = rt::linalg::solve_triangular((a().view(), b().view(), Lower));
++        assert_eq!(live() - before, 1, "solve_triangular, read-only b: one fresh solution");
++        drop(x);
++    }
++    {
++        let mut bm = b();
++        let before = live();
++        let x = rt::linalg::solve_triangular((a().view(), bm.view_mut(), Lower));
++        assert_eq!(live() - before, 0, "solve_triangular, mutable b: in place");
++        drop(x);
++    }
++}
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/test_tri.rs b/crates-device/rstsr-cuda/tests/entry_develop/test_tri.rs
+index df80e5a..a6935e6 100644
+--- a/crates-device/rstsr-cuda/tests/entry_develop/test_tri.rs
++++ b/crates-device/rstsr-cuda/tests/entry_develop/test_tri.rs
+@@ -119,3 +119,49 @@ fn tri_matches_cpu_c64_and_stack() {
+         }
+     }
+ }
++
++/// `k` at the `isize` bounds and beyond the shape: the CPU's saturating
++/// arithmetic, in both line forms, the reversed view and the generic floor,
++/// on both device orders.
++#[test]
++fn tri_extreme_k_matches_cpu() {
++    if !is_available() {
++        eprintln!("skipping: no CUDA device visible");
++        return;
++    }
++    let cpu = DeviceCpuSerial::default();
++    let data: Vec<f64> = (0..30).map(|i| (i * 7 % 13) as f64).collect();
++    let strided: Vec<f64> = (0..36).map(|i| i as f64).collect();
++    let want = |t: TensorView<'_, f64, DeviceCpuSerial, Ix2>, k: isize, lower: bool| -> Vec<f64> {
++        let r = if lower { rt::tril((&t, k)) } else { rt::triu((&t, k)) };
++        r.to_contig(RowMajor).raw().to_vec()
++    };
++    for device_order in [RowMajor, ColMajor] {
++        let mut dev = DeviceCuda::default();
++        dev.set_default_order(device_order);
++        for layout_order in [RowMajor, ColMajor] {
++            for k in [isize::MIN, -7, -6, -5, 5, 6, 7, isize::MAX] {
++                for lower in [true, false] {
++                    let tag = format!("{device_order:?} device, {layout_order:?} layout, k={k}, lower={lower}");
++                    // the line form: row lines under C, column lines under F
++                    let a = rt::asarray((data.clone(), order_layout([5, 6], layout_order), &dev)).into_dim::<Ix2>();
++                    let ac = rt::asarray((data.clone(), order_layout([5, 6], layout_order), &cpu)).into_dim::<Ix2>();
++                    let got = if lower { rt::tril((&a, k)) } else { rt::triu((&a, k)) };
++                    assert_eq!(host_nd(&got), want(ac.view(), k, lower), "full, {tag}");
++                    // the other line form: the transposed view
++                    let vr = a.view().into_reverse_axes();
++                    let got = if lower { rt::tril((&vr, k)) } else { rt::triu((&vr, k)) };
++                    assert_eq!(host_nd(&got), want(ac.view().into_reverse_axes(), k, lower), "reversed, {tag}");
++                    // the generic floor: neither axis unit-strided
++                    let ap = rt::asarray((strided.clone(), order_layout([6, 6], layout_order), &dev)).into_dim::<Ix2>();
++                    let vs = ap.i((slice!(None, None, 2), slice!(None, None, 2)));
++                    let apc =
++                        rt::asarray((strided.clone(), order_layout([6, 6], layout_order), &cpu)).into_dim::<Ix2>();
++                    let vsc = apc.i((slice!(None, None, 2), slice!(None, None, 2)));
++                    let got = if lower { rt::tril((&vs, k)) } else { rt::triu((&vs, k)) };
++                    assert_eq!(host_nd(&got), want(vsc.into_dim::<Ix2>(), k, lower), "strided, {tag}");
++                }
++            }
++        }
++    }
++}
+diff --git a/crates-device/rstsr-cuda/tests/entry_linalg_cuda.rs b/crates-device/rstsr-cuda/tests/entry_linalg_cuda.rs
+new file mode 100644
+index 0000000..4d2c037
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/entry_linalg_cuda.rs
+@@ -0,0 +1,9 @@
++//! The shared linalg conformance body
++//! (`rstsr-blas-traits/src/blas_tests_impl/linalg_func`), selected at compile
++//! time to the entries CUDA implements — the `entry_row_cuda` mechanism. The
++//! compiled subset is listed in `linalg_func/func_{f64,c64}/mod.rs`.
++
++// device alias for the shared test sources
++pub use rstsr_cuda::prelude::DeviceCuda as DeviceBLAS;
++
++mod linalg_func;
+diff --git a/crates-device/rstsr-cuda/tests/entry_row_cuda.rs b/crates-device/rstsr-cuda/tests/entry_row_cuda.rs
+index 54d3d7b..3a23e69 100644
+--- a/crates-device/rstsr-cuda/tests/entry_row_cuda.rs
++++ b/crates-device/rstsr-cuda/tests/entry_row_cuda.rs
+@@ -59,6 +59,9 @@ pub mod core_func {
+ 
+         #[path = "test_zeros.rs"]
+         pub mod test_zeros;
++
++        #[path = "test_tril_triu.rs"]
++        pub mod test_tril_triu;
+     }
+     pub mod creation_from_tensor {
+         pub static CATEGORY: &str = "creation_from_tensor";
+diff --git a/crates-device/rstsr-cuda/tests/linalg_func/func_c64/cho_factor.rs b/crates-device/rstsr-cuda/tests/linalg_func/func_c64/cho_factor.rs
+new file mode 100644
+index 0000000..15fc15d
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/linalg_func/func_c64/cho_factor.rs
+@@ -0,0 +1,391 @@
++// CUDA copy of the shared `linalg_func/c64/cho_factor.rs`; the differences are
++// listed in `../mod.rs`.
++use super::*;
++
++/// Hermitian positive definite `n x n` matrix (Gram matrix BᴴB of the
++/// manifest vector plus `n` on the diagonal).
++fn hpd(a_vec: &[c64], n: usize) -> Vec<c64> {
++    let b = &a_vec[..n * n];
++    let mut a = vec![c64::new(0.0, 0.0); n * n];
++    for i in 0..n {
++        for j in 0..n {
++            a[i * n + j] = (0..n).map(|l| b[l * n + i].conj() * b[l * n + j]).sum::<c64>()
++                + if i == j { c64::new(n as f64, 0.0) } else { c64::new(0.0, 0.0) };
++        }
++    }
++    a
++}
++
++/// Flat data of a stack whose slot `k` holds `slot(k)`, at the C-order
++/// positions of the shape [`stacked`]`(batch, inner, order)`.
++fn stack_data(slot: &dyn Fn(usize) -> Vec<c64>, batch: &[usize], inner: &[usize], order: FlagOrder) -> Vec<c64> {
++    let shape = stacked(batch, inner, order);
++    let ndim = shape.len();
++    let mut strides = vec![1usize; ndim];
++    for ax in (0..ndim - 1).rev() {
++        strides[ax] = strides[ax + 1] * shape[ax + 1];
++    }
++    let (batch_axes, inner_axes) = match order {
++        RowMajor => ((0..ndim - 2).collect::<Vec<_>>(), (ndim - 2..ndim).collect::<Vec<_>>()),
++        ColMajor => ((2..ndim).collect::<Vec<_>>(), (0..2).collect::<Vec<_>>()),
++    };
++    let n_batch: usize = batch.iter().product();
++    let (nr, nc) = (inner[0], inner[1]);
++    let mut out = vec![c64::new(0.0, 0.0); n_batch * nr * nc];
++    let mut idx = vec![0usize; batch.len()];
++    for bi in 0..n_batch {
++        let mut rem = bi;
++        for ax in (0..batch.len()).rev() {
++            idx[ax] = rem % batch[ax];
++            rem /= batch[ax];
++        }
++        let offset: usize = batch_axes.iter().zip(idx.iter()).map(|(&ax, &v)| v * strides[ax]).sum();
++        let s = slot(bi);
++        for p in 0..nr {
++            for q in 0..nc {
++                out[offset + p * strides[inner_axes[0]] + q * strides[inner_axes[1]]] = s[p * nc + q];
++            }
++        }
++    }
++    out
++}
++
++/// A stack whose slot `k` is `slot(k)`, stored in the memory order `stored`.
++fn stack_of(
++    slot: &dyn Fn(usize) -> Vec<c64>,
++    batch: &[usize],
++    inner: &[usize],
++    order: FlagOrder,
++    stored: FlagOrder,
++    device: &DeviceBLAS,
++) -> Tensor<c64, DeviceBLAS, IxD> {
++    let v = stack_data(slot, batch, inner, order);
++    stack_tensor(&v, batch, inner, order, stored, device)
++}
++
++/// Assert that the called triangle of `c` equals the reference factor's.
++fn check_factor_triangle(
++    c: TensorView<'_, c64, DeviceBLAS, Ix2>,
++    reference: TensorView<'_, c64, DeviceBLAS, Ix2>,
++    uplo: FlagUpLo,
++    tol: f64,
++    at: &str,
++) {
++    let n = reference.shape()[0];
++    let (c, reference) = (host_rows(&c), host_rows(&reference));
++    for i in 0..n {
++        for j in 0..n {
++            if match uplo {
++                Lower => i >= j,
++                Upper => i <= j,
++            } {
++                let diff = (c[i][j] - reference[i][j]).norm();
++                assert!(
++                    diff <= tol + tol * reference[i][j].norm(),
++                    "({i}, {j}): {} vs {}, {at}",
++                    c[i][j],
++                    reference[i][j]
++                );
++            }
++        }
++    }
++}
++
++#[test]
++fn test_cho_factor() {
++    let device = DeviceBLAS::default();
++    // the factor's manifest is `b` (as for cholesky)
++    let b_vec = get_vec::<c64>('b');
++    let a = rt::asarray((b_vec[..1024 * 1024].to_vec(), [1024, 1024].c(), &device)).into_dim::<Ix2>();
++
++    // default (the device order's triangle: Lower on a row-major device)
++    let factors = rt::linalg::cho_factor(&a);
++    assert_eq!(factors.uplo, Lower);
++    assert!((fingerprint(&factors.c) - c64!(62.894940653939656, -73.4705544337455)).norm() < 1e-8);
++    // the other triangle is cleaned for an immutable input
++    let c = host_nd(&factors.c);
++    for i in 0..1024 {
++        for j in 0..1024 {
++            if i < j {
++                assert_eq!(c[i * 1024 + j], c64::new(0.0, 0.0), "cleaned ({i}, {j})");
++            }
++        }
++    }
++    let l = factors.c.view();
++    let lc = l.view().conj();
++    let lh = lc.t();
++    let llh = &l % lh;
++    assert!(rt::allclose(llh.view(), a.view(), (1e-8, 1e-8)), "L Lᴴ = A");
++
++    // upper
++    let factors = rt::linalg::cho_factor((&a, Upper));
++    assert_eq!(factors.uplo, Upper);
++    assert!((fingerprint(&factors.c) - c64!(13.720509103164034, -1.8066465348487615)).norm() < 1e-8);
++    let u = &factors.c;
++    let uc = u.view().conj();
++    let uh = uc.t();
++    let uhu = &uh % u.view();
++    assert!(rt::allclose(uhu.view(), a.view(), (1e-8, 1e-8)), "Uᴴ U = A");
++}
++
++/// The other triangle and the padding of the input kinds, over device order
++/// and storage order (Hermitian matrices).
++#[test]
++fn test_cho_factor_relations() {
++    let a_vec = get_vec::<c64>('a');
++    let n = 5usize;
++    let a = hpd(&a_vec, n);
++    let zero = c64::new(0.0, 0.0);
++    for order in [RowMajor, ColMajor] {
++        let mut device = DeviceBLAS::default();
++        device.set_default_order(order);
++        // a matrix (row-major `v`) of shape `(rows, cols)` stored in `storage`
++        // (`rt::asarray` consumes `v` in memory order, so convert the layout)
++        let mk = |v: &[c64], rows: usize, cols: usize, storage: FlagOrder| -> Tensor<c64, DeviceBLAS, Ix2> {
++            rt::asarray((v.to_vec(), [rows, cols].c(), &device))
++                .into_dim::<Ix2>()
++                .to_contig_f(storage)
++                .unwrap()
++                .into_owned()
++                .into_dim::<Ix2>()
++        };
++        for uplo in [Lower, Upper] {
++            let tag = format!("{order:?}, {uplo:?}");
++            let reference =
++                rt::linalg::cholesky((rt::asarray((a.clone(), [n, n].c(), &device)).into_dim::<Ix2>().view(), uplo));
++            let other = |i: usize, j: usize| match uplo {
++                Lower => i < j,
++                Upper => i > j,
++            };
++
++            // read-only input: fresh buffer, cleaned
++            let buf = mk(&a, n, n, order);
++            let factors = rt::linalg::cho_factor((buf.view(), uplo));
++            assert_eq!(factors.uplo, uplo, "flag, {tag}");
++            check_factor_triangle(factors.c.view(), reference.view(), uplo, 1e-11, &format!("factor, {tag}"));
++            let c_host = host_rows(&factors.c);
++            for i in 0..n {
++                for j in 0..n {
++                    if other(i, j) {
++                        assert_eq!(c_host[i][j], zero, "other triangle cleaned ({i}, {j}), {tag}");
++                    }
++                }
++            }
++
++            // owned input in the device order: consumed in place, the other
++            // triangle keeps the input's values
++            let owned = mk(&a, n, n, order);
++            let factors = rt::linalg::cho_factor((owned, uplo));
++            check_factor_triangle(factors.c.view(), reference.view(), uplo, 1e-11, &format!("owned factor, {tag}"));
++            let c_host = host_rows(&factors.c);
++            for i in 0..n {
++                for j in 0..n {
++                    if other(i, j) {
++                        assert_eq!(c_host[i][j], a[i * n + j], "owned other triangle ({i}, {j}), {tag}");
++                    }
++                }
++            }
++
++            // mutable input in the device order: factored in place, the result
++            // aliases the input buffer, the other triangle keeps the input's
++            // values
++            let mut buf = mk(&a, n, n, order);
++            let ptr = buf.raw().device_ptr();
++            let factors = rt::linalg::cho_factor((buf.view_mut(), uplo));
++            assert_eq!(factors.c.raw().device_ptr(), ptr, "in place, {tag}");
++            check_factor_triangle(factors.c.view(), reference.view(), uplo, 1e-11, &format!("in-place factor, {tag}"));
++            drop(factors);
++            let buf_host = host_rows(&buf);
++            for i in 0..n {
++                for j in 0..n {
++                    if other(i, j) {
++                        assert_eq!(buf_host[i][j], a[i * n + j], "in-place other triangle ({i}, {j}), {tag}");
++                    }
++                }
++            }
++
++            // padded mutable view in the device order: factored in place, the
++            // NaN padding is untouched
++            let p = n + 3;
++            let nan = c64::new(f64::NAN, f64::NAN);
++            let mut padded = mk(&vec![nan; p * p], p, p, order);
++            padded.i_mut((0..n, 0..n)).assign_f(mk(&a, n, n, order).view()).unwrap();
++            let ptr = padded.raw().device_ptr();
++            let view = padded.i_mut((0..n, 0..n)).into_dim::<Ix2>();
++            let factors = rt::linalg::cho_factor((view, uplo));
++            assert_eq!(factors.c.raw().device_ptr(), ptr, "padded in place, {tag}");
++            check_factor_triangle(factors.c.view(), reference.view(), uplo, 1e-11, &format!("padded factor, {tag}"));
++            drop(factors);
++            let padded_host = host_rows(&padded);
++            for i in 0..p {
++                for j in 0..p {
++                    if i >= n || j >= n {
++                        assert!(padded_host[i][j].is_nan(), "padding ({i}, {j}), {tag}");
++                    }
++                }
++            }
++        }
++    }
++}
++
++/// Batch parity with the per-slice 2-D calls, both device orders and storage
++/// orders; the default flag follows the device order and `cho_factor(a).c`
++/// equals `cholesky(a)`.
++#[test]
++fn test_cho_factor_nd() {
++    let a_vec = get_vec::<c64>('a');
++    let n = 5usize;
++    let gram = hpd(&a_vec, n);
++    let shift = c64::new(1.0, 0.0);
++    let slot_data = |k: usize| -> Vec<c64> {
++        (0..n * n)
++            .map(|j| gram[j] + if j / n == j % n { shift * (1.0 + k as f64) } else { c64::new(0.0, 0.0) })
++            .collect()
++    };
++    for order in [RowMajor, ColMajor] {
++        for stored in [RowMajor, ColMajor] {
++            let mut device = DeviceBLAS::default();
++            device.set_default_order(order);
++            let tag = format!("{order:?} device, {stored:?} stack");
++            let a = stack_of(&slot_data, &[3], &[n, n], order, stored, &device);
++
++            let factors = match rt::linalg::cho_factor_f(&a) {
++                Ok(f) => f,
++                Err(e) => panic!("{tag}: POTRF failed: {e}"),
++            };
++            assert_eq!(
++                factors.uplo,
++                match order {
++                    RowMajor => Lower,
++                    ColMajor => Upper,
++                },
++                "default flag, {tag}"
++            );
++            assert_eq!(factors.c.shape(), a.shape(), "shape, {tag}");
++            let chol = rt::linalg::cholesky(&a);
++            for k in 0..3 {
++                let at = format!("slot {k}, {tag}");
++                let slot = match order {
++                    RowMajor => a.i((k, .., ..)),
++                    ColMajor => a.i((.., .., k)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                let slot_c = rt::linalg::cho_factor(&slot);
++                let c_slot = match order {
++                    RowMajor => factors.c.i((k, .., ..)),
++                    ColMajor => factors.c.i((.., .., k)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                check_factor_triangle(c_slot.view(), slot_c.c.view(), factors.uplo, 1e-11, &at);
++                assert_eq!(slot_c.uplo, factors.uplo, "flag, {at}");
++                // cho_factor and cholesky agree on the same triangle
++                let chol_slot = match order {
++                    RowMajor => chol.i((k, .., ..)),
++                    ColMajor => chol.i((.., .., k)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                check_factor_triangle(
++                    c_slot.view(),
++                    chol_slot.view(),
++                    factors.uplo,
++                    1e-11,
++                    &format!("cholesky parity, {at}"),
++                );
++            }
++        }
++    }
++}
++
++/// Every overload on a 4x4 block: forms, kinds and the destructuring tuple.
++#[test]
++fn test_cho_factor_overloads() {
++    let device = DeviceBLAS::default();
++    let a_vec = get_vec::<c64>('a');
++    let n = 4usize;
++    let a = rt::asarray((hpd(&a_vec, n), [n, n].c(), &device)).into_dim::<Ix2>();
++    let reference = rt::linalg::cho_factor(&a);
++
++    // read-only kinds (cleaned)
++    let r = rt::linalg::cho_factor(a.view());
++    assert!(rt::allclose(r.c.view(), reference.c.view(), (1e-11, 1e-11)), "view");
++    let r = rt::linalg::cho_factor(&a);
++    assert!(rt::allclose(r.c.view(), reference.c.view(), (1e-11, 1e-11)), "&");
++    let r = rt::linalg::cho_factor((a.view(), Upper));
++    assert_eq!(r.uplo, Upper, "view + flag");
++
++    // consumed kinds (not cleaned): the called triangle matches
++    let r = rt::linalg::cho_factor(a.clone());
++    check_factor_triangle(r.c.view(), reference.c.view(), reference.uplo, 1e-11, "owned");
++    let mut a_m = a.clone();
++    let ptr = a_m.raw().device_ptr();
++    let r = rt::linalg::cho_factor(a_m.view_mut());
++    assert_eq!(r.c.raw().device_ptr(), ptr, "view_mut");
++    check_factor_triangle(r.c.view(), reference.c.view(), reference.uplo, 1e-11, "view_mut");
++
++    // the result destructures as (c, uplo)
++    let (c, uplo): (Tensor<c64, DeviceBLAS, Ix2>, FlagUpLo) = rt::linalg::cho_factor(&a).into();
++    assert_eq!(uplo, reference.uplo);
++    assert!(rt::allclose(c.view(), reference.c.view(), (1e-11, 1e-11)), "tuple");
++
++    // fallible variant
++    let r = rt::linalg::cho_factor_f(&a).unwrap();
++    assert!(rt::allclose(r.c.view(), reference.c.view(), (1e-11, 1e-11)), "cho_factor_f");
++}
++
++#[test]
++fn test_cho_factor_errors_zero() {
++    let device = DeviceBLAS::default();
++    let a_vec = get_vec::<c64>('a');
++
++    // 1-D input
++    let a1 = rt::asarray((a_vec[..6].to_vec(), [6].c(), &device)).into_dim::<Ix1>();
++    let msg = format!("{}", rt::linalg::cho_factor_f(a1.view()).err().expect("1-D must fail"));
++    assert!(msg.contains("at least 2 dimensions") || msg.contains("must be square"), "{msg}");
++
++    // non-square input
++    let a_rect = rt::asarray((a_vec[..24].to_vec(), [6usize, 4].c(), &device)).into_dim::<Ix2>();
++    let msg = format!("{}", rt::linalg::cho_factor_f(a_rect.view()).err().expect("non-square must fail"));
++    assert!(msg.contains("must be square"), "{msg}");
++
++    // not positive definite: by default the matrix is NaN-filled and the
++    // failure recorded, no error (a private stream keeps the record apart);
++    // the POTRF error with the info under the `linalg_check_info` flag
++    let not_pd = || vec![c64!(1.0), c64!(2.0), c64!(2.0), c64!(1.0)];
++    let device_nan = device.new_stream();
++    let a = rt::asarray((not_pd(), [2usize, 2].c(), &device_nan)).into_dim::<Ix2>();
++    let c = host_rows(&rt::linalg::cho_factor(a.view()).c);
++    assert!(c[1][0].is_nan() && c[0][1] == c64::new(0.0, 0.0), "non-PD is NaN-filled in the factored triangle");
++    let poison = rt::cuda::poisoned_f(&device_nan).unwrap().expect("non-PD is recorded");
++    assert_eq!((poison.routine, poison.slice, poison.info), ("Lapack POTRF", 0, 2));
++    assert!(rt::cuda::poisoned_f(&device_nan).unwrap().is_none(), "the query clears the record");
++    let mut flags = CudaRuntimeFlags::default();
++    flags.linalg_check_info = true;
++    let device_check = device.with_flags(flags);
++    let a = rt::asarray((not_pd(), [2usize, 2].c(), &device_check)).into_dim::<Ix2>();
++    let msg = format!("{}", rt::linalg::cho_factor_f(a.view()).err().expect("non-PD must fail"));
++    assert!(msg.contains("info = 2"), "{msg}");
++
++    // zero size: empty factor, the flag returned, no driver call
++    for order in [RowMajor, ColMajor] {
++        let mut device = DeviceBLAS::default();
++        device.set_default_order(order);
++        let a: Tensor<c64, DeviceBLAS, Ix2> = rt::zeros_f(([0usize, 0], &device)).unwrap().into_dim::<Ix2>();
++        let factors = rt::linalg::cho_factor(a.view());
++        assert_eq!(factors.c.shape(), &[0, 0], "zero size, {order:?}");
++        assert_eq!(
++            factors.uplo,
++            match order {
++                RowMajor => Lower,
++                ColMajor => Upper,
++            },
++            "zero size flag, {order:?}"
++        );
++        // an empty batch
++        let a: Tensor<c64, DeviceBLAS, IxD> = rt::zeros_f((stacked(&[0], &[2, 2], order), &device)).unwrap();
++        let factors = rt::linalg::cho_factor(a.view());
++        assert_eq!(factors.c.shape(), stacked(&[0], &[2, 2], order).as_slice(), "empty batch, {order:?}");
++    }
++}
+diff --git a/crates-device/rstsr-cuda/tests/linalg_func/func_c64/cho_solve.rs b/crates-device/rstsr-cuda/tests/linalg_func/func_c64/cho_solve.rs
+new file mode 100644
+index 0000000..e3d3694
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/linalg_func/func_c64/cho_solve.rs
+@@ -0,0 +1,504 @@
++// CUDA copy of the shared `linalg_func/c64/cho_solve.rs`; the differences are
++// listed in `../mod.rs`.
++use super::*;
++
++/// Hermitian positive definite `n x n` matrix (Gram matrix BᴴB of the
++/// manifest vector plus `n` on the diagonal).
++fn hpd(a_vec: &[c64], n: usize) -> Vec<c64> {
++    let b = &a_vec[..n * n];
++    let mut a = vec![c64::new(0.0, 0.0); n * n];
++    for i in 0..n {
++        for j in 0..n {
++            a[i * n + j] = (0..n).map(|l| b[l * n + i].conj() * b[l * n + j]).sum::<c64>()
++                + if i == j { c64::new(n as f64, 0.0) } else { c64::new(0.0, 0.0) };
++        }
++    }
++    a
++}
++
++/// Flat data of a stack whose slot `k` holds `slot(k)`, at the C-order
++/// positions of the shape [`stacked`]`(batch, inner, order)`.
++fn stack_data(slot: &dyn Fn(usize) -> Vec<c64>, batch: &[usize], inner: &[usize], order: FlagOrder) -> Vec<c64> {
++    let shape = stacked(batch, inner, order);
++    let ndim = shape.len();
++    let mut strides = vec![1usize; ndim];
++    for ax in (0..ndim - 1).rev() {
++        strides[ax] = strides[ax + 1] * shape[ax + 1];
++    }
++    let (batch_axes, inner_axes) = match order {
++        RowMajor => ((0..ndim - 2).collect::<Vec<_>>(), (ndim - 2..ndim).collect::<Vec<_>>()),
++        ColMajor => ((2..ndim).collect::<Vec<_>>(), (0..2).collect::<Vec<_>>()),
++    };
++    let n_batch: usize = batch.iter().product();
++    let (nr, nc) = (inner[0], inner[1]);
++    let mut out = vec![c64::new(0.0, 0.0); n_batch * nr * nc];
++    let mut idx = vec![0usize; batch.len()];
++    for bi in 0..n_batch {
++        let mut rem = bi;
++        for ax in (0..batch.len()).rev() {
++            idx[ax] = rem % batch[ax];
++            rem /= batch[ax];
++        }
++        let offset: usize = batch_axes.iter().zip(idx.iter()).map(|(&ax, &v)| v * strides[ax]).sum();
++        let s = slot(bi);
++        for p in 0..nr {
++            for q in 0..nc {
++                out[offset + p * strides[inner_axes[0]] + q * strides[inner_axes[1]]] = s[p * nc + q];
++            }
++        }
++    }
++    out
++}
++
++/// A stack whose slot `k` is `slot(k)`, stored in the memory order `stored`.
++fn stack_of(
++    slot: &dyn Fn(usize) -> Vec<c64>,
++    batch: &[usize],
++    inner: &[usize],
++    order: FlagOrder,
++    stored: FlagOrder,
++    device: &DeviceBLAS,
++) -> Tensor<c64, DeviceBLAS, IxD> {
++    let v = stack_data(slot, batch, inner, order);
++    stack_tensor(&v, batch, inner, order, stored, device)
++}
++
++/// Assert that `x` solves `A x = b` within `1e-9` (Hermitian `A`).
++fn check_solution(
++    a: TensorView<'_, c64, DeviceBLAS, Ix2>,
++    x: TensorView<'_, c64, DeviceBLAS, IxD>,
++    b: TensorView<'_, c64, DeviceBLAS, IxD>,
++    at: &str,
++) {
++    let residual = (a % x - b).abs().max_f().unwrap_or(f64::NAN);
++    assert!(residual < 1e-9, "residual {residual}, {at}");
++}
++
++#[test]
++fn test_cho_solve() {
++    let device = DeviceBLAS::default();
++    let a_vec = get_vec::<c64>('a');
++    let b_vec = get_vec::<c64>('b');
++    let a = rt::asarray((b_vec[..1024 * 1024].to_vec(), [1024, 1024].c(), &device)).into_dim::<Ix2>();
++    let factors = rt::linalg::cho_factor((&a, Lower));
++    assert_eq!(factors.uplo, Lower);
++
++    // K = 1 (the `lu_solve` c64 convention: fingerprint of |x|)
++    let b = rt::asarray((a_vec[..1024].to_vec(), [1024].c(), &device)).into_dim::<Ix1>();
++    let x = rt::linalg::cho_solve((&factors, &b));
++    assert_eq!(x.shape(), &[1024]);
++    assert!((fingerprint(&x.abs()) - 5.093725636509232).abs() < 1e-8);
++
++    // upper factor
++    let factors = rt::linalg::cho_factor((&a, Upper));
++    let b = rt::asarray((a_vec[..1024].to_vec(), [1024].c(), &device)).into_dim::<Ix1>();
++    let x = rt::linalg::cho_solve((&factors, &b));
++    assert!((fingerprint(&x.abs()) - 5.093725636509143).abs() < 1e-8);
++}
++
++/// `A x = b` for vector and matrix `b`, the conjugated-step residual, a solve
++/// from a `cholesky` result, and the insensitivity to the other triangle.
++#[test]
++fn test_cho_solve_relations() {
++    let device = DeviceBLAS::default();
++    let a_vec = get_vec::<c64>('a');
++    let b_vec = get_vec::<c64>('b');
++    for (n, k) in [(1usize, 1usize), (3, 1), (5, 2), (6, 4)] {
++        let a = rt::asarray((hpd(&a_vec, n), [n, n].c(), &device)).into_dim::<Ix2>();
++        let b: Tensor<c64, DeviceBLAS, IxD> =
++            rt::asarray((b_vec[..n * k].to_vec(), [n, k].c(), &device)).into_owned().into_dyn();
++        let b_vec_rhs = rt::asarray((b_vec[..n].to_vec(), [n].c(), &device)).into_dim::<Ix1>();
++        for uplo in [Lower, Upper] {
++            let tag = format!("{n}x{n}, K = {k}, {uplo:?}");
++            let factors = rt::linalg::cho_factor((a.view(), uplo));
++
++            // matrix b: the residual
++            let x = rt::linalg::cho_solve((&factors, &b));
++            assert_eq!(x.shape(), &[n, k], "shape, {tag}");
++            check_solution(a.view(), x.view(), b.view(), &tag);
++            // (CUDA has no solve_general/solve_symmetric: the residual above is the check)
++
++            // vector b gives the single column
++            let x_v = rt::linalg::cho_solve((&factors, &b_vec_rhs));
++            assert_eq!(x_v.shape(), &[n], "vector shape, {tag}");
++            let residual = (&a % x_v.view() - b_vec_rhs.view()).abs().max_f().unwrap_or(f64::NAN);
++            assert!(residual < 1e-12, "vector residual {residual}, {tag}");
++
++            // the nested form and a cholesky result with a manual flag agree
++            let x_n = rt::linalg::cho_solve(((factors.c.view(), uplo), &b));
++            assert!(rt::allclose(x_n.view(), x.view(), (1e-13, 1e-13)), "nested form, {tag}");
++            let chol = rt::linalg::cholesky((a.view(), uplo));
++            let x_c = rt::linalg::cho_solve(((chol.view(), uplo), &b));
++            assert!(rt::allclose(x_c.view(), x.view(), (1e-13, 1e-13)), "cholesky factors, {tag}");
++
++            // garbage in the other triangle changes nothing
++            let mut dirty = host_nd(&factors.c);
++            let junk = |idx: usize| c64::new(((idx * 7 + 3) % 13) as f64 - 6.0, ((idx * 5 + 1) % 9) as f64 - 4.0);
++            for idx in 0..n * n {
++                let (i, j) = (idx / n, idx % n);
++                if match uplo {
++                    Lower => i < j,
++                    Upper => i > j,
++                } {
++                    dirty[idx] = junk(idx);
++                }
++            }
++            let dirty = rt::asarray((dirty, [n, n].c(), &device)).into_dim::<Ix2>();
++            let x_d = rt::linalg::cho_solve(((dirty.view(), uplo), &b));
++            assert_eq!(host_nd(&x_d), host_nd(&x), "the other triangle is not read, {tag}");
++        }
++        // the device-order default flag solves as well
++        let factors = rt::linalg::cho_factor(a.view());
++        let x = rt::linalg::cho_solve((&factors, &b));
++        check_solution(a.view(), x.view(), b.view(), &format!("default flag, {n}x{n}"));
++    }
++}
++
++/// Every situation of the flip table over complex Hermitian matrices: device
++/// order x factor storage order x triangle x vector or matrix `b`; the
++/// off-order cells must be bit-equal to the in-order call on the same library
++/// (the conjugated-step rewrite is exact).
++#[test]
++fn test_cho_solve_situations() {
++    let a_vec = get_vec::<c64>('a');
++    let b_vec = get_vec::<c64>('b');
++    let n = 5usize;
++    let a = hpd(&a_vec, n);
++    for order in [RowMajor, ColMajor] {
++        let mut device = DeviceBLAS::default();
++        device.set_default_order(order);
++        let a_t = rt::asarray((a.clone(), [n, n].c(), &device)).into_dim::<Ix2>();
++        let b_col = rt::asarray((b_vec[..n].to_vec(), [n, 1].c(), &device)).into_dim::<Ix2>();
++        let b_mat = rt::asarray((b_vec[..n * 2].to_vec(), [n, 2].c(), &device)).into_dim::<Ix2>();
++        for stored in [RowMajor, ColMajor] {
++            let a_stored = a_t.view().to_contig_f(stored).unwrap().into_owned().into_dim::<Ix2>();
++            for uplo in [Lower, Upper] {
++                for (vec_form, b) in [(true, &b_col), (false, &b_mat)] {
++                    let tag = format!(
++                        "{order:?} device, {stored:?} factor, {uplo:?}, {}",
++                        if vec_form { "vector" } else { "matrix" }
++                    );
++                    let factors = rt::linalg::cho_factor((a_stored.view(), uplo));
++                    assert_eq!(factors.uplo, uplo, "flag, {tag}");
++                    let x = rt::linalg::cho_solve((&factors, b));
++                    assert_eq!(x.shape(), b.shape(), "shape, {tag}");
++                    check_solution(a_t.view(), x.view(), b.view().into_dyn(), &tag);
++                    // (CUDA has no solve_general: the residual above is the check)
++                    // an off-order factor is solved bit-equal to the in-order
++                    // call (the conjugated-step rewrite is exact)
++                    if stored != order {
++                        let a_in = a_t.view().to_contig_f(order).unwrap().into_owned().into_dim::<Ix2>();
++                        let factors_in = rt::linalg::cho_factor((a_in.view(), uplo));
++                        let x_in = rt::linalg::cho_solve((&factors_in, b));
++                        assert_eq!(x_in.shape(), x.shape(), "reference shape, {tag}");
++                        for (idx, (v, r)) in host_nd(&x).iter().zip(host_nd(&x_in).iter()).enumerate() {
++                            assert_eq!(v.re.to_bits(), r.re.to_bits(), "bit-equal re [{idx}], {tag}");
++                            assert_eq!(v.im.to_bits(), r.im.to_bits(), "bit-equal im [{idx}], {tag}");
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
++
++/// Batch parity with the per-slice 2-D calls, factor and `b` broadcasts,
++/// vector and matrix forms.
++#[test]
++fn test_cho_solve_nd() {
++    let a_vec = get_vec::<c64>('a');
++    let b_vec = get_vec::<c64>('b');
++    let (n, k) = (4usize, 2usize);
++    let gram = hpd(&a_vec, n);
++    let shift = c64::new(1.0, 0.0);
++    let slot_data = |s: usize| -> Vec<c64> {
++        (0..n * n)
++            .map(|j| gram[j] + if j / n == j % n { shift * (1.0 + s as f64) } else { c64::new(0.0, 0.0) })
++            .collect()
++    };
++    let slot0 = |_s: usize| slot_data(0);
++    for order in [RowMajor, ColMajor] {
++        for stored in [RowMajor, ColMajor] {
++            let mut device = DeviceBLAS::default();
++            device.set_default_order(order);
++            let tag = format!("{order:?} device, {stored:?} stack");
++            let mk = |v: &[c64], batch: &[usize], inner: &[usize]| -> Tensor<c64, DeviceBLAS, IxD> {
++                stack_tensor(v, batch, inner, order, stored, &device)
++            };
++            let a = stack_of(&slot_data, &[3], &[n, n], order, stored, &device);
++            let factors = rt::linalg::cho_factor(&a);
++            let b3 = mk(&b_vec[..3 * n * k], &[3], &[n, k]);
++            let b1 = mk(&b_vec[..n * k], &[1], &[n, k]);
++
++            // b of batch 1 broadcasts over the factor batch of 3
++            let x = rt::linalg::cho_solve((&factors, &b1));
++            assert_eq!(x.shape(), stacked(&[3], &[n, k], order).as_slice(), "b broadcast, {tag}");
++
++            // per-slot parity with the 2-D calls, against b1 (the broadcast
++            // right-hand side) and against the per-slot b3
++            let x3 = rt::linalg::cho_solve((&factors, &b3));
++            for i in 0..3 {
++                let at = format!("slot {i}, {tag}");
++                let a_i = match order {
++                    RowMajor => a.i((i, .., ..)),
++                    ColMajor => a.i((.., .., i)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                let b_i = match order {
++                    RowMajor => b3.i((i, .., ..)),
++                    ColMajor => b3.i((.., .., i)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                let b1_i = match order {
++                    RowMajor => b1.i((0, .., ..)),
++                    ColMajor => b1.i((.., .., 0)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                let factors_i = rt::linalg::cho_factor(a_i.view());
++                let x_i = rt::linalg::cho_solve((&factors_i, &b_i));
++                let x_i1 = rt::linalg::cho_solve((&factors_i, &b1_i));
++                let x_slot = match order {
++                    RowMajor => x.i((i, .., ..)),
++                    ColMajor => x.i((.., .., i)),
++                };
++                let x3_slot = match order {
++                    RowMajor => x3.i((i, .., ..)),
++                    ColMajor => x3.i((.., .., i)),
++                };
++                assert!(rt::allclose(x_slot, x_i1.view(), (1e-11, 1e-11)), "slot parity, {at}");
++                assert!(rt::allclose(x3_slot, x_i.view(), (1e-11, 1e-11)), "slot parity (b3), {at}");
++            }
++
++            // batched vector form
++            let b_vec3 = mk(&b_vec[..3 * n], &[3], &[n]);
++            let x = rt::linalg::cho_solve((&factors, &b_vec3));
++            assert_eq!(x.shape(), b_vec3.shape(), "vector batch shape, {tag}");
++            for i in 0..3 {
++                let pick = |t: &Tensor<c64, DeviceBLAS, IxD>| -> Tensor<c64, DeviceBLAS, Ix1> {
++                    match order {
++                        RowMajor => t.i((i, ..)),
++                        ColMajor => t.i((.., i)),
++                    }
++                    .into_owned()
++                    .into_dim::<Ix1>()
++                };
++                let a_i = match order {
++                    RowMajor => a.i((i, .., ..)),
++                    ColMajor => a.i((.., .., i)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                let factors_i = rt::linalg::cho_factor(a_i.view());
++                let reference = rt::linalg::cho_solve((&factors_i, &pick(&b_vec3)));
++                assert!(rt::allclose(pick(&x).view(), reference.view(), (1e-11, 1e-11)), "vector slot {i}, {tag}");
++            }
++
++            // factor of batch 1 broadcasts over the b batch of 3
++            let a1 = stack_of(&slot0, &[1], &[n, n], order, stored, &device);
++            let factors1 = rt::linalg::cho_factor(&a1);
++            let x_f1 = rt::linalg::cho_solve((&factors1, &b3));
++            assert_eq!(x_f1.shape(), b3.shape(), "factor broadcast, {tag}");
++        }
++    }
++}
++
++/// In-place solves: `TensorMut` and owned `b` (same buffer), off-order
++/// write-back, padded `b` with the padding untouched.
++#[test]
++fn test_cho_solve_inplace() {
++    let a_vec = get_vec::<c64>('a');
++    let b_vec = get_vec::<c64>('b');
++    let (n, k) = (6usize, 3usize);
++    let a_data = hpd(&a_vec, n);
++    for order in [RowMajor, ColMajor] {
++        let mut device = DeviceBLAS::default();
++        device.set_default_order(order);
++        let tag = format!("{order:?}");
++        let mk = |v: &[c64], rows: usize, cols: usize, layout: FlagOrder| -> Tensor<c64, DeviceBLAS, Ix2> {
++            match layout {
++                RowMajor => rt::asarray((v.to_vec(), [rows, cols].c(), &device)).into_dim::<Ix2>(),
++                ColMajor => rt::asarray((v.to_vec(), [rows, cols].f(), &device)).into_dim::<Ix2>(),
++            }
++        };
++        let a = mk(&a_data, n, n, order);
++        let factors = rt::linalg::cho_factor(a.view());
++        let b = mk(&b_vec[..n * k], n, k, order);
++        let reference = rt::linalg::cho_solve((&factors, &b));
++
++        // mutable b in the device order: solved in place, the result aliases b
++        let mut b_mut = mk(&b_vec[..n * k], n, k, order);
++        let ptr = b_mut.raw().device_ptr();
++        let x = rt::linalg::cho_solve((&factors, b_mut.view_mut()));
++        assert_eq!(x.raw().device_ptr(), ptr, "in-place alias, {tag}");
++        assert!(rt::allclose(x.view(), reference.view(), (1e-11, 1e-11)), "in-place, {tag}");
++
++        // owned b: consumed
++        let x = rt::linalg::cho_solve((&factors, mk(&b_vec[..n * k], n, k, order)));
++        assert!(rt::allclose(x.view(), reference.view(), (1e-11, 1e-11)), "owned b, {tag}");
++
++        // a mutable b of the other order is solved in a work buffer, written
++        // back into b
++        let other = match order {
++            RowMajor => ColMajor,
++            ColMajor => RowMajor,
++        };
++        let mut b_off = b.to_contig_f(other).unwrap().into_owned().into_dim::<Ix2>();
++        let ptr = b_off.raw().device_ptr();
++        let x = rt::linalg::cho_solve((&factors, b_off.view_mut()));
++        assert_eq!(x.raw().device_ptr(), ptr, "off-order b alias, {tag}");
++        assert!(rt::allclose(x.view(), reference.view(), (1e-11, 1e-11)), "off-order b, {tag}");
++        drop(x);
++        assert!(rt::allclose(b_off.view(), reference.view(), (1e-11, 1e-11)), "off-order b written back, {tag}");
++
++        // padded b in the device order: solved in place, the padding untouched
++        let (pn, pk) = (n + 2, k + 3);
++        let nan = c64::new(f64::NAN, f64::NAN);
++        let mut buf = mk(&vec![nan; pn * pk], pn, pk, order);
++        buf.i_mut((0..n, 0..k)).assign_f(b.view()).unwrap();
++        let ptr = buf.raw().device_ptr();
++        let x = rt::linalg::cho_solve((&factors, buf.i_mut((0..n, 0..k)).into_dim::<Ix2>()));
++        assert_eq!(x.raw().device_ptr(), ptr, "the solution is the padded b buffer, {tag}");
++        assert!(rt::allclose(x.view(), reference.view(), (1e-11, 1e-11)), "padded b, {tag}");
++        drop(x);
++        let buf_host = host_rows(&buf);
++        for i in 0..pn {
++            for j in 0..pk {
++                if i >= n || j >= k {
++                    assert!(buf_host[i][j].is_nan(), "padding ({i}, {j}), {tag}");
++                }
++            }
++        }
++    }
++}
++
++/// Every overload on a 4x4 block: flat, nested, result struct, kinds, and the
++/// fallible variant.
++#[test]
++fn test_cho_solve_overloads() {
++    let device = DeviceBLAS::default();
++    let a_vec = get_vec::<c64>('a');
++    let b_vec = get_vec::<c64>('b');
++    let (n, k) = (4usize, 2usize);
++    let a = rt::asarray((hpd(&a_vec, n), [n, n].c(), &device)).into_dim::<Ix2>();
++    let b = rt::asarray((b_vec[..n * k].to_vec(), [n, k].c(), &device)).into_dim::<Ix2>();
++    let factors = rt::linalg::cho_factor(&a);
++    let reference = rt::linalg::cho_solve((&factors, &b));
++
++    // read-only b, with every kind of factor
++    let r = rt::linalg::cho_solve((factors.c.view(), factors.uplo, &b));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-11, 1e-11)), "(view, flag, &)");
++    let r = rt::linalg::cho_solve((&factors.c, factors.uplo, &b));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-11, 1e-11)), "(&, flag, &)");
++    let r = rt::linalg::cho_solve((factors.c.clone(), factors.uplo, &b));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-11, 1e-11)), "(owned, flag, &)");
++    let r = rt::linalg::cho_solve((factors.c.view(), factors.uplo, b.view()));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-11, 1e-11)), "(view, flag, view)");
++
++    // consumed b: the result is b's buffer
++    let mut b_m = b.clone();
++    let ptr = b_m.raw().device_ptr();
++    let r = rt::linalg::cho_solve((&factors.c, factors.uplo, b_m.view_mut()));
++    assert_eq!(r.raw().device_ptr(), ptr, "view_mut b is solved in place");
++    assert!(rt::allclose(r.view().to_dyn(), reference.view(), (1e-11, 1e-11)), "(&, flag, view_mut)");
++
++    // the SciPy nested form and the result struct, by value and by reference
++    let r = rt::linalg::cho_solve(((factors.c.view(), factors.uplo), &b));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-11, 1e-11)), "((view, flag), &)");
++    let r = rt::linalg::cho_solve((rt::linalg::cho_factor(a.view()), &b));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-11, 1e-11)), "(ChoFactorResult, &)");
++    let r = rt::linalg::cho_solve((&factors, &b));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-11, 1e-11)), "(&ChoFactorResult, &)");
++    let mut b_m = b.clone();
++    let ptr = b_m.raw().device_ptr();
++    let r = rt::linalg::cho_solve((&factors, b_m.view_mut()));
++    assert_eq!(r.raw().device_ptr(), ptr, "(&ChoFactorResult, view_mut) is solved in place");
++
++    // the upper factor through the result struct
++    let factors_u = rt::linalg::cho_factor((a.view(), Upper));
++    let r = rt::linalg::cho_solve((&factors_u, &b));
++    let reference_u = rt::linalg::cho_solve((factors_u.c.view(), factors_u.uplo, &b));
++    assert!(rt::allclose(r.view(), reference_u.view(), (1e-11, 1e-11)), "upper result struct");
++
++    // fallible variant; the factor is only read
++    let r = rt::linalg::cho_solve_f((&factors.c, factors.uplo, &b)).unwrap();
++    assert!(rt::allclose(r.view(), reference.view(), (1e-11, 1e-11)), "cho_solve_f");
++    assert_eq!(host_nd(&factors.c), host_nd(&rt::linalg::cho_factor(a.view()).c));
++}
++
++#[test]
++fn test_cho_solve_errors_zero() {
++    let device = DeviceBLAS::default();
++    let a_vec = get_vec::<c64>('a');
++    let b_vec = get_vec::<c64>('b');
++    let a = rt::asarray((hpd(&a_vec, 4), [4usize, 4].c(), &device)).into_dim::<Ix2>();
++    let b = rt::asarray((b_vec[..4 * 2].to_vec(), [4usize, 2].c(), &device)).into_dim::<Ix2>();
++    let factors = rt::linalg::cho_factor(a.view());
++
++    // the factor must be square
++    let a_rect = rt::asarray((a_vec[..24].to_vec(), [6usize, 4].c(), &device)).into_dim::<Ix2>();
++    let msg = format!("{}", rt::linalg::cho_solve_f((a_rect.view(), Lower, &b)).expect_err("non-square must fail"));
++    assert!(msg.contains("must be square"), "{msg}");
++
++    // ... and at least 2-D
++    let a1 = rt::asarray((a_vec[..6].to_vec(), [6].c(), &device)).into_dim::<Ix1>();
++    let msg = format!("{}", rt::linalg::cho_solve_f((a1.view(), Lower, &b)).expect_err("1-D factor must fail"));
++    assert!(msg.contains("at least 2-D"), "{msg}");
++
++    // b's rows must match
++    let b_short = rt::asarray((vec![c64!(1.0), c64!(2.0)], [2usize].c(), &device)).into_dim::<Ix1>();
++    let msg = format!(
++        "{}",
++        rt::linalg::cho_solve_f((factors.c.view(), factors.uplo, &b_short)).expect_err("row mismatch must fail")
++    );
++    assert!(msg.contains("row dimension must match"), "{msg}");
++
++    // the batch shapes must broadcast
++    let slot = |_k: usize| -> Vec<c64> { hpd(&a_vec, 4) };
++    let a3 = stack_of(&slot, &[3], &[4, 4], RowMajor, RowMajor, &device);
++    let factors3 = rt::linalg::cho_factor(a3.view());
++    let b_bad = rt::asarray((b_vec[..32].to_vec(), [4usize, 4, 2].c(), &device)).into_dim::<Ix3>();
++    let msg = format!(
++        "{}",
++        rt::linalg::cho_solve_f((factors3.c.view(), factors3.uplo, &b_bad)).expect_err("batch mismatch must fail")
++    );
++    assert!(msg.contains("roadcast"), "{msg}");
++
++    // an in-place solve cannot grow b's batch of one to the broadcast batch
++    let mut b_small = rt::asarray((b_vec[..8].to_vec(), [1usize, 4, 2].c(), &device)).into_dim::<Ix3>();
++    let msg = format!(
++        "{}",
++        rt::linalg::cho_solve_f((factors3.c.view(), factors3.uplo, b_small.view_mut()))
++            .expect_err("in-place growth must fail")
++    );
++    assert!(msg.contains("in-place solve cannot grow"), "{msg}");
++    // ... but a read-only b is broadcast
++    let x = rt::linalg::cho_solve((factors3.c.view(), factors3.uplo, &b_small));
++    assert_eq!(x.shape(), &[3, 4, 2], "read-only broadcast");
++
++    // zero size: N == 0, K == 0, an empty batch
++    for order in [RowMajor, ColMajor] {
++        let mut device = DeviceBLAS::default();
++        device.set_default_order(order);
++        let a: Tensor<c64, DeviceBLAS, Ix2> = rt::zeros_f(([0usize, 0], &device)).unwrap().into_dim::<Ix2>();
++        let factors = rt::linalg::cho_factor(a.view());
++        let b: Tensor<c64, DeviceBLAS, Ix2> = rt::zeros_f(([0usize, 3], &device)).unwrap().into_dim::<Ix2>();
++        let x = rt::linalg::cho_solve((&factors, &b));
++        assert_eq!(x.shape(), &[0, 3], "N == 0, {order:?}");
++        let b: Tensor<c64, DeviceBLAS, Ix1> = rt::zeros_f(([0usize], &device)).unwrap().into_dim::<Ix1>();
++        let x = rt::linalg::cho_solve((&factors, &b));
++        assert_eq!(x.shape(), &[0], "N == 0 vector, {order:?}");
++        let a = rt::asarray((hpd(&a_vec, 2), [2usize, 2].c(), &device)).into_dim::<Ix2>();
++        let factors = rt::linalg::cho_factor(a.view());
++        let b: Tensor<c64, DeviceBLAS, Ix2> = rt::zeros_f(([2usize, 0], &device)).unwrap().into_dim::<Ix2>();
++        let x = rt::linalg::cho_solve((&factors, &b));
++        assert_eq!(x.shape(), &[2, 0], "K == 0, {order:?}");
++        let a: Tensor<c64, DeviceBLAS, IxD> = rt::zeros_f((stacked(&[0], &[2, 2], order), &device)).unwrap();
++        let factors = rt::linalg::cho_factor(a.view());
++        let b: Tensor<c64, DeviceBLAS, IxD> = rt::zeros_f((stacked(&[0], &[2, 1], order), &device)).unwrap();
++        let x = rt::linalg::cho_solve((&factors, &b));
++        assert_eq!(x.shape(), b.shape(), "empty batch, {order:?}");
++    }
++}
+diff --git a/crates-device/rstsr-cuda/tests/linalg_func/func_c64/cholesky.rs b/crates-device/rstsr-cuda/tests/linalg_func/func_c64/cholesky.rs
+new file mode 120000
+index 0000000..cf4480d
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/linalg_func/func_c64/cholesky.rs
+@@ -0,0 +1 @@
++../../../../../rstsr-blas-traits/src/blas_tests_impl/linalg_func/func_c64/cholesky.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-cuda/tests/linalg_func/func_c64/mod.rs b/crates-device/rstsr-cuda/tests/linalg_func/func_c64/mod.rs
+new file mode 100644
+index 0000000..4ac3fc5
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/linalg_func/func_c64/mod.rs
+@@ -0,0 +1,58 @@
++// per-device alias defined by the test entry
++pub use crate::DeviceBLAS;
++pub use rstsr::prelude::*;
++pub use rstsr_core::prelude_dev::fingerprint;
++pub use rstsr_test_manifest::get_vec;
++
++#[allow(non_camel_case_types)]
++type c64 = num::Complex<f64>;
++
++macro_rules! c64 {
++    ($real:expr, $imag:expr) => {
++        c64::new($real, $imag)
++    };
++    ($real:expr) => {
++        c64::new($real, 0.0)
++    };
++}
++
++// the host reads and the flag of the CUDA adaptations (see `../mod.rs`)
++pub(crate) use super::{host_nd, host_rows};
++pub use rstsr_cuda::prelude_dev::CudaRuntimeFlags;
++
++// the entries CUDA implements; the other modules of the shared body are not compiled
++// (the copies index host values by the loops of the shared body)
++#[allow(clippy::needless_range_loop)]
++mod cho_factor;
++#[allow(clippy::needless_range_loop)]
++mod cho_solve;
++mod cholesky;
++mod solve_triangular;
++
++/// Shape of a stack in the axis convention of the device order `order`
++/// (matrix axes last under `RowMajor`, first under `ColMajor`).
++pub(crate) fn stacked(batch: &[usize], inner: &[usize], order: FlagOrder) -> Vec<usize> {
++    match order {
++        RowMajor => [batch, inner].concat(),
++        ColMajor => [inner, batch].concat(),
++    }
++}
++
++/// A stack of logical shape [`stacked`](..) holding the C-ordered data `v`,
++/// stored contiguously in the memory order `stored` (`RowMajor`: C-contiguous,
++/// `ColMajor`: Fortran-contiguous). The matrix slices are in order for a
++/// device exactly when `stored` is the device order.
++pub(crate) fn stack_tensor(
++    v: &[c64],
++    batch: &[usize],
++    inner: &[usize],
++    order: FlagOrder,
++    stored: FlagOrder,
++    device: &DeviceBLAS,
++) -> Tensor<c64, DeviceBLAS, IxD> {
++    let stack = rt::asarray((v.to_vec(), stacked(batch, inner, order).c(), device)).into_owned().into_dyn();
++    match stored {
++        RowMajor => stack,
++        ColMajor => stack.to_contig_f(ColMajor).unwrap().into_owned().into_dyn(),
++    }
++}
+diff --git a/crates-device/rstsr-cuda/tests/linalg_func/func_c64/solve_triangular.rs b/crates-device/rstsr-cuda/tests/linalg_func/func_c64/solve_triangular.rs
+new file mode 120000
+index 0000000..ec566e8
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/linalg_func/func_c64/solve_triangular.rs
+@@ -0,0 +1 @@
++../../../../../rstsr-blas-traits/src/blas_tests_impl/linalg_func/func_c64/solve_triangular.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-cuda/tests/linalg_func/func_f64/cho_factor.rs b/crates-device/rstsr-cuda/tests/linalg_func/func_f64/cho_factor.rs
+new file mode 100644
+index 0000000..c731dc9
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/linalg_func/func_f64/cho_factor.rs
+@@ -0,0 +1,472 @@
++// CUDA copy of the shared `linalg_func/f64/cho_factor.rs`; the differences are
++// listed in `../mod.rs`.
++use super::*;
++use rstsr::prelude::linalg::ChoFactorResult;
++
++/// The result types follow the dims of a 2-D input.
++type ChoFactorOut = ChoFactorResult<Tensor<f64, DeviceBLAS, Ix2>>;
++
++/// Symmetric positive definite `n x n` matrix (Gram matrix of the manifest
++/// vector plus `n` on the diagonal).
++fn spd(a_vec: &[f64], n: usize) -> Vec<f64> {
++    let b = &a_vec[..n * n];
++    let mut a = vec![0.0; n * n];
++    for i in 0..n {
++        for j in 0..n {
++            a[i * n + j] =
++                (0..n).map(|l| b[l * n + i] * b[l * n + j]).sum::<f64>() + if i == j { n as f64 } else { 0.0 };
++        }
++    }
++    a
++}
++
++/// Flat data of a stack whose slot `k` holds `slot(k)` (a row-major matrix),
++/// placed at the C-order positions of the shape
++/// [`stacked`]`(batch, inner, order)` — the element order `rt::asarray`
++/// consumes, so the logical slots are `slot(k)` under either device order.
++fn stack_data(slot: &dyn Fn(usize) -> Vec<f64>, batch: &[usize], inner: &[usize], order: FlagOrder) -> Vec<f64> {
++    let shape = stacked(batch, inner, order);
++    let ndim = shape.len();
++    let mut strides = vec![1usize; ndim];
++    for ax in (0..ndim - 1).rev() {
++        strides[ax] = strides[ax + 1] * shape[ax + 1];
++    }
++    let (batch_axes, inner_axes) = match order {
++        RowMajor => ((0..ndim - 2).collect::<Vec<_>>(), (ndim - 2..ndim).collect::<Vec<_>>()),
++        ColMajor => ((2..ndim).collect::<Vec<_>>(), (0..2).collect::<Vec<_>>()),
++    };
++    let n_batch: usize = batch.iter().product();
++    let (nr, nc) = (inner[0], inner[1]);
++    let mut out = vec![0.0; n_batch * nr * nc];
++    let mut idx = vec![0usize; batch.len()];
++    for bi in 0..n_batch {
++        let mut rem = bi;
++        for ax in (0..batch.len()).rev() {
++            idx[ax] = rem % batch[ax];
++            rem /= batch[ax];
++        }
++        let offset: usize = batch_axes.iter().zip(idx.iter()).map(|(&ax, &v)| v * strides[ax]).sum();
++        let s = slot(bi);
++        for p in 0..nr {
++            for q in 0..nc {
++                out[offset + p * strides[inner_axes[0]] + q * strides[inner_axes[1]]] = s[p * nc + q];
++            }
++        }
++    }
++    out
++}
++
++/// A stack whose slot `k` is `slot(k)`, stored in the memory order `stored`.
++fn stack_of(
++    slot: &dyn Fn(usize) -> Vec<f64>,
++    batch: &[usize],
++    inner: &[usize],
++    order: FlagOrder,
++    stored: FlagOrder,
++    device: &DeviceBLAS,
++) -> Tensor<f64, DeviceBLAS, IxD> {
++    let v = stack_data(slot, batch, inner, order);
++    stack_tensor(&v, batch, inner, order, stored, device)
++}
++
++/// Assert that the called triangle of `c` equals the reference factor's
++/// (the other triangle may legitimately hold the input's values).
++fn check_factor_triangle(
++    c: TensorView<'_, f64, DeviceBLAS, Ix2>,
++    reference: TensorView<'_, f64, DeviceBLAS, Ix2>,
++    uplo: FlagUpLo,
++    tol: f64,
++    at: &str,
++) {
++    let n = reference.shape()[0];
++    let (c, reference) = (host_rows(&c), host_rows(&reference));
++    for i in 0..n {
++        for j in 0..n {
++            if match uplo {
++                Lower => i >= j,
++                Upper => i <= j,
++            } {
++                let diff = (c[i][j] - reference[i][j]).abs();
++                assert!(
++                    diff <= tol + tol * reference[i][j].abs(),
++                    "({i}, {j}): {} vs {}, {at}",
++                    c[i][j],
++                    reference[i][j]
++                );
++            }
++        }
++    }
++}
++
++#[test]
++fn test_cho_factor() {
++    let device = DeviceBLAS::default();
++    // the factor's manifest is `b` (as for cholesky)
++    let b_vec = get_vec::<f64>('b');
++    let a = rt::asarray((b_vec[..1024 * 1024].to_vec(), [1024, 1024].c(), &device)).into_dim::<Ix2>();
++
++    // default (the device order's triangle: Lower on a row-major device)
++    let factors: ChoFactorOut = rt::linalg::cho_factor(&a);
++    assert_eq!(factors.uplo, Lower);
++    assert!((fingerprint(&factors.c) - 43.219044785561486).abs() < 1e-8);
++    // the other triangle is cleaned for an immutable input
++    let c = host_nd(&factors.c);
++    for i in 0..1024 {
++        for j in 0..1024 {
++            if i < j {
++                assert_eq!(c[i * 1024 + j], 0.0, "cleaned ({i}, {j})");
++            }
++        }
++    }
++    let l = factors.c.view();
++    let llt = &l % l.t();
++    assert!(rt::allclose(llt.view(), a.view(), (1e-8, 1e-8)), "L Lᵀ = A");
++
++    // upper
++    let factors = rt::linalg::cho_factor((&a, Upper));
++    assert_eq!(factors.uplo, Upper);
++    assert!((fingerprint(&factors.c) - -25.92565512481678).abs() < 1e-8);
++    let u = &factors.c;
++    let utu = u.t() % u.view();
++    assert!(rt::allclose(utu.view(), a.view(), (1e-8, 1e-8)), "Uᵀ U = A");
++}
++
++/// The worked example of the SciPy `cho_factor` docstring.
++#[test]
++fn test_cho_factor_docstring() {
++    let device = DeviceBLAS::default();
++    let a: Vec<f64> = vec![9.0, 3.0, 1.0, 5.0, 3.0, 7.0, 5.0, 1.0, 1.0, 5.0, 9.0, 2.0, 5.0, 1.0, 2.0, 6.0];
++    let a = rt::asarray((a, [4, 4].c(), &device)).into_dim::<Ix2>();
++    let factors = rt::linalg::cho_factor((&a, Upper));
++    assert_eq!(factors.uplo, Upper);
++    let c = host_rows(&factors.c);
++    let expected: [f64; 16] = [
++        3.0,
++        1.0,
++        1.0 / 3.0,
++        5.0 / 3.0,
++        0.0,
++        2.449489743,
++        1.905158689,
++        -0.272165527,
++        0.0,
++        0.0,
++        2.293307491,
++        0.855952800,
++        0.0,
++        0.0,
++        0.0,
++        1.554185626,
++    ];
++    for (idx, &v) in expected.iter().enumerate() {
++        let (i, j) = (idx / 4, idx % 4);
++        assert!((c[i][j] - v).abs() < 1e-8, "c ({i}, {j}): {} vs {v}", c[i][j]);
++    }
++    // the factor solves the system of the docstring example
++    let b: Tensor<f64, DeviceBLAS, Ix1> = rt::asarray((vec![1.0; 4], [4].c(), &device)).into_dim::<Ix1>();
++    let x = rt::linalg::cho_solve((&factors, &b));
++    let expected: [f64; 4] = [-0.01749271, 0.11953353, 0.01166181, 0.1574344];
++    let x_host = host_nd(&x);
++    for (idx, &v) in expected.iter().enumerate() {
++        assert!((x_host[idx] - v).abs() < 1e-8, "x[{idx}]: {} vs {v}", x_host[idx]);
++    }
++}
++
++/// The other triangle and the padding of every input kind, over device order
++/// and storage order.
++#[test]
++fn test_cho_factor_relations() {
++    let a_vec = get_vec::<f64>('a');
++    let n = 5usize;
++    let a = spd(&a_vec, n);
++    for order in [RowMajor, ColMajor] {
++        let mut device = DeviceBLAS::default();
++        device.set_default_order(order);
++        // a matrix (row-major `v`) of shape `(rows, cols)` stored in `storage`
++        // (`rt::asarray` consumes `v` in memory order, so convert the layout)
++        let mk = |v: &[f64], rows: usize, cols: usize, storage: FlagOrder| -> Tensor<f64, DeviceBLAS, Ix2> {
++            rt::asarray((v.to_vec(), [rows, cols].c(), &device))
++                .into_dim::<Ix2>()
++                .to_contig_f(storage)
++                .unwrap()
++                .into_owned()
++                .into_dim::<Ix2>()
++        };
++        for uplo in [Lower, Upper] {
++            let tag = format!("{order:?}, {uplo:?}");
++            let reference =
++                rt::linalg::cholesky((rt::asarray((a.clone(), [n, n].c(), &device)).into_dim::<Ix2>().view(), uplo));
++            let other = |i: usize, j: usize| match uplo {
++                Lower => i < j,
++                Upper => i > j,
++            };
++
++            // read-only input: fresh buffer, cleaned
++            let buf = mk(&a, n, n, order);
++            let factors = rt::linalg::cho_factor((buf.view(), uplo));
++            assert_eq!(factors.uplo, uplo, "flag, {tag}");
++            check_factor_triangle(factors.c.view(), reference.view(), uplo, 1e-12, &format!("factor, {tag}"));
++            let c_host = host_rows(&factors.c);
++            for i in 0..n {
++                for j in 0..n {
++                    if other(i, j) {
++                        assert_eq!(c_host[i][j], 0.0, "other triangle cleaned ({i}, {j}), {tag}");
++                    }
++                }
++            }
++
++            // owned input in the device order: consumed in place, the other
++            // triangle keeps the input's values
++            let owned = mk(&a, n, n, order);
++            let factors = rt::linalg::cho_factor((owned, uplo));
++            check_factor_triangle(factors.c.view(), reference.view(), uplo, 1e-12, &format!("owned factor, {tag}"));
++            let c_host = host_rows(&factors.c);
++            for i in 0..n {
++                for j in 0..n {
++                    if other(i, j) {
++                        assert_eq!(c_host[i][j], a[i * n + j], "owned other triangle ({i}, {j}), {tag}");
++                    }
++                }
++            }
++
++            // mutable input in the device order: factored in place, the result
++            // aliases the input buffer
++            let mut buf = mk(&a, n, n, order);
++            let ptr = buf.raw().device_ptr();
++            let factors = rt::linalg::cho_factor((buf.view_mut(), uplo));
++            assert_eq!(factors.c.raw().device_ptr(), ptr, "in place, {tag}");
++            check_factor_triangle(factors.c.view(), reference.view(), uplo, 1e-12, &format!("in-place factor, {tag}"));
++            drop(factors);
++            let buf_host = host_rows(&buf);
++            for i in 0..n {
++                for j in 0..n {
++                    if other(i, j) {
++                        assert_eq!(buf_host[i][j], a[i * n + j], "in-place other triangle ({i}, {j}), {tag}");
++                    }
++                }
++            }
++
++            // mutable input of the other order: factored in a work buffer,
++            // written back, not cleaned
++            let stored = match order {
++                RowMajor => ColMajor,
++                ColMajor => RowMajor,
++            };
++            let mut off = mk(&a, n, n, stored);
++            let ptr = off.raw().device_ptr();
++            let factors = rt::linalg::cho_factor((off.view_mut(), uplo));
++            assert_eq!(factors.c.raw().device_ptr(), ptr, "off-order write-back, {tag}");
++            check_factor_triangle(factors.c.view(), reference.view(), uplo, 1e-12, &format!("off-order factor, {tag}"));
++            drop(factors);
++            let off_host = host_rows(&off);
++            for i in 0..n {
++                for j in 0..n {
++                    if other(i, j) {
++                        assert_eq!(off_host[i][j], a[i * n + j], "off-order other triangle ({i}, {j}), {tag}");
++                    }
++                }
++            }
++
++            // padded mutable view in the device order: factored in place, the
++            // NaN padding is untouched
++            let p = n + 3;
++            let mut padded = mk(&vec![f64::NAN; p * p], p, p, order);
++            padded.i_mut((0..n, 0..n)).assign_f(mk(&a, n, n, order).view()).unwrap();
++            let ptr = padded.raw().device_ptr();
++            let view = padded.i_mut((0..n, 0..n)).into_dim::<Ix2>();
++            let factors = rt::linalg::cho_factor((view, uplo));
++            assert_eq!(factors.c.raw().device_ptr(), ptr, "padded in place, {tag}");
++            check_factor_triangle(factors.c.view(), reference.view(), uplo, 1e-12, &format!("padded factor, {tag}"));
++            drop(factors);
++            let padded_host = host_rows(&padded);
++            for i in 0..p {
++                for j in 0..p {
++                    if i >= n || j >= n {
++                        assert!(padded_host[i][j].is_nan(), "padding ({i}, {j}), {tag}");
++                    }
++                }
++            }
++        }
++    }
++}
++
++/// Batch parity with the per-slice 2-D calls, both device orders and storage
++/// orders; the default flag follows the device order and `cho_factor(a).c`
++/// equals `cholesky(a)`.
++#[test]
++fn test_cho_factor_nd() {
++    let a_vec = get_vec::<f64>('a');
++    let n = 5usize;
++    let gram = spd(&a_vec, n);
++    // distinct per-slot SPD matrices: the diagonal shift is (1 + k)
++    let slot_data = |k: usize| -> Vec<f64> {
++        (0..n * n).map(|j| gram[j] + if j / n == j % n { 1.0 + k as f64 } else { 0.0 }).collect()
++    };
++    for order in [RowMajor, ColMajor] {
++        for stored in [RowMajor, ColMajor] {
++            let mut device = DeviceBLAS::default();
++            device.set_default_order(order);
++            let tag = format!("{order:?} device, {stored:?} stack");
++            let a = stack_of(&slot_data, &[3], &[n, n], order, stored, &device);
++
++            let factors = match rt::linalg::cho_factor_f(&a) {
++                Ok(f) => f,
++                Err(e) => panic!("{tag}: POTRF failed: {e}"),
++            };
++            assert_eq!(
++                factors.uplo,
++                match order {
++                    RowMajor => Lower,
++                    ColMajor => Upper,
++                },
++                "default flag, {tag}"
++            );
++            assert_eq!(factors.c.shape(), a.shape(), "shape, {tag}");
++            let chol = rt::linalg::cholesky(&a);
++            for k in 0..3 {
++                let at = format!("slot {k}, {tag}");
++                let slot = match order {
++                    RowMajor => a.i((k, .., ..)),
++                    ColMajor => a.i((.., .., k)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                let slot_c = rt::linalg::cho_factor(&slot);
++                let c_slot = match order {
++                    RowMajor => factors.c.i((k, .., ..)),
++                    ColMajor => factors.c.i((.., .., k)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                check_factor_triangle(c_slot.view(), slot_c.c.view(), factors.uplo, 1e-12, &at);
++                assert_eq!(slot_c.uplo, factors.uplo, "flag, {at}");
++                // read-only inputs are cleaned
++                let c_slot_host = host_rows(&c_slot);
++                for i in 0..n {
++                    for j in 0..n {
++                        if match factors.uplo {
++                            Lower => i < j,
++                            Upper => i > j,
++                        } {
++                            assert_eq!(c_slot_host[i][j], 0.0, "cleaned ({i}, {j}), {at}");
++                        }
++                    }
++                }
++                // cho_factor and cholesky agree on the same triangle
++                let chol_slot = match order {
++                    RowMajor => chol.i((k, .., ..)),
++                    ColMajor => chol.i((.., .., k)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                check_factor_triangle(
++                    c_slot.view(),
++                    chol_slot.view(),
++                    factors.uplo,
++                    1e-12,
++                    &format!("cholesky parity, {at}"),
++                );
++            }
++        }
++    }
++}
++
++/// Every overload on a 4x4 block: forms, kinds and the destructuring tuple.
++#[test]
++fn test_cho_factor_overloads() {
++    let device = DeviceBLAS::default();
++    let a_vec = get_vec::<f64>('a');
++    let n = 4usize;
++    let a = rt::asarray((spd(&a_vec, n), [n, n].c(), &device)).into_dim::<Ix2>();
++    let reference = rt::linalg::cho_factor(&a);
++
++    // read-only kinds (cleaned)
++    let r: ChoFactorResult<Tensor<f64, DeviceBLAS, Ix2>> = rt::linalg::cho_factor(a.view());
++    assert!(rt::allclose(r.c.view(), reference.c.view(), (1e-12, 1e-12)), "view");
++    let r = rt::linalg::cho_factor(&a);
++    assert!(rt::allclose(r.c.view(), reference.c.view(), (1e-12, 1e-12)), "&");
++    let r = rt::linalg::cho_factor((a.view(), Upper));
++    assert_eq!(r.uplo, Upper, "view + flag");
++    let r = rt::linalg::cho_factor((&a, Lower));
++    assert_eq!(r.uplo, Lower, "& + flag");
++
++    // consumed kinds (not cleaned): the called triangle matches
++    let r = rt::linalg::cho_factor((a.clone(), None));
++    check_factor_triangle(r.c.view(), reference.c.view(), reference.uplo, 1e-12, "owned tuple");
++    let mut a_m = a.clone();
++    let ptr = a_m.raw().device_ptr();
++    let r = rt::linalg::cho_factor(a_m.view_mut());
++    assert_eq!(r.c.raw().device_ptr(), ptr, "view_mut");
++    check_factor_triangle(r.c.view(), reference.c.view(), reference.uplo, 1e-12, "view_mut");
++    let r = rt::linalg::cho_factor(a.clone());
++    check_factor_triangle(r.c.view(), reference.c.view(), reference.uplo, 1e-12, "owned bare");
++    let reference_u = rt::linalg::cho_factor((&a, Upper));
++    let mut a_m2 = a.clone();
++    let r = rt::linalg::cho_factor((a_m2.view_mut(), Upper));
++    assert_eq!(r.uplo, Upper, "view_mut + flag");
++    check_factor_triangle(r.c.view(), reference_u.c.view(), Upper, 1e-12, "view_mut + flag factor");
++
++    // the result destructures as (c, uplo)
++    let (c, uplo): (Tensor<f64, DeviceBLAS, Ix2>, FlagUpLo) = rt::linalg::cho_factor(&a).into();
++    assert_eq!(uplo, reference.uplo);
++    assert!(rt::allclose(c.view(), reference.c.view(), (1e-12, 1e-12)), "tuple");
++
++    // fallible variant
++    let r = rt::linalg::cho_factor_f(&a).unwrap();
++    assert!(rt::allclose(r.c.view(), reference.c.view(), (1e-12, 1e-12)), "cho_factor_f");
++}
++
++#[test]
++fn test_cho_factor_errors_zero() {
++    let device = DeviceBLAS::default();
++    let a_vec = get_vec::<f64>('a');
++
++    // 1-D input
++    let a1 = rt::asarray((a_vec[..6].to_vec(), [6].c(), &device)).into_dim::<Ix1>();
++    let msg = format!("{}", rt::linalg::cho_factor_f(a1.view()).err().expect("1-D must fail"));
++    assert!(msg.contains("at least 2 dimensions") || msg.contains("must be square"), "{msg}");
++
++    // non-square input
++    let a_rect = rt::asarray((a_vec[..24].to_vec(), [6usize, 4].c(), &device)).into_dim::<Ix2>();
++    let msg = format!("{}", rt::linalg::cho_factor_f(a_rect.view()).err().expect("non-square must fail"));
++    assert!(msg.contains("must be square"), "{msg}");
++
++    // not positive definite: by default the matrix is NaN-filled and the
++    // failure recorded, no error (a private stream keeps the record apart);
++    // the POTRF error with the info under the `linalg_check_info` flag
++    let not_pd = || vec![1.0f64, 2.0, 2.0, 1.0];
++    let device_nan = device.new_stream();
++    let a = rt::asarray((not_pd(), [2usize, 2].c(), &device_nan)).into_dim::<Ix2>();
++    let c = host_rows(&rt::linalg::cho_factor(a.view()).c);
++    assert!(c[1][0].is_nan() && c[0][1] == 0.0, "non-PD is NaN-filled in the factored triangle");
++    let poison = rt::cuda::poisoned_f(&device_nan).unwrap().expect("non-PD is recorded");
++    assert_eq!((poison.routine, poison.slice, poison.info), ("Lapack POTRF", 0, 2));
++    assert!(rt::cuda::poisoned_f(&device_nan).unwrap().is_none(), "the query clears the record");
++    let mut flags = CudaRuntimeFlags::default();
++    flags.linalg_check_info = true;
++    let device_check = device.with_flags(flags);
++    let a = rt::asarray((not_pd(), [2usize, 2].c(), &device_check)).into_dim::<Ix2>();
++    let msg = format!("{}", rt::linalg::cho_factor_f(a.view()).err().expect("non-PD must fail"));
++    assert!(msg.contains("info = 2"), "{msg}");
++
++    // zero size: empty factor, the flag returned, no driver call
++    for order in [RowMajor, ColMajor] {
++        let mut device = DeviceBLAS::default();
++        device.set_default_order(order);
++        let a: Tensor<f64, DeviceBLAS, Ix2> = rt::zeros_f(([0usize, 0], &device)).unwrap().into_dim::<Ix2>();
++        let factors = rt::linalg::cho_factor(a.view());
++        assert_eq!(factors.c.shape(), &[0, 0], "zero size, {order:?}");
++        assert_eq!(
++            factors.uplo,
++            match order {
++                RowMajor => Lower,
++                ColMajor => Upper,
++            },
++            "zero size flag, {order:?}"
++        );
++        // an empty batch
++        let a: Tensor<f64, DeviceBLAS, IxD> = rt::zeros_f((stacked(&[0], &[2, 2], order), &device)).unwrap();
++        let factors = rt::linalg::cho_factor(a.view());
++        assert_eq!(factors.c.shape(), stacked(&[0], &[2, 2], order).as_slice(), "empty batch, {order:?}");
++    }
++}
+diff --git a/crates-device/rstsr-cuda/tests/linalg_func/func_f64/cho_solve.rs b/crates-device/rstsr-cuda/tests/linalg_func/func_f64/cho_solve.rs
+new file mode 100644
+index 0000000..b5538e4
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/linalg_func/func_f64/cho_solve.rs
+@@ -0,0 +1,554 @@
++// CUDA copy of the shared `linalg_func/f64/cho_solve.rs`; the differences are
++// listed in `../mod.rs`.
++use super::*;
++
++/// Symmetric positive definite `n x n` matrix (Gram matrix of the manifest
++/// vector plus `n` on the diagonal).
++fn spd(a_vec: &[f64], n: usize) -> Vec<f64> {
++    let b = &a_vec[..n * n];
++    let mut a = vec![0.0; n * n];
++    for i in 0..n {
++        for j in 0..n {
++            a[i * n + j] =
++                (0..n).map(|l| b[l * n + i] * b[l * n + j]).sum::<f64>() + if i == j { n as f64 } else { 0.0 };
++        }
++    }
++    a
++}
++
++/// Flat data of a stack whose slot `k` holds `slot(k)` (a row-major matrix),
++/// placed at the C-order positions of the shape
++/// [`stacked`]`(batch, inner, order)` — the element order `rt::asarray`
++/// consumes, so the logical slots are `slot(k)` under either device order.
++fn stack_data(slot: &dyn Fn(usize) -> Vec<f64>, batch: &[usize], inner: &[usize], order: FlagOrder) -> Vec<f64> {
++    let shape = stacked(batch, inner, order);
++    let ndim = shape.len();
++    let mut strides = vec![1usize; ndim];
++    for ax in (0..ndim - 1).rev() {
++        strides[ax] = strides[ax + 1] * shape[ax + 1];
++    }
++    let (batch_axes, inner_axes) = match order {
++        RowMajor => ((0..ndim - 2).collect::<Vec<_>>(), (ndim - 2..ndim).collect::<Vec<_>>()),
++        ColMajor => ((2..ndim).collect::<Vec<_>>(), (0..2).collect::<Vec<_>>()),
++    };
++    let n_batch: usize = batch.iter().product();
++    let (nr, nc) = (inner[0], inner[1]);
++    let mut out = vec![0.0; n_batch * nr * nc];
++    let mut idx = vec![0usize; batch.len()];
++    for bi in 0..n_batch {
++        let mut rem = bi;
++        for ax in (0..batch.len()).rev() {
++            idx[ax] = rem % batch[ax];
++            rem /= batch[ax];
++        }
++        let offset: usize = batch_axes.iter().zip(idx.iter()).map(|(&ax, &v)| v * strides[ax]).sum();
++        let s = slot(bi);
++        for p in 0..nr {
++            for q in 0..nc {
++                out[offset + p * strides[inner_axes[0]] + q * strides[inner_axes[1]]] = s[p * nc + q];
++            }
++        }
++    }
++    out
++}
++
++/// A stack whose slot `k` is `slot(k)`, stored in the memory order `stored`.
++fn stack_of(
++    slot: &dyn Fn(usize) -> Vec<f64>,
++    batch: &[usize],
++    inner: &[usize],
++    order: FlagOrder,
++    stored: FlagOrder,
++    device: &DeviceBLAS,
++) -> Tensor<f64, DeviceBLAS, IxD> {
++    let v = stack_data(slot, batch, inner, order);
++    stack_tensor(&v, batch, inner, order, stored, device)
++}
++
++/// Assert that `x` solves `A x = b` within `1e-10`.
++fn check_solution(
++    a: TensorView<'_, f64, DeviceBLAS, Ix2>,
++    x: TensorView<'_, f64, DeviceBLAS, IxD>,
++    b: TensorView<'_, f64, DeviceBLAS, IxD>,
++    at: &str,
++) {
++    let residual = (a % x - b).abs().max_f().unwrap();
++    assert!(residual < 1e-10, "residual {residual}, {at}");
++}
++
++#[test]
++fn test_cho_solve() {
++    let device = DeviceBLAS::default();
++    let a_vec = get_vec::<f64>('a');
++    let b_vec = get_vec::<f64>('b');
++    let a = rt::asarray((b_vec[..1024 * 1024].to_vec(), [1024, 1024].c(), &device)).into_dim::<Ix2>();
++    let factors = rt::linalg::cho_factor((&a, Lower));
++    assert_eq!(factors.uplo, Lower);
++
++    // K = 1
++    let b = rt::asarray((a_vec[..1024].to_vec(), [1024].c(), &device)).into_dim::<Ix1>();
++    let x = rt::linalg::cho_solve((&factors, &b));
++    assert_eq!(x.shape(), &[1024]);
++    assert!((fingerprint(&x) - 19.90125411229037).abs() < 1e-8);
++
++    // K = 3
++    let b = rt::asarray((a_vec[..1024 * 3].to_vec(), [1024, 3].c(), &device)).into_dim::<Ix2>();
++    let x = rt::linalg::cho_solve((&factors, &b));
++    assert_eq!(x.shape(), &[1024, 3]);
++    assert!((fingerprint(&x) - -27.244637228833668).abs() < 1e-8);
++
++    // upper factor
++    let factors = rt::linalg::cho_factor((&a, Upper));
++    let b = rt::asarray((a_vec[..1024].to_vec(), [1024].c(), &device)).into_dim::<Ix1>();
++    let x = rt::linalg::cho_solve((&factors, &b));
++    assert!((fingerprint(&x) - 19.90125411229034).abs() < 1e-8);
++}
++
++/// The system of the SciPy `cho_solve` docstring example.
++#[test]
++fn test_cho_solve_docstring() {
++    let device = DeviceBLAS::default();
++    let a: Vec<f64> = vec![9.0, 3.0, 1.0, 5.0, 3.0, 7.0, 5.0, 1.0, 1.0, 5.0, 9.0, 2.0, 5.0, 1.0, 2.0, 6.0];
++    let a = rt::asarray((a, [4, 4].c(), &device)).into_dim::<Ix2>();
++    let c = rt::linalg::cho_factor((&a, Upper)).c;
++    let b: Tensor<f64, DeviceBLAS, Ix1> = rt::asarray((vec![1.0; 4], [4].c(), &device)).into_dim::<Ix1>();
++    let x = rt::linalg::cho_solve(((c.view(), Upper), &b));
++    let expected: [f64; 4] = [-0.01749271, 0.11953353, 0.01166181, 0.1574344];
++    let x_host = host_nd(&x);
++    for (idx, &v) in expected.iter().enumerate() {
++        assert!((x_host[idx] - v).abs() < 1e-8, "x[{idx}]: {} vs {v}", x_host[idx]);
++    }
++}
++
++/// `A x = b` for vector and matrix `b` (no `solve_general`/`solve_symmetric`
++/// parity on CUDA: the residual is the check), a solve from a `cholesky`
++/// result, and the insensitivity to the other triangle.
++#[test]
++fn test_cho_solve_relations() {
++    let device = DeviceBLAS::default();
++    let a_vec = get_vec::<f64>('a');
++    let b_vec = get_vec::<f64>('b');
++    for (n, k) in [(1usize, 1usize), (3, 1), (5, 2), (6, 4)] {
++        let a = rt::asarray((spd(&a_vec, n), [n, n].c(), &device)).into_dim::<Ix2>();
++        let b: Tensor<f64, DeviceBLAS, IxD> =
++            rt::asarray((b_vec[..n * k].to_vec(), [n, k].c(), &device)).into_owned().into_dyn();
++        let b_vec_rhs = rt::asarray((b_vec[..n].to_vec(), [n].c(), &device)).into_dim::<Ix1>();
++        for uplo in [Lower, Upper] {
++            let tag = format!("{n}x{n}, K = {k}, {uplo:?}");
++            let factors = rt::linalg::cho_factor((a.view(), uplo));
++
++            // matrix b: the residual
++            let x = rt::linalg::cho_solve((&factors, &b));
++            assert_eq!(x.shape(), &[n, k], "shape, {tag}");
++            check_solution(a.view(), x.view(), b.view(), &tag);
++            // (CUDA has no solve_general/solve_symmetric: the residual above is the check)
++
++            // vector b gives the single column
++            let x_v = rt::linalg::cho_solve((&factors, &b_vec_rhs));
++            assert_eq!(x_v.shape(), &[n], "vector shape, {tag}");
++            let x_col = rt::linalg::cho_solve((&factors, b_vec_rhs.view().i((.., None)).into_dim::<Ix2>()));
++            assert!(rt::allclose(x_v.view(), x_col.i((.., 0)), (1e-13, 1e-13)), "vector form, {tag}");
++            let residual = (&a % x_v.view() - b_vec_rhs.view()).abs().max_f().unwrap();
++            assert!(residual < 1e-12, "vector residual {residual}, {tag}");
++
++            // the nested form and a cholesky result with a manual flag agree
++            let x_n = rt::linalg::cho_solve(((factors.c.view(), uplo), &b));
++            assert!(rt::allclose(x_n.view(), x.view(), (1e-13, 1e-13)), "nested form, {tag}");
++            let chol = rt::linalg::cholesky((a.view(), uplo));
++            let x_c = rt::linalg::cho_solve(((chol.view(), uplo), &b));
++            assert!(rt::allclose(x_c.view(), x.view(), (1e-13, 1e-13)), "cholesky factors, {tag}");
++
++            // garbage in the other triangle changes nothing
++            let mut dirty = host_nd(&factors.c);
++            for idx in 0..n * n {
++                let (i, j) = (idx / n, idx % n);
++                if match uplo {
++                    Lower => i < j,
++                    Upper => i > j,
++                } {
++                    dirty[idx] = ((idx * 7 + 3) % 13) as f64 - 6.0;
++                }
++            }
++            let dirty = rt::asarray((dirty, [n, n].c(), &device)).into_dim::<Ix2>();
++            let x_d = rt::linalg::cho_solve(((dirty.view(), uplo), &b));
++            assert_eq!(host_nd(&x_d), host_nd(&x), "the other triangle is not read, {tag}");
++        }
++        // the device-order default flag solves as well
++        let factors = rt::linalg::cho_factor(a.view());
++        let x = rt::linalg::cho_solve((&factors, &b));
++        check_solution(a.view(), x.view(), b.view(), &format!("default flag, {n}x{n}"));
++    }
++}
++
++/// Every situation of the flip table: device order x factor storage order x
++/// triangle x vector or matrix `b`; the off-order
++/// cells must be bit-equal to the in-order call on the same library.
++#[test]
++fn test_cho_solve_situations() {
++    let a_vec = get_vec::<f64>('a');
++    let b_vec = get_vec::<f64>('b');
++    let n = 5usize;
++    let a = spd(&a_vec, n);
++    for order in [RowMajor, ColMajor] {
++        let mut device = DeviceBLAS::default();
++        device.set_default_order(order);
++        let a_t = rt::asarray((a.clone(), [n, n].c(), &device)).into_dim::<Ix2>();
++        let b_col = rt::asarray((b_vec[..n].to_vec(), [n, 1].c(), &device)).into_dim::<Ix2>();
++        let b_mat = rt::asarray((b_vec[..n * 2].to_vec(), [n, 2].c(), &device)).into_dim::<Ix2>();
++        for stored in [RowMajor, ColMajor] {
++            let a_stored = a_t.view().to_contig_f(stored).unwrap().into_owned().into_dim::<Ix2>();
++            for uplo in [Lower, Upper] {
++                for (vec_form, b) in [(true, &b_col), (false, &b_mat)] {
++                    let tag = format!(
++                        "{order:?} device, {stored:?} factor, {uplo:?}, {}",
++                        if vec_form { "vector" } else { "matrix" }
++                    );
++                    let factors = rt::linalg::cho_factor((a_stored.view(), uplo));
++                    assert_eq!(factors.uplo, uplo, "flag, {tag}");
++                    let x = rt::linalg::cho_solve((&factors, b));
++                    assert_eq!(x.shape(), b.shape(), "shape, {tag}");
++                    check_solution(a_t.view(), x.view(), b.view().into_dyn(), &tag);
++                    // (CUDA has no solve_general: the residual above is the check)
++                    // an off-order factor is solved bit-equal to the in-order
++                    // call (the conjugated-step rewrite is exact)
++                    if stored != order {
++                        let a_in = a_t.view().to_contig_f(order).unwrap().into_owned().into_dim::<Ix2>();
++                        let factors_in = rt::linalg::cho_factor((a_in.view(), uplo));
++                        let x_in = rt::linalg::cho_solve((&factors_in, b));
++                        assert_eq!(x_in.shape(), x.shape(), "reference shape, {tag}");
++                        for (idx, (v, r)) in host_nd(&x).iter().zip(host_nd(&x_in).iter()).enumerate() {
++                            assert_eq!(v.to_bits(), r.to_bits(), "bit-equal [{idx}], {tag}");
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
++
++/// Batch parity with the per-slice 2-D calls, factor and `b` broadcasts (the
++/// explicit size-1 batch axis included), vector and matrix forms.
++#[test]
++fn test_cho_solve_nd() {
++    let a_vec = get_vec::<f64>('a');
++    let b_vec = get_vec::<f64>('b');
++    let (n, k) = (4usize, 2usize);
++    let gram = spd(&a_vec, n);
++    let slot_data = |s: usize| -> Vec<f64> {
++        (0..n * n).map(|j| gram[j] + if j / n == j % n { 1.0 + s as f64 } else { 0.0 }).collect()
++    };
++    for order in [RowMajor, ColMajor] {
++        for stored in [RowMajor, ColMajor] {
++            let mut device = DeviceBLAS::default();
++            device.set_default_order(order);
++            let tag = format!("{order:?} device, {stored:?} stack");
++            let mk = |v: &[f64], batch: &[usize], inner: &[usize]| -> Tensor<f64, DeviceBLAS, IxD> {
++                stack_tensor(v, batch, inner, order, stored, &device)
++            };
++            let a = stack_of(&slot_data, &[3], &[n, n], order, stored, &device);
++            let factors = rt::linalg::cho_factor(&a);
++            let b3 = mk(&b_vec[..3 * n * k], &[3], &[n, k]);
++            let b1 = mk(&b_vec[..n * k], &[1], &[n, k]);
++
++            // b of batch 1 broadcasts over the factor batch of 3
++            let x = rt::linalg::cho_solve((&factors, &b1));
++            assert_eq!(x.shape(), stacked(&[3], &[n, k], order).as_slice(), "b broadcast, {tag}");
++            // factor of batch 1 broadcasts over the b batch of 3
++            let slot0 = |_k: usize| slot_data(0);
++            let a1 = stack_of(&slot0, &[1], &[n, n], order, stored, &device);
++            let factors1 = rt::linalg::cho_factor(&a1);
++            let x_f1 = rt::linalg::cho_solve((&factors1, &b3));
++            assert_eq!(x_f1.shape(), b3.shape(), "factor broadcast, {tag}");
++
++            // per-slot parity with the 2-D calls, for the b1-broadcast solve
++            // and for the per-slot b3 solve
++            let x3 = rt::linalg::cho_solve((&factors, &b3));
++            for i in 0..3 {
++                let at = format!("slot {i}, {tag}");
++                let a_i = match order {
++                    RowMajor => a.i((i, .., ..)),
++                    ColMajor => a.i((.., .., i)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                let b_i = match order {
++                    RowMajor => b3.i((i, .., ..)),
++                    ColMajor => b3.i((.., .., i)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                let b1_i = match order {
++                    RowMajor => b1.i((0, .., ..)),
++                    ColMajor => b1.i((.., .., 0)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                let factors_i = rt::linalg::cho_factor(a_i.view());
++                let x_i = rt::linalg::cho_solve((&factors_i, &b_i));
++                let x_i1 = rt::linalg::cho_solve((&factors_i, &b1_i));
++                let x_slot = match order {
++                    RowMajor => x.i((i, .., ..)),
++                    ColMajor => x.i((.., .., i)),
++                };
++                let x3_slot = match order {
++                    RowMajor => x3.i((i, .., ..)),
++                    ColMajor => x3.i((.., .., i)),
++                };
++                let diff = (&x_slot.into_owned() - x_i1.view()).abs().max_f().unwrap_or(f64::NAN);
++                assert!(diff < 1e-9, "slot parity {at}: max diff {diff:.3e}");
++                let diff3 = (&x3_slot.into_owned() - x_i.view()).abs().max_f().unwrap_or(f64::NAN);
++                assert!(diff3 < 1e-9, "slot parity (b3) {at}: max diff {diff3:.3e}");
++            }
++
++            // batched vector form
++            let b_vec3 = mk(&b_vec[..3 * n], &[3], &[n]);
++            let x = rt::linalg::cho_solve((&factors, &b_vec3));
++            assert_eq!(x.shape(), b_vec3.shape(), "vector batch shape, {tag}");
++            for i in 0..3 {
++                let pick = |t: &Tensor<f64, DeviceBLAS, IxD>| -> Tensor<f64, DeviceBLAS, Ix1> {
++                    match order {
++                        RowMajor => t.i((i, ..)),
++                        ColMajor => t.i((.., i)),
++                    }
++                    .into_owned()
++                    .into_dim::<Ix1>()
++                };
++                let a_i = match order {
++                    RowMajor => a.i((i, .., ..)),
++                    ColMajor => a.i((.., .., i)),
++                }
++                .into_owned()
++                .into_dim::<Ix2>();
++                let factors_i = rt::linalg::cho_factor(a_i.view());
++                let reference = rt::linalg::cho_solve((&factors_i, &pick(&b_vec3)));
++                assert!(rt::allclose(pick(&x).view(), reference.view(), (1e-12, 1e-12)), "vector slot {i}, {tag}");
++            }
++
++            // a read-only b is broadcast even when the factor batch is larger
++            let b_small = mk(&b_vec[..n * k], &[1], &[n, k]);
++            let x = rt::linalg::cho_solve((&factors, &b_small));
++            assert_eq!(x.shape(), stacked(&[3], &[n, k], order).as_slice(), "read-only broadcast, {tag}");
++        }
++    }
++}
++
++/// In-place solves: `TensorMut` and owned `b` (same buffer), off-order
++/// write-back, padded `b` with the padding untouched.
++#[test]
++fn test_cho_solve_inplace() {
++    let a_vec = get_vec::<f64>('a');
++    let b_vec = get_vec::<f64>('b');
++    let (n, k) = (6usize, 3usize);
++    let a_data = spd(&a_vec, n);
++    for order in [RowMajor, ColMajor] {
++        let mut device = DeviceBLAS::default();
++        device.set_default_order(order);
++        let tag = format!("{order:?}");
++        let mk = |v: &[f64], rows: usize, cols: usize, layout: FlagOrder| -> Tensor<f64, DeviceBLAS, Ix2> {
++            match layout {
++                RowMajor => rt::asarray((v.to_vec(), [rows, cols].c(), &device)).into_dim::<Ix2>(),
++                ColMajor => rt::asarray((v.to_vec(), [rows, cols].f(), &device)).into_dim::<Ix2>(),
++            }
++        };
++        let a = mk(&a_data, n, n, order);
++        let factors = rt::linalg::cho_factor(a.view());
++        let b = mk(&b_vec[..n * k], n, k, order);
++        let reference = rt::linalg::cho_solve((&factors, &b));
++
++        // mutable b in the device order: solved in place, the result aliases b
++        let mut b_mut = mk(&b_vec[..n * k], n, k, order);
++        let ptr = b_mut.raw().device_ptr();
++        let x = rt::linalg::cho_solve((&factors, b_mut.view_mut()));
++        assert_eq!(x.raw().device_ptr(), ptr, "in-place alias, {tag}");
++        assert!(rt::allclose(x.view(), reference.view(), (1e-12, 1e-12)), "in-place, {tag}");
++
++        // owned b: consumed
++        let x = rt::linalg::cho_solve((&factors, mk(&b_vec[..n * k], n, k, order)));
++        assert!(rt::allclose(x.view(), reference.view(), (1e-12, 1e-12)), "owned b, {tag}");
++
++        // a mutable b of the other order is solved in a work buffer, written
++        // back into b
++        let other = match order {
++            RowMajor => ColMajor,
++            ColMajor => RowMajor,
++        };
++        let mut b_off = b.to_contig_f(other).unwrap().into_owned().into_dim::<Ix2>();
++        let ptr = b_off.raw().device_ptr();
++        let x = rt::linalg::cho_solve((&factors, b_off.view_mut()));
++        assert_eq!(x.raw().device_ptr(), ptr, "off-order b alias, {tag}");
++        assert!(rt::allclose(x.view(), reference.view(), (1e-12, 1e-12)), "off-order b, {tag}");
++        drop(x);
++        assert!(rt::allclose(b_off.view(), reference.view(), (1e-12, 1e-12)), "off-order b written back, {tag}");
++
++        // padded b in the device order: solved in place, the padding untouched
++        let (pn, pk) = (n + 2, k + 3);
++        let mut buf = mk(&vec![f64::NAN; pn * pk], pn, pk, order);
++        buf.i_mut((0..n, 0..k)).assign_f(b.view()).unwrap();
++        let ptr = buf.raw().device_ptr();
++        let x = rt::linalg::cho_solve((&factors, buf.i_mut((0..n, 0..k)).into_dim::<Ix2>()));
++        assert_eq!(x.raw().device_ptr(), ptr, "the solution is the padded b buffer, {tag}");
++        assert!(rt::allclose(x.view(), reference.view(), (1e-12, 1e-12)), "padded b, {tag}");
++        drop(x);
++        let buf_host = host_rows(&buf);
++        for i in 0..pn {
++            for j in 0..pk {
++                if i >= n || j >= k {
++                    assert!(buf_host[i][j].is_nan(), "padding ({i}, {j}), {tag}");
++                }
++            }
++        }
++    }
++}
++
++/// Every overload on a 4x4 block: flat, nested, result struct, kinds, and the
++/// fallible variant.
++#[test]
++fn test_cho_solve_overloads() {
++    let device = DeviceBLAS::default();
++    let a_vec = get_vec::<f64>('a');
++    let b_vec = get_vec::<f64>('b');
++    let (n, k) = (4usize, 2usize);
++    let a = rt::asarray((spd(&a_vec, n), [n, n].c(), &device)).into_dim::<Ix2>();
++    let b = rt::asarray((b_vec[..n * k].to_vec(), [n, k].c(), &device)).into_dim::<Ix2>();
++    let factors = rt::linalg::cho_factor(&a);
++    let reference = rt::linalg::cho_solve((&factors, &b));
++
++    // read-only b, with every kind of factor
++    let r = rt::linalg::cho_solve((factors.c.view(), factors.uplo, &b));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-14, 1e-14)), "(view, flag, &)");
++    let r = rt::linalg::cho_solve((&factors.c, factors.uplo, &b));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-14, 1e-14)), "(&, flag, &)");
++    let r = rt::linalg::cho_solve((factors.c.clone(), factors.uplo, &b));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-14, 1e-14)), "(owned, flag, &)");
++    let r = rt::linalg::cho_solve((factors.c.view(), factors.uplo, b.view()));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-14, 1e-14)), "(view, flag, view)");
++
++    // consumed b: the result is b's buffer, for every kind of factor
++    let r = rt::linalg::cho_solve((&factors.c, factors.uplo, b.clone()));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-14, 1e-14)), "(&, flag, owned)");
++    let mut c_m = factors.c.clone();
++    let r = rt::linalg::cho_solve((c_m.view_mut(), factors.uplo, b.clone()));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-14, 1e-14)), "(view_mut, flag, owned)");
++    let mut b_m = b.clone();
++    let ptr = b_m.raw().device_ptr();
++    let r = rt::linalg::cho_solve((&factors.c, factors.uplo, b_m.view_mut()));
++    assert_eq!(r.raw().device_ptr(), ptr, "view_mut b is solved in place");
++    assert!(rt::allclose(r.view().to_dyn(), reference.view(), (1e-14, 1e-14)), "(&, flag, view_mut)");
++
++    // the SciPy nested form
++    let r = rt::linalg::cho_solve(((factors.c.view(), factors.uplo), &b));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-14, 1e-14)), "((view, flag), &)");
++    let r = rt::linalg::cho_solve(((factors.c.clone(), factors.uplo), b.clone()));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-14, 1e-14)), "((owned, flag), owned)");
++
++    // the result of cho_factor itself, by value and by reference
++    let r = rt::linalg::cho_solve((rt::linalg::cho_factor(a.view()), &b));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-14, 1e-14)), "(ChoFactorResult, &)");
++    let r = rt::linalg::cho_solve((&factors, &b));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-14, 1e-14)), "(&ChoFactorResult, &)");
++    let r = rt::linalg::cho_solve((rt::linalg::cho_factor(a.view()), b.view()));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-14, 1e-14)), "(ChoFactorResult, view)");
++    let r = rt::linalg::cho_solve((rt::linalg::cho_factor(a.view()), b.clone()));
++    assert!(rt::allclose(r.view(), reference.view(), (1e-14, 1e-14)), "(ChoFactorResult, owned)");
++    let mut b_m = b.clone();
++    let ptr = b_m.raw().device_ptr();
++    let r = rt::linalg::cho_solve((&factors, b_m.view_mut()));
++    assert_eq!(r.raw().device_ptr(), ptr, "(&ChoFactorResult, view_mut) is solved in place");
++
++    // the upper factor through the result struct
++    let factors_u = rt::linalg::cho_factor((a.view(), Upper));
++    let r = rt::linalg::cho_solve((&factors_u, &b));
++    let reference_u = rt::linalg::cho_solve((factors_u.c.view(), factors_u.uplo, &b));
++    assert!(rt::allclose(r.view(), reference_u.view(), (1e-14, 1e-14)), "upper result struct");
++
++    // fallible variants
++    let r = rt::linalg::cho_solve_f((&factors.c, factors.uplo, &b)).unwrap();
++    assert!(rt::allclose(r.view(), reference.view(), (1e-14, 1e-14)), "cho_solve_f");
++
++    // the factor is only read
++    assert_eq!(host_nd(&factors.c), host_nd(&rt::linalg::cho_factor(a.view()).c));
++}
++
++#[test]
++fn test_cho_solve_errors_zero() {
++    let device = DeviceBLAS::default();
++    let a_vec = get_vec::<f64>('a');
++    let b_vec = get_vec::<f64>('b');
++    let a = rt::asarray((spd(&a_vec, 4), [4usize, 4].c(), &device)).into_dim::<Ix2>();
++    let b = rt::asarray((b_vec[..4 * 2].to_vec(), [4usize, 2].c(), &device)).into_dim::<Ix2>();
++    let factors = rt::linalg::cho_factor(a.view());
++
++    // the factor must be square
++    let a_rect = rt::asarray((a_vec[..24].to_vec(), [6usize, 4].c(), &device)).into_dim::<Ix2>();
++    let msg = format!("{}", rt::linalg::cho_solve_f((a_rect.view(), Lower, &b)).expect_err("non-square must fail"));
++    assert!(msg.contains("must be square"), "{msg}");
++
++    // ... and at least 2-D
++    let a1 = rt::asarray((a_vec[..6].to_vec(), [6].c(), &device)).into_dim::<Ix1>();
++    let msg = format!("{}", rt::linalg::cho_solve_f((a1.view(), Lower, &b)).expect_err("1-D factor must fail"));
++    assert!(msg.contains("at least 2-D"), "{msg}");
++
++    // b's rows must match
++    let b_short = rt::asarray((vec![1.0, 2.0], [2usize].c(), &device)).into_dim::<Ix1>();
++    let msg = format!(
++        "{}",
++        rt::linalg::cho_solve_f((factors.c.view(), factors.uplo, &b_short)).expect_err("row mismatch must fail")
++    );
++    assert!(msg.contains("row dimension must match"), "{msg}");
++
++    // the batch shapes must broadcast
++    let a3 = stack_tensor(
++        &(0..3).flat_map(|_| spd(&a_vec, 4)).collect::<Vec<f64>>(),
++        &[3],
++        &[4, 4],
++        RowMajor,
++        RowMajor,
++        &device,
++    );
++    let factors3 = rt::linalg::cho_factor(a3.view());
++    let b_bad = rt::asarray((b_vec[..32].to_vec(), [4usize, 4, 2].c(), &device)).into_dim::<Ix3>();
++    let msg = format!(
++        "{}",
++        rt::linalg::cho_solve_f((factors3.c.view(), factors3.uplo, &b_bad)).expect_err("batch mismatch must fail")
++    );
++    assert!(msg.contains("roadcast"), "{msg}");
++
++    // an in-place solve cannot grow b's batch of one to the broadcast batch
++    let mut b_small = rt::asarray((b_vec[..8].to_vec(), [1usize, 4, 2].c(), &device)).into_dim::<Ix3>();
++    let msg = format!(
++        "{}",
++        rt::linalg::cho_solve_f((factors3.c.view(), factors3.uplo, b_small.view_mut()))
++            .expect_err("in-place growth must fail")
++    );
++    assert!(msg.contains("in-place solve cannot grow"), "{msg}");
++    // ... but a read-only b is broadcast
++    let x = rt::linalg::cho_solve((factors3.c.view(), factors3.uplo, &b_small));
++    assert_eq!(x.shape(), &[3, 4, 2], "read-only broadcast");
++
++    // (a device mismatch cannot be written down: the typed entries accept one
++    // device per call)
++
++    // zero size: N == 0, K == 0, an empty batch
++    for order in [RowMajor, ColMajor] {
++        let mut device = DeviceBLAS::default();
++        device.set_default_order(order);
++        let a: Tensor<f64, DeviceBLAS, Ix2> = rt::zeros_f(([0usize, 0], &device)).unwrap().into_dim::<Ix2>();
++        let factors = rt::linalg::cho_factor(a.view());
++        let b: Tensor<f64, DeviceBLAS, Ix2> = rt::zeros_f(([0usize, 3], &device)).unwrap().into_dim::<Ix2>();
++        let x = rt::linalg::cho_solve((&factors, &b));
++        assert_eq!(x.shape(), &[0, 3], "N == 0, {order:?}");
++        let b: Tensor<f64, DeviceBLAS, Ix1> = rt::zeros_f(([0usize], &device)).unwrap().into_dim::<Ix1>();
++        let x = rt::linalg::cho_solve((&factors, &b));
++        assert_eq!(x.shape(), &[0], "N == 0 vector, {order:?}");
++        let a = rt::asarray((spd(&a_vec, 2), [2usize, 2].c(), &device)).into_dim::<Ix2>();
++        let factors = rt::linalg::cho_factor(a.view());
++        let b: Tensor<f64, DeviceBLAS, Ix2> = rt::zeros_f(([2usize, 0], &device)).unwrap().into_dim::<Ix2>();
++        let x = rt::linalg::cho_solve((&factors, &b));
++        assert_eq!(x.shape(), &[2, 0], "K == 0, {order:?}");
++        let a: Tensor<f64, DeviceBLAS, IxD> = rt::zeros_f((stacked(&[0], &[2, 2], order), &device)).unwrap();
++        let factors = rt::linalg::cho_factor(a.view());
++        let b: Tensor<f64, DeviceBLAS, IxD> = rt::zeros_f((stacked(&[0], &[2, 1], order), &device)).unwrap();
++        let x = rt::linalg::cho_solve((&factors, &b));
++        assert_eq!(x.shape(), b.shape(), "empty batch, {order:?}");
++    }
++}
+diff --git a/crates-device/rstsr-cuda/tests/linalg_func/func_f64/cholesky.rs b/crates-device/rstsr-cuda/tests/linalg_func/func_f64/cholesky.rs
+new file mode 100644
+index 0000000..27433f8
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/linalg_func/func_f64/cholesky.rs
+@@ -0,0 +1,119 @@
++// CUDA copy of the shared `linalg_func/f64/cholesky.rs`; the differences are
++// listed in `../mod.rs`.
++use super::*;
++
++#[test]
++fn test_cholesky() {
++    let device = DeviceBLAS::default();
++    let mut b = rt::asarray((get_vec::<f64>('b'), [1024, 1024].c(), &device));
++
++    // default
++    let c = rt::linalg::cholesky(b.view());
++    assert!((fingerprint(&c) - 43.21904478556176).abs() < 1e-8);
++
++    // upper
++    let c = rt::linalg::cholesky((b.view(), Upper));
++    assert!((fingerprint(&c) - -25.925655124816647).abs() < 1e-8);
++
++    // mutable changes itself
++    rt::linalg::cholesky((b.view_mut(), Upper));
++    assert!((fingerprint(&b) - -25.925655124816647).abs() < 1e-8);
++}
++
++#[test]
++fn test_cholesky_submatrix() {
++    let device = DeviceBLAS::default();
++    let vec_b: Vec<f64> = vec![0.0, 1.0, 2.0, 1.0, 5.0, 1.5, 2.0, 1.5, 8.0];
++    let b = rt::asarray((vec_b, [3, 3].c(), &device));
++
++    let b_view = b.i((1..3, 1..3));
++    let c = rt::linalg::cholesky(b_view);
++    assert!((fingerprint(&c) - -0.7633202592326889).abs() < 1e-8);
++}
++
++#[test]
++fn test_cholesky_nd() {
++    let mut device = DeviceBLAS::default();
++    device.set_default_order(RowMajor);
++    // distinct per-slot SPD matrices: slot k is (Bᵀ B + (1 + k) I) for a
++    // fixed well-conditioned B, so each slot has a different factor
++    let n = 5;
++    let b = get_vec::<f64>('b')[..n * n].to_vec();
++    let mut gram = vec![0.0; n * n];
++    for i in 0..n {
++        for j in 0..n {
++            gram[i * n + j] = (0..n).map(|l| b[l * n + i] * b[l * n + j]).sum();
++        }
++    }
++    let slot_data = |k: usize| -> Vec<f64> {
++        (0..n * n).map(|j| gram[j] + if j / n == j % n { 1.0 + k as f64 } else { 0.0 }).collect()
++    };
++    let stack: Vec<f64> = (0..3).flat_map(slot_data).collect();
++    let a = rt::asarray((stack, [3, n, n].c(), &device));
++
++    // allocating: L Lᵀ = A per slot, and per-slot parity with the 2-D call
++    let c = rt::linalg::cholesky(a.view());
++    assert_eq!(c.shape(), &[3, n, n]);
++    for k in 0..3 {
++        let slot = a.i(k).into_dim::<Ix2>();
++        let slot_c = rt::linalg::cholesky(&slot);
++        assert!(rt::allclose(c.i(k).into_dim::<Ix2>(), &slot_c, None));
++        let llt = &c.i(k).into_dim::<Ix2>() % c.i(k).into_dim::<Ix2>().t();
++        assert!(rt::allclose(&llt, &slot, Some(1e-10)));
++    }
++
++    // in-place: each slot is overwritten with its own factor, written back
++    let mut a = a;
++    rt::linalg::cholesky(a.view_mut());
++    for k in 0..3 {
++        let slot = rt::asarray((slot_data(k), [n, n].c(), &device));
++        let llt = &a.i(k).into_dim::<Ix2>() % a.i(k).into_dim::<Ix2>().t();
++        assert!(rt::allclose(&llt, &slot, Some(1e-10)));
++    }
++}
++
++#[test]
++fn test_cholesky_nd_submatrix_inplace() {
++    let mut device = DeviceBLAS::default();
++    device.set_default_order(RowMajor);
++    // A is [2, 5, 5] row-major; factor only the (3, 3) trailing submatrix of
++    // each slot: A[:, 2:, 2:] is a strided mutable view of shape [2, 3, 3]
++    let n = 5;
++    let slot = |k: usize| -> Vec<f64> {
++        // SPD submatrix B at rows/cols 2..5: diag(4, 5, 6) + offdiag 1
++        let mut b = vec![0.0; n * n];
++        for i in 2..n {
++            for j in 2..n {
++                b[i * n + j] = if i == j { 3.0 + i as f64 } else { 1.0 };
++            }
++        }
++        // marker values outside the submatrix, so a stray write is visible
++        b[0] = 99.0 + k as f64;
++        b[7] = 99.0 + k as f64;
++        b
++    };
++    let stack: Vec<f64> = (0..2).flat_map(slot).collect();
++    let mut a = rt::asarray((stack, [2, n, n].c(), &device));
++
++    // in-place cholesky on the strided submatrix view
++    let view = a.i_mut((.., 2.., 2..));
++    rt::linalg::cholesky(view);
++    let expect_a = |slot_idx: usize| -> Vec<f64> {
++        // rebuild the original slot, then overwrite the factor region
++        let mut b = slot(slot_idx);
++        let sub: Vec<f64> = (0..9).map(|j| b[(2 + j / 3) * n + 2 + j % 3]).collect();
++        let l = rt::linalg::cholesky(rt::asarray((sub, [3, 3].c(), &device)));
++        let l = host_nd(&l);
++        for i in 0..3 {
++            for j in 0..3 {
++                b[(2 + i) * n + 2 + j] = l[i * 3 + j];
++            }
++        }
++        b
++    };
++    let a_host = host_nd(&a);
++    for k in 0..2 {
++        let want = expect_a(k);
++        assert_eq!(a_host[k * n * n..(k + 1) * n * n], want, "slot {k}");
++    }
++}
+diff --git a/crates-device/rstsr-cuda/tests/linalg_func/func_f64/mod.rs b/crates-device/rstsr-cuda/tests/linalg_func/func_f64/mod.rs
+new file mode 100644
+index 0000000..064094f
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/linalg_func/func_f64/mod.rs
+@@ -0,0 +1,46 @@
++// per-device alias defined by the test entry
++pub use crate::DeviceBLAS;
++pub use rstsr::prelude::*;
++pub use rstsr_core::prelude_dev::fingerprint;
++pub use rstsr_test_manifest::get_vec;
++
++// the host reads and the flag of the CUDA adaptations (see `../mod.rs`)
++pub(crate) use super::{host_nd, host_rows};
++pub use rstsr_cuda::prelude_dev::CudaRuntimeFlags;
++
++// the entries CUDA implements; the other modules of the shared body are not compiled
++// (the copies index host values by the loops of the shared body)
++#[allow(clippy::needless_range_loop)]
++mod cho_factor;
++#[allow(clippy::needless_range_loop)]
++mod cho_solve;
++mod cholesky;
++mod solve_triangular;
++
++/// Shape of a stack in the axis convention of the device order `order`
++/// (matrix axes last under `RowMajor`, first under `ColMajor`).
++pub(crate) fn stacked(batch: &[usize], inner: &[usize], order: FlagOrder) -> Vec<usize> {
++    match order {
++        RowMajor => [batch, inner].concat(),
++        ColMajor => [inner, batch].concat(),
++    }
++}
++
++/// A stack of logical shape [`stacked`](..) holding the C-ordered data `v`,
++/// stored contiguously in the memory order `stored` (`RowMajor`: C-contiguous,
++/// `ColMajor`: Fortran-contiguous). The matrix slices are in order for a
++/// device exactly when `stored` is the device order.
++pub(crate) fn stack_tensor(
++    v: &[f64],
++    batch: &[usize],
++    inner: &[usize],
++    order: FlagOrder,
++    stored: FlagOrder,
++    device: &DeviceBLAS,
++) -> Tensor<f64, DeviceBLAS, IxD> {
++    let stack = rt::asarray((v.to_vec(), stacked(batch, inner, order).c(), device)).into_owned().into_dyn();
++    match stored {
++        RowMajor => stack,
++        ColMajor => stack.to_contig_f(ColMajor).unwrap().into_owned().into_dyn(),
++    }
++}
+diff --git a/crates-device/rstsr-cuda/tests/linalg_func/func_f64/solve_triangular.rs b/crates-device/rstsr-cuda/tests/linalg_func/func_f64/solve_triangular.rs
+new file mode 120000
+index 0000000..473cb3c
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/linalg_func/func_f64/solve_triangular.rs
+@@ -0,0 +1 @@
++../../../../../rstsr-blas-traits/src/blas_tests_impl/linalg_func/func_f64/solve_triangular.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-cuda/tests/linalg_func/mod.rs b/crates-device/rstsr-cuda/tests/linalg_func/mod.rs
+new file mode 100644
+index 0000000..c07a0e2
+--- /dev/null
++++ b/crates-device/rstsr-cuda/tests/linalg_func/mod.rs
+@@ -0,0 +1,40 @@
++//! The shared linalg conformance body
++//! (`rstsr-blas-traits/src/blas_tests_impl/linalg_func`), selected to the
++//! entries CUDA implements.
++//!
++//! `func_f64/solve_triangular.rs`, `func_c64/cholesky.rs` and
++//! `func_c64/solve_triangular.rs` are symlinks to the shared sources. The other
++//! five files are copies adapted where the body uses host-only idioms: element
++//! indexing (`c[[i, j]]` would be one synchronization per element here),
++//! `raw().as_ptr()`/`raw().to_vec()`, `asarray` of a host slice, the
++//! `solve_general`/`solve_symmetric` oracles (not implemented on CUDA), and
++//! the error the CPU raises for a non-positive-definite input (CUDA
++//! NaN-fills and records it by default).
++
++mod func_c64;
++mod func_f64;
++
++pub use crate::DeviceBLAS;
++use rstsr::prelude::*;
++use rstsr_cuda::prelude_dev::*;
++
++/// Row-major host values of a tensor (one device read).
++pub(crate) fn host_nd<'a, T, R, D>(t: &TensorAny<R, T, DeviceBLAS, D>) -> Vec<T>
++where
++    T: rstsr_cuda::dtype::CudaDType + Copy + Send + Sync + 'static,
++    R: DataAPI<Data = CudaBuffer<T>> + DataIntoCowAPI<'a>,
++    D: DimAPI,
++{
++    let contig = t.to_contig(RowMajor);
++    DeviceToCpuAPI::<T>::to_cpu_vec(contig.storage()).rstsr_unwrap()
++}
++
++/// The rows of a matrix as host values (one device read).
++pub(crate) fn host_rows<'a, T, R>(m: &TensorAny<R, T, DeviceBLAS, Ix2>) -> Vec<Vec<T>>
++where
++    T: rstsr_cuda::dtype::CudaDType + Copy + Send + Sync + 'static,
++    R: DataAPI<Data = CudaBuffer<T>> + DataIntoCowAPI<'a>,
++{
++    let ncols = m.shape()[1];
++    host_nd(m).chunks(ncols.max(1)).map(<[T]>::to_vec).collect()
++}

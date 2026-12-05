@@ -335,3 +335,31 @@ Context: the first 3b cut brought `linalg/args.rs` (`derive_trsm`,
   ≈ 19 µs and the device ≈ 54 µs + 9 µs for n ≤ 64. Options and the
   recommendation in PLAN §13; still the owner's call, now only material
   for `trsm`.
+
+## Phase 5/6 — the owner's words (2026-12-05, verbatim) → D46–D48
+
+- **D46 — O2: the entries keep the CPU shape and land with their tests.**
+  Owner: *"we haven't implemented rt::linalg entry for cuda device. I think
+  that we keep CPU shape, and this should do together with #1-#3"*
+  (the numbered items of README "What is left": the entries, the
+  `rstsr-linalg-traits` dependency, the tests).
+- **D47 — the fingerprints are tested through the shared body.** Owner:
+  *"Okay. Just note that you are also going to test the fingerprint values,
+  either try symlink or directly copy the test and adapt to cuda. You can
+  proceed."* → `entry_linalg_cuda`: three shared files by symlink, five
+  adapted copies (PLAN §9.1).
+- **D48 — no automatic commit (repeated).** Owner: *"Also note, you are not
+  automatically commit."* The phase-5/6 tree is saved as `patches/0009` and
+  waits for the owner's review and explicit instruction.
+
+Agent's calls inside D46/D47, flagged for the owner's review (not settled):
+
+- the stack index of a failed slice travels in a thread-local
+  (`poison::with_slice_index`), because the shared stack helpers take a
+  closure that has no parameter for it;
+- the entries live at `linalg/blas_impl/<entry>.rs` with
+  `linalg/ref_impl_blas.rs` beside them (the CPU directory names, not flat
+  `linalg/<entry>.rs`);
+- `rstsr-linalg-traits` is an unconditional dependency of `rstsr-cuda`;
+- `poisoned`/`poisoned_f` reach the user as `rt::cuda::poisoned_f` (no
+  `rt::cuda::linalg` module).

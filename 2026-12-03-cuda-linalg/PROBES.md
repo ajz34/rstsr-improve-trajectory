@@ -209,6 +209,48 @@ The 6.7 µs enqueue of `cusolverDnDpotrf` is that list of internal calls:
 two launches, two memsets and six events per call. First use adds about
 0.25 ms once (five `cudaMalloc`, ~24 events, slow first launches).
 
+## P10 — the shared conformance body on CUDA: what it found (2026-12-05)
+
+Temporary integration tests (deleted), debug build, RTX 5070, CUDA 13.2. The
+first full run of the shared `linalg_func` body on CUDA: 25 passed, 10 failed,
+three causes.
+
+**The workspace cache key lacked the triangle.** `test_cholesky` failed on its
+second call (`cholesky((b.view(), Upper))` after `cholesky(b.view())`) with
+`CUSOLVER_STATUS_INTERNAL_ERROR`; the same 1024 × 1024 matrix, factored alone
+in a fresh process, was exact (`max |L Lᵀ − A| = 2.8e-14`, fingerprint
+43.21904478556205 against the CPU's 43.21904478556176). Bisected with four
+variants in one process:
+
+| call on the 1024² `'b'` matrix, row-major device | result |
+|---|---|
+| `cholesky_f(m.view())` (triangle `Lower` → `uplo_call = Upper`) | ok |
+| then `(m.view(), Some(Lower))` (→ `uplo_call = Upper`, a cache hit) | ok |
+| then `(m.view(), Some(Upper))` (→ `uplo_call = Lower`, a cache hit with the `Upper` size) | `INTERNAL_ERROR` |
+
+`cusolverDn<t>potrf_bufferSize` takes `uplo`, and the lower and the upper
+blocked paths need different workspaces; the cache key was `(routine, dtype,
+n, math mode)`. Fix: `WorkspaceKey.lower`. A regression assertion is in
+`entry_develop::test_cusolver_wrap`.
+
+**`[n, 1]` results could not be reduced.** `check_solution` of the shared
+`cho_solve` tests does `(a % x - b).abs().max_f()`, and `x` of a single
+right-hand side is `[n, 1]` with strides `[1, 1]` from the matmul: "cuda
+reduce: contracted part is not one contiguous block". `block_run` compared the
+stride of every axis, a size-1 axis included. Fix: size-1 axes are left out of
+the walk and of the reported order (the matmul side already ignored them when
+comparing its two operands).
+
+**Not a defect, but a trap for the next probe:** the 1024 × 1024 `'b'`
+manifest matrix is positive definite (NumPy: smallest eigenvalue 0.064), but
+its first `n²` entries reshaped to `n × n` for `n < 1024` are not — a sweep
+over sizes on that data reports `info = 2..5` and NaN-filled factors for
+every `n` from 8 to 512 and success only at 1024. The lower triangle at
+`n < 1024` is a different matrix.
+
+Run of the adapted body after the fixes: 35 passed in 4.4 s
+(`--test-threads=1`).
+
 ## Probe-by status
 
 | probe | PLAN §3 acceptance | status |
@@ -220,6 +262,7 @@ two launches, two memsets and six events per call. First use adds about
 | P9b | where the 55 µs go (host vs device) | **done** — host ≈ 19 µs, device ≈ 54 µs per legacy `potrf`; O2 re-scoped |
 | P9c | what the 54 µs of device time is (nsys) | **done** — one cuSOLVER kernel, 47.6 µs at n = 16: a blocked 64 × 64-tile kernel on a 16 × 16 matrix |
 | P-extra (loop vs batch) | not required for wave 1 | deferred |
+| P10 | (unplanned) the shared body on CUDA: first-run failures | **done** — three causes, all fixed; `patches/0009` |
 
 ## Files
 
