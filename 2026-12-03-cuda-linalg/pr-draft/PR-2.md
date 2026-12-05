@@ -72,10 +72,9 @@ Title: `rstsr-cuda: linalg wave 1 — solve_triangular, cholesky, cho_factor, ch
   host-bound through the per-slice loop (16–22 µs of host time per matrix).
 - `rstsr-cuda` gains `rstsr-linalg-traits` as a dependency (it pulls no BLAS library) and
   enables cudarc's `cusolver` feature.
-- The linalg conformance of CUDA (`entry_linalg_cuda`) takes the shared body of the
-  CPU devices where it runs unchanged and light dedicated files elsewhere, with
-  the CUDA-specific failure and ownership contracts in `entry_develop::test_linalg_*`;
-  the hardware suites skip without a GPU.
+- The shared linalg conformance body of the CPU devices runs on CUDA
+  (`entry_linalg_cuda`), with the CUDA-specific failure and ownership contracts in
+  `entry_develop::test_linalg_*`; the hardware suites skip without a GPU.
 
 PR summarized by
 - Agent: Deepseek Harness

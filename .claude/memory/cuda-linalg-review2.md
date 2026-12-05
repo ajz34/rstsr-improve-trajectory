@@ -1,6 +1,6 @@
 ---
 name: cuda-linalg-review2
-description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — NaN-fill defect COMMITTED (22153ad); six simplification rows COMMITTED (03a016f, f750ad7); InfoRule + trsm pin dropped COMMITTED (f6fef79, 9d2ffcd); the conformance seam (O10) reshaped three times — D58 is the CURRENT uncommitted tree (patches/0017: NO device hooks, shared body at HEAD but for 3 lines, CUDA symlinks cholesky/solve_triangular + light dedicated cho_factor/cho_solve, 21 tests; CUDA and OpenBLAS green). Head 9d2ffcd, nothing pushed. O7 (poisoned), O12 (CI), PR 1 prelude question await the owner; O10 awaits his verdict
+description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — NaN-fill defect COMMITTED (22153ad); six simplification rows COMMITTED (03a016f, f750ad7); InfoRule + trsm pin dropped COMMITTED (f6fef79, 9d2ffcd); the conformance seam (O10): CURRENT uncommitted tree = patches/0016 (five files symlinked, host tensors, two hook functions; D59 reverted the light-file shape D58 on the owner's word "Still let the linalg_func tests to be symlinked"; CUDA linalg 35 and OpenBLAS 403 green). Head 9d2ffcd, nothing pushed. O7 (poisoned), O12 (CI), PR 1 prelude question, and the wrapper question await the owner
 metadata:
   type: project
 ---
@@ -62,24 +62,22 @@ requirement ... all tests should still pass ... we can review the decisions."
   `patches/0016` only.**
 - **D58 (owner: "since these are just one liners, is that possible not to use
   wrapper function, but simply call them? You are going to make lightweighted
-  tests, not full tests") → CURRENT tree, `patches/0017-light-dedicated-files.diff`
-  (12 files +283/−1804).** No hooks anywhere: shared body = HEAD except three
-  lines of `func_f64/cholesky.rs` (`into_shape([..]).to_vec()` instead of
-  `raw().to_vec()`). CUDA: symlinks `mod.rs`, `cholesky.rs` ×2,
-  `solve_triangular.rs` ×2; real `func_*/mod.rs` = imports + 4 `mod` lines
-  (38 lines); dedicated LIGHT `cho_factor.rs`/`cho_solve.rs` ×2 dtypes (602
-  lines; the old copies were 2 040): golden fingerprints, reconstructions,
-  mutable kinds over both orders (in place/alias/other triangle kept,
-  off-order write-back, padded frame NaN via two frame slices), residual,
-  shape errors, zero size, non-PD raises "info = 2" under
-  `linalg_check_info` (`device.clone().with_flags(flags)`). Written as
-  device tensor statements (`rt::tril`/`triu`, `rt::allclose`, `storage()
-  .as_ptr()`, `into_shape([n]).to_vec()`), no host read. CUDA linalg tests
-  35 → 21; entry_develop 214/217 unchanged. Verified: CUDA gate green,
-  OpenBLAS 403 → 403 + clippy/fmt clean, mkl/blis/kml/aocl check clean.
-  Lesson: "lightweight tests, not full tests" = for a device lacking an API
-  the shared test uses, write a light dedicated file (ADR-0012 exception);
-  never add hooks/wrappers to the shared body for a device's sake.
+  tests, not full tests") → tried as light dedicated files
+  (`patches/0017`), REVERTED on D59.** Do not read "lightweight tests" as
+  "replace symlinked shared tests by small dedicated files": the owner wants
+  the linalg_func tests symlinked.
+- **D59 (owner: "Well I think that you are going to revert last edit. Still
+  let the linalg_func tests to be symlinked") → CURRENT tree = shape 2 again
+  (`patches/0016`: five files symlinked, `host(&t)` tensors, simplified
+  loops, hooks `raising_device` + two solve oracles).** Revert mechanics:
+  `git apply -R patches/0017` lands on HEAD (0017 was a diff against HEAD),
+  then `git apply patches/0016`; diff byte-identical to the patch. Verified:
+  CUDA linalg 35, entry_develop 214, clippy both, fmt; OpenBLAS clippy/fmt.
+  OPEN QUESTION put to the owner: keep the two hook functions, or move the
+  four BLAS-only checks (non-PD error; three solve_general/solve_symmetric
+  parity assertions) into one BLAS-only shared file per dtype (new file +
+  `mod` line + ten symlinks in the five BLAS crates) so the shared tests
+  call the functions directly.
 - **API traps:** `TensorAny::to_vec()` accepts **1-D only** (2-D host
   tensor → `host(&t).raw()`); `Layout`-taking `rt::asarray` returns an
   `IxD` tensor (`.into_dim::<D>()`); `FlagUpLo` has exactly `L`/`U`;

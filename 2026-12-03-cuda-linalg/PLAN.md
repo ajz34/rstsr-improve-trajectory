@@ -893,10 +893,12 @@ Verified: lib 172, linalg conformance 35, `entry_develop` 213 (216 under
 both feature sets, fmt, the `docs` pin, rustdoc clean. Open after it: O7,
 O10, O12 and the PR 1 prelude question.
 
-**O10, three shapes (all uncommitted; `patches/0016` = the second, D56/D57;
-[`patches/0017`](patches/0017-light-dedicated-files.diff) = the third and
-current, D58).** The first two shapes symlinked the whole body through
-hooks; the owner's third word dropped the hooks (D58, below).
+**O10, three shapes (all uncommitted; `patches/0016` = the second, D56/D57
+and the CURRENT tree again since D59;
+[`patches/0017`](patches/0017-light-dedicated-files.diff) = the third, D58,
+reverted).** The first two shapes symlink the whole body through hooks; the
+third dropped the hooks for light dedicated files, and the owner sent it
+back: "Still let the linalg_func tests to be symlinked." (D59, below).
 
 **Shape 2 (D56/D57): the whole body symlinked through two hooks — works,
 superseded.** [`patches/0016`](patches/0016-o10-symlinked-conformance-body.diff)
@@ -941,9 +943,9 @@ superseded.** [`patches/0016`](patches/0016-o10-symlinked-conformance-body.diff)
   must be prefixed to its own commands — exported, it hides the ambient
   libcutensor path and three `tensordot` tests of `entry_develop` go red.
 
-**Shape 3 (D58, the owner's word: no wrappers, lightweight tests) — the
-current tree: [`patches/0017`](patches/0017-light-dedicated-files.diff)
-(12 files, +283/−1804).**
+**Shape 3 (D58, the owner's word: no wrappers, lightweight tests) — REVERTED
+on D59; kept as [`patches/0017`](patches/0017-light-dedicated-files.diff)
+(12 files, +283/−1804) for the record.**
 
 - *No device hooks.* The wrappers (`raising_device`, the two solve oracles),
   the `host` seam and the triangle helpers are gone from the shared body,
@@ -980,6 +982,15 @@ current tree: [`patches/0017`](patches/0017-light-dedicated-files.diff)
   triangles, ten "other triangle" loops as one-line assertions, −70 lines)
   lives in `patches/0016`; it is a change to the BLAS crates' tests on its
   own and can be offered separately.
+- *Reverted (D59):* `git apply -R patches/0017` lands on HEAD (0017 is a
+  diff against HEAD, not against 0016), then `git apply patches/0016`
+  restores shape 2 — verified byte-identical to the patch. Sanity on the
+  restored tree: CUDA linalg 35, `entry_develop` 214, clippy both feature
+  sets, fmt; OpenBLAS clippy and fmt clean (its 403 ran on this very tree
+  under D57). The wrapper question stays open for the owner: with the two
+  files symlinked unchanged, the three BLAS-only calls need either the two
+  hook functions (current) or a BLAS-only shared file for the four checks
+  (one new file per dtype, ten symlinks in the BLAS crates).
 
 ## 12. Commit plan and gates
 

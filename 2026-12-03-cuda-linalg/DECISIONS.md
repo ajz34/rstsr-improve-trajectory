@@ -550,3 +550,18 @@ Agent's calls inside D46/D47, flagged for the owner's review (not settled):
   35 → 21 tests; `entry_develop` 214/217 unchanged. Green on both sides
   (CUDA gate; OpenBLAS 403 → 403). Details in PLAN §11.2. Still open: O7,
   O12 and the PR 1 prelude question.
+
+## The fourth word (2026-12-05, 23:15, verbatim) → D59
+
+> "Well I think that you are going to revert last edit. Still let the
+> linalg_func tests to be symlinked."
+
+- **D59 — shape 3 is reverted; the tree is shape 2 again (`patches/0016`:
+  the five files symlinked, the two hook functions in the per-dtype
+  `mod.rs`).** Applied `git apply -R patches/0017` (lands on HEAD) and
+  `git apply patches/0016`; the tree's diff is byte-identical to the patch.
+  CUDA linalg 35, `entry_develop` 214, clippy, fmt; OpenBLAS clippy and
+  fmt clean. The hooks the owner questioned in D58 are back with the shape
+  that carries them; whether to trade them for a BLAS-only shared file is
+  put to him. Still uncommitted; still open: O7, O12 and the PR 1 prelude
+  question.
