@@ -8,6 +8,15 @@ metadata:
 Owner's word (2026-12-05): "You are going to proceed to phase 8." Phase 8 =
 docs, skill, ADR, PR write-up (PLAN §11; outcome in §11.1).
 
+- **Owner's remark (17:36)**: the scalar trait section must prepare for
+  `T::Real` (eigh etc.), and the FFI atom belongs on `CudaBlasFloat` or an
+  auxiliary trait, not the routine traits → done as
+  `patches/0012-scalar-traits-atom-and-real.diff` (on top of 0011): atom on
+  the library's scalar trait (`CublasScalar` now pub, new
+  `CusolverScalar`; NOT on `CudaBlasFloat` because cudarc declares the
+  complex pair per `sys` module), `num::complex::ComplexFloat` on
+  `CudaBlasFloat` so `T::Real` is nameable. A routine trait carries its
+  library functions only; its `duplicate_item` table the routine names.
 - **rstsr working tree** on `261203/cuda-linalg-w1` (HEAD `5959ea7`) carries
   `patches/0011-phase8-docs-audit-fixes.diff` **uncommitted** (17 files):
   new `cublas_wrap/doc.md`; `matmul/doc.md` names `cublas_wrap` + 4 corrected
@@ -19,7 +28,8 @@ docs, skill, ADR, PR write-up (PLAN §11; outcome in §11.1).
 - **Drafts** (task dir): `skill-draft/cuda-linalg-translation/SKILL.md`
   (304 lines, fact-checked by a second agent), `adr-draft/adr-0013-cuda-
   linalg-tier.md`, `pr-draft/PR-1.md`, `pr-draft/PR-2.md`.
-- **Needs the owner**: the commit of 0011 (suggested: bug fixes, then docs);
+- **Needs the owner**: the commit of 0011 + 0012 (suggested: bug fixes,
+  docs, scalar traits);
   the go for rstsr-agents (skill + README line + ADR; no auto-commit there);
   the go for push/PRs (fork remote `ajz34`). Offered, not done: a unit test
   guarding the `trsm` pedantic-math pin (no test covers it).

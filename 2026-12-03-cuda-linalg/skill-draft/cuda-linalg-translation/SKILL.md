@@ -25,9 +25,10 @@ discipline, the info policy); this skill carries the "how". The fact base
 
 ```
 rstsr-cuda/src/
-├── cublas_wrap/                      # cuBLAS machine layer: per-stream handle, scalar facts,
-│                                     #   math mode, flag conversion, status → Error
-├── cusolver_wrap/                    # cuSOLVER machine layer: the same shape + the workspace-size cache
+├── cublas_wrap/                      # cuBLAS machine layer: per-stream handle, the atom of a
+│                                     #   scalar (CublasScalar), math mode, flags, status → Error
+├── cusolver_wrap/                    # cuSOLVER machine layer: the same shape (CusolverScalar)
+│                                     #   + the workspace-size cache
 ├── linalg/
 │   ├── blas3/trsm.rs                 # builder twins at the CPU crate's paths (rstsr-blas-traits/src/...)
 │   ├── lapack_solve/potrf.rs         #   one file per routine: XX_<'a, T> and the routine's scalar trait
@@ -62,7 +63,7 @@ only it:
 |---|---|
 | `B::driver_trsm(ColMajor, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)` | `T::trsm(&blas, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)?`: enqueued on the handle's stream |
 | `B::driver_potrf(..) -> info` and `map_lapack_info(info, "Lapack POTRF")` | the workspace-size query (size cached), `T::potrf(&handle, uplo, n, a, lda, workspace, lwork, info)?`, then the info contract with the same name (§5) |
-| `T: BlasFloat`, `B: XDriverAPI<T>` | `T: CudaBlasFloat`, `T: XScalar`: one scalar trait per routine (§3) |
+| `T: BlasFloat`, `B: XDriverAPI<T>` | `T: CudaBlasFloat`, `T: XScalar`: a scalar trait per routine, carrying the library functions only; `T::Real` from `CudaBlasFloat`, the FFI atom from the library's scalar trait (§3) |
 | `blas_int` | `usize` in the builder, `i32::try_from(..)?` at the FFI boundary |
 | entries: `R: DataAPI<Data = Vec<T>>`, a `LapackDriverAPI` bound | `R: DataAPI<Data = CudaBuffer<T>>`, no driver bound (the scalar bound sits on the reference impls and the entries) |
 
@@ -89,37 +90,64 @@ House rules from the owner's reviews:
 - No decision numbers in rstsr code: comments name the reason, never a
   `D..` id.
 
-## 3. The scalar trait (one per routine)
+## 3. The scalar traits: one fact per trait
+
+The type facts are not repeated per routine; each has one home, and the
+routine trait carries its library functions only:
+
+| fact | home |
+|---|---|
+| the dtype's arithmetic and its **real type** `T::Real` | `CudaBlasFloat` (`dtype.rs`), through `num::complex::ComplexFloat` as the CPU's `BlasFloat` has it |
+| the **FFI atom** of one library — the scalar itself, or cudarc's complex pair of the same size | the library's scalar trait: `CublasScalar::Atom` (`cublas_wrap/scalar.rs`), `CusolverScalar::Atom` (`cusolver_wrap/scalar.rs`) |
+| the routine's **library functions** | the routine trait, `CudaBlasFloat` + the library's scalar trait as supertraits: `CublasTrsmScalar`, `CusolverPotrfScalar` |
+
+One atom trait per library, none on `CudaBlasFloat`: cudarc declares the
+complex pair in each of its `sys` modules, so `cublas::sys::cuFloatComplex`
+and `cusolver::sys::cuComplex` are two types of one layout.
 
 ```rust
-/// The scalars `<lib><t><routine>` covers: one routine per dtype.
-pub trait CublasXxxScalar: CudaBlasFloat {
-    /// The FFI atom: the scalar itself, or cudarc's complex type of the same size.
-    type Atom;
-
+/// The scalars `cublas<t>xxx` covers: one routine per dtype.
+pub trait CublasXxxScalar: CudaBlasFloat + CublasScalar {
     /// One column-major library call, enqueued on the handle's stream.
     ///
     /// # Safety
     /// Live device pointers with the extents implied by the call.
-    unsafe fn xxx(
-        handle: &CublasHandle, /* the flags, */
-        m: usize, /* .. , */ a: *const Self, lda: usize, /* .. */
-    ) -> Result<()>;
+    unsafe fn xxx(handle: &CublasHandle, /* flags, */ m: usize, /* .. , */ a: *const Self, lda: usize, /* .. */) -> Result<()>;
+}
+
+#[duplicate_item(
+    T             xxx_func;
+   [f32          ] [cublasSxxx];
+   [f64          ] [cublasDxxx];
+   [Complex<f32> ] [cublasCxxx];
+   [Complex<f64> ] [cublasZxxx];
+)]
+impl CublasXxxScalar for T {
+    unsafe fn xxx(/* .. */) -> Result<()> {
+        xxx_func(handle, /* .. , */ a.cast::<Self::Atom>(), lda /* .. */)
+    }
 }
 ```
 
 - The signature mirrors the CPU `driver_*` method: flags and `usize` in,
-  one call out. The enum mapping, the `i32` checks, the handle lock and the
-  math mode live in the impl.
-- The `#[duplicate_item]` table has four rows — `f32`, `f64`,
-  `Complex<f32>`, `Complex<f64>` — naming the library routine and the FFI
-  atom (`cuFloatComplex`, `cuDoubleComplex` for the complex rows); pointers
-  go in as `(ptr as *const T).cast::<FFIAtom>()`.
+  one call out. An argument in the real type is `*mut T::Real` — an
+  eigensolver writes real eigenvalues for a complex Hermitian input, a
+  singular-value routine real singular values, as the CPU `syevd` /
+  `gesvd` declare them. The enum mapping, the `i32` checks, the handle lock
+  and the math mode live in the impl.
+- The `#[duplicate_item]` table names the library routine per dtype and
+  nothing else; pointers go in as `.cast::<Self::Atom>()`, so a routine
+  file names no cudarc complex type. Real and complex forms that differ in
+  more than the routine's letter (an extra argument, another workspace)
+  get two tables, one per form, as the CPU driver impls do
+  (`lapacke-translation` §1).
+- A library's atom that is missing is added beside the existing ones, not
+  to the routine trait.
 - The status becomes `crate::cublas_wrap::check("trsm", status)` or
   `crate::cusolver_wrap::check("potrf", status)`: an `Err` means nothing
   was enqueued (the one exception: a math mode that could not be restored
   *after* the cuBLAS call).
-- The trait is bound on the scalar, not on the device: one vendor library
+- The traits are bound on the scalar, not on the device: one vendor library
   behind one device type, and the dtype is what varies.
 
 ## 4. Layout and memory (per operand)

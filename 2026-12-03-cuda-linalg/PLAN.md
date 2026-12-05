@@ -739,9 +739,34 @@ Verified: lib 170, `entry_linalg_cuda` 35, `entry_develop` 213,
 fmt, both CUDA pins' `cargo check --all-targets`, and rustdoc now without
 a warning (the two `cublas_wrap` private-link warnings are gone).
 
+**On the owner's remark (2026-12-05, 17:36): "the scalar trait" does not
+handle the real/complex distinction yet (`eigh` and the like name `T::Real`),
+and the FFI atom might live on `CudaBlasFloat` or an auxiliary trait rather
+than on the routine traits.** Done as
+[`patches/0012-scalar-traits-atom-and-real.diff`](patches/0012-scalar-traits-atom-and-real.diff)
+(on top of 0011; 10 files):
+
+- `CudaBlasFloat` gains `num::complex::ComplexFloat`, so `T::Real` is
+  nameable under the builders' one bound (the route `BlasFloat` takes).
+- The FFI atom moves to the **library's** scalar trait: `CublasScalar::Atom`
+  (existed; now `pub`, the supertrait of the public routine traits) and the
+  new `CusolverScalar::Atom` (`cusolver_wrap/scalar.rs`). Not on
+  `CudaBlasFloat`: cudarc declares the complex pair once per `sys` module
+  (`cublas::sys::cuFloatComplex` and `cusolver::sys::cuComplex` are two
+  types of one layout), so the atom is a fact of *(scalar, library)*.
+- `CublasTrsmScalar` and `CusolverPotrfScalar` drop their own `type Atom`;
+  their `duplicate_item` tables carry the routine names only and cast
+  through `Self::Atom` — a routine file names no cudarc complex type.
+- A pure unit test pins the atom's size to the scalar's.
+
+Verified on top of 0011: lib 171, `entry_linalg_cuda` 35, `entry_develop`
+213 (216 under `alloc_trace`), `entry_row_cuda` 249, facade; clippy, fmt,
+the `docs` pin, rustdoc clean. The builder bodies are untouched (still the
+CPU twins). The skill §3 is rewritten around the three kinds of traits.
+
 **Skill** `cuda-linalg-translation`: drafted at
 [`skill-draft/cuda-linalg-translation/SKILL.md`](skill-draft/cuda-linalg-translation/SKILL.md)
-(304 lines, the shape of `lapacke-translation`), fact-checked statement by
+(336 lines, the shape of `lapacke-translation`), fact-checked statement by
 statement against the code by a second agent; six wrong claims corrected
 (the read-only Hermitian cell, the `ConjTrans` rewrite, the TF32 rationale,
 "every cuBLAS call", the shared list, ...). **ADR** `adr-0013-cuda-linalg-tier.md`:
@@ -749,9 +774,9 @@ drafted at [`adr-draft/`](adr-draft/adr-0013-cuda-linalg-tier.md).
 **PR titles and bodies** per `pr-writeup`: [`pr-draft/PR-1.md`](pr-draft/PR-1.md),
 [`pr-draft/PR-2.md`](pr-draft/PR-2.md) (PR 2 gains the phase-8 commit).
 
-**Waiting on the owner**: (1) the commit of `patches/0011` in rstsr (docs
-and audit fixes; suggested as two commits — the two bug fixes, then the
-docs); (2) the go for `rstsr-agents` (no auto-commit there): copy
+**Waiting on the owner**: (1) the commit of `patches/0011` + `0012` in rstsr
+(suggested as three commits — the two bug fixes, the docs, the scalar
+traits); (2) the go for `rstsr-agents` (no auto-commit there): copy
 `skill-draft/cuda-linalg-translation/SKILL.md` to
 `skills/cuda-linalg-translation/SKILL.md`, add the README tree line
 `├── cuda-linalg-translation/ #   translate/retrofit CUDA linalg builders + entries in rstsr-cuda (policy: ADR-0013)`

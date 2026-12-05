@@ -54,7 +54,7 @@ substitution table:
 |---|---|
 | `B::driver_xxx(..)` — blocking, returns `info` | `T::xxx(&handle, ..)?` — enqueued on the handle's stream, `info` written to device memory |
 | `map_lapack_info(info, "<what>")` | the info contract with the same rule and the same name (§4) |
-| `T: BlasFloat`, `B: XxxDriverAPI<T>` | `T: CudaBlasFloat`, `T: XxxScalar`: one scalar trait per routine, the dtype selecting the library routine and its FFI atom |
+| `T: BlasFloat`, `B: XxxDriverAPI<T>` | `T: CudaBlasFloat`, `T: XxxScalar`: a scalar trait per routine, carrying the routine's library functions only. `T::Real` comes from `CudaBlasFloat` (through `num::complex::ComplexFloat`, as `BlasFloat` has it); the FFI atom is a fact of the library's scalar trait (`CublasScalar::Atom`, `CusolverScalar::Atom`), not of the routine |
 | `blas_int` | `usize` in the builder; `i32::try_from(..)?` at the FFI boundary — refused, never clamped |
 | entries: `R: DataAPI<Data = Vec<T>>`, a `LapackDriverAPI` bound | `R: DataAPI<Data = CudaBuffer<T>>`, no driver bound |
 

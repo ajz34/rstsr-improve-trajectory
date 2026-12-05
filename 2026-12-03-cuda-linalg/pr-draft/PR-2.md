@@ -40,6 +40,10 @@ Title: `rstsr-cuda: linalg wave 1 — solve_triangular, cholesky, cho_factor, ch
   of an arbitrary stride, such as an `[n, 1]` matmul result.
 - The `alloc_trace` allocation witness counts a deep-copied `CudaBuffer`: its drop was
   counted, its creation was not.
+- The scalar traits of a routine carry its library functions only: the FFI atom is a fact
+  of the library (`CublasScalar::Atom`, the new `CusolverScalar::Atom`), and the real type
+  of a scalar is `T::Real` on `CudaBlasFloat`, ready for the routines with real-valued
+  outputs.
 
 ## Enhancement
 

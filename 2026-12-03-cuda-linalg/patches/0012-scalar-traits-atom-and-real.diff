@@ -1,0 +1,324 @@
+diff --git a/crates-device/rstsr-cuda/src/dtype.rs b/crates-device/rstsr-cuda/src/dtype.rs
+index 6e9fb1b..c6e3ec3 100644
+--- a/crates-device/rstsr-cuda/src/dtype.rs
++++ b/crates-device/rstsr-cuda/src/dtype.rs
+@@ -214,8 +214,13 @@ pub fn is_signed_int_cname(t: &str) -> bool {
+ 
+ /// The scalars the linalg builders cover: the real and complex floats with
+ /// native CUDA arithmetic (the CUDA analogue of `BlasFloat` — one bound the
+-/// `derive_builder` types can carry).
+-pub trait CudaBlasFloat: CudaArith + CudaComplexFrom + num::Num + num::NumCast + Clone + Send + Sync + 'static {}
++/// `derive_builder` types can carry). [`num::complex::ComplexFloat`] names
++/// the real type behind a scalar, `T::Real`: an eigensolver writes real
++/// eigenvalues for a complex Hermitian input, as the CPU builders do.
++pub trait CudaBlasFloat:
++    CudaArith + CudaComplexFrom + num::complex::ComplexFloat + num::Num + num::NumCast + Clone + Send + Sync + 'static
++{
++}
+ 
+ impl CudaBlasFloat for f32 {}
+ impl CudaBlasFloat for f64 {}
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/mod.rs b/crates-device/rstsr-cuda/src/cublas_wrap/mod.rs
+index c7515d4..f2f26d6 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/mod.rs
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/mod.rs
+@@ -7,7 +7,8 @@
+ //! chain. The Lt/Ex drivers, the compute modes and the GEMM-specific scalar
+ //! entries stay in `matmul`: `CublasGemmScalar`, a subtrait of `CublasScalar`
+ //! carrying the typed `gemm`, `gemmStridedBatched` and `syrk` entries. Every
+-//! item here is `pub(crate)`; every status but success maps to `DeviceError`.
++//! item here is `pub(crate)` but the scalar trait, a supertrait of the public
++//! routine traits; every status but success maps to `DeviceError`.
+ 
+ mod error;
+ pub(crate) mod flags;
+@@ -18,4 +19,4 @@ mod scalar;
+ pub(crate) use error::check;
+ pub(crate) use handle::CublasHandle;
+ pub(crate) use math::{with_math_mode, MathMode};
+-pub(crate) use scalar::CublasScalar;
++pub use scalar::CublasScalar;
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/scalar.rs b/crates-device/rstsr-cuda/src/cublas_wrap/scalar.rs
+index 9ad7647..34053e1 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/scalar.rs
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/scalar.rs
+@@ -4,9 +4,11 @@ use crate::dtype::CudaDType;
+ use num::Complex;
+ 
+ /// The scalars the typed cuBLAS entries cover: the real and complex floats.
+-pub(crate) trait CublasScalar: CudaDType {
+-    /// The FFI atom type this scalar is passed as: itself, or the half-sized
+-    /// complex atom for the complex pairs (pointer casts only).
++/// Public as the supertrait of the public routine traits; the rest of the
++/// layer is `pub(crate)`.
++pub trait CublasScalar: CudaDType {
++    /// The FFI atom type this scalar is passed as: itself, or cudarc's
++    /// complex type of the same size (pointer casts only).
+     type Atom;
+ }
+ 
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/doc.md b/crates-device/rstsr-cuda/src/cublas_wrap/doc.md
+index 84dfb7f..1dedb44 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/doc.md
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/doc.md
+@@ -3,7 +3,8 @@
+ The cuBLAS machine layer, split out of `stream` (the handle) and `matmul`
+ (the rest) so that non-GEMM BLAS routines (the linalg `trsm`) share the
+ per-stream handle without the GEMM driver chain. Every item of the module
+-is `pub(crate)`.
++is `pub(crate)`, except the scalar trait (a supertrait of the public routine
++traits).
+ 
+ ## API map
+ 
+@@ -13,7 +14,7 @@ is `pub(crate)`.
+ | `handle::CublasHandle::lock()` | the guard held around one library call: the handle is not thread-safe (whatever cudarc's `Sync` says), and the registry shares one stream, hence one handle, per ordinal |
+ | `handle::CublasHandle::blas()` | the raw `cudarc::cublas::CudaBlas`; the caller holds the guard |
+ | `math::{MathMode, with_math_mode}` | `Pedantic`, `TensorOp`, `Tf32TensorOp`, `Fp64EmulatedFixedPoint` → `cublasMath_t`; `with_math_mode` locks, saves the handle's mode, sets the asked one, runs the call, restores the saved one |
+-| `scalar::CublasScalar` | `type Atom`: the FFI atom of `f32`, `f64`, `Complex<f32>` (`cuFloatComplex`) and `Complex<f64>` (`cuDoubleComplex`), by pointer casts only |
++| `scalar::CublasScalar` | `type Atom`: the FFI atom of `f32`, `f64`, `Complex<f32>` (`cuFloatComplex`) and `Complex<f64>` (`cuDoubleComplex`), by pointer casts only. A supertrait of every cuBLAS routine trait, so a routine file names no cudarc complex type |
+ | `flags::{side, uplo, diag, trans}` | `FlagSide` / `FlagUpLo` / `FlagDiag` / `FlagTrans` → `cublasSideMode_t` / `cublasFillMode_t` / `cublasDiagType_t` / `Result<cublasOperation_t>`; `ConjNoTrans` is `InvalidValue` |
+ | `error::{status_error, check}` | every status but `CUBLAS_STATUS_SUCCESS` → `DeviceError`, naming the stage; a failure enqueued nothing |
+ 
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/mod.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/mod.rs
+index 86006a4..712dec0 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/mod.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/mod.rs
+@@ -11,9 +11,11 @@ pub mod error;
+ pub mod flags;
+ pub mod handle;
+ pub mod math;
++pub mod scalar;
+ pub mod workspace;
+ 
+ pub use error::{check, status_error};
+ pub use handle::CusolverHandle;
+ pub use math::MathMode;
++pub use scalar::CusolverScalar;
+ pub use workspace::WorkspaceKey;
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/doc.md b/crates-device/rstsr-cuda/src/cusolver_wrap/doc.md
+index 8af9815..e269a7f 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/doc.md
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/doc.md
+@@ -13,9 +13,10 @@ The cuSOLVER machine layer, one public module shaped like `cutensor_wrap`.
+ | `error::{status_error, check}` | `cusolverStatus_t → Error` (the table in `error.rs`); a failed launch-time validation enqueued nothing |
+ | `math::{MathMode, set_math_mode, get_math_mode}` | `CUSOLVER_DEFAULT_MATH` only; the emulated modes of CUDA 13 (the `X` API with an emulation strategy) are not carried. The two functions are bound from CUDA 12.9 on (the cfg `cublas_math_mode`) and are no-ops below it; no code of the crate calls them — the builder keys its workspace queries by `MathMode::discriminant()` and leaves the handle at its default |
+ | `flags::uplo` | `FlagUpLo` → `cublasFillMode_t`, a free function (both types are foreign to the crate) |
++| `scalar::CusolverScalar` | `type Atom`: the FFI atom of the four scalars, cudarc's complex pair being declared once per library (another type than cuBLAS's). A supertrait of every cuSOLVER routine trait, so a routine file names no cudarc complex type |
+ 
+ Re-exported at the module root: `check`, `status_error`,
+-`CusolverHandle`, `MathMode`, `WorkspaceKey`.
++`CusolverHandle`, `CusolverScalar`, `MathMode`, `WorkspaceKey`.
+ 
+ ## Facts this layer rests on
+ 
+diff --git a/crates-device/rstsr-cuda/src/linalg/blas3/trsm.rs b/crates-device/rstsr-cuda/src/linalg/blas3/trsm.rs
+index e9868cb..7ed783f 100644
+--- a/crates-device/rstsr-cuda/src/linalg/blas3/trsm.rs
++++ b/crates-device/rstsr-cuda/src/linalg/blas3/trsm.rs
+@@ -8,24 +8,20 @@
+ //! handle-wide math mode). A `ConjTrans` factor outside
+ //! the preferred order materializes `conj(Aᵀ)`, as the CPU builder does.
+ 
+-use crate::cublas_wrap::{flags, with_math_mode, CublasHandle, MathMode};
++use crate::cublas_wrap::{flags, with_math_mode, CublasHandle, CublasScalar, MathMode};
+ use crate::device::DeviceCuda;
+ use crate::dtype::CudaBlasFloat;
+ use crate::prelude_dev::*;
+-use cudarc::cublas::sys::{
+-    cuDoubleComplex, cuFloatComplex, cublasCtrsm_v2, cublasDtrsm_v2, cublasStrsm_v2, cublasZtrsm_v2,
+-};
++use cudarc::cublas::sys::{cublasCtrsm_v2, cublasDtrsm_v2, cublasStrsm_v2, cublasZtrsm_v2};
+ use derive_builder::Builder;
+ use duplicate::duplicate_item;
+ use num::Complex;
+ use rstsr_core::tensor::manipulation::flip_trans::flip_trans;
+ use std::sync::Arc;
+ 
+-/// The scalars `cublas<t>trsm` covers: one routine per dtype.
+-pub trait CublasTrsmScalar: CudaBlasFloat {
+-    /// The FFI atom: the scalar itself, or cudarc's complex type of the same size.
+-    type Atom;
+-
++/// The scalars `cublas<t>trsm` covers: one routine per dtype. The FFI atom
++/// is [`CublasScalar::Atom`], a fact of the library, not of the routine.
++pub trait CublasTrsmScalar: CudaBlasFloat + CublasScalar {
+     /// One column-major `cublas<t>trsm` call, enqueued on the handle's stream.
+     /// The twin of `TRSMDriverAPI::driver_trsm`, which needs no handle: a CPU
+     /// device finds its library by itself.
+@@ -50,15 +46,13 @@ pub trait CublasTrsmScalar: CudaBlasFloat {
+ }
+ 
+ #[duplicate_item(
+-    T             FFIAtom              trsm_func;
+-   [f32          ] [f32            ] [cublasStrsm_v2];
+-   [f64          ] [f64            ] [cublasDtrsm_v2];
+-   [Complex<f32> ] [cuFloatComplex ] [cublasCtrsm_v2];
+-   [Complex<f64> ] [cuDoubleComplex] [cublasZtrsm_v2];
++    T             trsm_func;
++   [f32          ] [cublasStrsm_v2];
++   [f64          ] [cublasDtrsm_v2];
++   [Complex<f32> ] [cublasCtrsm_v2];
++   [Complex<f64> ] [cublasZtrsm_v2];
+ )]
+ impl CublasTrsmScalar for T {
+-    type Atom = FFIAtom;
+-
+     #[allow(clippy::too_many_arguments)]
+     unsafe fn trsm(
+         blas: &CublasHandle,
+@@ -85,10 +79,10 @@ impl CublasTrsmScalar for T {
+                 flags::diag(diag),
+                 m,
+                 n,
+-                (&alpha as *const T).cast::<FFIAtom>(),
+-                a.cast::<FFIAtom>(),
++                (&alpha as *const T).cast::<Self::Atom>(),
++                a.cast::<Self::Atom>(),
+                 lda,
+-                b.cast::<FFIAtom>(),
++                b.cast::<Self::Atom>(),
+                 ldb,
+             )
+         })?;
+diff --git a/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs b/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs
+index 7418ac8..d0e993b 100644
+--- a/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs
++++ b/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs
+@@ -8,27 +8,24 @@
+ //! poison slot without a host read or, under the `linalg_check_info` flag, read
+ //! back and raised as on the CPU.
+ 
+-use crate::cusolver_wrap::{flags, CusolverHandle, MathMode, WorkspaceKey};
++use crate::cusolver_wrap::{flags, CusolverHandle, CusolverScalar, MathMode, WorkspaceKey};
+ use crate::device::DeviceCuda;
+ use crate::dtype::CudaBlasFloat;
+ use crate::kernels::poison::InfoRule;
+ use crate::linalg::info::{check_info_f, InfoSlots};
+ use crate::prelude_dev::*;
+ use cudarc::cusolver::sys::{
+-    cuComplex, cuDoubleComplex, cusolverDnCpotrf, cusolverDnCpotrf_bufferSize, cusolverDnDpotrf,
+-    cusolverDnDpotrf_bufferSize, cusolverDnSpotrf, cusolverDnSpotrf_bufferSize, cusolverDnZpotrf,
+-    cusolverDnZpotrf_bufferSize,
++    cusolverDnCpotrf, cusolverDnCpotrf_bufferSize, cusolverDnDpotrf, cusolverDnDpotrf_bufferSize, cusolverDnSpotrf,
++    cusolverDnSpotrf_bufferSize, cusolverDnZpotrf, cusolverDnZpotrf_bufferSize,
+ };
+ use derive_builder::Builder;
+ use duplicate::duplicate_item;
+ use num::Complex;
+ use std::sync::Arc;
+ 
+-/// The scalars `cusolverDn<t>potrf` covers: one routine per dtype.
+-pub trait CusolverPotrfScalar: CudaBlasFloat {
+-    /// The FFI atom: the scalar itself, or cudarc's complex type of the same size.
+-    type Atom;
+-
++/// The scalars `cusolverDn<t>potrf` covers: one routine per dtype. The FFI
++/// atom is [`CusolverScalar::Atom`], a fact of the library, not of the routine.
++pub trait CusolverPotrfScalar: CudaBlasFloat + CusolverScalar {
+     /// `cusolverDn<t>potrf_bufferSize`: the workspace in elements.
+     ///
+     /// # Safety
+@@ -62,15 +59,13 @@ pub trait CusolverPotrfScalar: CudaBlasFloat {
+ }
+ 
+ #[duplicate_item(
+-    T             FFIAtom            potrf_func        buffer_size_func;
+-   [f32          ] [f32          ] [cusolverDnSpotrf] [cusolverDnSpotrf_bufferSize];
+-   [f64          ] [f64          ] [cusolverDnDpotrf] [cusolverDnDpotrf_bufferSize];
+-   [Complex<f32> ] [cuComplex    ] [cusolverDnCpotrf] [cusolverDnCpotrf_bufferSize];
+-   [Complex<f64> ] [cuDoubleComplex] [cusolverDnZpotrf] [cusolverDnZpotrf_bufferSize];
++    T             potrf_func        buffer_size_func;
++   [f32          ] [cusolverDnSpotrf] [cusolverDnSpotrf_bufferSize];
++   [f64          ] [cusolverDnDpotrf] [cusolverDnDpotrf_bufferSize];
++   [Complex<f32> ] [cusolverDnCpotrf] [cusolverDnCpotrf_bufferSize];
++   [Complex<f64> ] [cusolverDnZpotrf] [cusolverDnZpotrf_bufferSize];
+ )]
+ impl CusolverPotrfScalar for T {
+-    type Atom = FFIAtom;
+-
+     unsafe fn potrf_buffer_size(
+         handle: &CusolverHandle,
+         uplo: FlagUpLo,
+@@ -87,7 +82,7 @@ impl CusolverPotrfScalar for T {
+                 flags::uplo(uplo),
+                 i32::try_from(n)?,
+                 // the library declares `a` mutable; it is used for alignment only
+-                a.cast::<FFIAtom>().cast_mut(),
++                a.cast::<Self::Atom>().cast_mut(),
+                 i32::try_from(lda)?,
+                 &mut lwork_i32,
+             )
+@@ -114,7 +109,7 @@ impl CusolverPotrfScalar for T {
+                 handle.handle(),
+                 flags::uplo(uplo),
+                 i32::try_from(n)?,
+-                a.cast::<FFIAtom>(),
++                a.cast::<Self::Atom>(),
+                 i32::try_from(lda)?,
+                 workspace,
+                 i32::try_from(lwork)?,
+diff --git a/crates-device/rstsr-cuda/src/linalg/doc.md b/crates-device/rstsr-cuda/src/linalg/doc.md
+index 23ff862..1ef0a4b 100644
+--- a/crates-device/rstsr-cuda/src/linalg/doc.md
++++ b/crates-device/rstsr-cuda/src/linalg/doc.md
+@@ -34,7 +34,7 @@ bound is narrowed.
+ | `B::driver_trsm(ColMajor, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)` | `T::trsm(&blas, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)?`: enqueued on the handle's stream, with pedantic math pinned where the CUDA 12.9 bindings are (the cfg `cublas_math_mode`) |
+ | `B::driver_potrf(ColMajor, uplo_call, n, a, lda) -> info` | the workspace-size query (size cached per routine, dtype, n, triangle and math mode), then `T::potrf(&handle, uplo_call, n, a, lda, workspace, lwork, info)?`: enqueued, `info` written to device memory |
+ | `map_lapack_info(info, "Lapack POTRF")` | the info contract below |
+-| `T: BlasFloat`, `B: XDriverAPI<T>` | `T: CudaBlasFloat`, `T: XScalar`: a scalar trait per routine — the dtype selects the library routine and its FFI atom |
++| `T: BlasFloat`, `B: XDriverAPI<T>` | `T: CudaBlasFloat`, `T: XScalar`: a scalar trait per routine, carrying the routine's library functions only. The dtype selects the routine; the FFI atom (cudarc's complex pair) is a fact of the library's scalar trait, `CublasScalar::Atom` resp. `CusolverScalar::Atom`, not of the routine |
+ | `blas_int` | `usize` in the builder, `i32::try_from(..)?` at the FFI boundary |
+ 
+ The driver traits are bound on the scalar, not on the device: one vendor
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/scalar.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/scalar.rs
+new file mode 100644
+index 0000000..0ef2ca0
+--- /dev/null
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/scalar.rs
+@@ -0,0 +1,45 @@
++//! The type facts every cuSOLVER entry needs for a scalar: the FFI atom type.
++
++use crate::dtype::CudaDType;
++use num::Complex;
++
++/// The scalars the typed cuSOLVER entries cover: the real and complex floats.
++pub trait CusolverScalar: CudaDType {
++    /// The FFI atom type this scalar is passed as: itself, or cudarc's
++    /// complex type of the same size (pointer casts only). cudarc declares
++    /// that pair once per library, so it is another type than cuBLAS's.
++    type Atom;
++}
++
++impl CusolverScalar for f32 {
++    type Atom = f32;
++}
++
++impl CusolverScalar for f64 {
++    type Atom = f64;
++}
++
++impl CusolverScalar for Complex<f32> {
++    type Atom = cudarc::cusolver::sys::cuComplex;
++}
++
++impl CusolverScalar for Complex<f64> {
++    type Atom = cudarc::cusolver::sys::cuDoubleComplex;
++}
++
++#[cfg(test)]
++mod tests {
++    use super::Complex;
++
++    /// The atom has the scalar's size: the library reads the same bytes.
++    #[test]
++    fn atom_has_the_scalar_size() {
++        fn sizes<T: super::CusolverScalar>() -> (usize, usize) {
++            (core::mem::size_of::<T>(), core::mem::size_of::<T::Atom>())
++        }
++        assert_eq!(sizes::<f32>(), (4, 4));
++        assert_eq!(sizes::<f64>(), (8, 8));
++        assert_eq!(sizes::<Complex<f32>>(), (8, 8));
++        assert_eq!(sizes::<Complex<f64>>(), (16, 16));
++    }
++}
