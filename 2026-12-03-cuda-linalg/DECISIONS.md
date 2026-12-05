@@ -481,3 +481,17 @@ Agent's calls inside D46/D47, flagged for the owner's review (not settled):
   shows the pin was inert (bit-identical under default, pedantic and TF32).
   Full gate green on the result. Still open: O7 (`poisoned()`), O10
   (symlinked conformance body), O12 (CI) and the PR 1 prelude question.
+
+## The commit word (2026-12-05, 21:12, verbatim) → D55
+
+> "Okay. Proceed to git commit."
+
+- **D55 — O6 and O11 are committed, as two commits** (each an independent
+  decision, revertible alone): `f6fef79` "rstsr-cuda (refactor): drop
+  InfoRule, a nonzero info is a failure" (4 files, +15/−47) and `9d2ffcd`
+  "rstsr-cuda (refactor): drop the trsm pedantic math pin" (4 files,
+  +13/−10). Branch `261203/cuda-linalg-w1` head `9d2ffcd`, tree clean,
+  nothing pushed, no PR. `f6fef79` was checked to compile under three
+  feature sets from an export (the GPU gate ran on the final tree, which
+  differs from it by the `trsm` mode argument and three doc files). The
+  open items: O7, O10, O12 and the PR 1 prelude question.

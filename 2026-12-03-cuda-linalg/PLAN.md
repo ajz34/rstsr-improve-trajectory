@@ -875,9 +875,10 @@ the eight older local `require_cuda!` copies of pre-existing test files, and
 the two rows marked "not instructed" above.
 
 **Two more rows on the owner's word (D54, "You are going to try drop
-InfoRule, drop trsm pedantic pin. Not auto commit.") — done, uncommitted as
-[`patches/0015`](patches/0015-o6-o11-info-rule-trsm-pin.diff) (7 files,
-+28/−57):**
+InfoRule, drop trsm pedantic pin. Not auto commit.") — done, then committed
+on the next word (D55) as `f6fef79` (the rule) and `9d2ffcd` (the pin);
+record [`patches/0015`](patches/0015-o6-o11-info-rule-trsm-pin.diff) (7
+files, +28/−57):**
 
 - **O6**: `InfoRule` (and its `NegativeOnly` arm) is gone. The kernel
   fails on a nonzero `info`, and so does `report()`; `InfoSlot::new_f`

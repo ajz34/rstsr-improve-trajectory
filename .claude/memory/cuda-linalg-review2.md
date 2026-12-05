@@ -1,6 +1,6 @@
 ---
 name: cuda-linalg-review2
-description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — the NaN-fill defect for f32/c32 is COMMITTED (22153ad); the six recommended simplification rows are COMMITTED (03a016f sources, f750ad7 tests; head f750ad7, nothing pushed); two more rows done and UNCOMMITTED as patches/0015 (D54: InfoRule dropped; trsm pedantic pin dropped — PROBES P15 shows the pin was inert, bit-identical under default/pedantic/TF32); O7 (poisoned), O10 (symlinked conformance body), O12 (CI) and the PR 1 prelude question await the owner
+description: Review round 2 of the CUDA linalg wave (2026-12-05 evening/night) — NaN-fill defect for f32/c32 COMMITTED (22153ad); six recommended simplification rows COMMITTED (03a016f sources, f750ad7 tests); InfoRule dropped + trsm pedantic pin dropped COMMITTED (f6fef79, 9d2ffcd; D55). Head 9d2ffcd on 261203/cuda-linalg-w1, tree clean, nothing pushed. O7 (poisoned), O10 (symlinked conformance body), O12 (CI) and the PR 1 prelude question await the owner
 metadata:
   type: project
 ---
@@ -29,9 +29,11 @@ requirement ... all tests should still pass ... we can review the decisions."
   sets. Only unobservable differences: cudarc `DnHandle` edge paths (leak
   on SetStream failure, unwrapping Drop); the NaN fill now uses many blocks.
 - **D54 (owner: "You are going to try drop InfoRule, drop trsm pedantic
-  pin. Not auto commit.") → both done, UNCOMMITTED as
+  pin. Not auto commit.") → both done; D55 ("Okay. Proceed to git
+  commit.") → COMMITTED as `f6fef79` (drop InfoRule; 4 files +15/−47) and
+  `9d2ffcd` (drop the trsm pedantic pin; 4 files +13/−10); record
   `patches/0015-o6-o11-info-rule-trsm-pin.diff` (7 files +28/−57), full gate
-  green.** InfoRule gone (nonzero info = failure; the rule returns with
+  green on the final tree.** InfoRule gone (nonzero info = failure; the rule returns with
   getrf if ever). trsm asks for no math mode. Probe P15 (temporary test,
   deleted): solves bit-identical under no mode / Pedantic / TF32 for f64,
   f32, c32, c64 on CUDA 13.2, RTX 5070 Laptop — the pin protected nothing.
