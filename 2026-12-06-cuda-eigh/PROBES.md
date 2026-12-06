@@ -592,3 +592,43 @@ the device-side guard is one extra 4-byte read per block.
 builder cell), `entry_linalg_cuda` 35/35, witnesses 4/4, lib 178/178
 (the guard test, the short-`lda` tier test), clippy/fmt/rustdoc clean,
 `rstsr --features cuda,linalg` builds.
+
+## P11 — `potrf` through the pack bridge: P9's trap 3 corrected
+
+**Question (the owner's parity challenge, second order):** P9 concluded
+that a pack bridge *corrupts* `potrf` (only the `uplo` triangle is
+overwritten; LAPACKE uses the triangle-aware `?po_trans`) and that the
+`potrf` translation must therefore be left off the bridge. Writing the
+mechanical rule exposed the doubt: P9's measurement ran against the
+**transposing** kernel (P9 trap 1), which was replaced before `potrf` was
+ever re-tested. Is the CPU `potrf` translation's `RowMajor` arm right, and
+does the relayout bridge serve it?
+
+**CPU side** — `driver_potrf(RowMajor, Lower, n, buf, n)` called directly
+on an SPD row-major buffer (the builder never enters this arm; it flips
+and passes `ColMajor`): `info = 0`, and `L Lᵀ` from the row-major
+**lower** triangle reconstructs `A` to **8.9e-16**; the upper triangle
+holds the untouched original `A`. The CPU arm is dead code and **correct**.
+
+**CUDA side** — the builder temporarily rewired to the pack bridge with
+`uplo` unchanged and the two-step relayout (no flip): all `potrf` cells
+pass (`potrf_reconstructs_both_orders_and_triangles`,
+`potrf_f32_and_complex`, `potrf_info_contract_poison_then_check`). Reverted
+after the probe; the move is planned, not done.
+
+**Why it works despite the untouched triangle.** The scratch holds `A`
+column-major; `potrf` writes `L` into its column-major `uplo` triangle;
+the other triangle keeps `A`'s mirror. The relayout writes the scratch's
+*logical* `(r, c)` to the buffer's `(r, c)`, so `L` lands in the buffer's
+`uplo` triangle and `A`'s mirror in the other — exactly the CPU's result
+(the caller is told the other triangle is garbage). The full-matrix copy
+is harmless because the caller never reads that triangle; the relayout
+does not *move* entries between triangles the way a transpose would.
+
+**Verdict P11: both traps of P9's conclusion are withdrawn.** (1) The
+`potrf` translation carries the full two-branch `_work` under the rule,
+like every routine — no exception. (2) "The bridge corrupts `potrf`" was
+an artifact of the transposing kernel. **Lesson (the skill's §11.5):**
+a conclusion measured with a known-broken instrument must be re-measured
+when the instrument is fixed; P9 recorded the fix and the conclusion side
+by side without reconciling them.
