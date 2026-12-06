@@ -1,0 +1,43 @@
+
+== P4: syevj/sygvj parameters ==
+| item | result |
+|---|---|
+| cusolverDnCreateSyevjInfo | status 0 |
+| getters on a fresh info, before any call | GetSweeps status 0 value 0; GetResidual status 0 value 0 |
+
+**Created info, f64 and f32, n=1024, random Hermitian (one matrix per dtype)**
+
+| dtype | variant | status info lwork | sweeps (GetSweeps) | GetResidual | host residual | ‖VᴴV−I‖ | λerr | descents in w |
+|---|---|---|---|---|---|---|---|---|
+| f64 | default | status 0 info 0 lwork 1084960 | 12 (st 0) | 1.97e-15 (st 0) | 5.75e-13 | 6.64e-13 | 6.46e-13 | 0 |
+| f64 | SetMaxSweeps(1) | status 0 info 1025 lwork 1084960 | 1 (st 0) | 6.94e-1 (st 0) | 6.94e-1 | 1.20e-14 | 2.64e-1 | 0 |
+| f64 | SetSortEig(0) | status 0 info 0 lwork 1084960 | 12 (st 0) | 1.97e-15 (st 0) | 5.75e-13 | 6.64e-13 | 6.46e-13 | 0 |
+| f64 | SetTolerance(eps ~ 1e-16/1e-7) | status 0 info 0 lwork 1084960 | 12 (st 0) | 3.94e-17 (st 0) | 5.75e-13 | 6.64e-13 | 6.46e-13 | 0 |
+| f64 | SetTolerance(1e-2) | status 0 info 0 lwork 1084960 | 7 (st 0) | 5.74e-3 (st 0) | 5.74e-3 | 3.20e-14 | 6.53e-4 | 0 |
+| f32 | default | status 0 info 0 lwork 1087552 | 10 (st 0) | 2.87e-7 (st 0) | 4.61e-4 | 5.17e-4 | 4.38e-4 | 0 |
+| f32 | SetMaxSweeps(1) | status 0 info 1025 lwork 1087552 | 1 (st 0) | 6.92e-1 (st 0) | 6.92e-1 | 6.64e-5 | 2.57e-1 | 0 |
+| f32 | SetSortEig(0) | status 0 info 0 lwork 1087552 | 10 (st 0) | 2.87e-7 (st 0) | 4.61e-4 | 5.17e-4 | 4.38e-4 | 0 |
+| f32 | SetTolerance(eps ~ 1e-16/1e-7) | status 0 info 0 lwork 1087552 | 10 (st 0) | 2.47e-8 (st 0) | 4.59e-4 | 5.21e-4 | 4.27e-4 | 0 |
+| f32 | SetTolerance(1e-2) | status 0 info 0 lwork 1087552 | 7 (st 0) | 7.23e-3 (st 0) | 7.24e-3 | 4.54e-4 | 9.68e-4 | 0 |
+| f64 | sygvj n=256 default | status 0 info 0 lwork 131072 | 9 (st 0) | 2.22e-15 (st 0) | 6.91e-14 | 1.09e-13 | n/a | 0 |
+
+**`params = NULL` — each row from a child process (f64 and c64, n=1024 for the query, n=64 for the call)**
+
+| item | result |
+|---|---|
+| f64 syevj n=1024 query, created info | lwork 1084960, status 0 |
+| f64 syevj n=1024 query, params = NULL | lwork 1084960 (same as created info), status 0 |
+| child `p4-f64-qs-syevj` | exit status: 0 |
+| child `p4-f64-call-syevj` | signal: 11 (SIGSEGV) (core dumped) |
+| f64 sygvj n=1024 query, created info | lwork 2097152, status 0 |
+| f64 sygvj n=1024 query, params = NULL | lwork 2097152 (same as created info), status 0 |
+| child `p4-f64-qs-sygvj` | exit status: 0 |
+| child `p4-f64-call-sygvj` | signal: 11 (SIGSEGV) (core dumped) |
+| c64 syevj n=1024 query, created info | lwork 1083664, status 0 |
+| c64 syevj n=1024 query, params = NULL | lwork 1083664 (same as created info), status 0 |
+| child `p4-c64-qs-syevj` | exit status: 0 |
+| child `p4-c64-call-syevj` | signal: 11 (SIGSEGV) (core dumped) |
+| c64 sygvj n=1024 query, created info | lwork 2097152, status 0 |
+| c64 sygvj n=1024 query, params = NULL | lwork 2097152 (same as created info), status 0 |
+| child `p4-c64-qs-sygvj` | exit status: 0 |
+| child `p4-c64-call-sygvj` | signal: 11 (SIGSEGV) (core dumped) |

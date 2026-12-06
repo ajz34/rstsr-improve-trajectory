@@ -1,0 +1,14 @@
+
+== P6: row-major view claim (n=64; V = NumPy/SciPy eigenvectors, columns = eigenvectors; |·| compared elementwise in the row-major reading) ==
+| item | result |
+|---|---|
+| case | status info | λ vs NumPy | raw buffer read row-major | after in-place conj-transpose | checks | verdict |
+|---|---|---|---|---|---|---|
+| f64 n=64 syevd V U (row-major bytes) | status 0 info 0 | λerr 4.7e-16 | max‖|buf| − |V.ᵀ|‖ = 8.9e-15 | max‖|buf| − |V|‖ (no transpose) = 0.39 | max‖|conjᵀ(buf)| − |V|‖ = 8.9e-15 | restored residual 1.2e-15, orth 1.3e-15 | ok |
+| f64 sygvd itype 1 V U (row-major bytes) | status 0 info 0 | λerr 5.3e-16 | max‖|buf| − |V.ᵀ|‖ = 1.3e-14 | max‖|buf| − |V|‖ (no transpose) = 0.32 | max‖|conjᵀ(buf)| − |V|‖ = 1.3e-14 | restored residual 1.1e-15, ‖VᴴBV−I‖ 2.2e-15 | ok |
+| c64 n=64 syevd V U (row-major bytes) | status 0 info 0 | λerr 5.0e-16 | max‖|buf| − |V.conj()ᵀ|‖ = 7.9e-15 | max‖|buf| − |V|‖ (no transpose) = 0.27 | max‖|conjᵀ(buf)| − |V|‖ = 7.9e-15 | restored residual 1.4e-15, orth 1.3e-15 | ok |
+| c64 sygvd itype 1 V U (row-major bytes) | status 0 info 0 | λerr 5.1e-16 | max‖|buf| − |V.conj()ᵀ|‖ = 1.9e-15 | max‖|buf| − |V|‖ (no transpose) = 0.19 | max‖|conjᵀ(buf)| − |V|‖ = 1.9e-15 | restored residual 1.0e-15, ‖VᴴBV−I‖ 1.3e-15 | ok |
+| f32 n=64 syevd V U (row-major bytes) | status 0 info 0 | λerr 1.9e-7 | max‖|buf| − |V.ᵀ|‖ = 2.9e-6 | max‖|buf| − |V|‖ (no transpose) = 0.39 | max‖|conjᵀ(buf)| − |V|‖ = 2.9e-6 | restored residual 6.5e-7, orth 1.6e-6 | ok |
+| f32 sygvd itype 1 V U (row-major bytes) | status 0 info 0 | λerr 2.8e-7 | max‖|buf| − |V.ᵀ|‖ = 8.3e-6 | max‖|buf| − |V|‖ (no transpose) = 0.32 | max‖|conjᵀ(buf)| − |V|‖ = 8.3e-6 | restored residual 5.7e-7, ‖VᴴBV−I‖ 6.6e-7 | ok |
+| c32 n=64 syevd V U (row-major bytes) | status 0 info 0 | λerr 2.0e-7 | max‖|buf| − |V.conj()ᵀ|‖ = 2.3e-6 | max‖|buf| − |V|‖ (no transpose) = 0.27 | max‖|conjᵀ(buf)| − |V|‖ = 2.3e-6 | restored residual 7.3e-7, orth 5.8e-7 | ok |
+| c32 sygvd itype 1 V U (row-major bytes) | status 0 info 0 | λerr 3.3e-7 | max‖|buf| − |V.conj()ᵀ|‖ = 1.0e-6 | max‖|buf| − |V|‖ (no transpose) = 0.19 | max‖|conjᵀ(buf)| − |V|‖ = 1.0e-6 | restored residual 5.0e-7, ‖VᴴBV−I‖ 6.0e-7 | ok |

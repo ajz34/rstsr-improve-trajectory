@@ -1,0 +1,55 @@
+
+== P5: timings (min-of-3 host-synced wall ms; A re-uploaded + synced before each timed call) ==
+| item | result |
+|---|---|
+| dtype | n | lwork syevd / syevj | syevd ms | syevj ms | syevj / syevd | info (evd, evj) |
+|---|---|---|---|---|---|---|
+| f32 | 16 | 78627 / 2368 | 0.08 | 0.18 | 2.4× | info (0, 0) |
+| f32 | 64 | 127043 / 7288 | 0.39 | 0.51 | 1.3× | info (0, 0) |
+| f32 | 256 | 458819 / 75304 | 1.38 | 3.37 | 2.4× | info (0, 0) |
+| f32 | 1024 | 4357315 / 1087552 | 10.07 | 39.52 | 3.9× | info (0, 0) |
+| f32 | 4096 | 67662019 / 41943056 | 274.6 | see capped attempt below | | info (0, —) |
+| f64 | 16 | 78627 / 1832 | 0.34 | 0.84 | 2.5× | info (0, 0) |
+| f64 | 64 | 127043 / 6748 | 1.32 | 4.65 | 3.5× | info (0, 0) |
+| f64 | 256 | 458819 / 74644 | 6.31 | 37.72 | 6.0× | info (0, 0) |
+| f64 | 1024 | 4357315 / 1084960 | 46.39 | 541.40 | 11.7× | info (0, 0) |
+| f64 | 4096 | 67662019 / 50331664 | 1468.7 | see capped attempt below | | info (0, —) |
+| c64 | 1024 | 4357315 / 1083664 | 105.19 | 1953.98 | 18.6× | info (0, 0) |
+
+**Host cost of a small call**
+
+| item | result |
+|---|---|
+| f64 n=16 host cost per enqueue, 200 enqueues no sync | syevd: query+call 308.22 µs, call only 307.43 µs; syevj: query+call 836.74 µs | sync after the 200 syevd enqueues: 270 (queue drained in the background) µs | call+sync min 271.5 µs, median 311.6 µs |
+
+**syevj at n=4096 (est. = t(1024)·(4096/1024)³ = 64·t(1024); one attempt in a child process capped at 10 s)**
+
+| item | result |
+|---|---|
+| f32 extrapolation | syevj est ≈ 3 s; syevd est 0.6 s vs measured 0.3 s (measured/est = 0.43) |
+| f64 extrapolation | syevj est ≈ 35 s; syevd est 3.0 s vs measured 1.5 s (measured/est = 0.49) |
+| syevj 4096 f64, capped attempt | killed after the cap after 10.1 s; exceeds the cap: skipped |
+| syevj 4096 f32, capped attempt | killed after the cap after 10.1 s; exceeds the cap: skipped |
+
+**Is the call asynchronous on the host? (legacy `syevd` blocks: the enqueue cost equals call+sync at n=16)**
+
+| item | result |
+|---|---|
+| control: 200 × cuMemsetD8Async(64 MiB), no sync | 8.5 µs/enqueue on the host; sync after the loop 39.3 ms (the queue held the work: the stream is asynchronous) |
+| cusolverDnCreateParams | status 0 |
+| f64 Xsyevd n=16: query + call | status 0 info 0; workspace device 614 KiB + host 0 KiB; max |w − w_legacy| 0.0e0; residual 1.1e-15, orth 1.1e-15 (ok) |
+| f64 Xsyevd n=16: 200 enqueues, no sync (status 0) | 308.0 µs/call on the host; sync after the loop 267 µs (0 calls' worth of GPU work was still queued) |
+| f64 Xsyevd n=16 wall time (min-of-3, call + sync) | 0.30 ms |
+| f64 Xsyevd n=1024: query + call | status 0 info 0; workspace device 34041 KiB + host 0 KiB; max |w − w_legacy| 0.0e0; residual 4.0e-15, orth 3.1e-15 (ok) |
+| f64 Xsyevd n=1024: 200 enqueues, no sync (status 0) | 48577.6 µs/call on the host; sync after the loop 15013 µs (0 calls' worth of GPU work was still queued) |
+| f64 Xsyevd n=1024 wall time (min-of-3, call + sync) | 46.99 ms |
+| cusolverDnDestroyParams | status 0 |
+| control: 200 × cuMemsetD8Async(64 MiB), no sync | 1.5 µs/enqueue on the host; sync after the loop 37.3 ms (the queue held the work: the stream is asynchronous) |
+| cusolverDnCreateParams | status 0 |
+| c64 Xsyevd n=16: query + call | status 0 info 0; workspace device 1228 KiB + host 0 KiB; max |w − w_legacy| 0.0e0; residual 1.0e-15, orth 2.0e-15 (ok) |
+| c64 Xsyevd n=16: 200 enqueues, no sync (status 0) | 434.6 µs/call on the host; sync after the loop 392 µs (0 calls' worth of GPU work was still queued) |
+| c64 Xsyevd n=16 wall time (min-of-3, call + sync) | 0.45 ms |
+| c64 Xsyevd n=1024: query + call | status 0 info 0; workspace device 68083 KiB + host 0 KiB; max |w − w_legacy| 0.0e0; residual 4.8e-15, orth 4.6e-15 (ok) |
+| c64 Xsyevd n=1024: 200 enqueues, no sync (status 0) | 106957.0 µs/call on the host; sync after the loop 50757 µs (0 calls' worth of GPU work was still queued) |
+| c64 Xsyevd n=1024 wall time (min-of-3, call + sync) | 106.64 ms |
+| cusolverDnDestroyParams | status 0 |

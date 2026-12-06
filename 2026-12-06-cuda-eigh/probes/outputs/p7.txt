@@ -1,0 +1,26 @@
+
+== P7: destruction (n=64; random Hermitian A, SPD B; the UPLO-opposite triangle of A pre-filled with 1e4+k − i·(7e3+k); `read` = the triangle the routine was told to read) ==
+| item | result |
+|---|---|
+| case | status/info ok | A read triangle | A opposite triangle | B |
+|---|---|---|---|---|
+| f64 syevd V L | ok | A lower (read): all 2080 overwritten | A opposite triangle: all 2016 overwritten | — |
+| f64 syevd N L | ok | A lower (read): 2079/2080 changed | A opposite triangle: unchanged | — |
+| f64 syevj V L | ok | A lower (read): all 2080 overwritten | A opposite triangle: all 2016 overwritten | — |
+| f64 syevj N L | ok | A lower (read): all 2080 overwritten | A opposite triangle: all 2016 overwritten | — |
+| f64 syevd V U | ok | A upper (read): all 2016 overwritten | A opposite triangle: all 2080 overwritten | — |
+| f64 syevd N U | ok | A upper (read): unchanged | A opposite triangle: 2079/2080 changed | — |
+| f64 sygvd(itype 1) V L | ok | A lower (read): all 2080 overwritten | A opposite triangle: all 2016 overwritten | B: 2080/4096 changed |
+| f64 sygvd(itype 1) N L | ok | A lower (read): all 2080 overwritten | A opposite triangle: unchanged | B: 2080/4096 changed |
+| f64 sygvj(itype 1) V L | ok | A lower (read): all 2080 overwritten | A opposite triangle: all 2016 overwritten | B: 2080/4096 changed |
+| f64 sygvj(itype 1) N L | ok | A lower (read): all 2080 overwritten | A opposite triangle: all 2016 overwritten | B: 2080/4096 changed |
+| c64 syevd V L | ok | A lower (read): all 2080 overwritten | A opposite triangle: all 2016 overwritten | — |
+| c64 syevd N L | ok | A lower (read): 2079/2080 changed | A opposite triangle: unchanged | — |
+| c64 syevj V L | ok | A lower (read): all 2080 overwritten | A opposite triangle: all 2016 overwritten | — |
+| c64 syevj N L | ok | A lower (read): all 2080 overwritten | A opposite triangle: all 2016 overwritten | — |
+| c64 syevd V U | ok | A upper (read): all 2016 overwritten | A opposite triangle: all 2080 overwritten | — |
+| c64 syevd N U | ok | A upper (read): unchanged | A opposite triangle: 2079/2080 changed | — |
+| c64 sygvd(itype 1) V L | ok | A lower (read): all 2080 overwritten | A opposite triangle: all 2016 overwritten | B: 2080/4096 changed |
+| c64 sygvd(itype 1) N L | ok | A lower (read): all 2080 overwritten | A opposite triangle: unchanged | B: 2080/4096 changed |
+| c64 sygvj(itype 1) V L | ok | A lower (read): all 2080 overwritten | A opposite triangle: all 2016 overwritten | B: 2080/4096 changed |
+| c64 sygvj(itype 1) N L | ok | A lower (read): all 2080 overwritten | A opposite triangle: all 2016 overwritten | B: 2080/4096 changed |

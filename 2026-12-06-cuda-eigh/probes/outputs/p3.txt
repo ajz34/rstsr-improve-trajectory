@@ -1,0 +1,43 @@
+
+== P3: accuracy and the shared-test fingerprints ==
+| item | result |
+|---|---|
+
+**(a) Residual ‖AV−VΛ‖/‖A‖ and orthogonality ‖VᴴV−I‖ (host f64 checks on the downloaded results); clustered: A = U diag(1,1,1,1,2,…,n−3) Uᴴ, n=256**
+
+| matrix | driver | λ error | residual | orthogonality |
+|---|---|---|---|---|
+| f32 random n=1024 | NumPy (OpenBLAS) | n/a | 2.38e-15 | 3.76e-15 |
+| f32 random n=1024 | cuSOLVER syevd | n/a | 1.50e-6 | 2.01e-6 |
+| f32 random n=1024 | cuSOLVER syevj | n/a | 4.69e-4 | 5.27e-4 |
+| f32 clustered n=256 | NumPy (OpenBLAS) | 1.1e-6 abs (4-fold λ=1: 6.7e-7) | 1.35e-15 | 2.00e-15 |
+| f32 clustered n=256 | cuSOLVER syevd | 7.6e-5 abs (4-fold λ=1: 7.8e-6) | 7.38e-7 | 9.37e-7 |
+| f32 clustered n=256 | cuSOLVER syevj | 2.4e-2 abs (4-fold λ=1: 1.0e-4) | 9.00e-5 | 1.01e-4 |
+| f64 random n=1024 | NumPy (OpenBLAS) | n/a | 2.41e-15 | 3.48e-15 |
+| f64 random n=1024 | cuSOLVER syevd | n/a | 3.99e-15 | 3.74e-15 |
+| f64 random n=1024 | cuSOLVER syevj | n/a | 5.60e-13 | 6.41e-13 |
+| f64 clustered n=256 | NumPy (OpenBLAS) | 2.8e-13 abs (4-fold λ=1: 4.9e-14) | 1.32e-15 | 2.22e-15 |
+| f64 clustered n=256 | cuSOLVER syevd | 2.6e-13 abs (4-fold λ=1: 2.8e-14) | 1.74e-15 | 2.00e-15 |
+| f64 clustered n=256 | cuSOLVER syevj | 2.7e-11 abs (4-fold λ=1: 1.0e-13) | 8.22e-14 | 1.11e-13 |
+| c64 random n=1024 | NumPy (OpenBLAS) | n/a | 3.19e-15 | 4.73e-15 |
+| c64 random n=1024 | cuSOLVER syevd | n/a | 4.81e-15 | 3.11e-15 |
+| c64 random n=1024 | cuSOLVER syevj | n/a | 5.23e-13 | 6.24e-13 |
+| c64 clustered n=256 | NumPy (OpenBLAS) | 2.0e-13 abs (4-fold λ=1: 4.1e-14) | 1.63e-15 | 2.00e-15 |
+| c64 clustered n=256 | cuSOLVER syevd | 2.3e-13 abs (4-fold λ=1: 3.2e-14) | 2.07e-15 | 1.67e-15 |
+| c64 clustered n=256 | cuSOLVER syevj | 2.4e-11 abs (4-fold λ=1: 9.6e-14) | 7.52e-14 | 9.93e-14 |
+
+**(b) Shared-test fingerprints: manifest 'a'/'b' raw row-major bytes uploaded as is, `uplo` flipped (RowMajor Lower → cuSOLVER UPPER); fp(w) = Σ w[i]·cos(i), fp(|V|) = Σ |V[i][k]|·cos(i·n+k) with V read into the row-major rstsr tensor; tolerance 1e-8**
+
+| case | fp(w) GPU / golden / Δ | fp(|V|) GPU / golden / Δ | NumPy reference | first eigenvalues GPU vs NumPy | status |
+|---|---|---|---|---|---|
+| f64 default (Lower) | fp(w): GPU -71.474720950, golden -71.474720950, Δ 1.4e-14 PASS | fp(|V|): GPU -9.903934930, golden -9.903934930, Δ 2.8e-12 PASS | NumPy fp(w) -71.474720950, fp(|V|) -9.903934930 | λ GPU [-63.708295, -62.644581, -62.415980, …, 63.298009] NumPy [-63.708295, -62.644581, -62.415980, …, 63.298009] | status 0 info 0 |
+| f64 summation-order check (default case) | fp(|V|) direct-sum -9.9039349303156 vs conj-transpose-then-sum -9.9039349303154 (Δ 1.8e-13) vs Kahan -9.9039349303153 (Δ 6.4e-14) | | | | |
+| f64 Upper | fp(w): GPU -71.490245376, golden -71.490245376, Δ 1.1e-13 PASS | fp(|V|): GPU 6.973792269, golden 6.973792269, Δ 3.9e-12 PASS | NumPy fp(w) -71.490245376, fp(|V|) 6.973792269 | λ GPU [-63.262546, -62.858342, -62.447864, …, 63.260070] NumPy [-63.262546, -62.858342, -62.447864, …, 63.260070] | status 0 info 0 |
+| f64 (a, b) default Lower, itype 1 | fp(w): GPU -89.604331201, golden -89.604331201, Δ 9.9e-14 PASS | fp(|V|): GPU -5.243112559, golden -5.243112559, Δ 8.8e-13 PASS | NumPy fp(w) -89.604331201, fp(|V|) -5.243112559 | λ GPU [-71.596667, -63.744377, -36.733196, …, 39.456308] NumPy [-71.596667, -63.744377, -36.733196, …, 39.456308] | status 0 info 0 |
+| f64 (a, b, Upper, 3) | fp(w): GPU -2503.841619317, golden -2503.841619317, Δ 4.5e-13 PASS | fp(|V|): GPU 152.177005206, golden 152.177005206, Δ 1.8e-11 PASS | NumPy fp(w) -2503.841619317, fp(|V|) 152.177005206 | λ GPU [-2139.347467, -2112.929810, -2101.540799, …, 2176.745916] NumPy [-2139.347467, -2112.929810, -2101.540799, …, 2176.745916] | status 0 info 0 |
+| c64 default (Lower) | fp(w): GPU -100.797933559, golden -100.797933559, Δ 3.4e-13 PASS | fp(|V|): GPU -7.450761196, golden -7.450761196, Δ 1.3e-12 PASS | NumPy fp(w) -100.797933559, fp(|V|) -7.450761196 | λ GPU [-90.204299, -89.690774, -88.978234, …, 89.209275] NumPy [-90.204299, -89.690774, -88.978234, …, 89.209275] | status 0 info 0 |
+| c64 summation-order check (default case) | fp(|V|) direct-sum -7.4507611957893 vs conj-transpose-then-sum -7.4507611957896 (Δ 3.4e-13) vs Kahan -7.4507611957894 (Δ 1.4e-13) | | | | |
+| c64 Upper | fp(w): GPU -103.991035224, golden -103.991035224, Δ 1.4e-14 PASS | fp(|V|): GPU -12.184946930, golden -12.184946930, Δ 1.6e-12 PASS | NumPy fp(w) -103.991035224, fp(|V|) -12.184946930 | λ GPU [-89.483741, -89.131786, -88.428579, …, 89.886841] NumPy [-89.483741, -89.131786, -88.428579, …, 89.886841] | status 0 info 0 |
+| c64 (a, b) default Lower, itype 1 | fp(w): GPU -97.433767633, golden -97.433767633, Δ 1.9e-12 PASS | fp(|V|): GPU -4.318117798, golden -4.318117798, Δ 3.6e-13 PASS | NumPy fp(w) -97.433767633, fp(|V|) -4.318117798 | λ GPU [-84.227522, -40.139216, -30.665858, …, 43.355127] NumPy [-84.227522, -40.139216, -30.665858, …, 43.355127] | status 0 info 0 |
+| c64 (a, b, Upper, 3) | fp(w): GPU -4656.824753078, golden -4656.824753078, Δ 1.8e-11 PASS | fp(|V|): GPU -0.158619036, golden -0.158619036, Δ 4.8e-13 PASS | NumPy fp(w) -4656.824753078, fp(|V|) -0.158619036 | λ GPU [-4267.554498, -4190.044294, -4121.505187, …, 4306.571496] NumPy [-4267.554498, -4190.044294, -4121.505187, …, 4306.571496] | status 0 info 0 |
+| c64 raw diagonal has max |Im| 3.288: w with the diagonal imaginary part zeroed | w bitwise identical: true (max |Δλ| 0.0e0) | | | | | |

@@ -199,6 +199,43 @@ fn main() {
             );
         }
 
+        // (b') repeatability of the NaN-path info values: 20 calls each
+        {
+            let mut a = a_sym.clone();
+            a[5 + 3 * n] = C::real(f64::NAN);
+            a[3 + 5 * n] = C::real(f64::NAN);
+            let nan_pair = a;
+            let all_nan = vec![C::real(f64::NAN); n2];
+            let b_neg_last = diag(n, |i| if i == n - 1 { -1.0 } else { 1.0 });
+            let mut sets: Vec<(String, std::collections::BTreeSet<i32>, usize, usize)> = Vec::new();
+            for (name, s, ain, bin) in [
+                ("syevd, one NaN pair", Spec::new(Kind::Evd, true, false), nan_pair.clone(), vec![]),
+                ("syevd, all NaN", Spec::new(Kind::Evd, true, false), all_nan.clone(), vec![]),
+                ("sygvd itype 1, B = diag(1,…,1,−1)", Spec::gen(Kind::Gvd, 1, true, false), pa.clone(), b_neg_last.clone()),
+                ("syevj, one NaN pair", Spec::new(Kind::Evj, true, false), nan_pair.clone(), vec![]),
+            ] {
+                let mut set = std::collections::BTreeSet::new();
+                let (mut w_nan_all, mut w_unchanged_all) = (0usize, 0usize);
+                for _ in 0..20 {
+                    let o = run::<F64>(&mut g, &s, n, &ain, &bin, &pw, jinfo);
+                    set.insert(o.info);
+                    if !o.w.is_empty() && o.w.iter().all(|x| x.is_nan()) {
+                        w_nan_all += 1;
+                    }
+                    if !o.w.is_empty() && o.w == pw {
+                        w_unchanged_all += 1;
+                    }
+                }
+                sets.push((name.to_string(), set, w_nan_all, w_unchanged_all));
+            }
+            println!("\n**Repeatability of the failure `info` (20 calls each, f64 n=64)**\n");
+            println!("| case | distinct info values over 20 calls | W all-NaN calls | W unchanged calls |");
+            println!("|---|---|---|---|");
+            for (name, set, wn, wu) in sets {
+                println!("| {name} | {:?} | {wn}/20 | {wu}/20 |", set.into_iter().collect::<Vec<_>>());
+            }
+        }
+
         // (c) hard matrix: graded spectrum 1e-10 .. 1 conjugated by a random orthogonal Q
         let m = 256usize;
         let q = orthonormalize(&rand_mat(&mut Xs::new(2026120603), m, false), m);

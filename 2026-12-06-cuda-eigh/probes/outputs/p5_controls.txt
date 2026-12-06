@@ -1,0 +1,24 @@
+
+== P5 async controls only ==
+| item | result |
+|---|---|
+| control: 200 × cuMemsetD8Async(64 MiB), no sync | 1.3 µs/enqueue on the host; sync after the loop 37.5 ms (the queue held the work: the stream is asynchronous) |
+| f64 legacy syevd n=16 enqueued behind an in-flight 512 MiB memset | memset alone 1.43 ms on the GPU; host spent 14.68 ms inside the call, then 0.00 ms in the following sync → the call WAITED for the GPU (host-blocking) |
+| cusolverDnCreateParams | status 0 |
+| f64 Xsyevd n=16: query + call | status 0 info 0; workspace device 614 KiB + host 0 KiB; max |w − w_legacy| 0.0e0; residual 1.1e-15, orth 1.1e-15 (ok) |
+| f64 Xsyevd n=16: 200 enqueues, no sync (status 0) | 308.8 µs/call on the host; sync after the loop 268 µs (0 calls' worth of GPU work was still queued) |
+| f64 Xsyevd n=16 wall time (min-of-3, call + sync) | 0.30 ms |
+| f64 Xsyevd n=1024: query + call | status 0 info 0; workspace device 34041 KiB + host 0 KiB; max |w − w_legacy| 0.0e0; residual 4.0e-15, orth 3.1e-15 (ok) |
+| f64 Xsyevd n=1024: 200 enqueues, no sync (status 0) | 47395.2 µs/call on the host; sync after the loop 15149 µs (0 calls' worth of GPU work was still queued) |
+| f64 Xsyevd n=1024 wall time (min-of-3, call + sync) | 47.14 ms |
+| cusolverDnDestroyParams | status 0 |
+| control: 200 × cuMemsetD8Async(64 MiB), no sync | 1.6 µs/enqueue on the host; sync after the loop 37.8 ms (the queue held the work: the stream is asynchronous) |
+| c64 legacy syevd n=16 enqueued behind an in-flight 512 MiB memset | memset alone 1.42 ms on the GPU; host spent 1.61 ms inside the call, then 0.37 ms in the following sync → the call WAITED for the GPU (host-blocking) |
+| cusolverDnCreateParams | status 0 |
+| c64 Xsyevd n=16: query + call | status 0 info 0; workspace device 1228 KiB + host 0 KiB; max |w − w_legacy| 0.0e0; residual 1.0e-15, orth 2.0e-15 (ok) |
+| c64 Xsyevd n=16: 200 enqueues, no sync (status 0) | 432.3 µs/call on the host; sync after the loop 391 µs (0 calls' worth of GPU work was still queued) |
+| c64 Xsyevd n=16 wall time (min-of-3, call + sync) | 0.45 ms |
+| c64 Xsyevd n=1024: query + call | status 0 info 0; workspace device 68083 KiB + host 0 KiB; max |w − w_legacy| 0.0e0; residual 4.8e-15, orth 4.6e-15 (ok) |
+| c64 Xsyevd n=1024: 200 enqueues, no sync (status 0) | 106014.5 µs/call on the host; sync after the loop 51836 µs (0 calls' worth of GPU work was still queued) |
+| c64 Xsyevd n=1024 wall time (min-of-3, call + sync) | 104.67 ms |
+| cusolverDnDestroyParams | status 0 |

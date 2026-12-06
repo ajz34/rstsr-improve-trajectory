@@ -158,6 +158,41 @@ unsafe fn async_controls<T: Ev>(g: &mut Gpu, dt_a: cs::cudaDataType, dt_c: cs::c
     );
     g.free(buf);
 
+    // control 2 (the pitfall-proof one): one legacy syevd enqueued behind an
+    // in-flight 512 MiB memset; an asynchronous call would return at once.
+    {
+        let n = 16usize;
+        let bytes = hermitian_bytes::<T>(n);
+        let s = Spec::new(Kind::Evd, true, false);
+        let b = setup::<T>(g, &s, n, std::ptr::null_mut(), &bytes);
+        let big = g.alloc(512usize << 20);
+        g.sync();
+        let t = Instant::now();
+        cu_ok(cu::cuMemsetD8Async(big, 1, 512usize << 20, g.stream));
+        g.sync();
+        let memset_ms = t.elapsed().as_secs_f64() * 1e3;
+        g.upload(b.da, &bytes);
+        g.sync();
+        cu_ok(cu::cuMemsetD8Async(big, 2, 512usize << 20, g.stream));
+        let t = Instant::now();
+        call::<T>(g, &s, n, &b, std::ptr::null_mut());
+        let host_ms = t.elapsed().as_secs_f64() * 1e3;
+        let t = Instant::now();
+        g.sync();
+        let sync_ms = t.elapsed().as_secs_f64() * 1e3;
+        println!(
+            "| {} legacy syevd n=16 enqueued behind an in-flight 512 MiB memset | memset alone {:.2} ms on the GPU; host spent {:.2} ms inside the call, then {:.2} ms in the following sync → {} |",
+            T::NAME,
+            memset_ms,
+            host_ms,
+            sync_ms,
+            if host_ms > 0.5 * memset_ms { "the call WAITED for the GPU (host-blocking)".to_string() } else { "asynchronous".to_string() }
+        );
+        for x in [b.da, b.dw, b.dinfo, big] {
+            g.free(x);
+        }
+    }
+
     let mut params: cs::cusolverDnParams_t = std::ptr::null_mut();
     let st = cs::cusolverDnCreateParams(&mut params);
     println!("| cusolverDnCreateParams | status {} |", st as u32);
@@ -172,7 +207,7 @@ unsafe fn async_controls<T: Ev>(g: &mut Gpu, dt_a: cs::cudaDataType, dt_c: cs::c
         g.upload(da, &bytes);
         let mut ldev = 0usize;
         let mut lhost = 0usize;
-        let st = cs::cusolverDnXsyevd_bufferSize(
+        cs::cusolverDnXsyevd_bufferSize(
             g.solver,
             params,
             cs::cusolverEigMode_t::CUSOLVER_EIG_MODE_VECTOR,
@@ -275,6 +310,12 @@ fn main() {
     }
     let mut g = Gpu::new();
     unsafe {
+        if std::env::args().any(|a| a == "--controls") {
+            print_head("P5 async controls only");
+            async_controls::<F64>(&mut g, cs::cudaDataType_t::CUDA_R_64F, cs::cudaDataType_t::CUDA_R_64F);
+            async_controls::<C64>(&mut g, cs::cudaDataType_t::CUDA_C_64F, cs::cudaDataType_t::CUDA_C_64F);
+            return;
+        }
         print_head("P5: timings (min-of-3 host-synced wall ms; A re-uploaded + synced before each timed call)");
         println!("| dtype | n | lwork syevd / syevj | syevd ms | syevj ms | syevj / syevd | info (evd, evj) |");
         println!("|---|---|---|---|---|---|---|");

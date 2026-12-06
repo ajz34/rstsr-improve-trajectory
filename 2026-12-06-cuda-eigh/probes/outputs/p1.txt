@@ -1,0 +1,212 @@
+
+== P1: link, run, conventions, workspace query ==
+| item | result |
+|---|---|
+| cuInit + primary ctx + stream + cusolverDnCreate + SetStream | ok |
+| cusolverGetVersion | 12200 |
+| cusolverDnCreateSyevjInfo | status 0 |
+
+**Accuracy against NumPy (`numpy.linalg.eigh`) / SciPy (`scipy.linalg.eigh`); λerr = max|λ−λref|/max|λref|**
+
+| case | status info lwork | checks | verdict |
+|---|---|---|---|
+| f32 n=64 syevd V L | status 0 info 0 lwork 127043 | λerr 4.1e-7 | ‖AV−VΛ‖/‖A‖ 6.7e-7 | ‖VᴴV−I‖ 6.4e-7 | asc true | unit 3.2e-7 | ok |
+| f32 n=64 syevj V L | status 0 info 0 lwork 7288 | λerr 1.1e-5 | ‖AV−VΛ‖/‖A‖ 1.1e-5 | ‖VᴴV−I‖ 1.4e-5 | asc true | unit 6.8e-6 | ok |
+| f32 n=64 sygvd(itype 1) V L | status 0 info 0 lwork 2097152 | λerr 3.9e-7 | ‖AV−BVΛ‖/‖A‖ 5.8e-7 | ‖VᴴBV−I‖ 1.1e-6 | asc true | ok |
+| f32 n=64 sygvd(itype 2) V L | status 0 info 0 lwork 2097152 | λerr 2.8e-7 | ‖ABV−VΛ‖/(‖A‖‖B‖) 6.9e-8 | ‖VᴴBV−I‖ 5.6e-7 | asc true | ok |
+| f32 n=64 sygvd(itype 3) V L | status 0 info 0 lwork 2097152 | λerr 2.8e-7 | ‖BAV−VΛ‖/(‖A‖‖B‖) 1.3e-7 | ‖VVᴴ−B‖/‖B‖ 4.6e-7 | asc true | ok |
+| f32 n=64 sygvj(itype 1) V L | status 0 info 0 lwork 8192 | λerr 1.1e-5 | ‖AV−BVΛ‖/‖A‖ 8.3e-6 | ‖VᴴBV−I‖ 1.3e-5 | asc true | ok |
+| f32 n=1024 syevd V L | status 0 info 0 lwork 4357315 | λerr 6.8e-7 | ‖AV−VΛ‖/‖A‖ 1.5e-6 | ‖VᴴV−I‖ 1.8e-6 | asc true | unit 5.9e-7 | ok |
+| f32 n=1024 syevj V L | status 0 info 0 lwork 1087552 | λerr 4.4e-4 | ‖AV−VΛ‖/‖A‖ 4.7e-4 | ‖VᴴV−I‖ 5.3e-4 | asc true | unit 2.7e-4 | ok |
+| f32 n=1024 sygvd(itype 1) V L | status 0 info 0 lwork 4357347 | λerr 1.0e-6 | ‖AV−BVΛ‖/‖A‖ 1.2e-6 | ‖VᴴBV−I‖ 2.2e-6 | asc true | ok |
+| f32 n=1024 sygvd(itype 2) V L | status 0 info 0 lwork 4357347 | λerr 1.5e-6 | ‖ABV−VΛ‖/(‖A‖‖B‖) 3.1e-8 | ‖VᴴBV−I‖ 1.6e-6 | asc true | ok |
+| f32 n=1024 sygvd(itype 3) V L | status 0 info 0 lwork 4357347 | λerr 1.5e-6 | ‖BAV−VΛ‖/(‖A‖‖B‖) 6.3e-8 | ‖VVᴴ−B‖/‖B‖ 8.0e-7 | asc true | ok |
+| f32 n=1024 sygvj(itype 1) V L | status 0 info 0 lwork 2097152 | λerr 4.1e-4 | ‖AV−BVΛ‖/‖A‖ 3.6e-4 | ‖VᴴBV−I‖ 5.3e-4 | asc true | ok |
+| f64 n=64 syevd V L | status 0 info 0 lwork 127043 | λerr 9.4e-16 | ‖AV−VΛ‖/‖A‖ 1.3e-15 | ‖VᴴV−I‖ 1.8e-15 | asc true | unit 8.9e-16 | ok |
+| f64 n=64 syevj V L | status 0 info 0 lwork 6748 | λerr 1.3e-14 | ‖AV−VΛ‖/‖A‖ 1.2e-14 | ‖VᴴV−I‖ 1.6e-14 | asc true | unit 7.8e-15 | ok |
+| f64 n=64 sygvd(itype 1) V L | status 0 info 0 lwork 2097152 | λerr 4.1e-16 | ‖AV−BVΛ‖/‖A‖ 1.1e-15 | ‖VᴴBV−I‖ 1.7e-15 | asc true | ok |
+| f64 n=64 sygvd(itype 2) V L | status 0 info 0 lwork 2097152 | λerr 2.6e-15 | ‖ABV−VΛ‖/(‖A‖‖B‖) 1.3e-16 | ‖VᴴBV−I‖ 1.4e-15 | asc true | ok |
+| f64 n=64 sygvd(itype 3) V L | status 0 info 0 lwork 2097152 | λerr 2.6e-15 | ‖BAV−VΛ‖/(‖A‖‖B‖) 2.6e-16 | ‖VVᴴ−B‖/‖B‖ 8.9e-16 | asc true | ok |
+| f64 n=64 sygvj(itype 1) V L | status 0 info 0 lwork 8192 | λerr 2.0e-14 | ‖AV−BVΛ‖/‖A‖ 1.1e-14 | ‖VᴴBV−I‖ 2.1e-14 | asc true | ok |
+| f64 n=1024 syevd V L | status 0 info 0 lwork 4357315 | λerr 1.5e-15 | ‖AV−VΛ‖/‖A‖ 4.0e-15 | ‖VᴴV−I‖ 3.4e-15 | asc true | unit 1.6e-15 | ok |
+| f64 n=1024 syevj V L | status 0 info 0 lwork 1084960 | λerr 6.4e-13 | ‖AV−VΛ‖/‖A‖ 5.7e-13 | ‖VᴴV−I‖ 6.6e-13 | asc true | unit 3.3e-13 | ok |
+| f64 n=1024 sygvd(itype 1) V L | status 0 info 0 lwork 4357331 | λerr 8.0e-16 | ‖AV−BVΛ‖/‖A‖ 3.4e-15 | ‖VᴴBV−I‖ 4.9e-15 | asc true | ok |
+| f64 n=1024 sygvd(itype 2) V L | status 0 info 0 lwork 4357331 | λerr 2.0e-15 | ‖ABV−VΛ‖/(‖A‖‖B‖) 9.0e-17 | ‖VᴴBV−I‖ 3.3e-15 | asc true | ok |
+| f64 n=1024 sygvd(itype 3) V L | status 0 info 0 lwork 4357331 | λerr 2.0e-15 | ‖BAV−VΛ‖/(‖A‖‖B‖) 1.9e-16 | ‖VVᴴ−B‖/‖B‖ 3.0e-15 | asc true | ok |
+| f64 n=1024 sygvj(itype 1) V L | status 0 info 0 lwork 2097152 | λerr 6.2e-13 | ‖AV−BVΛ‖/‖A‖ 4.5e-13 | ‖VᴴBV−I‖ 6.4e-13 | asc true | ok |
+| c32 n=64 syevd V L | status 0 info 0 lwork 127043 | λerr 4.0e-7 | ‖AV−VΛ‖/‖A‖ 8.1e-7 | ‖VᴴV−I‖ 5.3e-7 | asc true | unit 1.9e-7 | ok |
+| c32 n=64 syevj V L | status 0 info 0 lwork 6748 | λerr 9.2e-6 | ‖AV−VΛ‖/‖A‖ 9.1e-6 | ‖VᴴV−I‖ 1.2e-5 | asc true | unit 6.2e-6 | ok |
+| c32 n=64 sygvd(itype 1) V L | status 0 info 0 lwork 2097152 | λerr 1.8e-7 | ‖AV−BVΛ‖/‖A‖ 5.3e-7 | ‖VᴴBV−I‖ 5.9e-7 | asc true | ok |
+| c32 n=64 sygvd(itype 2) V L | status 0 info 0 lwork 2097152 | λerr 1.9e-7 | ‖ABV−VΛ‖/(‖A‖‖B‖) 5.5e-8 | ‖VᴴBV−I‖ 6.7e-7 | asc true | ok |
+| c32 n=64 sygvd(itype 3) V L | status 0 info 0 lwork 2097152 | λerr 1.9e-7 | ‖BAV−VΛ‖/(‖A‖‖B‖) 1.6e-7 | ‖VVᴴ−B‖/‖B‖ 3.3e-7 | asc true | ok |
+| c32 n=64 sygvj(itype 1) V L | status 0 info 0 lwork 8192 | λerr 1.2e-5 | ‖AV−BVΛ‖/‖A‖ 6.3e-6 | ‖VᴴBV−I‖ 1.4e-5 | asc true | ok |
+| c32 n=1024 syevd V L | status 0 info 0 lwork 4357315 | λerr 8.1e-7 | ‖AV−VΛ‖/‖A‖ 1.8e-6 | ‖VᴴV−I‖ 1.8e-6 | asc true | unit 6.9e-7 | ok |
+| c32 n=1024 syevj V L | status 0 info 0 lwork 1084960 | λerr 4.3e-4 | ‖AV−VΛ‖/‖A‖ 4.6e-4 | ‖VᴴV−I‖ 5.3e-4 | asc true | unit 2.7e-4 | ok |
+| c32 n=1024 sygvd(itype 1) V L | status 0 info 0 lwork 4357331 | λerr 1.2e-6 | ‖AV−BVΛ‖/‖A‖ 1.1e-6 | ‖VᴴBV−I‖ 1.8e-6 | asc true | ok |
+| c32 n=1024 sygvd(itype 2) V L | status 0 info 0 lwork 4357331 | λerr 5.5e-7 | ‖ABV−VΛ‖/(‖A‖‖B‖) 2.9e-8 | ‖VᴴBV−I‖ 1.7e-6 | asc true | ok |
+| c32 n=1024 sygvd(itype 3) V L | status 0 info 0 lwork 4357331 | λerr 5.5e-7 | ‖BAV−VΛ‖/(‖A‖‖B‖) 8.7e-8 | ‖VVᴴ−B‖/‖B‖ 7.5e-7 | asc true | ok |
+| c32 n=1024 sygvj(itype 1) V L | status 0 info 0 lwork 2097152 | λerr 4.2e-4 | ‖AV−BVΛ‖/‖A‖ 2.8e-4 | ‖VᴴBV−I‖ 5.3e-4 | asc true | ok |
+| c64 n=64 syevd V L | status 0 info 0 lwork 127043 | λerr 1.2e-15 | ‖AV−VΛ‖/‖A‖ 1.4e-15 | ‖VᴴV−I‖ 1.1e-15 | asc true | unit 4.4e-16 | ok |
+| c64 n=64 syevj V L | status 0 info 0 lwork 6478 | λerr 1.4e-14 | ‖AV−VΛ‖/‖A‖ 1.2e-14 | ‖VᴴV−I‖ 2.0e-14 | asc true | unit 9.8e-15 | ok |
+| c64 n=64 sygvd(itype 1) V L | status 0 info 0 lwork 2097152 | λerr 7.2e-16 | ‖AV−BVΛ‖/‖A‖ 9.7e-16 | ‖VᴴBV−I‖ 1.4e-15 | asc true | ok |
+| c64 n=64 sygvd(itype 2) V L | status 0 info 0 lwork 2097152 | λerr 5.9e-16 | ‖ABV−VΛ‖/(‖A‖‖B‖) 1.0e-16 | ‖VᴴBV−I‖ 1.3e-15 | asc true | ok |
+| c64 n=64 sygvd(itype 3) V L | status 0 info 0 lwork 2097152 | λerr 5.9e-16 | ‖BAV−VΛ‖/(‖A‖‖B‖) 2.8e-16 | ‖VVᴴ−B‖/‖B‖ 8.6e-16 | asc true | ok |
+| c64 n=64 sygvj(itype 1) V L | status 0 info 0 lwork 8192 | λerr 1.6e-14 | ‖AV−BVΛ‖/‖A‖ 8.5e-15 | ‖VᴴBV−I‖ 2.0e-14 | asc true | ok |
+| c64 n=1024 syevd V L | status 0 info 0 lwork 4357315 | λerr 2.1e-15 | ‖AV−VΛ‖/‖A‖ 4.8e-15 | ‖VᴴV−I‖ 4.3e-15 | asc true | unit 1.8e-15 | ok |
+| c64 n=1024 syevj V L | status 0 info 0 lwork 1083664 | λerr 6.0e-13 | ‖AV−VΛ‖/‖A‖ 5.3e-13 | ‖VᴴV−I‖ 6.2e-13 | asc true | unit 3.1e-13 | ok |
+| c64 n=1024 sygvd(itype 1) V L | status 0 info 0 lwork 4357323 | λerr 1.3e-15 | ‖AV−BVΛ‖/‖A‖ 3.3e-15 | ‖VᴴBV−I‖ 3.6e-15 | asc true | ok |
+| c64 n=1024 sygvd(itype 2) V L | status 0 info 0 lwork 4357323 | λerr 7.2e-16 | ‖ABV−VΛ‖/(‖A‖‖B‖) 8.6e-17 | ‖VᴴBV−I‖ 3.3e-15 | asc true | ok |
+| c64 n=1024 sygvd(itype 3) V L | status 0 info 0 lwork 4357323 | λerr 7.2e-16 | ‖BAV−VΛ‖/(‖A‖‖B‖) 2.6e-16 | ‖VVᴴ−B‖/‖B‖ 2.9e-15 | asc true | ok |
+| c64 n=1024 sygvj(itype 1) V L | status 0 info 0 lwork 2097152 | λerr 6.2e-13 | ‖AV−BVΛ‖/‖A‖ 3.5e-13 | ‖VᴴBV−I‖ 6.6e-13 | asc true | ok |
+
+**Workspace query cost**
+
+| item | result |
+|---|---|
+| f64 syevd_bufferSize n=1024, 2000 queries, then one sync | 0.046 µs/query (host), sync after the loop 0 µs |
+| f64 syevj_bufferSize n=1024, 2000 queries, then one sync | 0.017 µs/query (host), sync after the loop 0 µs |
+| f64 sygvd_bufferSize n=1024, 2000 queries, then one sync | 0.057 µs/query (host), sync after the loop 0 µs |
+| c64 syevd_bufferSize n=1024, 2000 queries, then one sync | 0.044 µs/query (host), sync after the loop 0 µs |
+
+**lwork (elements of the matrix dtype), standard routines, created `syevjInfo` for the Jacobi query**
+
+| dtype | routine | jobz | uplo | n=1 | 2 | 3 | 64 | 128 | 256 | 512 | 1024 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| f32 | syevd | N | L | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| f32 | syevd | N | U | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| f32 | syevd | V | L | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| f32 | syevd | V | U | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| f32 | syevj | N | L | 2105 | 2108 | 2113 | 7288 | 21736 | 75304 | 281136 | 1087552 |
+| f32 | syevj | N | U | 2105 | 2108 | 2113 | 7288 | 21736 | 75304 | 281136 | 1087552 |
+| f32 | syevj | V | L | 2105 | 2108 | 2113 | 7288 | 21736 | 75304 | 281136 | 1087552 |
+| f32 | syevj | V | U | 2105 | 2108 | 2113 | 7288 | 21736 | 75304 | 281136 | 1087552 |
+
+**lwork (elements of the matrix dtype), standard routines, created `syevjInfo` for the Jacobi query**
+
+| dtype | routine | jobz | uplo | n=1 | 2 | 3 | 64 | 128 | 256 | 512 | 1024 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| f64 | syevd | N | L | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| f64 | syevd | N | U | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| f64 | syevd | V | L | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| f64 | syevd | V | U | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| f64 | syevj | N | L | 1565 | 1568 | 1573 | 6748 | 21172 | 74644 | 280088 | 1084960 |
+| f64 | syevj | N | U | 1565 | 1568 | 1573 | 6748 | 21172 | 74644 | 280088 | 1084960 |
+| f64 | syevj | V | L | 1565 | 1568 | 1573 | 6748 | 21172 | 74644 | 280088 | 1084960 |
+| f64 | syevj | V | U | 1565 | 1568 | 1573 | 6748 | 21172 | 74644 | 280088 | 1084960 |
+
+**lwork (elements of the matrix dtype), standard routines, created `syevjInfo` for the Jacobi query**
+
+| dtype | routine | jobz | uplo | n=1 | 2 | 3 | 64 | 128 | 256 | 512 | 1024 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| c32 | syevd | N | L | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| c32 | syevd | N | U | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| c32 | syevd | V | L | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| c32 | syevd | V | U | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| c32 | syevj | N | L | 1565 | 1568 | 1573 | 6748 | 21172 | 74644 | 280088 | 1084960 |
+| c32 | syevj | N | U | 1565 | 1568 | 1573 | 6748 | 21172 | 74644 | 280088 | 1084960 |
+| c32 | syevj | V | L | 1565 | 1568 | 1573 | 6748 | 21172 | 74644 | 280088 | 1084960 |
+| c32 | syevj | V | U | 1565 | 1568 | 1573 | 6748 | 21172 | 74644 | 280088 | 1084960 |
+
+**lwork (elements of the matrix dtype), standard routines, created `syevjInfo` for the Jacobi query**
+
+| dtype | routine | jobz | uplo | n=1 | 2 | 3 | 64 | 128 | 256 | 512 | 1024 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| c64 | syevd | N | L | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| c64 | syevd | N | U | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| c64 | syevd | V | L | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| c64 | syevd | V | U | 66342 | 67147 | 67922 | 127043 | 213059 | 458819 | 1245251 | 4357315 |
+| c64 | syevj | N | L | 1295 | 1298 | 1305 | 6478 | 20890 | 74314 | 279564 | 1083664 |
+| c64 | syevj | N | U | 1295 | 1298 | 1305 | 6478 | 20890 | 74314 | 279564 | 1083664 |
+| c64 | syevj | V | L | 1295 | 1298 | 1305 | 6478 | 20890 | 74314 | 279564 | 1083664 |
+| c64 | syevj | V | U | 1295 | 1298 | 1305 | 6478 | 20890 | 74314 | 279564 | 1083664 |
+
+**lwork, generalized routines (A, B, W real pointers)**
+
+| dtype | routine | itype | jobz | uplo | n=1 | 2 | 3 | 64 | 128 | 256 | 512 | 1024 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| f32 | sygvd | 1 | V | L | 2097152 | 2097152 | 2097152 | 2097152 | 2097152 | 2097152 | 2097152 | 4357347 |
+| f32 | sygvd | 2 | V | L | 2097152 | 2097152 | 2097152 | 2097152 | 4357347 |
+| f32 | sygvd | 3 | V | L | 2097152 | 2097152 | 2097152 | 2097152 | 4357347 |
+| f32 | sygvd | 1 | N | L | 2097152 | 2097152 | 2097152 | 2097152 | 4357347 |
+| f32 | sygvd | 1 | V | U | 2097152 | 2097152 | 2097152 | 2097152 | 4357347 |
+| f32 | sygvj | 1 | V | L | 2105 | 2108 | 2113 | 8192 | 32768 | 131072 | 524288 | 2097152 |
+| f32 | sygvj | 2 | V | L | 2105 | 2108 | 2113 | 8192 | 2097152 |
+| f32 | sygvj | 3 | V | L | 2105 | 2108 | 2113 | 8192 | 2097152 |
+
+**lwork, generalized routines (A, B, W real pointers)**
+
+| dtype | routine | itype | jobz | uplo | n=1 | 2 | 3 | 64 | 128 | 256 | 512 | 1024 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| f64 | sygvd | 1 | V | L | 2097152 | 2097152 | 2097152 | 2097152 | 2097152 | 2097152 | 2097152 | 4357331 |
+| f64 | sygvd | 2 | V | L | 2097152 | 2097152 | 2097152 | 2097152 | 4357331 |
+| f64 | sygvd | 3 | V | L | 2097152 | 2097152 | 2097152 | 2097152 | 4357331 |
+| f64 | sygvd | 1 | N | L | 2097152 | 2097152 | 2097152 | 2097152 | 4357331 |
+| f64 | sygvd | 1 | V | U | 2097152 | 2097152 | 2097152 | 2097152 | 4357331 |
+| f64 | sygvj | 1 | V | L | 1565 | 1568 | 1573 | 8192 | 32768 | 131072 | 524288 | 2097152 |
+| f64 | sygvj | 2 | V | L | 1565 | 1568 | 1573 | 8192 | 2097152 |
+| f64 | sygvj | 3 | V | L | 1565 | 1568 | 1573 | 8192 | 2097152 |
+
+**lwork, generalized routines (A, B, W real pointers)**
+
+| dtype | routine | itype | jobz | uplo | n=1 | 2 | 3 | 64 | 128 | 256 | 512 | 1024 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| c32 | sygvd | 1 | V | L | 2097152 | 2097152 | 2097152 | 2097152 | 2097152 | 2097152 | 2097152 | 4357331 |
+| c32 | sygvd | 2 | V | L | 2097152 | 2097152 | 2097152 | 2097152 | 4357331 |
+| c32 | sygvd | 3 | V | L | 2097152 | 2097152 | 2097152 | 2097152 | 4357331 |
+| c32 | sygvd | 1 | N | L | 2097152 | 2097152 | 2097152 | 2097152 | 4357331 |
+| c32 | sygvd | 1 | V | U | 2097152 | 2097152 | 2097152 | 2097152 | 4357331 |
+| c32 | sygvj | 1 | V | L | 1565 | 1568 | 1573 | 8192 | 32768 | 131072 | 524288 | 2097152 |
+| c32 | sygvj | 2 | V | L | 1565 | 1568 | 1573 | 8192 | 2097152 |
+| c32 | sygvj | 3 | V | L | 1565 | 1568 | 1573 | 8192 | 2097152 |
+
+**lwork, generalized routines (A, B, W real pointers)**
+
+| dtype | routine | itype | jobz | uplo | n=1 | 2 | 3 | 64 | 128 | 256 | 512 | 1024 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| c64 | sygvd | 1 | V | L | 2097152 | 2097152 | 2097152 | 2097152 | 2097152 | 2097152 | 2097152 | 4357323 |
+| c64 | sygvd | 2 | V | L | 2097152 | 2097152 | 2097152 | 2097152 | 4357323 |
+| c64 | sygvd | 3 | V | L | 2097152 | 2097152 | 2097152 | 2097152 | 4357323 |
+| c64 | sygvd | 1 | N | L | 2097152 | 2097152 | 2097152 | 2097152 | 4357323 |
+| c64 | sygvd | 1 | V | U | 2097152 | 2097152 | 2097152 | 2097152 | 4357323 |
+| c64 | sygvj | 1 | V | L | 1295 | 1298 | 1305 | 8192 | 32768 | 131072 | 524288 | 2097152 |
+| c64 | sygvj | 2 | V | L | 1295 | 1298 | 1305 | 8192 | 2097152 |
+| c64 | sygvj | 3 | V | L | 1295 | 1298 | 1305 | 8192 | 2097152 |
+
+**Null-pointer workspace queries (each in a child process; `params` created for the Jacobi kinds)**
+
+| item | result |
+|---|---|
+| f32 syevd n=1024 query, A=B=W=null | lwork 4357315 (real pointers: 4357315, same) status 0 |
+| child `null-f32-syevd` | exit status: 0 |
+| f32 syevj n=1024 query, A=B=W=null | lwork 1087552 (real pointers: 1087552, same) status 0 |
+| child `null-f32-syevj` | exit status: 0 |
+| f32 sygvd n=1024 query, A=B=W=null | lwork 4357347 (real pointers: 4357347, same) status 0 |
+| child `null-f32-sygvd` | exit status: 0 |
+| f32 sygvj n=1024 query, A=B=W=null | lwork 2097152 (real pointers: 2097152, same) status 0 |
+| child `null-f32-sygvj` | exit status: 0 |
+| f64 syevd n=1024 query, A=B=W=null | lwork 4357315 (real pointers: 4357315, same) status 0 |
+| child `null-f64-syevd` | exit status: 0 |
+| f64 syevj n=1024 query, A=B=W=null | lwork 1084960 (real pointers: 1084960, same) status 0 |
+| child `null-f64-syevj` | exit status: 0 |
+| f64 sygvd n=1024 query, A=B=W=null | lwork 4357331 (real pointers: 4357331, same) status 0 |
+| child `null-f64-sygvd` | exit status: 0 |
+| f64 sygvj n=1024 query, A=B=W=null | lwork 2097152 (real pointers: 2097152, same) status 0 |
+| child `null-f64-sygvj` | exit status: 0 |
+| c32 syevd n=1024 query, A=B=W=null | lwork 4357315 (real pointers: 4357315, same) status 0 |
+| child `null-c32-syevd` | exit status: 0 |
+| c32 syevj n=1024 query, A=B=W=null | lwork 1084960 (real pointers: 1084960, same) status 0 |
+| child `null-c32-syevj` | exit status: 0 |
+| c32 sygvd n=1024 query, A=B=W=null | lwork 4357331 (real pointers: 4357331, same) status 0 |
+| child `null-c32-sygvd` | exit status: 0 |
+| c32 sygvj n=1024 query, A=B=W=null | lwork 2097152 (real pointers: 2097152, same) status 0 |
+| child `null-c32-sygvj` | exit status: 0 |
+| c64 syevd n=1024 query, A=B=W=null | lwork 4357315 (real pointers: 4357315, same) status 0 |
+| child `null-c64-syevd` | exit status: 0 |
+| c64 syevj n=1024 query, A=B=W=null | lwork 1083664 (real pointers: 1083664, same) status 0 |
+| child `null-c64-syevj` | exit status: 0 |
+| c64 sygvd n=1024 query, A=B=W=null | lwork 4357323 (real pointers: 4357323, same) status 0 |
+| child `null-c64-sygvd` | exit status: 0 |
+| c64 sygvj n=1024 query, A=B=W=null | lwork 2097152 (real pointers: 2097152, same) status 0 |
+| child `null-c64-sygvj` | exit status: 0 |
+| cusolverDnDestroySyevjInfo | status 0 |
+| loaded library (from /proc/self/maps) | /usr/local/cuda-13.2/targets/x86_64-linux/lib/libcusolver.so.12.2.0.1 |
