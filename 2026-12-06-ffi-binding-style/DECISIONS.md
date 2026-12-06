@@ -106,7 +106,9 @@ note: unifying on "first candidate wins" remains a possible later change.
 naming the symbol, the library and the loaded paths, with today's guidance
 text (hand-written per module). `pub fn loaded_library_paths() -> Vec<&'static str>`
 per module replaces `__libraries_path`; empty before the module's first
-lookup.
+lookup. Agent's note (B0 review): the implemented missing-symbol panic names
+the symbol, the library, the module and the loaded paths but carries **no**
+guidance bullets; whether it should is open (`results/B0-review.md`, R6).
 
 ## 4. Features
 
@@ -215,7 +217,12 @@ For callers of the migrated crates, by mode:
    items of their module in both modes (moved to the hand-written side).
 
 Nothing in rstsr references any of these beyond the feature name
-(`FACTS.md` §6).
+(`FACTS.md` §6). **Erratum (B0 review, 2026-12-06): the last sentence is
+wrong** — `rstsr-openblas/src/threading.rs` uses item 5's `dyload_lib()` and
+`__libraries` for a fallible lookup of a symbol outside the table (FACTS §4
+erratum; `results/B0-review.md` R3). The accepted break therefore needs a
+replacement: a fallible lookup primitive in the generated loader, planned
+into B1 and the rstsr PR. Owner's wording wanted.
 
 ## 8. Deferred and out of scope
 

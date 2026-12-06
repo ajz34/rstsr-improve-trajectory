@@ -6,6 +6,19 @@ Base `ee7175b`. Upstream pinned at v3.12.1 (`6ec7f2bc4`); bindgen 0.73.2
 (registry latest; already installed). Everything below measured 2026-12-06
 evening, rustc 1.102.0-nightly, 16 threads.
 
+## Review (2026-12-06, late evening)
+
+The owner asked whether the change alters behaviour and retains the
+substituted implementation's functionality: findings in **`B0-review.md`**
+(scripts in `b0-review/`). Generated surface identical to the legacy set;
+open: R1 probe-failure panic prints `Found libraries: []`, R2 emitter drops
+`link_name` on functions (accelerate, B6), R3 `rstsr-openblas/src/
+threading.rs` uses the removed `dyload_lib().__libraries` API, R4 the new
+CI clippy steps are skipped behind the failing workspace-wide step, R5
+nested `extern "C"` without `unsafe`, R6 minor. The G4 paragraph below
+covered the no-library and missing-symbol paths, not the probe-failure path
+(R1). Disposition pending the owner's word.
+
 ## Revision during the owner's B0 review
 
 The owner revised the loader placement: "place dyload feature in each

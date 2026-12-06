@@ -184,7 +184,13 @@ HIP exports none) solves this.
   `__libraries_path`, `LIB_NAME*`, `MOD_NAME` or `CRATE_NAME`; nothing
   re-exports an ffi module (`pub use rstsr_*_ffi`); nothing takes an ffi
   function as an `extern "C"` fn pointer. Consumers call functions and
-  use types only.
+  use types only. **Erratum (B0 review, 2026-12-06): wrong for the first
+  claim** — `crates-device/rstsr-openblas/src/threading.rs:74,76` (already
+  at `5231fe66`) calls `rstsr_openblas_ffi::cblas::dyload_lib()` and
+  `lib.__libraries.first()?.get::<*const c_int>(..)` for a fallible lookup of
+  `blas_is_num_threads_set_explicitly`, a symbol outside the binding table
+  (`results/B0-review.md` R3). The grep behind this bullet matched the feature
+  name only.
 - `cfg!(feature = "dynamic_loading")` / `#[cfg(feature = "dynamic_loading")]`
   appear in `crates-device/rstsr-{openblas,mkl,aocl}/build.rs` and in
   `rstsr-openblas/src/threading.rs`.

@@ -1,6 +1,7 @@
 # Plan — rstsr-ffi binding style
 
-Implements `DECISIONS.md` (D1–D21). Status: **planned, not started.** Each
+Implements `DECISIONS.md` (D1–D21). Status: **B0 done and reviewed
+(2026-12-06, `results/`); B1–B7 not started.** Each
 batch starts only on the owner's go; the agent commits nothing in rstsr-ffi
 without the owner's word for that batch (house rule), works on branch
 `2612xx/<slug>` pushed to the fork `ajz34`, and opens the PR against
@@ -61,6 +62,14 @@ rstsr-<x>-ffi/
   of the netlib modules that other crates link (D12).
 - `check_lapack_bindings.py` is adapted to the single-file form and becomes
   the pilot's gate.
+- **Review of the B0 emitter (2026-12-06, `results/B0-review.md`)** — to fix
+  in the emitter before another crate uses it: `_adapter` must take the
+  lookup symbols and `link_name` attributes from `dyload_fn_split`'s
+  `symbols` (today it scans the wrong node and drops them; R2 — accelerate
+  has 4728 `cfg_attr(link_name)` pairs); no `unsafe extern "C"` rewrite
+  (tree-sitter 0.24 parses it; R5 — edition 2024, fn-pointer types); the
+  probe-failure panic gets the loaded paths as a parameter (R1); the
+  block-level `#[cfg]` duplication and the unused `module` parameter (R6).
 
 ## 3. Batches
 
@@ -68,6 +77,12 @@ Every batch ends with the gates of §5 and a PR; numbers are recorded in
 this repository (`2026-12-06-ffi-binding-style/results/B<n>-<crate>.md`).
 
 **B0 — pilot `rstsr-lapack-ffi`** (0.5.1 → 0.6.0)
+
+As executed, steps 2–4 differ from the text below (which predates the
+owner's B0-review revision): there is **no** `src/dyload.rs` — the loader is
+generated into each module's `mod.rs` from the script's table; the legacy
+`dyload_main` stays and the five old files of each module stay as symlink
+targets (§4); there is no checker to adapt (erratum).
 
 1. Update bindgen once (`cargo install bindgen`, latest) and record the
    version (D15).
@@ -84,7 +99,20 @@ this repository (`2026-12-06-ffi-binding-style/results/B<n>-<crate>.md`).
 
 Gate: checker passes; `--check` passes; both modes build; runtime smoke
 test against the system `liblapack.so`; numbers recorded. Review of the
-emitter by the owner before any other crate uses it.
+emitter by the owner before any other crate uses it. **Done 2026-12-06; the
+review's must-fix items (R1, R2, R5) go into the amended commit on the
+owner's word — `results/B0-review.md`.**
+
+**B1 — `rstsr-openblas-ffi`** (→ 0.7.0): own modules blas, cblas; the links
+for `lapack`, `lapacke` become one each; `dyload.rs` (the crate-level block
+in `lib.rs` moves here; `CRATE_NAME`); readme. Runtime smoke test with the
+system OpenBLAS. **Plus (B0 review R3):** the loader template gains a
+fallible primitive — `pub fn try_lookup_ptr(name: &str) -> Option<*mut
+c_void>`, which loads and probes like `lookup`, exported from every module
+(`lookup_ptr` becomes its panicking wrapper) — because
+`rstsr-openblas/src/threading.rs` resolves `blas_is_num_threads_set_explicitly`
+through `dyload_lib().__libraries.first()?.get(..)` today and needs "absent →
+no pin"; its `flag_addr()` port is part of the rstsr PR (§7).
 
 **B1 — `rstsr-openblas-ffi`** (→ 0.7.0): own modules blas, cblas; the links
 for `lapack`, `lapacke` become one each; `dyload.rs` (the crate-level block
@@ -109,6 +137,10 @@ build under `dynamic-loading` with all modules (prototype).
 
 **B6 — `rstsr-accelerate-ffi`** (→ 0.2.0): regenerated on a Mac or by the
 macOS `workflow_dispatch` job of D17; `cblas_errprn` is variadic (D7).
+**4728 `#[cfg_attr(feature = "ilp64", link_name = "..$NEWLAPACK$ILP64")]`
+pairs** select every LAPACK symbol by feature: the emitter's
+conditional-`link_name` path (B0 review R2) is load-bearing here and must be
+verified on this crate before it ships.
 
 **B7 — skill, ADR, readmes** (may start after B0): `update-ffi-blas`
 rewritten for the unified form with references for lapack, openblas, mkl,
@@ -148,7 +180,9 @@ module, a transitional second feature `dynamic-loading` beside their old
 - **G4 runtime**: where the library is installed, one call per module
   through the lazy lookup and a `loaded_library_paths()` check (pattern:
   `prototype/smoke/`); a missing-library run shows today's panic text with
-  the feature name updated.
+  the feature name updated — **both paths**: no library at all, and a library
+  that loads but lacks the probe (the latter printed `Found libraries: []`
+  in B0; `results/B0-review.md` R1).
 - **G5 numbers**: cold debug builds, both modes, debuginfo off and on, with
   the scripts in `probe/` (`rstsr_ffi_build2.sh`), recorded next to the
   baseline and the prototype.
@@ -179,7 +213,10 @@ module, a transitional second feature `dynamic-loading` beside their old
   forwarders (facade `rstsr/Cargo.toml:89-96`, six device crates,
   `rstsr-tblis`, three device `build.rs` files,
   `rstsr-openblas/src/threading.rs`, docs) in one PR; optionally the two
-  profile lines for the rstsr workspace.
+  profile lines for the rstsr workspace. **`threading.rs` needs more than the
+  rename** (B0 review R3): `flag_addr()` moves from
+  `dyload_lib().__libraries.first()?.get(..)` to the loader's fallible
+  `try_lookup_ptr(..)`.
 - Runtime library path (set before first use; switch after first use) —
   additive, no breaking change needed (`DECISIONS.md` §8).
 - Candidate rule unification (D9, agent's note).
@@ -200,4 +237,11 @@ module, a transitional second feature `dynamic-loading` beside their old
   of the deliverable, not an optional extra.
 - **`--all-features` is not a valid build** for openblas (quad + extended
   precision) and blis (flame + ilp64): the CI matrix lists features
-  explicitly.
+  explicitly. Consequence in `clippy.yml` (B0 review R4): the job's first,
+  workspace-wide step fails, so every later step of that job — the
+  per-crate lapack-ffi steps included — is skipped until the step is made
+  non-blocking or the job is split.
+- **Emitter paths the pilot does not exercise** (`link_name`, conditional
+  `link_name`, data-global accessors, block-level `#[cfg]`): compile-tested
+  on a synthetic module only (`results/b0-review/emit_test/`); each batch
+  that first meets one of them must check its generated code for it.

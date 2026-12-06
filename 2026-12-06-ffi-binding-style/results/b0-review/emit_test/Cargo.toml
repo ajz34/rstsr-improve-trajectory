@@ -1,0 +1,15 @@
+[package]
+name = "emit_test"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+libloading = { version = "0.8", optional = true }
+
+[features]
+default = []
+dynamic-loading = ["dep:libloading"]
+ilp64 = []
+extra = []
+
+[workspace]
