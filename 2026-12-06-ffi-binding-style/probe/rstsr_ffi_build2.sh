@@ -4,7 +4,9 @@
 # rest of the target dir (dependencies + build-dir).
 # usage: rstsr_ffi_build2.sh TIMEOUT_S CRATE[:FEATURES,...] ...
 # "default" as FEATURES builds with default features only.
-# Knobs (pass through the environment): CARGO_INCREMENTAL, CARGO_PROFILE_DEV_DEBUG.
+# Knobs (pass through the environment): CARGO_INCREMENTAL, CARGO_PROFILE_DEV_DEBUG;
+# RSTSR_FFI_REPO overrides the checkout (also used for scratch copies built by
+# ../prototype/convert.py, with LOCKED=0).
 # Each build gets a fresh target dir outside the repository (CARGO_TARGET_ROOT),
 # deleted again after measuring; cargo logs go to $ROOT/<name>.log. --locked
 # keeps the checkout's Cargo.lock untouched.
@@ -31,6 +33,8 @@ for spec in "$@"; do
   rm -rf "${T:?}"
   extra=()
   [ "$feats" != "default" ] && extra=(--features "$feats")
+  # LOCKED=0 for scratch copies that have no lockfile
+  [ "${LOCKED:-1}" = 1 ] && extra+=(--locked)
   S=$(date +%s.%N)
   if timeout "$TIMEOUT" env CARGO_TARGET_DIR="$T" \
     cargo build -p "$crate" --lib --locked "${extra[@]}" > "$ROOT/$name.log" 2>&1; then
