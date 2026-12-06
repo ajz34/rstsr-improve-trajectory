@@ -1,6 +1,7 @@
 # 2026-12-06 — FFI binding style grill (rstsr-ffi → current cudarc style)
 
-**Status: grilling; round 1 issued 2026-12-06, no answers yet.**
+**Status: grilling; round 1 answered and round 2 issued 2026-12-06, round 2
+not yet answered.**
 
 Purpose: decide whether and how the rstsr-ffi binding crates move from
 their Python + bindgen-CLI pipeline to the binding style of cudarc
@@ -12,6 +13,8 @@ repos must cover. Nothing here is a decision until `DECISIONS.md` says so.
 | `GRILL-INIT-PROMPT.md` | owner prompt, standing constraints, fan-out record |
 | `FACTS.md` | consolidated read-only evidence (agent-authored) |
 | `GRILL-R1-QUESTIONS.md` | round 1 (six questions) + amendments after dispatch |
+| `GRILL-R2-QUESTIONS.md` | round 1 answers (on-screen transcription + correction), round 2 facts (measured disk size / build time), eleven questions |
+| `probe/` | cold-build measurements on the real rstsr-ffi crates and on synthetic declaration shapes (`README.md`, `gen.py`, `run.sh`, `rstsr_ffi_build2.sh`) |
 | `GRILL-R<N>-ANSWERS.md` | owner-owned; the agent never creates or edits them |
 | `DECISIONS.md`, `PLAN.md` | written when the frontier is empty |
 

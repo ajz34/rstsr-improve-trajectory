@@ -267,3 +267,24 @@ deviation"); committed files each < 10 MB; CI compile-only across features
    across the five files — comparable — but every module becomes one file
    (the AOCL crate alone is ≈1.04 M generated lines).
 6. None of cudarc, hiprc or rstsr-ffi checks regeneration drift in CI.
+
+## 9. Disk size and build time of debug builds (measured 2026-12-06)
+
+Method, full tables and caveats: `probe/README.md`. Headlines:
+
+- Link mode is free (0.1–3.2 s, rlib ≈ 0 MB). Under `dynamic_loading` a cold
+  debug build costs 152 MB (lapack-ffi) to 1.69 GB (aocl-ffi + flame +
+  lapacke) without debuginfo, and 3.26 GB for the last one *with* debuginfo —
+  which is what consumers get, since the rstsr-ffi workspace's
+  `[profile.dev] debug = false` never applies outside it.
+- Incremental caches are 55–70 % of that (aocl + flame: 1.17–1.70 GB); the
+  owner's `rstsr-ffi/target` holds 9.3 GB of them.
+- cudarc's adapter **verbatim** is larger than today's shape (82.8 vs
+  51.4 KB per symbol with debuginfo on): `OnceLock<_F>` plus the generic
+  `load::<F>` are instantiated per symbol.
+- A per-symbol `AtomicPtr` cache fed by one non-generic lookup is 2.7 KB per
+  symbol (today 51.4), builds 9× faster at 16 000 symbols, and scales
+  linearly where today's constructor scales superlinearly (×4 symbols →
+  ×8.1 s).
+- `[profile.dev.package.<crate>] incremental = false` (consumer side) removes
+  the incremental share; accepted by cargo 1.100.1.
