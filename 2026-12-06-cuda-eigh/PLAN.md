@@ -405,3 +405,46 @@ appended below (§10).
   launcher is called from phase 1b, so the crate carries four dead-code
   warnings until then: **1a and 1b land as one commit** (row 1a+1b
   below), keeping every commit warning-clean.
+- **Phase 1b** — *done 2026-12-06 in the rstsr working tree; uncommitted;
+  lands as one commit with 1a (row 1a+1b).* `cusolver_wrap/flags.rs` gains
+  `jobz` and `itype` (the CPU's two conversions, an
+  `InvalidValue` on anything else, with a host-only rejection test);
+  `linalg/lapack_eigh/{mod,syevd,sygvd}.rs` are the two builder twins —
+  same fields, same `run()`, `internal_run()` differing only in the
+  driver line (the handle, the workspace query, the info slot, the
+  call): the standard problem binds `cusolverDn{S,D}syevd` /
+  `{C,Z}heevd`, the generalized one `{S,D}sygvd` / `{C,Z}hegvd` with
+  `itype` and `b`, and the general branch is potrf's: `get_output_order`
+  votes, `overwritable_convert(_with_order)` serves, `testify_ld` reads
+  the leading dimension back, the workspace is queried per call (the
+  eigensolvers' `lwork` is independent of `jobz`/`uplo`/`itype`, probe
+  P1, so one query per call is exact) and `InfoSlot::new_f` carries
+  `"Lapack SYEVD"` / `"Lapack SYGVD"`. D5 (B) is the one recorded
+  deviation from the CPU's *packing* (not from its semantics): the CPU
+  row-major driver copies into a column-major scratch and keeps `uplo`,
+  the CUDA twin serves the buffer as-is with `uplo.flip()` — potrf's
+  serving, probe-confirmed — and then conjugates-transposes `V` back in
+  place; for a Hermitian-consistent input the two read the same matrix,
+  the 16/16 fingerprints and the residual suite say so, and the
+  triangle-inconsistent input is the only place they could diverge.
+  `report` runs twice per eigensolver call (`a` and `w`; never `b`).
+  Tests: seven new cells in `tests/entry_develop/test_linalg_builders.rs`
+  — both orders × both triangles (`A V = V Λ`, `VᴴV = I`, ascending `w`),
+  f32 and c64 (the complex cell is the conj-transpose's own test), the
+  layout cells (c/f-contig, the padded `ld = n + 3` branches served in
+  place through a mutable view, a doubly-strided view, all agreeing on
+  `w`), `0 × 0`, generalized itypes 1/2/3 × orders × triangles (the
+  per-itype residual and the LAPACK normalization `VᴴBV = I` for 1/2,
+  `VVᴴ = B` for 3) including the complex pair, the non-PD `b` contract
+  (both outputs NaN, `("Lapack SYGVD", 0)`, `info > 0`, the query clears;
+  under the flag `InvalidValue` and a clean slot), write-back into a
+  mutable input, and the allocation witness (with `alloc_trace`: 1 for a
+  consumed input, 2 for a read-only one — after the warm-up call that
+  creates the stream's poison slot). Gates: 221/221 `entry_develop`,
+  35/35 `entry_linalg_cuda` (the shared conformance target — no
+  regression from the 1a kernel and info changes), clippy
+  `--all-targets --features alloc_trace -D warnings` clean, rustfmt
+  clean. Docs: `linalg/doc.md` (the file map, the two-output report, the
+  poison note), `cusolver_wrap/doc.md` (`jobz`/`itype`, the host-blocking
+  calls, the workspace facts), `src/lib.rs` (the builders are landed, the
+  entries are not).
