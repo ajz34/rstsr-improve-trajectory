@@ -63,6 +63,44 @@ not confirm the `Vᵀ`/`Vᴴ` reading on hardware. **Probe P6 confirmed it in
 all four dtypes (`syevd` and `sygvd`): (B) stands.** *(R1 Q4 "approximately
 yes", R2 Q10 "Okay.")*
 
+**D5 (revised, 2026-12-06 evening) — Row-major eigensolver slices: a
+LAPACKE-like pack bridge, not the view trick. (B) above is reversed by the
+owner** after the parity challenge: *"for CPU BLAS devices, we need the
+lapacke layer for Fortran → row-major translation; while here we do not
+introduce that. That does not show good parity to CPU BLAS
+implementation. … Implement the lapacke-like layer. Explicit code-level
+parity of CUDA to CPU BLAS."* The CPU-side view trick is **recorded in the
+CPU source as a deferred improvement only** (comment at the `syevd`/`sygvd`
+driver calls in `rstsr-blas-traits/src/lapack_eigh/`), not done.
+
+- **The bridge** (`crates-device/rstsr-cuda/src/linalg/layout.rs`):
+  `pack_r2c` / `unpack_c2r`, the twin of the `lapack/` `RowMajor` arm —
+  `lda_t = n.max(1)`, ld checked with `testify_ld`, a tight column-major
+  scratch, the routine called with `uplo`/`itype`/`jobz` **unchanged**, the
+  output written back. `syevd` packs `a`; `sygvd` packs `a` **and `b`** and
+  writes both back (the CPU unpacks both). One recorded difference: the
+  CPU skips the write-back on `info != 0`; CUDA always writes back, since
+  reading `info` would be a synchronization and the info policy overwrites
+  (poison) or abandons (raise) the buffer anyway.
+- **`potrf` is not on the bridge, and was never the deviation.** The CPU
+  `potrf` *builder* calls `driver_potrf(ColMajor, uplo.flip(), …)` on the
+  real buffer — the `RowMajor` arm of its driver is dead code from the
+  builder. The CUDA `potrf` flip was therefore already a strict twin; a
+  bridge for it was tried and reverted (it broke every row-major cell:
+  `potrf` overwrites only the `uplo` triangle, and a full-matrix relayout
+  of the result corrupts it — the reason LAPACKE uses the triangle-aware
+  `?po_trans` there, which the CPU bridge does not need because it never
+  packs for `potrf`). `trsm` likewise stays (the CPU flips too).
+- **The kernel** (`kernels/transpose.rs`, `rstsr_relayout2d`): a *relayout*,
+  not a transpose — `out(r, c) ← in(r, c)` through each side's strides; the
+  transposition lives in the strides. Tiled 32² with the `+1` pad (P8's
+  structure), out-of-place, offsets threaded (stack slices), 4096² f64 at
+  ~800 µs = the clone roof, both directions. The in-place conjugate-
+  transpose kernel of P8 is superseded (removed).
+- Owner, on the shape: *"if you feel potrf shape not correct (not a strict
+  CPU parity), you can also fix potrf"* — not taken up: it is a strict
+  parity as it stands. *(See PROBES.md P9 for the investigation.)*
+
 **D6 — The info contract covers every output.** `InfoSlot::report` takes a
 view of any rank (`D: DimAPI`; a 1-D view is one row) and the builder
 calls it once per output (`v`, then `w`) — two launches for `eigh`; the

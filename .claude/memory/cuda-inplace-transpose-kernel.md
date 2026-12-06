@@ -1,34 +1,51 @@
 ---
 name: cuda-inplace-transpose-kernel
-description: The in-place a <- a^H kernel on rstsr-cuda (kernels/transpose.rs, 2026-12-06) - the tiled 32x32 pair-swap through shared memory sits on the clone roof, flat forms lose 2.5x, the existing transpose kernels cannot serve the aliased case; plus the kernel-bench pitfalls (the quarter-workload triangle enumeration bug, the interleaved timing protocol, the 48 KiB static shared limit, planned_function vs make_key on the call path)
+description: The 2-D relayout kernel on rstsr-cuda (kernels/transpose.rs, 2026-12-06) - rstsr_relayout2d, the tiled 32x32 shared-memory out-of-place relayout serving the row-major LAPACK bridge; its measured numbers (clone roof both ways, no gain from a warp fast-axis swap); plus the kernel-bench pitfalls (the quarter-workload triangle enumeration bug, the interleaved timing protocol, the 48 KiB static shared limit, planned_function vs make_key on the call path, the symmetric-round-trip test trap)
 metadata:
   type: project
 ---
 
-`kernels/transpose.rs` (`transpose_conj_in_place`, `pub(crate)`) is two
-entries: flat one-thread-per-element below `n = 64` (launch-bound: 1.6 vs
-2.3 µs at 64) and `rstsr_linalg_conj_transpose_inplace_tiled` from there —
-one 32×32 block per tile pair `(i, j), i ≤ j`, both tiles read coalesced
-into `__shared__ T[32][33]` (the +1 pad is conflict-free) and written back
-transposed; a diagonal block does its own tile. Plain `tiles × tiles`
-grid (the lower half returns at once; a triangular grid saved nothing).
-Numbers (RTX 5070 Laptop, 4096² f64): tiled 834 µs, clone 829 (roof), flat
-n² 2093, flat triangle with the best grid cap 1555; c64 1654 / 1677.
-Through the builder the fix-up is ≤ 8 % of an `eigh` call at 4096².
+`kernels/transpose.rs` (`relayout2d`, `pub(crate)`) is **one** kernel,
+`rstsr_relayout2d`: `out(r, c) ← in(r, c)` through each side's own
+`(row, col)` strides from its own base offset — a *relayout* (same matrix,
+new storage), the device twin of the CPU `orderchange_out_{r2c,c2r}_ix2`
+steps of the `lapack/` row-major bridge. Consumed by `linalg/layout.rs`
+(`pack_r2c` / `unpack_c2r`) for `syevd`/`sygvd`. One 32×32 block per tile:
+read coalesced into `__shared__ T[32][33]` (the +1 pad is conflict-free),
+write each element at its own `(r, c)` from the mirrored thread's tile
+entry (`tile[tx][ty]`). Row cap `65535 · 32` (grid y), refused as
+`InvalidLayout` above. **The earlier in-place `a ← aᴴ` kernel
+(`transpose_conj_in_place`) is gone** — superseded when the owner
+rejected the `uplo.flip()` route (D5 revised).
 
-- **The existing kernels cannot do it**: `transpose2d_plan` +
-  `rstsr_copy_transpose` are an out-of-place copy of a *pure* swapped view
-  (padded `ld` refused by the plan), and `copy_launch` raises
-  `copy source and destination alias with different layouts`. Composing a
-  transposed gather + copy-back costs two full moves plus an allocation.
-- **Why flat loses**: a warp reads one row coalesced but writes 32
-  different rows (one line per lane, reused a row away). A grid-stride cap
-  recovers some (footprint-dependent: 1 element/thread ≤ 16 MiB, ~32
-  ≥ 128 MiB) but never the roof; the tiled form needs no such knob.
-- **Triangle enumeration trap**: `(i, j) = (k / n, k % n)` for
-  `k < n(n+1)/2` with `j ≤ i` visits only rows `i < n/2` (a quarter of
-  the work) — it "won" every cell until the in-crate test caught the
-  untouched diagonal. The correct closed form is
+- Numbers (RTX 5070 Laptop, 4096² f64, 20 reps): pack (row-major →
+  column-major) 801 µs, unpack 796 µs = 670–680 GB/s, the clone roof
+  (829 µs). A `swap` flag putting `threadIdx.x` on each side's fast axis in
+  turn measured **no gain** (796 vs 792) — the tile already makes both
+  passes sector-sequential — and was removed, not shipped as a knob.
+- **The symmetric round-trip trap**: a *transposing* kernel
+  (`out(c,r) ← in(r,c)`) passes "pack then unpack = identity" on every
+  shape and is still wrong for the bridge (it returns `Vᵀ`; the bridge
+  never transposes the logical matrix). `a → aᵀ → a` is the identity for
+  the *same* transform twice. A relayout test needs a **non-symmetric**
+  fixture (`M(i,j) = i + 10j`) and must assert the stored matrix in each
+  direction; the in-crate test does (9 shapes incl. 2×3, 3×5, 5×3, tile
+  margins, a padded `ld`, c64 plain copy).
+- **Offsets**: `arg_ptr(input, in_offset)` takes the element offset; the
+  destination pointer is `device_ptr_mut().add(out_offset)` (it is
+  written, so no read guard). Stack slices reach the bridge with nonzero
+  layout offsets — a 2-D-only test will not catch a dropped offset.
+- **The existing kernels could not serve this**: `transpose2d_plan` +
+  `rstsr_copy_transpose` copy a *pure* swapped view (padded `ld` refused
+  by the plan) and `copy_launch` raises on aliasing.
+- **Why flat forms lose** (from the superseded kernel's bench): a warp
+  reads one row coalesced but writes 32 different rows (one line per
+  lane); a grid-stride cap recovers some but never the roof; the tiled
+  form needs no knob.
+- **Triangle enumeration trap** (the superseded kernel): `(i, j) =
+  (k / n, k % n)` for `k < n(n+1)/2` with `j ≤ i` visits only rows
+  `i < n/2` (a quarter of the work) — it "won" every cell until the
+  in-crate test caught the untouched diagonal. Correct closed form:
   `i = ⌊(√(8k+1) − 1)/2⌋` (+ rounding guard).
 - **Bench protocol**: time every candidate once per round in ≥ 4
   interleaved rounds, min of 3 loops; a cold-to-hot one-by-one ordering
@@ -40,7 +57,9 @@ Through the builder the fix-up is ≤ 8 % of an `eigh` call at 4096².
 - **Call path**: use `kernels::elementwise::planned_function` (interned per
   dtype discriminator); `make_key` embeds the whole source in the key and
   re-hashes it on every `kernel_function` lookup.
-- Tests: in-module `#[cfg(test)]` (the launcher is `pub(crate)`), sizes
-  crossing the entry boundary (63/64/65), tile margins (257), a padded
-  `ld > n` slot per entry, 2048 for the tiled regime; assert in logical
-  (row-major) order via `to_contig(RowMajor)` + `to_cpu_vec`.
+- Tests: in-module `#[cfg(test)]` (the launcher is `pub(crate)`); read a
+  raw `CudaBuffer` back with `transfer::d2h_full`, upload with
+  `transfer::h2d_full(&device, vec)`; `rt::zeros(...)` returns a
+  `Tensor` directly (no unwrap) and its `.f()`/`.c()` creation keeps the
+  created order's leading dimension — allocate bridge scratches with
+  `CudaBuffer::new_f(stream, n*n)` instead.

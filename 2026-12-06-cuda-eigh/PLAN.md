@@ -245,8 +245,9 @@ bodies; `entry_linalg_cuda` grows by the eigh/eigvalsh/generalized tests.
 
 In rstsr: `linalg/doc.md` (the path table rows `lapack_eigh/syevd.rs`,
 `sygvd.rs`, `kernels/transpose.rs`; the substitution-table row "the CPU
-driver's RowMajor pack ↔ `uplo.flip()` + one in-place
-conjugate-transpose"; the accounting-table rows — `syevd`: 3 allocations
+driver's RowMajor pack ↔ the pack bridge `linalg::layout` (D5 revised;
+the `uplo.flip()` + in-place conjugate-transpose of the first draft is
+not what landed)"; the accounting-table rows — `syevd`: 3 allocations
 (`w`, workspace, info slot), 1 memset (info), 1 poison launch per output,
 +1 in-place pass for `RowMajor && 'V'`; `sygvd`: +1 for `b`'s copy, the
 2²¹-element workspace floor; "Info and poison": one report per output;
@@ -283,7 +284,7 @@ phase's diff is kept under `patches/` here. Branch: `261203/cuda-linalg-w1`
 | # | repo · scope | subject |
 |---|---|---|
 | 0 | linalg-traits | `rstsr-linalg-traits (fix): refuse a subset request in eigh instead of discarding it` — *committed 2026-12-06 `c513d2eb` (D7)* |
-| 1a | cuda | `rstsr-cuda: add the in-place conjugate-transpose kernel and the per-output info report` |
+| 1a | cuda | `rstsr-cuda: add the in-place conjugate-transpose kernel and the per-output info report` (landed as 69c22785; the kernel is superseded by D5 revised — the relayout kernel `rstsr_relayout2d` + the pack bridge replace it, uncommitted) |
 | 1b | cuda | `rstsr-cuda: add the syevd and sygvd linalg builders` |
 | 1a+1b | — | landed together: 1a alone leaves the launcher dead until 1b calls it |
 | 2 | cuda | `rstsr-cuda: add the eigh and eigvalsh entries` |
@@ -430,14 +431,12 @@ appended below (§10).
   the leading dimension back, the workspace is queried per call (the
   eigensolvers' `lwork` is independent of `jobz`/`uplo`/`itype`, probe
   P1, so one query per call is exact) and `InfoSlot::new_f` carries
-  `"Lapack SYEVD"` / `"Lapack SYGVD"`. D5 (B) is the one recorded
-  deviation from the CPU's *packing* (not from its semantics): the CPU
-  row-major driver copies into a column-major scratch and keeps `uplo`,
-  the CUDA twin serves the buffer as-is with `uplo.flip()` — potrf's
-  serving, probe-confirmed — and then conjugates-transposes `V` back in
-  place; for a Hermitian-consistent input the two read the same matrix,
-  the 16/16 fingerprints and the residual suite say so, and the
-  triangle-inconsistent input is the only place they could diverge.
+  `"Lapack SYEVD"` / `"Lapack SYGVD"`. ~~D5 (B) is the one recorded
+  deviation from the CPU's *packing* …~~ **Superseded (D5 revised):** the
+  CUDA eigensolvers now go through the pack bridge
+  (`linalg/layout.rs`), the code-level twin of the CPU `lapack/` driver's
+  `RowMajor` arm — no deviation from the CPU's packing remains. `potrf`
+  and `trsm` keep the flip, which *is* their CPU builders' line.
   `report` runs twice per eigensolver call (`a` and `w`; never `b`).
   Tests: seven new cells in `tests/entry_develop/test_linalg_builders.rs`
   — both orders × both triangles (`A V = V Λ`, `VᴴV = I`, ascending `w`),
@@ -459,3 +458,18 @@ appended below (§10).
   poison note), `cusolver_wrap/doc.md` (`jobz`/`itype`, the host-blocking
   calls, the workspace facts), `src/lib.rs` (the builders are landed, the
   entries are not).
+
+- **Parity challenge → the pack bridge** — *done 2026-12-06 in the rstsr
+  working tree; commit pending the owner's word.* The owner rejected D5
+  (B) as a parity deviation and asked for the LAPACKE-like layer (D5
+  revised, PROBES.md P9): `linalg/layout.rs` (`pack_r2c`/`unpack_c2r`),
+  the relayout kernel `rstsr_relayout2d` replacing the in-place
+  conjugate-transpose, `syevd`/`sygvd` rewired (`potrf`/`trsm` untouched
+  — strict twins already). The CPU-side flip is recorded as a deferred
+  comment at the two CPU eigh driver calls. Phase 2 (the `eigh`/`eigvalsh`
+  entries on CUDA, generated from the CPU templates) is in the tree too.
+  Gates: 225/225 `entry_develop`, 35/35 `entry_linalg_cuda` (the shared
+  fingerprints through the bridge), 4/4 witnesses, 176/176 lib tests,
+  clippy/fmt clean, `rstsr --features cuda,linalg` and
+  `rstsr-openblas --features lapacke` build. Next: phase 3 (the shared
+  bodies via symlinks), then docs and bench.

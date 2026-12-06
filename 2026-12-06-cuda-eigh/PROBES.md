@@ -327,6 +327,8 @@ in any reading (differences O(0.3)).
 identical to NumPy's; one in-place conjugate-transpose (plain transpose for
 real dtypes) of the buffer restores V to 1e-15 / 3e-6 with correct residuals.
 Zero-copy + one in-place pass is a valid route (and `eigvalsh` needs no pass).**
+*(Superseded as a decision by D5 (revised): the route is valid but is not the
+CPU's; the eigensolvers go through the pack bridge. P6's facts stand.)*
 
 ## P7 — destruction
 
@@ -490,3 +492,60 @@ column above. Two lessons: a kernel bench needs a correctness check on the
 same buffer before its numbers mean anything, and a result *too good to be
 true* (2.6× under the clone roof for a full-matrix pass) is a bug until
 proven otherwise.
+
+## P9 — the pack bridge: three traps between a verified kernel and a passing builder
+
+Question: implement the CPU `lapack/` `RowMajor` arm on CUDA (D5 revised)
+and get the eigensolver suites green. The investigation took far longer
+than the kernel; what follows is what actually went wrong, kept because
+each trap is generic.
+
+**Trap 1 — "transpose" is the wrong primitive; the bridge is a relayout.**
+The first bridge used a tiled *transpose* kernel (`out(c, r) ← in(r, c)`),
+verified by a round-trip test (pack then unpack = identity) that passed on
+every shape — and every builder through it failed with an orthonormal `V`
+of the wrong matrix. The CPU `orderchange_out_{r2c,c2r}` steps are *layout
+changes of the same logical matrix* (column-major `M` → row-major `M`), a
+transposition in the strides and not in the element mapping; a transposing
+kernel applied to the routine's output produces `Vᵀ`. The round-trip test
+could not see it: `a → aᵀ → a` is the identity for the *same* transform
+twice, so it verified self-consistency, not the semantics. **A relayout
+test must use a non-symmetric fixture and check the stored matrix, not a
+round trip.** The kernel is now `out(r, c) ← in(r, c)`.
+
+**Trap 2 — the oracle was the CPU, and it settled the orientation in one
+run.** After an hour of index algebra ("`V` or `Vᵀ`?") the question was
+closed by running the *same 3 × 3* matrix through the CPU `DSYEVD` on a
+row-major `DeviceBLAS` and the CUDA `SYEVD`, printing both: identical `w`,
+identical orientation (columns = eigenvectors, `|AV − VΛ| = 7e-16`), up to
+eigenvector sign (OpenBLAS and cuSOLVER choose differently for two of the
+three columns). The CPU driver-level tests fingerprint `v.abs()`, which is
+orientation-blind and could not have settled it.
+
+**Trap 3 — `potrf` looked like the deviation and was not.** The LAPACKE
+source (`lapacke_dpotrf_work.c`) packs with the triangle-aware
+`LAPACKE_dpo_trans`; a full-matrix relayout of a `potrf` result corrupts
+it (the untouched triangle gets transposed into the factored one), so a
+bridge built for `syevd` broke all five row-major `potrf` cells. Reading
+the CPU *builder* (not the driver) settled it: `potrf` passes
+`(ColMajor, uplo.flip())` and never enters the driver's `RowMajor` arm —
+the CUDA flip was already a strict twin, and the bridge was reverted for
+it. **Parity is with the code path the CPU actually takes, which is the
+builder's call, not the driver's most visible arm.**
+
+**Kernel facts (RTX 5070 Laptop, 4096² f64, 20 reps after warm-up):**
+`rstsr_relayout2d` pack (row-major → column-major) 801 µs, unpack 796 µs
+= 670–680 GB/s, the clone roof (P8: 829 µs). A `swap` flag putting the
+warp index on each side's fast axis in turn was tried and measured at
+**no gain** (796 vs 792 µs): the tile makes both passes sector-sequential
+either way, so it was removed rather than shipped as a knob. Row limit
+`65535 · 32` (grid `y`), refused above.
+
+**Gate log (rstsr @ 69c22785 + uncommitted phase 2 + bridge):**
+`entry_develop` 225/225, `entry_linalg_cuda` 35/35 (LAPACK fingerprints
+through the bridge), allocation witnesses 4/4 (row-major `eigh` owns one
+more buffer than before: the scratch), lib unit tests 176/176 (3 kernel
+tests: non-symmetric pack/unpack over 9 shapes incl. 2 × 3, 3 × 5, 5 × 3
+and tile margins, c64 plain copy, tall-block refusal), clippy `-D
+warnings` and rustfmt clean, `rstsr --features cuda,linalg` and
+`rstsr-openblas --features lapacke` build.
