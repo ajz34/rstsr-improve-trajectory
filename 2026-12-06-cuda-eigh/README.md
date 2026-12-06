@@ -1,0 +1,50 @@
+# 2026-12-06 — `eigh` / `eigvalsh` on CUDA: pre-grill
+
+**Status (2026-12-06, 17:20): grill round 1 issued** —
+[`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md) (9 questions: scope,
+driver surface, Jacobi parameters, the row-major route, the multi-output
+info contract, the subset fields, tests, probes/bench, docs). Nothing
+decided, nothing implemented, rstsr untouched. The purpose of this
+directory is to reach a shared understanding of the next CUDA linalg
+function — the Hermitian eigenproblem, standard and generalized — and then
+plan its implementation as a twin of the CPU `eigh`/`eigvalsh` code.
+
+| file | what it is |
+|---|---|
+| [`GRILL-INIT-PROMPT.md`](GRILL-INIT-PROMPT.md) | the owner's prompt that started the grill, verbatim |
+| [`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md) | round 1: the fact base inline + 9 questions with recommendations |
+| [`FACTS-cpu-eigh-surface.md`](FACTS-cpu-eigh-surface.md) | the CPU `eigh`/`eigvalsh`/`eig`/`eigvals` surface: traits, `EighArgs_`, the string drivers, the `SYEVD_`/`SYGVD_` builders, the shared conformance bodies, faer |
+| [`FACTS-cuda-tier-state.md`](FACTS-cuda-tier-state.md) | the CUDA linalg tier as it stands: the `potrf` twin, `cusolver_wrap`, `T::Real` on the device, the entries, the info contract, the tests, the declared gaps |
+| [`FACTS-cudarc-cusolver-bindings.md`](FACTS-cudarc-cusolver-bindings.md) | the cudarc 0.19.10 cuSOLVER eigensolver bindings (bound/not bound, exact signatures, the `SyevjInfo` API), the installed toolkit headers, the runtime symbols, the symbol-resolution mechanics |
+
+## Headline facts (2026-12-06)
+
+- Every routine `eigh` needs is **already bound** in cudarc 0.19.10:
+  `syevd`/`syevj`/`sygvd`/`sygvj` (+`_bufferSize`) for f32/f64/c32/c64 —
+  the complex names carry the `he` stem (`Cheevd`, `Zhegvj`, …) — plus
+  the `SyevjInfo` create/destroy/setters and the `jobz`/`itype` enums;
+  the loaded runtime (cuSOLVER 12.2.0.1, CUDA 13.2) exports them all. No
+  hand-written binding is required.
+- Not available: plain `syev`/`sygv` (the CPU's `"ev"`/`"gv"` drivers),
+  and any non-symmetric generalized eigensolver (`Xggev` is neither bound
+  nor exported). `Xgeev` (non-symmetric standard) is bound — a different
+  API shape, deferred to its own wave.
+- The CPU driver option is a `&'static str` (`"ev"|"evd"`, `"gv"|"gvd"`;
+  defaults `"evd"`/`"gvd"`), dispatched in `ref_impl_eigh_simple_f`; the
+  Jacobi driver would be two new device-only arms (`"evj"`, `"gvj"`).
+- Two things the wave-1 contract does not cover yet, both raised in
+  round 1: `eigh` has an output in `T::Real` (`w`, 1-D, allocated
+  uninitialized) and a second output `v` — the poison kernel NaN-fills one
+  2-D `T` view today; and a row-major slice served by `uplo.flip()` makes
+  the library write `Vᵀ`/`Vᴴ` into the buffer, so `eigh` needs one
+  in-place conjugate-transpose that `potrf` never needed (`eigvalsh`
+  stays zero-copy).
+
+## Baseline
+
+- rstsr `261203/cuda-linalg-w1` @ `4131f5c5` (clean tree; the wave-1 CUDA
+  linalg tier: `trsm`/`potrf`, four entries; nothing pushed).
+- cudarc 0.19.10 @ `ec1cac7` (`~/Git-Others/cudarc`).
+- Machine: RTX 5070 Laptop 8 GB (sm_120), CUDA toolkit 13.2, cuSOLVER
+  runtime 12.2.0.1 (`libcusolver.so.12.2.0.1`; a 13.5 toolkit with
+  cuSOLVER 12.4.1.2 is installed but not on the loader path).
