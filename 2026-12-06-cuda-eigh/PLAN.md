@@ -1,0 +1,360 @@
+# Plan — `eigh` / `eigvalsh` on CUDA
+
+Agent-authored 2026-12-06 after the grill closed (D1–D11 in
+[`DECISIONS.md`](DECISIONS.md), probes in [`PROBES.md`](PROBES.md)).
+Status: **awaiting gate G0 (the owner's approval of this plan); nothing
+implemented.** rstsr branch `261203/cuda-linalg-w1` @ `c513d2eb` (the
+wave-1 CUDA linalg tier + the D7 CPU fix), tree clean, nothing pushed.
+
+## 0. What this wave delivers
+
+`rt::linalg::eigh` and `rt::linalg::eigvalsh` on `DeviceCuda` — standard
+and generalized, every overload of the CPU surface (views, `TensorMut`,
+`Tensor`, the `(a, b)` forms with `itype` 1/2/3, the `EighArgs` form), for
+f32/f64/c32/c64, in both device orders — as line-for-line twins of the CPU
+`eigh`/`eigvalsh` code over cuSOLVER `syevd`/`sygvd`. Drivers: `"evd"`
+(default) and `"gvd"` (default); `"ev"`, `"gv"` and everything else
+refused by the CPU's own unknown-string arm. No Jacobi driver (D3
+reversed). Failure policy: the tier's contract (NaN poison of every
+output by default, `poisoned()`, the `linalg_check_info` opt-in raise).
+
+The owner's test rule (round 4, Q14 item 7): **the shared fingerprint
+tests run on CUDA** — by symlinking the shared body; if a symlinked file
+cannot run on the device, a subset of its fingerprint cells is carried by
+a CUDA-side file with **the BLAS devices' golden values** (parity, never
+a CUDA-only oracle).
+
+## 1. Inputs
+
+- Decisions D1–D11 ([`DECISIONS.md`](DECISIONS.md)); the probe verdicts
+  P1–P7 ([`PROBES.md`](PROBES.md)); the three fact sheets
+  ([`FACTS-cpu-eigh-surface.md`](FACTS-cpu-eigh-surface.md),
+  [`FACTS-cuda-tier-state.md`](FACTS-cuda-tier-state.md),
+  [`FACTS-cudarc-cusolver-bindings.md`](FACTS-cudarc-cusolver-bindings.md)).
+- The skill draft `2026-12-03-cuda-linalg/skill-draft/cuda-linalg-translation/SKILL.md`
+  (the twin rule, the substitution table, the accounting table, the
+  "probe first" rule) and the ADR draft
+  `2026-12-03-cuda-linalg/adr-draft/adr-0013-cuda-linalg-tier.md`.
+- CPU sources to twin: `rstsr-blas-traits/src/lapack_eigh/{syevd,sygvd}.rs`
+  (builders), `rstsr-linalg-traits/src/ref_impl_blas.rs:110-163`
+  (`ref_impl_eigh_simple_f`, with the D7 refusal),
+  `rstsr-linalg-traits/src/blas_impl/{eigh,eigvalsh}.rs` (entries).
+- CUDA precedent: `crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs`
+  (the twin shape, the scalar trait, the `duplicate_item` table, the
+  workspace/info flow), `linalg/info.rs`, `linalg/poison.rs`,
+  `kernels/poison.rs`, `linalg/func_impl/cholesky.rs`,
+  `linalg/ref_impl_blas.rs`.
+- Bindings (cudarc 0.19.10, all ungated): `cusolverDn{S,D}syevd` /
+  `{C,Z}heevd`, `{S,D}sygvd` / `{C,Z}hegvd`, each + `_bufferSize`;
+  `cusolverEigMode_t`, `cusolverEigType_t`; flags as `cublasFillMode_t`.
+
+## 2. Phases at a glance
+
+| phase | what | gate |
+|---|---|---|
+| 0 | probes P1–P7 | **done** (G1 passed 2026-12-06) |
+| 1a | the conjugate-transpose kernel; the per-output info contract | unit tests green |
+| 1b | `cusolver_wrap` flag conversions; the `SYEVD_`/`SYGVD_` builder twins | builder contracts green (G2) |
+| 2 | `ref_impl_eigh_simple_f` twin; the `eigh`/`eigvalsh` entry twins | entry contracts green (G3) |
+| 3 | the shared body on CUDA (symlinks); the fallback rule of §0 | `entry_linalg_cuda` green (G4) |
+| 4 | docs in rstsr; the skill/ADR drafts amended | docs build clean (G5) |
+| 5 | bench (`bench/` here) | numbers in README |
+| 6 | review rounds; commits on the owner's word | DoD (§9) |
+
+## 3. Phase 1a — the kernel and the info contract (`rstsr-cuda/src/`)
+
+**`kernels/transpose.rs` (new)** — one kernel,
+`rstsr_linalg_conj_transpose_inplace`: for `i < j` swap
+`a[i][j] ↔ conj(a[j][i])` (both elements conjugated), conjugate the
+diagonal; real dtypes conjugate by identity (the `@T@` substitution of the
+existing kernels, `rstsr_complex.cuh` for c32/c64); stride-aware
+(`(stride_row, stride_col)`, so an `ld > n` buffer is served in place);
+one thread per `(i, j)`, `i < j`, plus the diagonal. Launcher
+`transpose_conj_in_place(device, a: TensorView<'_, T, DeviceCuda, Ix2>)`
+in the same file (as `kernels::poison::poison_and_mark`). Unit test in
+`tests/entry_develop/test_kernels.rs`: a random `n × n` (n ∈ {1, 2, 3, 17})
+for the four dtypes, `ld = n` and `ld = n + 3`, compared with a host
+conjugate-transpose (`to 1e-15` f64/c64, `1e-6` f32/c32), red without the
+kernel (it does not exist yet).
+
+**`linalg/info.rs`** — `InfoSlot::report` becomes rank-generic:
+`report<T: CudaDType, D: DimAPI>(&self, device, a: TensorView<'_, T,
+DeviceCuda, D>)`. A contiguous view of any rank is one row (`rows = 1`,
+`cols = len`, strides `(0, 1)`); a 2-D view keeps its strides as today
+(`poison_and_mark` takes `(rows, cols, stride_row, stride_col)` — the
+`v` buffer with `ld > n`); a non-contiguous view of another rank is an
+internal error (it cannot occur: `w` is fresh, `v` is the builder's
+buffer). The existing `potrf` call site (`report(&device, a.view())`,
+`Ix2`) is unchanged. Behaviour under the flag and the first-failure-wins
+guard are unchanged. Doc line in `linalg/doc.md` ("Info and poison": one
+report per output).
+
+Why the kernel is needed (D5): a row-major buffer served through the
+`potrf` `uplo.flip()` makes the library write the eigenvectors of `Ā`
+column-major, which the buffer reads as `Vᵀ` (real) / `Vᴴ` (complex) —
+P6 confirmed it in four dtypes and that the conjugate-transpose restores
+`V` to 1.2e-15.
+
+## 4. Phase 1b — the builders
+
+**`cusolver_wrap/flags.rs`** — two more free conversions beside `uplo`:
+`jobz(c: char) -> Result<cusolverEigMode_t>` (`'N'` → `NOVECTOR`, `'V'` →
+`VECTOR`, anything else `InvalidValue` — the builder's `jobz: char` is the
+CPU field) and `itype(i: i32) -> Result<cusolverEigType_t>` (1/2/3, else
+`InvalidValue`; the entry already validates 1..=3). `cusolver_wrap/doc.md`
+lists them.
+
+**`linalg/lapack_eigh/mod.rs`, `syevd.rs`, `sygvd.rs` (new)** — twins of
+the CPU files at the CPU crate's path, in the `potrf` shape:
+
+- `CusolverSyevdScalar: CudaBlasFloat + CusolverScalar` with
+  `syevd_buffer_size(handle, jobz, uplo, n, a: *const Self, lda, w: *const Self::Real, lwork: &mut usize)`
+  and `syevd(handle, jobz, uplo, n, a: *mut Self, lda, w: *mut Self::Real, work: *mut Self::Atom, lwork, info: *mut i32)`;
+  one `#[duplicate_item]` table of **four rows naming the full routine**
+  (`cusolverDnSsyevd`, `Dsyevd`, `Cheevd`, `Zheevd` + `_bufferSize`) —
+  the complex stem is `he`, there is no `Csyevd`. `CusolverSygvdScalar`
+  likewise (`sygvd`, `sygvd_buffer_size`, with `itype` first after the
+  handle and `b: *mut Self, ldb`). `usize` in the Rust signatures,
+  `i32::try_from(..)?` at the FFI boundary (refused, never clamped), as
+  `potrf`.
+- `SYEVD_<'a, T>` (fields `a`, `jobz: char = 'V'`, `uplo: Option<FlagUpLo>`)
+  and `SYGVD_<'a, 'b, T>` (`a`, `b`, `itype: i32 = 1`, `jobz`, `uplo`),
+  `#[derive(Builder)]`, `#[allow(non_camel_case_types)]`, the aliases
+  `SYEVD`/`SSYEVD`/… as the CPU's. `run()` = `internal_run()`.
+- `SYEVD_::internal_run` — the CPU's lines in the CPU's order:
+  `uplo` default by device order → `overwritable_convert(a)` → `order =
+  get_output_order(..)` → square assert → `n == 0` shortcut (`w =
+  zeros_f([0])`, `Ok((w, a.clone_to_mut()))`) → `lda =
+  testify_ld(order, "A")` → `w = empty_f(([n].c(), &device))` → the
+  pointers. Then the driver line and what it needs: `uplo_call = match
+  order { ColMajor => uplo, RowMajor => uplo.flip() }`; the handle
+  (`device.stream().cusolver()`); `w` exists before the query (P1: the
+  query takes `W`, accepts null, 17–57 ns); the workspace query → the
+  `CudaBuffer::<T>` workspace (`lwork.max(1)`); `InfoSlot::new_f(.., "Lapack
+  SYEVD")`; the call; **if `order == RowMajor && jobz == 'V'`,
+  `transpose_conj_in_place(&device, a.view())?`** (the recorded deviation:
+  the CPU driver packs instead — `driver_impl/lapack/eigh/syevd.rs:60,81`);
+  `info.report(&device, a.view())?` and `info.report(&device, w.view())?`
+  (two launches; transposing a failed buffer is harmless — the NaN fill
+  follows, and under the flag the raise precedes any read);
+  `Ok((w, a.clone_to_mut()))`.
+- `SYGVD_::internal_run` — the CPU's lines: `same_device(a, b)`; the uplo
+  default; `order` voting on `a` only; `overwritable_convert_with_order(a,
+  order)` and `(b, order)` (both consumed as scratch; `b` is never written
+  back — dropped as on the CPU); the square asserts; `n == 0`; `testify_ld`
+  for `A` and `B`; `w = empty_f`. Then: `uplo_call` flip; the handle; the
+  query with `itype`; the workspace (P1: `sygvd` has a 2²¹-element floor —
+  32 MiB for c64 at any small n; allocated per call as the tier's policy);
+  the info slot `"Lapack SYGVD"`; the call; the conjugate-transpose of `a`
+  for `RowMajor && 'V'`; `report` on `a` and `w` (never on `b`); `Ok((w,
+  a.clone_to_mut()))`.
+
+**`T::Real` bounds** (the owner's first-round remark): `T::Real` is named
+by `CudaBlasFloat: ComplexFloat`; the entry/builder impls spell the
+projections — `DeviceRawAPI<T::Real, Raw = CudaBuffer<T::Real>>`,
+`DeviceRawAPI<MaybeUninit<T::Real>, ..>`, `DeviceCreationAnyAPI<T::Real>`,
+`DeviceCreationNumAPI<T::Real>`, `T::Real: CudaDType` (the `nan_words` of
+the poison kernel) — on the impls, not on the scalar traits (the
+`reduce_axes_impl` precedent, `reduce_ops.rs:71-75`). **Gap notice:** if
+the compiler forces a supertrait change on `CudaBlasFloat` for this, stop
+and report — no silent reshaping of the scalar traits.
+
+**Tests** (`tests/entry_develop/test_linalg_builders.rs`, the
+"validated by construction" model): `syevd/sygvd` on `spd`/random
+symmetric inputs for the four dtypes × both orders × `Lower`/`Upper` ×
+`'N'`/`'V'`: residual `A V = V diag(w)` (and `A V = B V diag(w)`,
+`Vᴴ B V = I` for itype 1/2, `V Vᴴ = B` for itype 3 — P1's normalization
+facts), orthogonality, `w` ascending; the layout cells (f-contig, f-prefer
+`ld > n`, c-contig, c-prefer `ld > n`, fully non-contiguous input →
+values equal to the f-contig run); zero size (0×0 → `w` shape `[0]`, no
+library call — asserted through the `alloc_trace` witness or the
+`InfoSlot` count); mutable inputs written through (`builders_write_back_
+mutable_inputs` extended); the info contract on a non-PD `b` (`indefinite_
+f64`, a singular `b`): default → NaN in **both** `w` and `a`, `poisoned()`
+= `("Lapack SYGVD", 0)`, `info > 0`; the flag → `InvalidValue`, slot clean;
+the ownership witness (`builders_own_what_the_cpu_result_owns`: `w` = 1
+allocation for a consumed input, `a`'s copy + 1 for a read-only one; the
+workspace and the info slot are transient). `InfoSlot::report` on a 1-D
+view gets a direct unit test (NaN in every element of a `w`-like buffer).
+
+## 5. Phase 2 — the reference impl and the entries
+
+**`linalg/ref_impl_blas.rs`** — `ref_impl_eigh_simple_f<'a, T>(eigh_args:
+EighArgs_<'a, '_, DeviceCuda, T>) -> Result<(Tensor<T::Real, DeviceCuda,
+Ix1>, Option<TensorMutable<'a, T, DeviceCuda, Ix2>>)> where T:
+CudaBlasFloat + CusolverSyevdScalar + CusolverSygvdScalar`: the CPU's
+lines — the D7 refusal (`rstsr_assert!(subset_by_index.is_none() &&
+subset_by_value.is_none(), UnImplemented, ..)`), `jobz`, the driver match
+(`"gvd" => SYGVD`, `"evd" => SYEVD`, `_ => rstsr_invalid!(driver)?` —
+`"gv"`/`"ev"` fall into the refusal arm, D2), `task()` called directly
+(no `with_blas_num_threads`), the `eigvals_only` split with
+`v.clone_to_mut()`.
+
+**`linalg/func_impl/eigh.rs`, `eigvalsh.rs` (new)** — twins of
+`rstsr-linalg-traits/src/blas_impl/{eigh,eigvalsh}.rs`: every impl
+(`(Tr, FlagUpLo)`, `Tr`, the `TensorMut`/`Tensor` in-place forms, the
+generalized `(TrA, TrB, FlagUpLo, i32)` / `(TrA, TrB, FlagUpLo)` /
+`(TrA, TrB)` forms with `broadcast_shapes_f` and fresh `w`/`v` stacks, the
+`EighArgs`/`EighArgs_` forms with their `eigvals_only` asserts and the 2-D
+assert of generalized `eigvalsh`), `R: DataAPI<Data = CudaBuffer<T>>`, no
+driver bound, the scalar bound on the reference impl. The `w` stack:
+`zeros_f((stack_shape(..), &device))` typed `Tensor<T::Real, DeviceCuda,
+IxD>` (the CPU's line; works because `DeviceCuda` is dtype-agnostic). The
+per-slice `with_slice_index(i, ..)` wrapper as `cholesky` does, so the
+first failed slice is reported by index. Both entries keep the CPU's
+`itype`/2-D asymmetries untouched (flagged, §8).
+
+**Tests** (`test_linalg_entries.rs`): `eigh`/`eigvalsh` through the stack
+entries — first failed slice by index (`eigenvalues.shape()`, the residual
+per slot, the in-place `eigh(a.view_mut())` overwriting `a` with `V`),
+`linalg_check_info` raising through the entries naming the slice, f32/c32
+served and failed slices NaN in both components, the generalized form with
+a broadcast `b` (batch `(1)`), the ownership witness (`entries_own_what_
+the_cpu_result_owns`: 1 for `w`, +0 consumed / +1 read-only for `v`),
+`"ev"`/`"gv"` → `InvalidValue` (the `_` arm), a set subset → `UnImplemented`
+(the D7 line, twinned).
+
+## 6. Phase 3 — the shared body on CUDA
+
+Wire `tests/linalg_func/func_f64/{eigh,eigvalsh}.rs` and
+`func_c64/{eigh,eigvalsh,generalized_eigh}.rs` as per-file symlinks to
+`rstsr-blas-traits/src/blas_tests_impl/linalg_func/func_*/` (the existing
+mechanism), add the `mod` lines to the two real `mod.rs` files, and run
+`entry_linalg_cuda`. Expected: **every cell green unchanged** — P3
+verified the 16 fingerprint cells of `eigh.rs`/`eigvalsh.rs` (f64, c64)
+on the manifest matrices; the nd / col-major / generalized-stack cells
+are residual checks at 1e-8/1e-10 on 5×5 matrices (cuSOLVER's
+orthogonality is 2e-15 at n = 1024, P1). Not verified by P3: the six
+`generalized_eigh.rs` cells (c64, Lower/Upper × itype 1/2/3 at 1024²);
+P1 verified `sygvd` itype 2/3 correctness, not those fingerprints.
+
+The owner's rule (round 4): the fingerprint tests **are** introduced on
+CUDA. If a symlinked cell cannot run on the device (a missing device op),
+the order is: (1) make it run when the gap is a small device op;
+(2) otherwise the **dedicated-file exception** of the `test-device` skill —
+the symlinked file is replaced by a real file carrying a **subset of the
+same cells with the same golden values** (never a CUDA-only oracle), and
+the exception is recorded in `crates-device/rstsr-cuda/tests/README.md`
+with the reason. A missed **value** is never answered by a changed
+tolerance or golden value (D8): it is reported to the owner first.
+
+`tests/README.md` and `lib.rs` (the test command paragraph) list the new
+bodies; `entry_linalg_cuda` grows by the eigh/eigvalsh/generalized tests.
+
+## 7. Phase 4 — docs
+
+In rstsr: `linalg/doc.md` (the path table rows `lapack_eigh/syevd.rs`,
+`sygvd.rs`, `kernels/transpose.rs`; the substitution-table row "the CPU
+driver's RowMajor pack ↔ `uplo.flip()` + one in-place
+conjugate-transpose"; the accounting-table rows — `syevd`: 3 allocations
+(`w`, workspace, info slot), 1 memset (info), 1 poison launch per output,
++1 in-place pass for `RowMajor && 'V'`; `sygvd`: +1 for `b`'s copy, the
+2²¹-element workspace floor; "Info and poison": one report per output;
+"Entries": `eigh`, `eigvalsh`; the driver table with the refusals);
+`lib.rs` (the coverage row, the gap list drops `eigh`, the host-blocking
+note in the failure-policy section — the flag's read-back is free for the
+eigensolvers); `cusolver_wrap/doc.md`; the kernel doc. No decision numbers
+in code.
+
+In this repository: the skill draft gains the `T::Real` projection rule,
+the rank-generic report, the eigh rows, the device-only-driver clause is
+**not** added (no driver uses it — D3 reversed), the general-class gap
+notice stays for `getrf`/`geqrf`/`gesvd`; the ADR draft gains the
+full-matrix-output row of the memory discipline. Landing in
+`rstsr-agents` on the owner's go, together with the wave-1 text (D10).
+
+## 8. Phase 5 — bench
+
+`bench/` here (criterion, the phase-7 harness): `eigh`/`eigvalsh` entries
+vs `cupy.linalg.eigh`, `torch.linalg.eigh`, CPU OpenBLAS (16 threads) at
+n = 256/1024/4096 (f32, f64; c64 at 1024), stacks 16×16 and 64×64 × 1000
+(the host-blocking fact of P5 says the stack figure is ≈ 0.3 ms per matrix
+for the library alone; the bench separates entry overhead from it);
+generalized `eigh((a, b))` at 1024. Expectations from P5: the GPU ahead
+at n ≥ 1024 (f64 1024: 46 vs 71 ms), behind on small stacks. The numbers
+and the conclusion go into [`README.md`](README.md).
+
+## 9. Commit plan and gates
+
+Commits in rstsr **only on the owner's explicit go**; until then each
+phase's diff is kept under `patches/` here. Branch: `261203/cuda-linalg-w1`
+(stacked on the wave-1 commits and `c513d2eb`).
+
+| # | repo · scope | subject |
+|---|---|---|
+| 0 | linalg-traits | `rstsr-linalg-traits (fix): refuse a subset request in eigh instead of discarding it` — *committed 2026-12-06 `c513d2eb` (D7)* |
+| 1a | cuda | `rstsr-cuda: add the in-place conjugate-transpose kernel and the per-output info report` |
+| 1b | cuda | `rstsr-cuda: add the syevd and sygvd linalg builders` |
+| 2 | cuda | `rstsr-cuda: add the eigh and eigvalsh entries` |
+| 3 | cuda | `rstsr-cuda: run the shared eigh conformance body on CUDA and add the eigensolver contracts` |
+| 4 | cuda | `rstsr-cuda: document the eigensolver surface` |
+| 5 | rstsr-agents | `skills: add cuda-linalg-translation` + `adr: 0013 …` (wave 1 + this wave) — *owner's go* |
+| — | rstsr-blas-traits | the two unformatted shared test `mod.rs` files (`5cb15941`) — a separate trivial formatting commit, *owner's word pending* |
+
+Gates: **G0** the owner approves this plan → **G1** phase-1a unit tests
+green → **G2** the builder contracts green (CUDA pins 12.6 and 13.2
+`cargo check --all-targets`, clippy `-D warnings`) → **G3** the entry
+contracts green → **G4** `entry_linalg_cuda` green with the bodies wired
+(the fallback rule only on a device gap) → **G5** docs build (`--features
+docs`, rustdoc without warnings), fmt, clippy over the CUDA crate; the
+OpenBLAS linalg body unchanged → bench → **DoD**. Every gate's result is
+appended below (§10).
+
+## 10. Open points and risks
+
+- **R1 — a shared fingerprint cell misses on CUDA.** Not seen in P3
+  (16/16), but `generalized_eigh.rs` (c64, six cells) was not
+  fingerprinted by the probe. Policy D8: report before touching any
+  tolerance; the fallback is the parity subset (§6), never a new oracle.
+- **R2 — `T::Real` bounds.** Spelled on the impls; if a supertrait change
+  on `CudaBlasFloat` is forced, a gap notice to the owner (§4).
+- **R3 — the new kernel.** Diagonal conjugation and `ld > n` strides are
+  the two traps; both are unit-tested before the builders use it (§3);
+  the builder layout cells are the second net.
+- **R4 — the host-blocking calls.** Not a risk to correctness; it caps the
+  stack path at ≈ 0.3 ms per matrix (f64 n = 16) regardless of the entry,
+  so the bench must attribute it to the library (P5's 308 µs figure), and
+  the D6 deferral of a fused poison kernel is permanent for this routine.
+  The lever is the later batched wave (`syevjBatched`).
+- **R5 — workspace memory.** `syevd`/`sygvd` need ≈ 4.2 n² elements in the
+  matrix dtype (c64 n = 4096: ≈ 1.1 GB beside the 256 MB matrix) — inside
+  the 8 GB card; the c64 4096 bench cell may be skipped with a note. The
+  2²¹-element floor of `sygvd` makes a 32 MiB workspace for any small
+  generalized problem — harmless with the stream pool, noted in the table.
+- **R6 — CPU nits found, not fixed here (the twin keeps them):** the
+  generalized `eigvalsh` is 2-D only while generalized `eigh` is n-dim;
+  the `itype` check raises `InvalidValue` in `eigh` but `InvalidLayout` in
+  `eigvalsh`; `rstsr-kml` compiles a stale 2-D `eigvalsh` copy instead of
+  the shared file. Reported to the owner; separate tickets.
+- **R7 — the `sygvj` info convention** (`k`, not `n + k`) is moot — no
+  Jacobi driver. The NaN-path garbage `info` is never decoded (P2).
+- **O1 — the two unformatted shared test files** (`func_f64/mod.rs`,
+  `func_c64/mod.rs`) wait for the owner's word (a trivial separate commit).
+- **O2 — the skill/ADR landing** waits for the owner's go (row 5).
+
+## 11. Definition of done
+
+- [ ] `rt::linalg::eigh` / `eigvalsh` on `DeviceCuda`, standard and
+      generalized, every CPU overload, f32/f64/c32/c64, both orders (§5).
+- [ ] The shared bodies `eigh.rs`, `eigvalsh.rs` (f64, c64) and
+      `generalized_eigh.rs` (c64) run on CUDA through symlinks, every
+      fingerprint the BLAS devices' (§6; the fallback only on a device gap,
+      recorded in `tests/README.md`).
+- [ ] The CUDA contracts of §4/§5 green: layout cells, zero size, the
+      non-PD `b` info contract with NaN in both outputs (both components
+      for c64), the flag's raise naming the slice, the ownership witness,
+      `"ev"`/`"gv"` → `InvalidValue`, a subset → `UnImplemented`.
+- [ ] clippy `--all-targets --all-features -D warnings`, fmt, rustdoc
+      clean on the CUDA crate; `cargo check --all-targets` on both CUDA
+      pins; the OpenBLAS linalg body still green (no CPU code touched).
+- [ ] `linalg/doc.md`, `lib.rs`, `cusolver_wrap/doc.md`, `tests/README.md`
+      updated; the skill and ADR drafts amended (landing on the owner's go).
+- [ ] Bench recorded in [`README.md`](README.md) with the P5 attribution.
+- [ ] No commit in rstsr without the owner's word; nothing pushed.
+- [ ] Roadmap noted: the batched small-matrix wave (`syevjBatched`), the
+      subset campaign (D7), `eig`/`eigvals` (its own grill).
+
+## 12. Gate log
+
+- **G1** — *passed 2026-12-06*: probes P1–P7 ([`PROBES.md`](PROBES.md)).
+- **G0** — *pending: the owner's approval of this plan.*

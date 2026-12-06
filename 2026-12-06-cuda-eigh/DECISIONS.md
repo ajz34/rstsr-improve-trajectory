@@ -1,8 +1,8 @@
 # Decisions — `eigh` / `eigvalsh` on CUDA
 
 Agent-authored 2026-12-06 from the grill rounds ([`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md)
-… [`GRILL-R3-QUESTIONS.md`](GRILL-R3-QUESTIONS.md); the owner's answers
-are transcribed in the round files). "Settled" = the owner's word in the
+… [`GRILL-R4-QUESTIONS.md`](GRILL-R4-QUESTIONS.md); the owner's answers
+are transcribed in the round files). The grill is **closed** (D13). "Settled" = the owner's word in the
 grill; "pending" = waits on a probe or on the owner's go.
 
 ## Settled
@@ -22,26 +22,28 @@ arm — `InvalidValue`, the answer the CPU already gives `"evr"`), not
 aliased to `evd`/`gvd`. The defaults (`"evd"`/`"gvd"`) work unchanged.
 *(R1 Q2, as recommended.)*
 
-**D3 — How the Jacobi driver enters.** *(Reopened by probe P5, round 4
-Q12: the unbatched `syevj` is slower than `syevd` at every size and less
-accurate on clustered spectra — recommendation (a), no Jacobi drivers in
-this wave; the decision below is the round-1 state.)* Two new driver
-strings `"evj"`/`"gvj"` as **device-only arms** of the CUDA `ref_impl_eigh_simple_f`,
-with two CUDA-only builder twins `linalg/lapack_eigh/{syevj,sygvj}.rs`
-(twins of `syevd.rs`/`sygvd.rs` plus the `params` argument). The CPU keeps
-refusing `"evj"`/`"gvj"` as unknown strings. Twin-rule clause: *a driver
-the device's library has and the CPU lacks is an extra match arm plus a
-builder file at the CPU crate's path, declared in `linalg/doc.md` as
-device-only.* Rejected: a CUDA runtime flag (a second, hidden dispatch);
-a CPU builder for a routine LAPACK lacks. *(R1 Q2, as recommended.)*
+**D3 — No Jacobi driver in this wave (reversed on the probe).** Round 1
+had settled two device-only driver strings `"evj"`/`"gvj"` — extra arms of
+the CUDA `ref_impl_eigh_simple_f` and CUDA-only builder twins
+`linalg/lapack_eigh/{syevj,sygvj}.rs`. Probe P5 then showed the unbatched
+`syevj` slower than `syevd` at every size (2.4×–18.6×; > 10 s at 4096)
+and less accurate on a clustered spectrum (orthogonality 1.1e-13 f64 /
+1.0e-4 f32 against 2.0e-15 / 9.4e-7). **The owner reversed it: "Okay. No
+jacobi driver now."** (`"evj"`/`"gvj"` stay refused as unknown strings.)
+The Jacobi driver belongs to the later **batched small-matrix wave**
+(`syevjBatched`, n ≤ 32 — the lever against the host-blocking stack
+path), where it has a purpose; the twin-rule clause for device-only
+drivers is deferred with it. The round-1 alternatives stay rejected: a
+CUDA runtime flag (a second, hidden dispatch); a CPU builder for a
+routine LAPACK lacks. *(R1 Q2 as recommended → R4 Q12 (a).)*
 
 **D4 — Jacobi parameters: none exposed.** Library defaults only.
 `params = NULL` if the library accepts it (probe P4), otherwise an RAII
 `SyevjInfo` guard in `cusolver_wrap` created per call at defaults; the
 setters stay unused. *(R1 Q3, as recommended; the NULL/guard choice is a
 probe verdict, not a decision.)* **Probe P4: the query accepts NULL, the
-call segfaults (4/4) — the RAII guard is mandatory.** Moot if Q12 (a)
-drops the Jacobi drivers from this wave.
+call segfaults (4/4) — the RAII guard would have been mandatory.** Moot
+since D3 was reversed: no `SyevjInfo` code in this wave.
 
 **D5 — Row-major slices: (B) the `potrf` view trick plus one in-place
 conjugate-transpose of `V`.** Every line of the `SYEVD_` twin up to the
@@ -127,6 +129,25 @@ on the owner's word. *(R1 Q9, as recommended.)*
 always called `ColMajor`; the twin differs only by the substitution table
 rows. No change. *(R2.)*
 
+**D12 — The info policy stays uniform for the eigensolvers.** Probe P5
+showed the cuSOLVER eigensolver calls block the host themselves (legacy
+and `X` API), so a read-back would be nearly free for `eigh`; the owner
+kept the wave-1 contract unchanged ("Okay."): no read-back by default,
+the poison kernel over every output, `poisoned()`, the
+`linalg_check_info` opt-in raise — one policy for every routine of the
+tier. The crate doc notes that the flag's read-back is free here. *(R4
+Q13 (a).)*
+
+**D13 — The grill closed 2026-12-06** on the owner's "Okay." to the
+complete design (R4 Q14), with one addition to the tests item: *"the
+fingerprint test should also be introduced. If symlink do not work
+anyway, a subset of fingerprint test can also be performed, just make
+sure parity to BLAS devices."* — the shared fingerprint bodies run on
+CUDA through symlinks; a device gap is answered by a parity subset with
+the BLAS devices' golden values, never by a CUDA-only oracle or a changed
+tolerance. The plan is [`PLAN.md`](PLAN.md); **gate G0 (the owner's
+approval of the plan) is pending.**
+
 ## Probe verdicts (2026-12-06, [`PROBES.md`](PROBES.md))
 
 - P1: all four dtypes × {`syevd`, `syevj`, `sygvd` 1/2/3, `sygvj`} correct
@@ -150,11 +171,10 @@ rows. No change. *(R2.)*
 
 ## Pending
 
-- **Q12** (round 4): reverse D3 — no Jacobi drivers in this wave (the
-  recommended answer), or keep D3.
-- **Q13** (round 4): keep the uniform info contract (recommended), or a
-  default read-back for `eigh`.
-- **Q14** (round 4): the shared-understanding confirmation; then `PLAN.md`.
+- **G0**: the owner's approval of [`PLAN.md`](PLAN.md); then implementation
+  phase 1a. Commits in rstsr only on the owner's word (the plan's §9).
+- The owner's word on the two unformatted shared test `mod.rs` files
+  (found on the way; a trivial separate commit).
 - **Found on the way, not fixed (the owner's word needed):** the branch's
   last test commit `5cb15941` left two shared linalg test `mod.rs` files
   (`func_f64/mod.rs`, `func_c64/mod.rs`) unformatted — `cargo fmt --check`
