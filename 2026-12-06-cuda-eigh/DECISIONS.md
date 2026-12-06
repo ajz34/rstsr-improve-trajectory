@@ -22,8 +22,11 @@ arm — `InvalidValue`, the answer the CPU already gives `"evr"`), not
 aliased to `evd`/`gvd`. The defaults (`"evd"`/`"gvd"`) work unchanged.
 *(R1 Q2, as recommended.)*
 
-**D3 — How the Jacobi driver enters.** Two new driver strings `"evj"`/
-`"gvj"` as **device-only arms** of the CUDA `ref_impl_eigh_simple_f`,
+**D3 — How the Jacobi driver enters.** *(Reopened by probe P5, round 4
+Q12: the unbatched `syevj` is slower than `syevd` at every size and less
+accurate on clustered spectra — recommendation (a), no Jacobi drivers in
+this wave; the decision below is the round-1 state.)* Two new driver
+strings `"evj"`/`"gvj"` as **device-only arms** of the CUDA `ref_impl_eigh_simple_f`,
 with two CUDA-only builder twins `linalg/lapack_eigh/{syevj,sygvj}.rs`
 (twins of `syevd.rs`/`sygvd.rs` plus the `params` argument). The CPU keeps
 refusing `"evj"`/`"gvj"` as unknown strings. Twin-rule clause: *a driver
@@ -36,7 +39,9 @@ a CPU builder for a routine LAPACK lacks. *(R1 Q2, as recommended.)*
 `params = NULL` if the library accepts it (probe P4), otherwise an RAII
 `SyevjInfo` guard in `cusolver_wrap` created per call at defaults; the
 setters stay unused. *(R1 Q3, as recommended; the NULL/guard choice is a
-probe verdict, not a decision.)*
+probe verdict, not a decision.)* **Probe P4: the query accepts NULL, the
+call segfaults (4/4) — the RAII guard is mandatory.** Moot if Q12 (a)
+drops the Jacobi drivers from this wave.
 
 **D5 — Row-major slices: (B) the `potrf` view trick plus one in-place
 conjugate-transpose of `V`.** Every line of the `SYEVD_` twin up to the
@@ -52,7 +57,8 @@ driver packs: two transposes regardless of `jobz`,
 `driver_impl/lapack/eigh/syevd.rs:60,81`), entered in the twin rule's
 substitution table and the accounting table. Fallback (A) — the literal
 pack via `overwritable_convert_with_order(a, ColMajor)` — if probe P6 does
-not confirm the `Vᵀ`/`Vᴴ` reading on hardware. *(R1 Q4 "approximately
+not confirm the `Vᵀ`/`Vᴴ` reading on hardware. **Probe P6 confirmed it in
+all four dtypes (`syevd` and `sygvd`): (B) stands.** *(R1 Q4 "approximately
 yes", R2 Q10 "Okay.")*
 
 **D6 — The info contract covers every output.** `InfoSlot::report` takes a
@@ -63,7 +69,11 @@ generalized form never poisons the caller's `a`/`b` (fresh per-slice
 copies; `b`'s copy is destroyed by the library). Under `linalg_check_info`
 the raise precedes any read. A fused multi-tensor kernel is deferred until
 a measurement shows the second launch on the stack path. *(R1 Q5, as
-recommended.)*
+recommended.)* **Probe P2: a failed call leaves `A`/`W`/`B` entirely
+unchanged — without the NaN fill, `w` would surface its uninitialized
+`empty_f` content; a NaN input gives a garbage `info` (never decoded).
+The contract is necessary. Probe P5: the calls block the host, so the
+second launch is noise (Q13 keeps the contract uniform).**
 
 **D7 — The subset fields: refuse now; implement later.** `EighArgs_`'s
 `subset_by_index`/`subset_by_value` were accepted and **silently
@@ -117,12 +127,34 @@ on the owner's word. *(R1 Q9, as recommended.)*
 always called `ColMajor`; the twin differs only by the substitution table
 rows. No change. *(R2.)*
 
+## Probe verdicts (2026-12-06, [`PROBES.md`](PROBES.md))
+
+- P1: all four dtypes × {`syevd`, `syevj`, `sygvd` 1/2/3, `sygvj`} correct
+  against NumPy; `w` ascending, unit columns; `lwork` independent of
+  `jobz`/`uplo`/`itype`, ≈ 4.2 n² elements for `syevd`/`sygvd`, a 2²¹
+  floor for `sygvd`; the query is a 17–57 ns host call that accepts null
+  pointers.
+- P2: failure states (above, D6).
+- P3: **16/16 shared golden fingerprints pass** (max Δ 1.8e-11 vs 1e-8) —
+  D8 stands, the shared body runs on CUDA unchanged. `syevd` accurate on a
+  clustered spectrum; `syevj` not.
+- P4: NULL guard verdict (above, D4).
+- P5: `syevj` slower at every size (2.4×–18.6×; > 10 s at 4096); the calls
+  block the host (308 µs per call at n = 16; a call behind a 1.4 ms memset
+  holds the host 14.7 ms; the `X` API too); `syevd` f64 1024 = 46 ms vs
+  71 ms on the 16-thread OpenBLAS CPU; f64 4096 = 1.47 s.
+- P6: the row-major claim confirmed — D5 (B) stands.
+- P7: `sygvd` overwrites `B`'s read triangle (the Cholesky factor);
+  `jobz = 'V'` overwrites both triangles of `A` with `V`; `jobz = 'N'`
+  destroys the read triangle (`syevj`: both).
+
 ## Pending
 
-- **P-D4** NULL vs the RAII `SyevjInfo` guard — by probe P4.
-- **P-D5** (B) stands or falls back to (A) — by probe P6.
-- **P-D8** the fingerprint policy — only if probe P3 misses the shared
-  golden values on the manifest matrices.
+- **Q12** (round 4): reverse D3 — no Jacobi drivers in this wave (the
+  recommended answer), or keep D3.
+- **Q13** (round 4): keep the uniform info contract (recommended), or a
+  default read-back for `eigh`.
+- **Q14** (round 4): the shared-understanding confirmation; then `PLAN.md`.
 - **Found on the way, not fixed (the owner's word needed):** the branch's
   last test commit `5cb15941` left two shared linalg test `mod.rs` files
   (`func_f64/mod.rs`, `func_c64/mod.rs`) unformatted — `cargo fmt --check`

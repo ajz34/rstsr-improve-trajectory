@@ -1,6 +1,6 @@
 # 2026-12-06 — `eigh` / `eigvalsh` on CUDA: pre-grill
 
-**Status (2026-12-06, 18:05): round 3 answered — Q11′ = refuse now; the CPU fix is committed in rstsr as `c513d2eb`.** All grill questions are settled ([`DECISIONS.md`](DECISIONS.md), D1–D11); what remains is the probe verdicts (P3 fingerprints, P4 `params = NULL`, P6 the `Vᵀ` claim behind D5) and the shared-understanding confirmation that closes the grill, then `PLAN.md`. Round 1
+**Status (2026-12-06, 18:25): probes P1–P7 done; round 4 issued (the Jacobi decision reopened by P5, the info policy re-asked after the host-blocking finding, the closing confirmation).** Decisions D1–D11 in [`DECISIONS.md`](DECISIONS.md) (D7 committed in rstsr as `c513d2eb`); probe verdicts in [`PROBES.md`](PROBES.md): 16/16 shared fingerprints pass on cuSOLVER, the row-major claim of D5 is confirmed, `params = NULL` segfaults (RAII guard), the unbatched `syevj` is dominated by `syevd`, and the cuSOLVER eigensolver calls block the host. All grill questions are settled ([`DECISIONS.md`](DECISIONS.md), D1–D11); what remains is the probe verdicts (P3 fingerprints, P4 `params = NULL`, P6 the `Vᵀ` claim behind D5) and the shared-understanding confirmation that closes the grill, then `PLAN.md`. Round 1
 settled the scope (`eigh`/`eigvalsh` only, `eig` deferred), the driver
 surface (`"ev"`/`"gv"` refused, `"evj"`/`"gvj"` as device-only Jacobi
 arms), no Jacobi knobs, the per-output info contract, tests, bounded
@@ -20,6 +20,9 @@ plan its implementation as a twin of the CPU `eigh`/`eigvalsh` code.
 | [`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md) | round 1: the fact base inline + 9 questions with recommendations — answered 2026-12-06 (Q1, Q4, Q6 with remarks; the rest as recommended) |
 | [`GRILL-R2-QUESTIONS.md`](GRILL-R2-QUESTIONS.md) | round 2: the `potrf` audit, the row-major route (Q10 = B, settled), the CPU subset fix (Q11) — answered 2026-12-06 |
 | [`GRILL-R3-QUESTIONS.md`](GRILL-R3-QUESTIONS.md) | round 3: Q11 re-asked with the source checked — no overload serves a subset today; F1 refuse now vs F3 implement in the 2-D form |
+| [`GRILL-R4-QUESTIONS.md`](GRILL-R4-QUESTIONS.md) | round 4: the probe verdicts; Q12 the Jacobi drivers (reverse D3?), Q13 the info policy, Q14 the closing confirmation |
+| [`DECISIONS.md`](DECISIONS.md) | what the grill settled (D1–D11) with the owner's words, the probe verdicts, what is pending |
+| [`PROBES.md`](PROBES.md) / [`probes/`](probes/) | probes P1–P7: the report, the crate (direct cudarc), the raw outputs (`probes/outputs/`) |
 | [`FACTS-cpu-eigh-surface.md`](FACTS-cpu-eigh-surface.md) | the CPU `eigh`/`eigvalsh`/`eig`/`eigvals` surface: traits, `EighArgs_`, the string drivers, the `SYEVD_`/`SYGVD_` builders, the shared conformance bodies, faer |
 | [`FACTS-cuda-tier-state.md`](FACTS-cuda-tier-state.md) | the CUDA linalg tier as it stands: the `potrf` twin, `cusolver_wrap`, `T::Real` on the device, the entries, the info contract, the tests, the declared gaps |
 | [`FACTS-cudarc-cusolver-bindings.md`](FACTS-cudarc-cusolver-bindings.md) | the cudarc 0.19.10 cuSOLVER eigensolver bindings (bound/not bound, exact signatures, the `SyevjInfo` API), the installed toolkit headers, the runtime symbols, the symbol-resolution mechanics |
@@ -46,6 +49,18 @@ plan its implementation as a twin of the CPU `eigh`/`eigvalsh` code.
   the library write `Vᵀ`/`Vᴴ` into the buffer, so `eigh` needs one
   in-place conjugate-transpose that `potrf` never needed (`eigvalsh`
   stays zero-copy).
+
+## Numbers (probe P5, 2026-12-06; min-of-3 host-synced wall time)
+
+| case | cuSOLVER `syevd` | cuSOLVER `syevj` | CuPy / PyTorch `eigh` | CPU OpenBLAS (16 threads) |
+|---|---|---|---|---|
+| f64 n = 16 / 64 / 256 / 1024 / 4096 | 0.34 / 1.32 / 6.31 / 46.4 ms / 1.47 s | 0.84 / 4.65 / 37.7 / 541 ms / > 10 s | 46.8 / 47.1 ms at 1024; 1491 / 1493 ms at 4096 | 71 ms at 1024 |
+| f32 n = 16 / 1024 / 4096 | 0.08 / 10.1 ms / 275 ms | 0.18 / 39.5 ms / > 10 s | — | — |
+| c64 n = 1024 | 105 ms | 1954 ms | — | — |
+
+The calls block the host (legacy and `X` API): 308 µs per call at n = 16
+whatever the queue holds, so a stack of small matrices is library-bound at
+≈ 0.3 ms per matrix (f64) — the entry's own cost is invisible there.
 
 ## Baseline
 
