@@ -73,25 +73,34 @@ nested declaration keeps `...`). Today the modes already differ for them.
 
 ## 3. Loading
 
-**D8 — The loader is per module and hand-written, one file per crate**
-(Q13 iv with the erratum of round 3, Q22 a). Every module has its own
-library handle — that is today's behaviour and it stays. Everything
-crate-dependent moves to a hand-written `src/dyload.rs` per crate with one
-block per module: library names, `candidates()`, the probe symbols, the
-panic texts, `lookup`, `lookup_ptr`, `loaded_library_paths()`. It replaces
-the per-module `mod.rs` template and the crate-level blocks of openblas and
-mkl. `lib.rs` declares `mod dyload;` under the feature. Generated files
-refer to it by the fixed path `crate::dyload::<module>` and re-export
-`loaded_library_paths`.
+**D8 — The loader is generated into each module; no crate-level loader file**
+(Q13 iv with the erratum of round 3, Q22 a, **revised by the owner during
+the B0 review, 2026-12-06**: "place dyload feature in each module, not in
+crate-level … src/dyload.rs should be removed and absorbed into each
+module … we allow some level of code duplication"). Every module's
+generated `mod.rs` carries its own loader — the public constants
+(`MOD_NAME` via `module_path!()`, `LIB_NAME`, `LIB_NAME_SHOW`,
+`LIB_NAME_LINK`), the candidate list, the probe symbol, the panic texts,
+the per-module handle and the non-generic `lookup` / `lookup_ptr` /
+`loaded_library_paths` — generated from a per-module parameter table
+(`LOADER_BY_MODULE`) in the crate's script. The loader replaces the
+per-module template of today and absorbs the crate-level blocks of
+openblas and mkl (their rules become per-module parameters). There is no
+`src/dyload.rs`; the ≈25 helper lines of the original D13 helper file are
+inlined per module (duplication accepted by the owner). Playground tests
+live in `tests/playground.rs` (integration tests), outside the generated
+tree. This restores today's architecture (loader facts per module) in the
+new style, and keeps D12 intact: a shared module is still one file, now
+with the loader inside, so `crate::dyload`-style references never appear.
 
 **D9 — The candidate rule is not changed in this migration** (Q22 b, "try
-follow current rule"). Each crate keeps its present behaviour: the generic
-template loads **every** candidate that succeeds and resolves a symbol in
-the first library defining it; openblas and mkl load the **first** candidate
-that succeeds. In both cases the probe check and the panic messages of today
-follow, now at the first lookup of the module instead of at the first call
-of a wrapper (same moment in practice). Agent's note: unifying on
-"first candidate wins" remains a possible later change.
+follow current rule"). Each module keeps its present behaviour as a
+generated-loader parameter: the generic template loads **every** candidate
+that succeeds and resolves a symbol in the first library defining it
+(`keep_all`, the default); openblas and mkl load the **first** candidate
+that succeeds (`keep_all=False`). In both cases the probe check and the
+panic messages of today follow, at the module's first lookup. Agent's
+note: unifying on "first candidate wins" remains a possible later change.
 
 **D10 — Diagnostics** (Q13 i–iii). A missing symbol panics at first call,
 naming the symbol, the library and the loaded paths, with today's guidance
@@ -121,12 +130,10 @@ into `rstsr-lapack-ffi`. Agent's note: publishing dereferences the links
 (verified on the published `rstsr-openblas-ffi 0.6.1`); CI has no Windows
 job, where such links need `core.symlinks`.
 
-**D13 — Loader helper** (follows D8 + D12). The part of the loader that is
-identical in every crate (the non-generic `lookup` / `lookup_ptr` over the
-loaded libraries, ≈25 lines) is crate-independent and kept as one file —
-real in `rstsr-lapack-ffi`, symlinked elsewhere — unless the pilot finds a
-link for hand-written code awkward; inlining it in each `dyload.rs` is the
-fallback (`PLAN.md`, left to B0).
+**D13 — Loader helper** (superseded by the D8 revision): the original plan —
+a symlinked `dyload_impl.rs` of shared helper lines — was withdrawn by the
+owner's B0-review revision; the helpers are inlined per module and the
+duplication is accepted.
 
 ## 5. Generator and tooling
 

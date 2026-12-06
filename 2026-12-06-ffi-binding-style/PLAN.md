@@ -13,38 +13,36 @@ rstsr-<x>-ffi/
 ├─ Cargo.toml              features: <modules…>, ilp64, lp64_as_int, …, dynamic-loading = ["dep:libloading"]
 ├─ readme.md               feature rename, profile guidance (D20), symlink note for Windows contributors
 ├─ src/
-│  ├─ lib.rs               module declarations as today, plus `#[cfg(feature = "dynamic-loading")] mod dyload;`
-│  ├─ dyload.rs            HAND-WRITTEN, real file: one block per module (D8, D9, D10)
-│  ├─ dyload_impl.rs       crate-independent helper ≈25 lines: real here or in rstsr-lapack-ffi, symlinked elsewhere (D13)
+│  ├─ lib.rs               module declarations as today (no crate-level loader module)
+│  ├─ dyload.rs            (absent since the owner's B0-review revision: the loader lives per module)
 │  ├─ <hand-written types>.rs      blis_types.rs, mkl_types.rs, …  (unchanged)
-│  └─ <module>/mod.rs      GENERATED, one file (D3–D7); a symlink for the seven shared module directories (D12)
-└─ scripts/*.py            generators with the unified emitter and `--check` (D14–D16)
+│  ├─ <module>/mod.rs      GENERATED, one self-contained file (D3–D7 + D8 revision): the module's
+│  │                       loader (consts, candidates, probe, panics, lookup) from the script's
+│  │                       per-module table, then the bindgen types, adapters, accessors;
+│  │                       a symlink for the seven shared module directories (D12)
+│  └─ … legacy five-file sets kept as symlink targets until the linkers migrate (§4)
+├─ tests/playground.rs     runtime tests, one call per module through the lazy lookup
+└─ scripts/*.py            generators with the unified emitter, the per-module loader table,
+                           and `--check` (D14–D16)
 ```
 
-Generated `src/<module>/mod.rs`, in this order:
+6. Generated `src/<module>/mod.rs`, in this order:
 
-1. a fixed header comment and `#![allow(…)]` list (as in the prototype);
-2. the non-function items exactly as bindgen wrote them (plus the crate's
+1. a fixed header comment and `#![allow(…)]` list;
+2. the public loader constants (`MOD_NAME` = `module_path!()`, `LIB_NAME`,
+   `LIB_NAME_SHOW`, `LIB_NAME_LINK`), unconditional so that they exist in
+   both modes;
+3. under `dynamic-loading`, the private `__loader` module generated from
+   the script's per-module table (`candidates()`, the handle, the probe,
+   `lookup`, `lookup_ptr`, `loaded_library_paths`, the panic texts), with
+   `pub use __loader::{loaded_library_paths, lookup[, lookup_ptr]}` at
+   module level — `lookup_ptr` only when the module has data globals;
+4. the non-function items exactly as bindgen wrote them (plus the crate's
    existing post-processing);
-3. under `dynamic-loading`: `use crate::dyload::<module> as _dyload;` and
-   `pub use _dyload::loaded_library_paths;` — the only crate-dependent
-   reference, by a path that is identical in every crate sharing the module;
-4. one adapter per function (D4, D5), named parameters only for variadic
+5. one adapter per function (D4, D5), named parameters only for variadic
    declarations (D7);
-5. one accessor per data global (D6): `*mut T` for `static mut`, `*const T`
-   for `static` — 68 in total.
-
-Hand-written `src/dyload.rs`, contract used by the generated file:
-
-- per module, a block exposing `pub unsafe fn lookup(name) -> *mut ()`,
-  `pub(crate) unsafe fn lookup_ptr(name) -> *mut c_void`,
-  `pub fn loaded_library_paths() -> Vec<&'static str>`, and the public
-  constants `MOD_NAME`, `LIB_NAME`, `LIB_NAME_SHOW`, `LIB_NAME_LINK`
-  (declared outside the feature gate so that they exist in both modes);
-- the block owns: `candidates()` (today's text, incl. the `RSTSR_DYLOAD_*`
-  env vars), the crate's current candidate rule (D9), the probe symbols
-  with today's two panic messages (D10), and the per-module handle
-  (`OnceLock<Vec<(Library, String)>>`).
+6. one accessor per data global (D6): `*mut T` for `static mut`,
+   `*const T` for `static`.
 
 ## 2. Generator changes (`util_dyload.py` and the per-crate scripts)
 
@@ -160,18 +158,20 @@ module, a transitional second feature `dynamic-loading` beside their old
 
 ## 6. Left to B0 (implementation details, with defaults)
 
-1. Transition strategy: default as §4.
-2. Helper placement: default the symlinked `dyload_impl.rs` (D13); inline
-   in each `dyload.rs` if a link for hand-written code proves awkward.
+1. Transition strategy: default as §4. **Taken.**
+2. Helper placement: **superseded by the owner's B0-review revision** — the
+   loader is generated per module, helpers inlined (D8).
 3. `MOD_NAME`, `LIB_NAME`, `LIB_NAME_SHOW`, `LIB_NAME_LINK`: stay public in
-   both modes (default yes).
+   both modes (default yes). **Taken.**
 4. Probe timing: at the module's first lookup (default yes; today it is at
-   the first wrapper call).
+   the first wrapper call). **Taken.**
 5. Panic texts: today's wording, with `dynamic_loading` →
-   `dynamic-loading` inside the text.
-6. Generated header comment and allow list: as in the prototype.
+   `dynamic-loading` inside the text. **Taken.**
+6. Generated header comment and allow list: as in the prototype. **Taken.**
 7. Whether the regeneration with the updated bindgen and the switch of form
    are two commits (default: two, for reviewability of bindgen's own diff).
+   **Moot: bindgen 0.73.2 was already the registry latest, so no bindgen
+   diff rides along.**
 
 ## 7. Follow-ups outside this task (recorded, not planned here)
 

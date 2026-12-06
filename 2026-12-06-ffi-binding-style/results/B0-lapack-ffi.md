@@ -1,26 +1,44 @@
 # B0 — pilot `rstsr-lapack-ffi` (results)
 
 Branch `261206/unified-dyload-lapack` of `~/rstsr_pack/rstsr-ffi`, commit
-`153a2da` (local, unpushed; PR against `RESTGroup` on the owner's word).
+`809626d` (local, unpushed; PR against `RESTGroup` on the owner's word).
 Base `ee7175b`. Upstream pinned at v3.12.1 (`6ec7f2bc4`); bindgen 0.73.2
 (registry latest; already installed). Everything below measured 2026-12-06
 evening, rustc 1.102.0-nightly, 16 threads.
 
+## Revision during the owner's B0 review
+
+The owner revised the loader placement: "place dyload feature in each
+module, not in crate-level … src/dyload.rs should be removed and absorbed
+into each module … we allow some level of code duplication." Implemented
+before the commit: **no `src/dyload.rs` / `src/dyload_impl.rs`** — the
+loader (consts via `module_path!()`, candidates, probe, panics, handle,
+`lookup` / `lookup_ptr` / `loaded_library_paths`) is generated into each
+module's `mod.rs` from a `LOADER_BY_MODULE` table in the script; the
+playground tests moved to `tests/playground.rs` (integration tests, so
+regeneration never merges with hand-written code). DECISIONS D8/D13
+revised, PLAN §1/§6 updated. All gates re-run after the revision with the
+same results; the numbers below are the post-revision ones (identical
+within noise to the crate-level-loader variant).
+
 ## What landed
 
-- `util_dyload.py`: new `dyload_main_unified` (one `mod.rs` per module;
-  adapters per DECISIONS D3–D7; imports only what the module uses). Legacy
+- `util_dyload.py`: new `dyload_main_unified` (one self-contained `mod.rs`
+  per module: per-module loader from the parameter table + adapters per
+  DECISIONS D3–D7; imports/re-exports only what the module uses). Legacy
   `dyload_main` untouched.
-- `rstsr-lapack-ffi/src/dyload.rs` (hand-written, `dyload_module!` macro ×
-  5 blocks) + `src/dyload_impl.rs` (crate-independent helpers; symlink
-  target from B1 on).
-- `perform_bindgen.py`: emits unified + legacy, `--check` mode; legacy
+- `perform_bindgen.py`: per-module `LOADER_BY_MODULE` table (the facts of
+  today's five templates, incl. `keep_all=False` support for openblas's
+  first-wins rule in B1), emits unified + legacy, `--check` mode; legacy
   files are `rustfmt`-formatted explicitly (`cargo fmt` no longer reaches
   them outside the module tree — a gap the first `--check` run caught).
+- `tests/playground.rs`: one call per module through the lazy lookup,
+  properly feature-gated (fixing lapacke's, which was ungated and broke
+  `cargo test` in link mode before).
 - Feature rename, readme (structure, measured profile hint with
-  `incremental = false`), changelog v0.6.0, version 0.6.0, CI (per-crate
-  clippy steps for both modes + `bindings-drift` job; bindgen pinned in
-  the workflow only; upstream checkout at v3.12.1).
+  `incremental = false`, Windows symlink note), changelog v0.6.0, version
+  0.6.0, CI (per-crate clippy steps for both modes + `bindings-drift` job;
+  bindgen pinned in the workflow only; upstream checkout at v3.12.1).
 - Transition per PLAN §4 default: the five legacy files per module stay
   (symlink targets for openblas/blis/aocl/kml — verified: the linker
   crates still compile against them, e.g. `rstsr-openblas-ffi

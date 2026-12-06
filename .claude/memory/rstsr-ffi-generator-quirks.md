@@ -5,7 +5,7 @@ metadata:
   type: reference
 ---
 
-Established 2026-12-06 while prototyping the unified form (`2026-12-06-ffi-binding-style/prototype/convert.py`, results in its README):
+Established 2026-12-06 while prototyping and piloting the unified form (`2026-12-06-ffi-binding-style/prototype/convert.py`; B0 emitter in rstsr-ffi `util_dyload.py::dyload_main_unified`, results in the task's `results/B0-lapack-ffi.md`):
 
 - **30 variadic declarations** exist (`cblas_xerbla` in lapack/openblas/aocl/blis/kml, accelerate `cblas_errprn`, BLIS `bli_cntx_set_*` ×15 + `bli_arch_log` and AOCL's copies, KML `KmlInform`/`KmlCannotContinue`). A Rust `fn` wrapper cannot take or forward `...`; today the modes already differ (link: variadic `extern fn`; `dynamic_loading`: fixed-arity wrapper generated silently). No rstsr code calls them.
 - **Library handle is per module**, not per crate: each `src/<module>/mod.rs` (hand-instantiated template from `util_dyload.py::DYLOAD_MOD_TEMPLATE`) has `LIB_NAME`, `LIB_NAME_LINK`, `get_lib_candidates`, `check_lib_loaded`, panic texts and its own `OnceLock`. Two candidate rules: generic template keeps every candidate that loads (`get_symbol` = first library defining the symbol); openblas/mkl templates `break` after the first that loads. openblas and mkl keep candidates/consts in `lib.rs` (`pub(crate) mod get_lib_candidates`, cfg-gated by the old feature; openblas also `CRATE_NAME`); aocl `lapacke` template consts lack `pub`; blis `lapack` template imports `crate::blis_types::BLIS_INT_TYPE_SIZE`.
