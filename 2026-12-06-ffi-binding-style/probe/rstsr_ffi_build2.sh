@@ -37,7 +37,7 @@ for spec in "$@"; do
   [ "${LOCKED:-1}" = 1 ] && extra+=(--locked)
   S=$(date +%s.%N)
   if timeout "$TIMEOUT" env CARGO_TARGET_DIR="$T" \
-    cargo build -p "$crate" --lib --locked "${extra[@]}" > "$ROOT/$name.log" 2>&1; then
+    cargo build -p "$crate" --lib "${extra[@]}" > "$ROOT/$name.log" 2>&1; then
     E=$(date +%s.%N)
     lib=${crate//-/_}
     rlib=$(find "$T" -maxdepth 2 -name "lib$lib.rlib" | head -1)

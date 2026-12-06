@@ -1,8 +1,9 @@
 # 2026-12-06 — FFI binding style grill (rstsr-ffi → current cudarc style)
 
-**Status: grill closed 2026-12-06 — `DECISIONS.md` (D1–D21) and `PLAN.md`
-(B0–B7) written on the owner's instruction; implementation not started and
-starting only on the owner's go per batch.**
+**Status: implementation started 2026-12-06 — B0 (pilot `rstsr-lapack-ffi`)
+done on branch `261206/unified-dyload-lapack` (commit `153a2da`, local,
+unpushed), results in `results/B0-lapack-ffi.md`. Awaiting the owner's
+review of the branch before B1; nothing pushed, nothing published.**
 
 Purpose: decide whether and how the rstsr-ffi binding crates move from
 their Python + bindgen-CLI pipeline to the binding style of cudarc
@@ -21,6 +22,7 @@ repos must cover. Nothing here is a decision until `DECISIONS.md` says so.
 | `PLAN.md` | target layout, generator changes, batches B0–B7 with gates, transition across the shared module directories, follow-ups, risks |
 | `probe/` | cold-build measurements on the real rstsr-ffi crates (today) and on synthetic declaration shapes (`README.md`, `gen.py`, `run.sh`, `rstsr_ffi_build2.sh`) |
 | `prototype/` | the unified form generated for six real crates (`convert.py`), compile matrix, runtime smoke tests, measured cost after the change (`README.md`, `smoke/`) |
+| `results/` | per-batch results (`B0-lapack-ffi.md` with gates, numbers, errata) |
 | `GRILL-R<N>-ANSWERS.md` | owner-owned; the agent never creates or edits them |
 
 Base: rstsr-ffi `ee7175b`, cudarc `ec1cac7` (v0.19.10), rstsr `5231fe66`,

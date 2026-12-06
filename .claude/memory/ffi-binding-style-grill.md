@@ -7,7 +7,7 @@ metadata:
 
 Record in `2026-12-06-ffi-binding-style/` (INIT, FACTS, R1–R4, probe/, prototype/, **DECISIONS.md, PLAN.md**; evidence digest in `ffi-binding-style-facts`, generator quirks in `rstsr-ffi-generator-quirks`, packaging in `cargo-publish-symlinks`).
 
-**Closed 2026-12-06 after round 3.** The owner's closing note: "first write decisions and plan. Do not implement immediately." → both written; nothing implemented; each batch needs the owner's go.
+**Closed 2026-12-06 after round 3.** The owner's closing note: "first write decisions and plan. Do not implement immediately." → both written. The owner then said "Proceed to B0 … create a new branch": **B0 done the same day** — branch `261206/unified-dyload-lapack` of rstsr-ffi, commit `153a2da` (local, unpushed; PR on owner's word), results + errata in `2026-12-06-ffi-binding-style/results/B0-lapack-ffi.md`. Next: owner reviews the branch, then B1 openblas.
 
 Settled by round 1 (owner, 2026-12-06):
 - Drivers: consistency with cudarc and future FFI crates; uncontrolled **disk size** under `dynamic-loading` (owner's correction: disk size of debug builds, not code size; rstsr-ffi's readme already warns about it) plus one huge stack function (AOCL `flame`: one `DyLoadLib::new` with 15 237 `get_symbol` calls).
