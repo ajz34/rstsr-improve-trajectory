@@ -413,3 +413,80 @@ driver's behaviour on the raw buffer.**
     semantics match the CPU driver's observable behaviour.
 11. **Timing shape**: `syevd` 1024 → 4096 scales ×28–31 (not ×64); `syevj`
     is slower at every size (2.4–18.6×) and did not finish 4096 in 10 s.
+
+## P8 — the in-place conjugate-transpose kernel (the row-major `eigh` fix-up)
+
+Question (the owner's, 2026-12-06): can the crate's existing kernels do
+`a ← aᴴ` in place, and if not, what does an efficient one look like?
+Machine: RTX 5070 Laptop (sm_120, GDDR7), CUDA 13.2, clocks pegged at
+2700 MHz SM / 12001 MHz memory during the runs (54–58 °C, round-to-round
+variance < 1 % in the interleaved protocol below). Column-major `[n, n]`
+strides (`sr = 1, sc = n`), f64 unless stated; µs per call, median of
+3 × ~50 ms loops, **every candidate launched once per round in 4
+interleaved rounds** (the first protocol — one candidate timed to
+exhaustion, then the next — was discarded: see the artifact below).
+
+**The existing kernels cannot do it.** `kernels/elementwise.rs`'s
+tiled 2-D transpose (`transpose2d_plan` + `rstsr_copy_transpose`) is an
+**out-of-place** copy of a pure axis-swapped view (`cast_expr ==
+"a[ia]"`, strides exactly `[1, cols]`, so a padded `ld` is refused by
+the plan), and the general copy path **refuses the aliased case outright**
+(`copy source and destination alias with different layouts`). The
+"compose it" route is a transposed gather into a fresh buffer plus a copy
+back: measured **832 µs** for the gather alone at 4096² (≈ the 829 µs of
+a same-size clone, i.e. the bandwidth roof of a full move), plus one
+allocation and a second full pass.
+
+| n | flat n² (one thread per element) | flat triangle, best grid cap | **tiled 32² (shipped)** | clone (roof) |
+|---|---|---|---|---|
+| 64 | **1.6** | 2.2 | 2.3 | 2.6 |
+| 256 | **2.9** | 4.5 | 3.2 | 2.8 |
+| 1024 | 35.5 | 41.8 | **31.4** | 9.0 |
+| 2048 | 159.4 | 166.9 | **124.3** | 203.3 |
+| 4096 | 2092.8 | 1555.0 | **834.0** | 829.2 |
+
+c64: 64 → 1.7 / 2.6 / 3.5 / 2.8; 1024 → 57.2 / 62.2 / **53.5** / 24.5;
+2048 → 795.6 / 755.2 / **417.9** / 410.0; 4096 → 3540.5 / 2875.2 /
+**1653.8** / 1676.9.
+
+**Verdicts**
+
+1. **The tiled pair-swap is the kernel**: one block per *tile pair* `(i,
+   j)`, `i ≤ j`; the block reads both 32 × 32 tiles coalesced into
+   shared memory (the `+ 1` pad is conflict-free) and writes both back
+   transposed, a diagonal block its own tile in place. Every global access
+   is a full line on both sides, and at 4096² it **sits on the clone roof
+   to within 1 %** (f64 834 vs 829; c64 1654 vs 1677 — the swap moves the
+   same bytes as a clone: n² read + n² written). Half of the launched
+   blocks (the lower pairs) return at once; a triangular grid (C2) saves
+   nothing (834.0 vs 833.1), so the plain `tiles × tiles` grid ships.
+2. **Why the flat forms lose**: a warp of consecutive `k` reads one row
+   segment coalesced but writes 32 *different rows* — one DRAM line per
+   lane, whose reuse is a row away. A grid-stride cap (≤ 1024 blocks)
+   recovers some of it (2093 → 1555 at 4096²) by keeping the warp near the
+   rows it is about to read, but it never reaches the roof, and the best
+   cap is a function of the footprint (uncapped ≤ 16 MiB, ~32 elements per
+   thread ≥ 128 MiB) — a tuning knob the tiled form does not need.
+3. **Small sizes are launch-bound**: below ~64 the flat n² form is the
+   cheapest thing that can be launched (1.6 vs 2.3 µs at 64; 1.4 µs at
+   16). `TILED_FROM = 64` (one tile boundary) switches to the tiled entry.
+4. **A register-tiled 64² variant** (32 × 32 threads staging 2 × 2 each)
+   ties the 32² tile (842 vs 834 µs) and its c64 shared footprint (2 × 64
+   × 65 × 16 B = 133 KiB) **exceeds the 48 KiB static limit** (`INVALID_PTX`
+   at JIT) — not viable without dynamic shared memory, and pointless.
+5. **Through the builder** (release, 4096² f64): row-major `SYEVD` with
+   the fix-up 1349 ms vs column-major without 1251 ms — the fix-up is
+   ≤ 8 % of an `eigh` call at the largest size measured, ~0.1 ms at 1024.
+
+**Measurement artifact, recorded because it fooled me for an hour.** The
+first candidate enumerated the upper triangle as `(i, j) = (k / n,
+k % n)` for `k < n(n+1)/2` with `j ≤ i` — which never visits rows
+`i ≥ n/2` (row `i` occupies `k ∈ [i·n, i·n + i]`, inside the bound only
+for `i < n/2`), i.e. **a quarter of the work**, and "won" every cell at
+313 µs. The in-crate test (`c64 n = 2 (1,1): 1+1.75i vs 1-1.75i`) caught
+it on the first run; the corrected triangle formula
+(`i = ⌊(√(8k+1) − 1)/2⌋`, with a rounding guard) is the "flat triangle"
+column above. Two lessons: a kernel bench needs a correctness check on the
+same buffer before its numbers mean anything, and a result *too good to be
+true* (2.6× under the clone roof for a full-matrix pass) is a bug until
+proven otherwise.
