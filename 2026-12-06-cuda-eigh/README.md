@@ -1,6 +1,6 @@
 # 2026-12-06 — `eigh` / `eigvalsh` on CUDA: pre-grill
 
-**Status (2026-12-06, 17:50): round 1 answered; round 2 issued.** Round 1
+**Status (2026-12-06, 17:45): round 2 answered (Q10 = B); round 3 issued — Q11 re-asked with the source checked (no overload serves a subset today).** Round 1
 settled the scope (`eigh`/`eigvalsh` only, `eig` deferred), the driver
 surface (`"ev"`/`"gv"` refused, `"evj"`/`"gvj"` as device-only Jacobi
 arms), no Jacobi knobs, the per-output info contract, tests, bounded
@@ -18,7 +18,8 @@ plan its implementation as a twin of the CPU `eigh`/`eigvalsh` code.
 |---|---|
 | [`GRILL-INIT-PROMPT.md`](GRILL-INIT-PROMPT.md) | the owner's prompt that started the grill, verbatim |
 | [`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md) | round 1: the fact base inline + 9 questions with recommendations — answered 2026-12-06 (Q1, Q4, Q6 with remarks; the rest as recommended) |
-| [`GRILL-R2-QUESTIONS.md`](GRILL-R2-QUESTIONS.md) | round 2: the `potrf` audit, the row-major route (Q10), the CPU subset fix (Q11) |
+| [`GRILL-R2-QUESTIONS.md`](GRILL-R2-QUESTIONS.md) | round 2: the `potrf` audit, the row-major route (Q10 = B, settled), the CPU subset fix (Q11) — answered 2026-12-06 |
+| [`GRILL-R3-QUESTIONS.md`](GRILL-R3-QUESTIONS.md) | round 3: Q11 re-asked with the source checked — no overload serves a subset today; F1 refuse now vs F3 implement in the 2-D form |
 | [`FACTS-cpu-eigh-surface.md`](FACTS-cpu-eigh-surface.md) | the CPU `eigh`/`eigvalsh`/`eig`/`eigvals` surface: traits, `EighArgs_`, the string drivers, the `SYEVD_`/`SYGVD_` builders, the shared conformance bodies, faer |
 | [`FACTS-cuda-tier-state.md`](FACTS-cuda-tier-state.md) | the CUDA linalg tier as it stands: the `potrf` twin, `cusolver_wrap`, `T::Real` on the device, the entries, the info contract, the tests, the declared gaps |
 | [`FACTS-cudarc-cusolver-bindings.md`](FACTS-cudarc-cusolver-bindings.md) | the cudarc 0.19.10 cuSOLVER eigensolver bindings (bound/not bound, exact signatures, the `SyevjInfo` API), the installed toolkit headers, the runtime symbols, the symbol-resolution mechanics |

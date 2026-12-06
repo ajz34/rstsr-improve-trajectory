@@ -1,0 +1,13 @@
+[package]
+name = "eigh-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Probes P1..P7 of 2026-12-06-cuda-eigh: cuSOLVER Hermitian eigensolvers through
+# cudarc's raw bindings. Depends on the cudarc checkout directly, not on rstsr.
+[dependencies]
+cudarc = { path = "/home/a/Git-Others/cudarc", features = ["driver", "cublas", "cusolver", "cuda-version-from-build-system"] }
+
+[profile.release]
+opt-level = 3
