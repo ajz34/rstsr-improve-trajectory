@@ -285,6 +285,7 @@ phase's diff is kept under `patches/` here. Branch: `261203/cuda-linalg-w1`
 | 0 | linalg-traits | `rstsr-linalg-traits (fix): refuse a subset request in eigh instead of discarding it` — *committed 2026-12-06 `c513d2eb` (D7)* |
 | 1a | cuda | `rstsr-cuda: add the in-place conjugate-transpose kernel and the per-output info report` |
 | 1b | cuda | `rstsr-cuda: add the syevd and sygvd linalg builders` |
+| 1a+1b | — | landed together: 1a alone leaves the launcher dead until 1b calls it |
 | 2 | cuda | `rstsr-cuda: add the eigh and eigvalsh entries` |
 | 3 | cuda | `rstsr-cuda: run the shared eigh conformance body on CUDA and add the eigensolver contracts` |
 | 4 | cuda | `rstsr-cuda: document the eigensolver surface` |
@@ -386,3 +387,21 @@ appended below (§10).
   `cargo check --all-targets --features linalg`; clippy
   `-D warnings` on openblas/mkl/kml/blis; rustfmt clean on the touched
   files. Nothing committed, nothing pushed.
+- **Phase 1a** — *done 2026-12-06 in the rstsr working tree; uncommitted.*
+  `rstsr-cuda/src/kernels/transpose.rs`: the in-place conjugate-transpose
+  kernel (`a ← aᴴ`, stride-aware, the diagonal conjugated too, the real
+  dtypes taking the identity path through the `@CONJ@` substitution) and
+  its launcher `transpose_conj_in_place` — the row-major `jobz = 'V'`
+  fix-up (probe P6). Unit tests in the module (an in-crate numeric test,
+  not `tests/entry_develop`, because the launcher is `pub(crate)`):
+  `n ∈ {1, 2, 3, 17}` × {`RowMajor`, `ColMajor`} × {f64, c64}, compared
+  with the host `aᴴ` in logical order — green on the device — plus the
+  host-only rendered-source checks. `linalg/info.rs` /
+  `kernels/poison.rs`: `report` and the poison kernel are rank-generic —
+  a strided 2-D output keeps its strides, a fresh 1-D (or any-rank
+  contiguous) output is one row — so the eigenvalue outputs of phase 2
+  can be poisoned on failure; `potrf`'s builder suite is the regression
+  (6/6 green, the poison contract cell included). rustfmt clean. The
+  launcher is called from phase 1b, so the crate carries four dead-code
+  warnings until then: **1a and 1b land as one commit** (row 1a+1b
+  below), keeping every commit warning-clean.
