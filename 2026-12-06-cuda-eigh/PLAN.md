@@ -471,5 +471,16 @@ appended below (§10).
   Gates: 225/225 `entry_develop`, 35/35 `entry_linalg_cuda` (the shared
   fingerprints through the bridge), 4/4 witnesses, 176/176 lib tests,
   clippy/fmt clean, `rstsr --features cuda,linalg` and
-  `rstsr-openblas --features lapacke` build. Next: phase 3 (the shared
-  bodies via symlinks), then docs and bench.
+  `rstsr-openblas --features lapacke` build.
+- **Explicit parity → the two-tier translation** — *done 2026-12-06 night,
+  uncommitted with the above.* The owner asked for the `lapacke-translation`
+  recipe's shape (D5 second revision, PROBES.md P10): `syevd`/`sygvd` carry
+  the `_work` tier (layout branch, pack, call, write-back on `info == 0`
+  read on device) and the driver tier (query, workspace, compute as two
+  statements); the builder is the CPU's verbatim. The CPU thunk's host
+  `info` writes became `Result` errors (a host write to the device slot is
+  illegal). Gates: 226/226 `entry_develop`, 35/35 `entry_linalg_cuda`, 4/4
+  witnesses, 178/178 lib, clippy/fmt/rustdoc clean. Two gap notices for the
+  skill reported to the owner (device `info` mechanism; operand types of a
+  device thunk). Next: phase 3 (the shared bodies via symlinks), then docs
+  and bench.

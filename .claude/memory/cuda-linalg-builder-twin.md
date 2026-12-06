@@ -1,6 +1,6 @@
 ---
 name: cuda-linalg-builder-twin
-description: How a cuSOLVER/cuBLAS linalg builder twin is written on rstsr-cuda (2026-12-06, the syevd/sygvd pair) - the CPU body with only the driver line differing, T::Real bounds on the scalar trait, output alias to dodge clippy, two reports per two-output call, lwork queried per call, row-major eigensolvers served through the pack bridge linalg::layout (NOT the uplo flip - potrf/trsm only flip, which IS their CPU builders' line), the itype normalizations, the witness warm-up, FlagOrder Debug printing C/F
+description: How a cuSOLVER linalg routine is translated on rstsr-cuda (2026-12-06, the syevd/sygvd pair) - the lapacke-translation two tiers in the builder file (FFI scalar trait, _work with the layout branch + pack_r2c/unpack_c2r, driver tier with query then compute), the builder verbatim, write-back only on info==0 read on device, NEVER write the info slot from the host, operands as TensorMutable not pointers, potrf/trsm have no _work tier (their CPU builders flip), T::Real bounds on the scalar trait, two reports per two-output call, the itype normalizations, the witness warm-up, FlagOrder Debug printing C/F
 metadata:
   type: project
 ---
@@ -30,15 +30,26 @@ reports instead of one.
   call; its result is independent of `jobz`/`uplo`/`itype`, ~4.2 n²
   elements, `sygvd` has a 2²¹ floor at small n) and the buffer is
   allocated from the stream pool. No cache.
-- Row-major eigensolver serving is the CPU's pack (D5 revised on the
-  owner's parity challenge; the earlier `uplo.flip()` + in-place
-  conj-transpose was rejected): `pack_r2c(&device, order, a.view_mut(),
-  "A")` → `Packed` (ld, ptr, scratch), call with `uplo` **unchanged**,
-  `unpack_c2r(.., a.view_mut(), "A")` always (reading `info` would sync;
-  the info policy overwrites/abandons the buffer anyway), `drop(packed)`.
-  `sygvd` packs `a` and `b`, unpacks both, reports only `a` and `w`. A
-  padded mutable input is compacted into the tight scratch and written back
-  through `[lda, 1]` strides + layout offset (stack slices have offsets).
+- **Eigensolver files are the `lapacke-translation` two tiers, in the CPU
+  vendor file's order** (D5 second revision; "explicit parity" on the
+  owner's word): `CusolverXxxScalar` (the FFI entry = `lapack_ffi`'s
+  `func_`), `xxx_work(device, order, .., a: &mut TensorMutable, w,
+  workspace, lwork, info: &InfoSlot)` — the layout branch: leading-dimension
+  check, `pack_r2c`, the call with `uplo` **unchanged**, `unpack_c2r(..,
+  info)` — then `driver_xxx(.., info)`: query (`*_bufferSize`, no packing:
+  the other-order view of a Hermitian buffer has the same workspace),
+  `.max(1)`, workspace, `syevd_work(..)` as two statements. The builder is
+  the CPU builder verbatim: `driver_syevd(..)?; info.report(a); info.report(w)`.
+  `sygvd` packs `a` and `b`, unpacks both, reports only `a` and `w`.
+- **The write-back runs only on `info == 0`** (skill §3, do not fix): the
+  unpack kernel reads the slot on the device and returns early — no host
+  wait. **Never write the info slot from the host** (`info.device_ptr()
+  .write(..)` is an illegal host write to device memory; I shipped four
+  such lines under a green suite). The CPU thunk's `-5`/`-1010` codes are
+  host checks here and raise through `Result`: `InvalidLayout` / `MemoryError`.
+- Operands pass as `TensorMutable`, not pointers: `relayout2d` needs each
+  buffer's allocation stream for its order guards. Stack slices have
+  nonzero layout offsets — `pack_r2c`/`unpack_c2r` thread them.
 - **Do NOT bridge `potrf` or `trsm`**: their CPU *builders* call
   `driver(ColMajor, uplo.flip(), ..)` on the real buffer and never enter
   the driver's `RowMajor` arm — the CUDA flip there is the strict twin. A
