@@ -49,3 +49,16 @@ test rule: shared fingerprint bodies on CUDA via symlinks, else a parity
 subset with the BLAS golden values. Decisions D1-D13 in `DECISIONS.md`.
 Found, not fixed: two shared test mod.rs files unformatted since 5cb15941
 (see cargo-fmt-shared-test-bodies).
+
+Execution (2026-12-06): R6 fixed in the rstsr tree (n-dim generalized
+`eigvalsh` in the shared template, `c513d2eb`'s sibling; KML deliberately
+left on its own 2-D copy) and COMMITTED as `e9c22d20` on the owner's word
+("Commit and proceed"). Phases 1a+1b are in the working tree, uncommitted:
+`kernels/transpose.rs` (`transpose_conj_in_place`, in-crate numeric test),
+rank-generic `info::report` + poison geometry, `cusolver_wrap/flags.rs`
+(`jobz`, `itype`), `linalg/lapack_eigh/{syevd,sygvd}.rs`. Phase-1b tests
+in `tests/entry_develop/test_linalg_builders.rs`: 7 new cells, all green;
+221/221 entry_develop, 35/35 the shared `entry_linalg_cuda`, clippy
+`--all-targets --features alloc_trace -D warnings`, rustfmt. 1a+1b land as
+one commit (1a alone leaves 4 dead-code warnings). Wait for the owner's
+word before the rstsr commit.
