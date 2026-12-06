@@ -64,6 +64,8 @@ only it:
 | `B::driver_potrf(..) -> info` and `map_lapack_info(info, "Lapack POTRF")` | the workspace-size query (a host call), the workspace buffer, `T::potrf(&handle, uplo, n, a, lda, workspace, lwork, info)?`, then the info contract with the same name (§5) |
 | `T: BlasFloat`, `B: XDriverAPI<T>` | `T: CudaBlasFloat`, `T: XScalar`: a scalar trait per routine, carrying the library functions only; `T::Real` from `CudaBlasFloat`, the FFI atom from the library's scalar trait (§3) |
 | `blas_int` | `usize` in the builder, `i32::try_from(..)?` at the FFI boundary |
+| reference impls: `device.with_blas_num_threads(nthreads, task)` (the CPU thread-pool pin) | `task()` directly — no host thread pool on the device path |
+| reference impls: `conj_elem`, a host loop over the raw buffer (`trsm_in_place`) | `conj_in_place`: the device's `OpConjAPI::op_muta` kernel, one launch |
 | entries: `R: DataAPI<Data = Vec<T>>`, a `LapackDriverAPI` bound | `R: DataAPI<Data = CudaBuffer<T>>`, no driver bound (the scalar bound sits on the reference impls and the entries) |
 
 **The check of a twin — its completion criterion.** A normalized diff of

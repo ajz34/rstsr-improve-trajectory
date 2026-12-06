@@ -56,6 +56,8 @@ substitution table:
 | `map_lapack_info(info, "<what>")` | the info contract with the same rule and the same name (§4) |
 | `T: BlasFloat`, `B: XxxDriverAPI<T>` | `T: CudaBlasFloat`, `T: XxxScalar`: a scalar trait per routine, carrying the routine's library functions only. `T::Real` comes from `CudaBlasFloat` (through `num::complex::ComplexFloat`, as `BlasFloat` has it); the FFI atom is a fact of the library's scalar trait (`CublasScalar::Atom`, `CusolverScalar::Atom`), not of the routine |
 | `blas_int` | `usize` in the builder; `i32::try_from(..)?` at the FFI boundary — refused, never clamped |
+| reference impls: `device.with_blas_num_threads(nthreads, task)` (the CPU thread-pool pin) | `task()` directly — no host thread pool on the device path |
+| reference impls: `conj_elem`, a host loop over the raw buffer (`trsm_in_place`) | `conj_in_place`: the device's `OpConjAPI::op_muta` kernel, one launch |
 | entries: `R: DataAPI<Data = Vec<T>>`, a `LapackDriverAPI` bound | `R: DataAPI<Data = CudaBuffer<T>>`, no driver bound |
 
 No argument structs, derivation enums or separate driver tier are

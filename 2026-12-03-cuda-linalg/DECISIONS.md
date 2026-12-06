@@ -596,3 +596,131 @@ BLAS crates, +2 tests per dtype there), or (2) keep the two hook functions.
   pushed (a push needs its own word; the fork remote is `ajz34`). Still
   open: O7 (`poisoned()`), O12 (CI for `alloc_trace`) and the PR 1 prelude
   question.
+
+## Review round 3 — the owner's decisions (2026-12-06, verbatim) → D62
+
+A third read-only review of the branch at `92bc4561`, two axes in parallel
+(the ecosystem's documented standards; this plan and its decisions), each
+point re-reviewed before it was reported; its kept rows went to the owner as
+three decisions.
+
+> (PR 1 prelude question) "Not change, stay and accept them."
+>
+> (O7 `poisoned()`) "Not delete it, let it be infallible parity of
+> `poisoned_f`."
+>
+> (the three new `doc.md` files) "Wire into docstring.
+> You can proceed to fix."
+
+- **D62 — the three open questions are settled; the review's kept rows are
+  fixed (`patches/0018`, 18 files, +168/−192, on `92bc4561`;
+  committed on D64).** (1) `overwritable_convert*` stay in
+  `rstsr_structs`, hence in the `rstsr::prelude::*` root glob: accepted; the
+  PR 1 prelude question is closed. (2) `poisoned()` stays as the infallible
+  twin of `poisoned_f`; O7 is closed. (3) `cublas_wrap`, `cusolver_wrap` and
+  `linalg` carry their `doc.md` as the module docstring
+  (`#![doc = include_str!("doc.md")]`, the `matmul` / `einsum` pattern);
+  `cargo doc` with `-D warnings` is clean (the `linalg` path table links its
+  modules).
+
+  **A defect, fixed:** the `tril`/`triu` generic-floor kernel (`kernels/tri.rs`,
+  neither matrix axis unit-strided) kept the wrong triangle —
+  `keep_lower ? d >= 0 : d <= 0` against the CPU's `j − i − k ≤ 0` for `tril`,
+  so `tril` and `triu` came out swapped — and decoded `(i, j)` row-major
+  under a column-major walk (square inputs: the sign of `k` flipped;
+  non-square: scrambled). No test reached it: `rt::tril((&view, k))` makes
+  the input contiguous first (the `(TensorView, isize)` overload), so the
+  cells commented "generic floor" ran the line form. Reachable through
+  `(TensorMut, isize)` / `(Tensor, isize)` on a doubly-strided operand; the
+  linalg entries were unaffected (their operands always carry a unit stride).
+  Fixed: the CPU predicate, and an `(i, j)` decode that follows the walk.
+  The `col_major` argument of the generic kernel was never a correctness
+  need — it only chooses which axis consecutive threads step along, hence
+  how dense the writes are — but the original decode was row-major under
+  both walks. It stays, now chosen from the operand's own strides (walk the
+  axis with the smaller stride, not the device order); under the column walk
+  the matrix axes are the slowest two, so the decode counts the batch
+  positions first (`i + nrow·j = lin / (total / (nrow·ncol))`), under the
+  row walk they are the fastest two (`lin % (nrow·ncol)`). Tested through a
+  doubly-strided `view_mut` — `[3, 2]` of `[6, 6]` and `[2, 3, 2]` of
+  `[2, 6, 6]` (non-square, with a batch axis), both layout orders, both
+  devices — from the moderate-`k` test **and** the extreme-`k` test: the
+  extreme cells clamp `k` to `±3` for a `[3, 2]` slice and are all-or-nothing,
+  so they catch an inverted predicate but not a mis-decode (a mutation run
+  showed exactly that: predicate → red, decode → green until the moderate
+  `k` cells were added, batch count → red, walk by the device order instead
+  of the strides → green, as expected). The two cells formerly mislabelled
+  "generic floor" now say what they run (the line form: the view overload
+  makes the input contiguous first).
+
+  The other rows: the `alloc_trace` witness counted a refused allocation
+  (incremented before the fallible steps; `clone_f` counts after success) —
+  counted once the buffer exists, with a test; the `potrf` workspace size is a
+  checked `usize::try_from`, and the `≥ 1` floor reaches the call as well as
+  the allocation; `InfoSlot.what` → `routine` (the CPU's `map_lapack_info`
+  name, and `LinalgPoison.routine`); `outer.rs`'s module doc no longer
+  describes `cross` (in `cross.rs` since 3a); `get_output_order` is no longer
+  re-exported from `util_tensor` (not an old path: on `main` it was a private
+  glob import there); `stacked` / `stack_tensor` moved into the shared
+  `linalg_func/mod.rs` as one generic pair, so the four per-dtype `mod.rs`
+  carry a re-export line and the CUDA two their hooks only (the owner's
+  hint applied: `into_contig(ColMajor)` for `to_contig_f(..).unwrap()
+  .into_owned()`, likewise in `spd_f64`; `v.to_vec()` stays, since the
+  borrowed-slice `asarray` is a zero-copy view for `Raw = Vec<T>` devices
+  only);
+  `cusolver_wrap/doc.md`'s re-export line and its "wave 1" corrected. Drafts:
+  ADR-0013 §2, the skill's §2 and `linalg/doc.md` gain the two `ref_impl_blas`
+  rows (`with_blas_num_threads`, `conj_elem`); PR-1.md no longer claims
+  `T: Clone` was dropped from `solve_stack_f`.
+
+  Gate on the result: CUDA `--lib` 172, `entry_develop` 218 under
+  `alloc_trace`, `entry_linalg_cuda` 35, `entry_row_cuda` 249; OpenBLAS
+  `lapacke` `tests_linalg_func` 403/403; BLIS / KML / MKL / AOCL `cargo check
+  --all-targets`; clippy (CUDA `alloc_trace`, OpenBLAS `lapacke`), fmt,
+  `--features docs`, `cargo doc -D warnings`, stable `cargo check
+  --all-targets` — all clean.
+
+  Dropped on re-review (too small, or a documented decision): the `*Scalar`
+  trait names, `with_math_mode(.., None, ..)` as the bare lock, the `task`
+  closure residue of the ref impls, the error style of `rstsr_raise!` and
+  `ok_or_else`, the NaN fill without a poison slot (a documented
+  degradation), the builder-level layout matrix (superseded by the shared
+  body, §9.1), a `doc_draft` twin for `get_output_order` (a device internal).
+  Relayed, not in this diff: three stale places in `rstsr-agents` —
+  `lapacke-translation` §1 (the `util_*` paths), `rules/testing.md` "CUDA
+  (future)", `test-device`'s "a non-BLAS device skips the conformance bodies"
+  — for commit-plan row 13; commit `167aebc3`'s body cites "probe P8" /
+  "wave 2" (not amendable). Still open: O12 (CI for `alloc_trace`).
+
+## The i32 refusal test — the owner (2026-12-06, verbatim) → D63
+
+> "I may think that such kind of unittest is too verbose; the code can tell
+> enough, not needed to add a long unittest."
+
+- **D63 — the `i32` refusal unit tests of `trsm`/`potrf` are dropped** (two
+  in-crate tests added in the morning for PLAN §9 item 9). The `?` on
+  `i32::try_from(..)` at the FFI boundary is its own documentation; item 9
+  is closed that way. `patches/0018` refreshed (CUDA `--lib` back to 172);
+  the kernel fix, its `view_mut` cells and the witness test stay (a
+  regression test of a fixed defect).
+
+## The commit word (2026-12-06, ~14:10, verbatim) → D64
+
+> "Okay. You can make a git commit on this."
+
+- **D64 — review round 3 is committed, in six commits on `92bc4561`, with
+  the co-author trailers:** `856ae19b` `rstsr-cuda (fix): zero the right
+  triangle in the tril/triu generic floor` (the kernel and its `view_mut`
+  cells), `2566b410` `rstsr-cuda (fix): count a refused allocation as none
+  in the alloc_trace witness`, `20ad99da` `rstsr-cuda: wire the layer docs
+  into the module docstrings`, `d643131f` `rstsr-cuda (refactor): checked
+  potrf workspace size, InfoSlot names its routine`, `5cb15941`
+  `rstsr-blas-traits (test): share stacked and stack_tensor once in the
+  linalg body`, `4131f5c5` `rstsr-blas-traits (refactor): drop the
+  util_tensor re-export of get_output_order`. The range equals
+  `patches/0018` byte for byte; the tree is clean; nothing pushed (a push
+  needs its own word; the fork remote is `ajz34`). The trailer name follows
+  the skill's script (`DeepSeek Harness`), the earlier commits of the
+  branch spell it `Deepseek Harness`. Still open: O12 (CI for
+  `alloc_trace`) and the `rstsr-agents` landing (row 13, with the three
+  stale places named in D62).

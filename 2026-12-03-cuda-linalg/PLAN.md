@@ -993,6 +993,30 @@ on D59; kept as [`patches/0017`](patches/0017-light-dedicated-files.diff)
   D61 as `bc3e2ea4` (the shared body) + `92bc4561` (the CUDA symlinks and
   hooks); `git diff 9d2ffcd 92bc4561` is byte-identical to the patch.
 
+### 11.3 Review round 3 (2026-12-06): a kernel defect, three decisions
+
+A two-axis read-only review of the branch at `92bc4561` (standards; spec),
+every point re-reviewed before it was reported (D62). **Defect:** the
+`tril`/`triu` generic-floor kernel kept the wrong triangle and decoded
+`(i, j)` row-major under a column-major walk; no test reached it, since the
+view overload of `rt::tril` makes the input contiguous first. Fixed with the CPU
+predicate and an `(i, j)` decode that follows the walk (the walk-order flag
+stays: it only picks the write pattern, now by the operand's strides), tested
+through doubly-strided `view_mut`s with a moderate and an extreme `k` (three
+mutation checks red; the walk choice itself green, as it should be). With it: the `alloc_trace`
+witness no longer counts a refused allocation; unit tests of the `i32`
+refusals of `trsm`/`potrf`; a checked `potrf` workspace size; the module
+docs wired (`#![doc = include_str!("doc.md")]` for `cublas_wrap`,
+`cusolver_wrap`, `linalg`, on the owner's word); `stacked`/`stack_tensor`
+moved to the shared `linalg_func/mod.rs`; small doc and naming rows; the `i32` refusal unit tests written for §9
+item 9 were dropped on the owner's word (D63: the `?` on `i32::try_from`
+tells enough).
+Decisions: the prelude placement is accepted as is, `poisoned()` stays.
+Tree: `patches/0018` (18 files, +168/−192), committed on D64 as
+`856ae19b`..`4131f5c5` (six commits; the range equals the patch). Gate: CUDA 172 /
+218 / 35 / 249, OpenBLAS 403, the other four BLAS crates `check`, clippy,
+fmt, docs — clean.
+
 ## 12. Commit plan and gates
 
 Commits happen **only on the owner's explicit go** (main-repo rule);

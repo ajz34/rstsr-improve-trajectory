@@ -1,0 +1,671 @@
+diff --git a/crates-device/rstsr-cuda/src/buffer.rs b/crates-device/rstsr-cuda/src/buffer.rs
+index c3931e6c..203bc64d 100644
+--- a/crates-device/rstsr-cuda/src/buffer.rs
++++ b/crates-device/rstsr-cuda/src/buffer.rs
+@@ -50,10 +50,6 @@ impl<T> CudaBuffer<T> {
+ 
+     /// Fallible allocation of an uninitialized buffer.
+     pub fn new_f(stream: &Arc<CudaStreamObj>, len: usize) -> Result<Self> {
+-        #[cfg(feature = "alloc_trace")]
+-        {
+-            ALLOC_TRACE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+-        }
+         let byte_len = len
+             .checked_mul(core::mem::size_of::<T>())
+             .ok_or_else(|| rstsr_error!(MemoryError, "CUDA buffer length overflow: {len} elements"))?;
+@@ -63,6 +59,11 @@ impl<T> CudaBuffer<T> {
+             let res = unsafe { stream.inner().alloc::<u8>(byte_len) };
+             map_driver_result_alloc(res, byte_len)?
+         };
++        // counted once the buffer exists: a failed allocation leaves no live buffer
++        #[cfg(feature = "alloc_trace")]
++        {
++            ALLOC_TRACE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
++        }
+         Ok(Self { slice, len, _m: PhantomData })
+     }
+ 
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/mod.rs b/crates-device/rstsr-cuda/src/cublas_wrap/mod.rs
+index f2f26d68..8c021563 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/mod.rs
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/mod.rs
+@@ -1,14 +1,4 @@
+-//! The cuBLAS machine layer: the per-stream handle, the scalar type facts, the
+-//! handle math mode, the flag conversion, and the status mapping.
+-//!
+-//! Split out of [`crate::stream`] (the handle; its lazy slot stays there) and
+-//! [`crate::matmul`] (the rest) so non-GEMM BLAS routines (the linalg `trsm`)
+-//! can share the per-stream handle without going through the GEMM driver
+-//! chain. The Lt/Ex drivers, the compute modes and the GEMM-specific scalar
+-//! entries stay in `matmul`: `CublasGemmScalar`, a subtrait of `CublasScalar`
+-//! carrying the typed `gemm`, `gemmStridedBatched` and `syrk` entries. Every
+-//! item here is `pub(crate)` but the scalar trait, a supertrait of the public
+-//! routine traits; every status but success maps to `DeviceError`.
++#![doc = include_str!("doc.md")]
+ 
+ mod error;
+ pub(crate) mod flags;
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/doc.md b/crates-device/rstsr-cuda/src/cusolver_wrap/doc.md
+index 106792de..be87ada4 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/doc.md
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/doc.md
+@@ -14,7 +14,7 @@ public routine traits.
+ | `flags::uplo` | `FlagUpLo` → `cublasFillMode_t`, a free function (both types are foreign to the crate) |
+ | `scalar::CusolverScalar` | `type Atom`: the FFI atom of the four scalars, cudarc's complex pair being declared once per library (another type than cuBLAS's). A supertrait of every cuSOLVER routine trait, so a routine file names no cudarc complex type |
+ 
+-Re-exported at the module root: `check`, `status_error`, `CusolverHandle`
++Re-exported at the module root: `check` and `CusolverHandle`
+ (crate-visible) and `CusolverScalar` (public).
+ 
+ ## Facts this layer rests on
+@@ -31,7 +31,7 @@ Re-exported at the module root: `check`, `status_error`, `CusolverHandle`
+   once omitted the triangle, and the query takes `uplo` itself.
+ - The handle stays at `CUSOLVER_DEFAULT_MATH`; no code of the crate sets a
+   cuSOLVER math mode. (The emulated modes of CUDA 13 need the `X` API with an
+-  emulation strategy, not carried in wave 1.)
++  emulation strategy, which this tier does not use.)
+ - A failed factorization may leave the buffer **unchanged** (the
+   exactly-singular case) — the linalg layer's poison kernel is the
+   guarantee that a failed slice is NaN (see `linalg::info`).
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/mod.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/mod.rs
+index d01a5ae8..e4cfe0e9 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/mod.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/mod.rs
+@@ -1,9 +1,4 @@
+-//! The cuSOLVER machine layer: the per-stream handle, the status mapping and
+-//! the flag conversion. Every item here is `pub(crate)` but the scalar trait,
+-//! a supertrait of the public routine traits. A `cusolverDnHandle_t` is
+-//! documented thread-safe (unlike cuBLAS), so the handle carries no lock; the
+-//! workspace size is queried on every call (a pure host call) and the buffer
+-//! is allocated from the stream pool.
++#![doc = include_str!("doc.md")]
+ 
+ pub(crate) mod error;
+ pub(crate) mod flags;
+diff --git a/crates-device/rstsr-cuda/src/kernels/tri.rs b/crates-device/rstsr-cuda/src/kernels/tri.rs
+index 66d83593..7178f275 100644
+--- a/crates-device/rstsr-cuda/src/kernels/tri.rs
++++ b/crates-device/rstsr-cuda/src/kernels/tri.rs
+@@ -54,15 +54,27 @@ extern "C" __global__ void rstsr_tri_generic(@T@* dst, const @T@ zero,
+     int rank, const rstsr_usz* shape, const rstsr_usz* strides, rstsr_usz offset,
+     rstsr_usz nrow, rstsr_usz ncol, int col_major, long long kk, int keep_lower, rstsr_usz total)
+ {
++    rstsr_usz mn = nrow * ncol;
++    // the batch axes are `total / mn` positions: under the column walk the
++    // matrix axes are the slowest two, under the row walk the fastest two
++    rstsr_usz batch = total / mn;
+     for (rstsr_usz lin = (rstsr_usz)blockIdx.x * blockDim.x + threadIdx.x; lin < total;
+          lin += (rstsr_usz)gridDim.x * blockDim.x) {
+         rstsr_usz off = rstsr_iter_offset(lin, rank, shape, strides, offset, col_major);
+-        rstsr_usz mn = nrow * ncol;
+-        rstsr_usz r = lin % mn;
+-        rstsr_usz i = r / ncol;
+-        rstsr_usz j = r - i * ncol;
++        // (i, j) decoded in the walk's own order, the one `off` was computed in
++        rstsr_usz i, j;
++        if (col_major) {
++            rstsr_usz q = lin / batch;
++            i = q % nrow;
++            j = q / nrow;
++        } else {
++            rstsr_usz r = lin % mn;
++            i = r / ncol;
++            j = r - i * ncol;
++        }
++        // the CPU's predicate: tril keeps j - i <= k, triu keeps j - i >= k
+         long long d = (long long)j - (long long)i - kk;
+-        int keep = keep_lower ? (d >= 0) : (d <= 0);
++        int keep = keep_lower ? (d <= 0) : (d >= 0);
+         if (!keep) { dst[off] = zero; }
+     }
+ }
+@@ -138,13 +150,15 @@ fn tri_zero<T: CudaDType, D: DimAPI>(
+     }
+ 
+     // generic floor: neither matrix axis carries a unit stride
++    // walk the axis with the smaller stride (the operand's own storage order, not
++    // the device order): consecutive threads then write the densest addresses
++    let col_major = (stride_row < stride_col) as i32;
+     let src = GENERIC_BODY.replace("@T@", tname);
+     let src = assemble_source(includes, &src);
+     let key = make_key(device.ordinal_obj(), "rstsr_tri_generic", &src, &[])?;
+     let f = device.ordinal_obj().kernel_function(&key)?;
+     let fl = FlatLayout::of(layout);
+     let pack = LayoutPack::new(exec, &[(&fl, true)])?;
+-    let col_major = (device.default_order() == ColMajor) as i32;
+     FlatLaunch::new(exec, &f, total)
+         .arg_buf(raw)
+         .arg_bytes(&zero_bytes)
+diff --git a/crates-device/rstsr-cuda/src/linalg/doc.md b/crates-device/rstsr-cuda/src/linalg/doc.md
+index 70852219..7be329f2 100644
+--- a/crates-device/rstsr-cuda/src/linalg/doc.md
++++ b/crates-device/rstsr-cuda/src/linalg/doc.md
+@@ -4,13 +4,13 @@ The linalg drivers, laid out like `rstsr-blas-traits`:
+ 
+ | path | content |
+ |---|---|
+-| `blas3/trsm.rs` | the `trsm` builder (cuBLAS) |
+-| `lapack_solve/potrf.rs` | the `potrf` builder (cuSOLVER) |
+-| `ref_impl_blas.rs` | the per-matrix reference impls the entries loop over (`rstsr_linalg_traits::ref_impl_blas` minus its LAPACK half) |
+-| `func_impl/{cholesky,cho_factor,cho_solve,solve_triangular}.rs` | the `rt::linalg` entries: the `LinalgAPI` impls for `DeviceCuda`, one file per function |
+-| `info.rs`, `poison.rs`, `kernels/poison.rs` | the info contract |
+-| `util.rs` | shared helpers: the NaN fill pattern |
+-| `outer.rs`, `cross.rs` | the device-generic expression impls |
++| [`blas3::trsm`](blas3::trsm) | the `trsm` builder (cuBLAS) |
++| [`lapack_solve::potrf`](lapack_solve::potrf) | the `potrf` builder (cuSOLVER) |
++| [`ref_impl_blas`] | the per-matrix reference impls the entries loop over (`rstsr_linalg_traits::ref_impl_blas` minus its LAPACK half) |
++| [`func_impl`] | the `rt::linalg` entries: the `LinalgAPI` impls for `DeviceCuda`, one file per function |
++| [`info`], [`poison`], `kernels/poison.rs` | the info contract |
++| [`util`] | shared helpers: the NaN fill pattern |
++| [`outer`], [`cross`] | the device-generic expression impls |
+ 
+ A routine is one file at the same path as in `rstsr-blas-traits`, and the
+ file is a line-for-line twin of the CPU builder: same fields, same `run()`
+@@ -36,6 +36,8 @@ bound is narrowed.
+ | `map_lapack_info(info, "Lapack POTRF")` | the info contract below |
+ | `T: BlasFloat`, `B: XDriverAPI<T>` | `T: CudaBlasFloat`, `T: XScalar`: a scalar trait per routine, carrying the routine's library functions only. The dtype selects the routine; the FFI atom (cudarc's complex pair) is a fact of the library's scalar trait, `CublasScalar::Atom` resp. `CusolverScalar::Atom`, not of the routine |
+ | `blas_int` | `usize` in the builder, `i32::try_from(..)?` at the FFI boundary |
++| reference impls: `device.with_blas_num_threads(nthreads, task)` (the CPU thread-pool pin) | `task()` directly — no host thread pool on the device path |
++| reference impls: `conj_elem`, a host loop over the raw buffer (`trsm_in_place`) | `conj_in_place`: the device's `OpConjAPI::op_muta` kernel, one launch |
+ 
+ The driver traits are bound on the scalar, not on the device: one vendor
+ library behind one device type, and the dtype is what varies. The flag →
+diff --git a/crates-device/rstsr-cuda/src/linalg/info.rs b/crates-device/rstsr-cuda/src/linalg/info.rs
+index b430a5c2..51f72394 100644
+--- a/crates-device/rstsr-cuda/src/linalg/info.rs
++++ b/crates-device/rstsr-cuda/src/linalg/info.rs
+@@ -12,16 +12,16 @@ use std::sync::Arc;
+ /// The device `info` slot of one builder call, with the name of its routine.
+ pub struct InfoSlot {
+     buf: CudaBuffer<i32>,
+-    what: &'static str,
++    routine: &'static str,
+ }
+ 
+ impl InfoSlot {
+     /// A zeroed slot on `exec` (the pool may hand back dirty memory; a
+     /// matrix the library never touches must read as "no info").
+-    pub(crate) fn new_f(exec: &Arc<CudaStreamObj>, what: &'static str) -> Result<Self> {
++    pub(crate) fn new_f(exec: &Arc<CudaStreamObj>, routine: &'static str) -> Result<Self> {
+         let buf = CudaBuffer::new_f(exec, 1)?;
+         crate::transfer::memset_zero(&buf)?;
+-        Ok(Self { buf, what })
++        Ok(Self { buf, routine })
+     }
+ 
+     /// The device pointer the library writes `info` through.
+@@ -47,7 +47,7 @@ impl InfoSlot {
+                 rstsr_raise!(
+                     InvalidValue,
+                     "cuda linalg: {} failed at slice {} (info = {v})",
+-                    self.what,
++                    self.routine,
+                     slice_index()
+                 )?;
+             }
+@@ -57,7 +57,7 @@ impl InfoSlot {
+                 device,
+                 &self.buf,
+                 a,
+-                routine_id(self.what),
++                routine_id(self.routine),
+                 slot.buf(),
+                 slice_index(),
+             )
+diff --git a/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs b/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs
+index 928e8b8d..f301a7a9 100644
+--- a/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs
++++ b/crates-device/rstsr-cuda/src/linalg/lapack_solve/potrf.rs
+@@ -86,7 +86,7 @@ impl CusolverPotrfScalar for T {
+             )
+         };
+         crate::cusolver_wrap::check("potrf buffer size", status)?;
+-        *lwork = lwork_i32 as usize;
++        *lwork = usize::try_from(lwork_i32)?;
+         Ok(())
+     }
+ 
+@@ -181,7 +181,9 @@ where
+         let mut lwork = 0;
+         // SAFETY: `a` is a live device pointer (alignment only)
+         unsafe { T::potrf_buffer_size(handle, uplo_call, n, ptr_a, lda, &mut lwork)? };
+-        let mut workspace = crate::buffer::CudaBuffer::<T>::new_f(device.stream(), lwork.max(1))?;
++        // the queried size, floored at one element
++        let lwork = lwork.max(1);
++        let mut workspace = crate::buffer::CudaBuffer::<T>::new_f(device.stream(), lwork)?;
+         let info = InfoSlot::new_f(device.stream(), "Lapack POTRF")?;
+         // SAFETY: `a` is a live n x n buffer with leading dimension `lda`
+         // (checked above); the workspace is sized by the query
+diff --git a/crates-device/rstsr-cuda/src/linalg/mod.rs b/crates-device/rstsr-cuda/src/linalg/mod.rs
+index ad6a59f2..c8b902ff 100644
+--- a/crates-device/rstsr-cuda/src/linalg/mod.rs
++++ b/crates-device/rstsr-cuda/src/linalg/mod.rs
+@@ -1,11 +1,4 @@
+-//! The linalg drivers and entries, laid out like `rstsr-blas-traits` and
+-//! `rstsr-linalg-traits`: one file per routine under the same directory names
+-//! ([`blas3`], [`lapack_solve`]), each a line-for-line twin of the CPU
+-//! builder; the linalg API entries ([`func_impl`]) over the per-slice functions
+-//! ([`ref_impl_blas`]), twins of the `rstsr-linalg-traits` files; the info and
+-//! poison contract ([`info`], [`poison`]); the shared helpers ([`util`]). The
+-//! device-generic expression impls are [`outer`] and [`cross`]. Design notes:
+-//! `doc.md` in this directory.
++#![doc = include_str!("doc.md")]
+ 
+ pub mod blas3;
+ pub mod cross;
+diff --git a/crates-device/rstsr-cuda/src/linalg/outer.rs b/crates-device/rstsr-cuda/src/linalg/outer.rs
+index ca39575b..e4ee8259 100644
+--- a/crates-device/rstsr-cuda/src/linalg/outer.rs
++++ b/crates-device/rstsr-cuda/src/linalg/outer.rs
+@@ -1,20 +1,9 @@
+-//! `DeviceOuterAPI` and `DeviceCrossAPI` for `DeviceCuda`; `DeviceMatMulAPI` lives in
+-//! [`crate::matmul`], and `DeviceTensordotAPI` in `crate::einsum::tensordot`.
+-//!
+-//! Two very different amounts of work, and they sit in one file because the split is about *who
+-//! owns the geometry*, not about the operator:
+-//!
+-//! - `outer` is a planned **binary** launch. The two 1-D operands are widened onto the `(n, m)`
+-//!   output with a zero stride on the axis they do not own — the same trick the CPU implementation
+-//!   uses — and the expression is `a[ia] * b[ib]`. No new kernel.
+-//! - `cross` reads four elements and writes three per slot (`a` and `b` at the axis offsets +1 and
+-//!   +2), which no one-value-per-operand template can express, so it has its own entry:
+-//!   `elementwise::cross_launch`. The iteration, the three plan variants and the cache are shared.
+-//! - `matmul` owns no kernel here: it hands the validated layouts to the driver chain in
+-//!   [`crate::matmul`], which resolves the geometry once and tries cuBLAS, the tiled kernel and the
+-//!   naive kernel in turn.
+-//! - `tensordot` is not here: it runs on the cuTENSOR engine in `crate::einsum::tensordot` (CUDA
+-//!   has no view-GEMM contraction tier any more).
++//! `DeviceOuterAPI` for `DeviceCuda`: a planned **binary** launch — the two
++//! 1-D operands are widened onto the `(n, m)` output with a zero stride on the
++//! axis they do not own, as on the CPU, and the expression is `a[ia] * b[ib]`;
++//! no kernel of its own. `DeviceCrossAPI` is in [`crate::linalg::cross`],
++//! `DeviceMatMulAPI` in [`crate::matmul`] and `DeviceTensordotAPI` in
++//! the `tensordot` module of [`crate::einsum`].
+ 
+ use crate::dtype::{CudaArith, CudaDType};
+ use crate::kernels::elementwise;
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_builders.rs b/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_builders.rs
+index 54bcc64e..5a35502d 100644
+--- a/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_builders.rs
++++ b/crates-device/rstsr-cuda/tests/entry_develop/test_linalg_builders.rs
+@@ -42,7 +42,7 @@ fn spd_f64(dev: &DeviceCuda, n: usize, order: FlagOrder) -> Tensor<f64, DeviceCu
+     let m: Vec<f64> = (0..n * n).map(|i| ((i * 7 + 3) % 11) as f64 / 11.0 - 0.5).collect();
+     let m = rt::asarray((m, [n, n].c(), dev)).into_dim::<Ix2>();
+     let a = rt::matmul(m.view().into_reverse_axes(), m.view()) + eye(n, order, dev) * (n as f64);
+-    a.to_contig(order).into_owned().into_dim::<Ix2>()
++    a.into_contig(order).into_dim::<Ix2>()
+ }
+ 
+ /// An indefinite matrix `diag(1, …, 1, -1)`: the leading minor of order `n`
+@@ -359,3 +359,15 @@ fn builders_own_what_the_cpu_result_owns() {
+         POTRF::default().a(a_im.view()).uplo(Lower).build().unwrap().run().unwrap()
+     );
+ }
++
++/// A failed allocation counts nothing: the witness is the live-buffer count.
++#[cfg(feature = "alloc_trace")]
++#[test]
++fn failed_allocation_leaves_the_witness_unchanged() {
++    require_cuda!();
++    let dev = DeviceCuda::default();
++    let before = rstsr_cuda::buffer::alloc_trace_delta();
++    let refused = rstsr_cuda::buffer::CudaBuffer::<f64>::new_f(dev.stream(), usize::MAX);
++    assert!(refused.is_err(), "a length past the address space is refused");
++    assert_eq!(rstsr_cuda::buffer::alloc_trace_delta(), before, "a refused allocation leaves no live buffer");
++}
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/test_tri.rs b/crates-device/rstsr-cuda/tests/entry_develop/test_tri.rs
+index 89713d9e..675ace4a 100644
+--- a/crates-device/rstsr-cuda/tests/entry_develop/test_tri.rs
++++ b/crates-device/rstsr-cuda/tests/entry_develop/test_tri.rs
+@@ -1,7 +1,8 @@
+ //! The `tril`/`triu` kernels against the CPU oracle: both matrix orders, the
+-//! strided (generic-floor) and reversed operands, `k ∈ {-2, 0, 3}`, f64 and
+-//! c64, and a stacked (batched) operand — the building block of
+-//! `cholesky`'s other-triangle zeroing.
++//! strided and reversed operands (the line forms), the generic floor through a
++//! doubly-strided `view_mut`, `k ∈ {-2, 0, 3}`, f64 and c64, and a stacked
++//! (batched) operand — the building block of `cholesky`'s other-triangle
++//! zeroing.
+ 
+ use num::Complex;
+ use rstsr::prelude::*;
+@@ -16,6 +17,56 @@ fn order_layout(shape: [usize; 2], order: FlagOrder) -> Layout<Ix2> {
+     }
+ }
+ 
++/// `tril` or `triu` in place on a doubly-strided `view_mut` of the last two axes
++/// of `t` — the `(TensorMut, isize)` overload, the one that reaches the generic
++/// kernel (the view overload makes its input contiguous first).
++fn tri_strided_in_place<T, B>(t: &mut Tensor<T, B, IxD>, lower: bool, k: isize, batch_axis: bool)
++where
++    T: num::Num + Clone,
++    B: DeviceAPI<T>
++        + DeviceCreationTriAPI<T>
++        + DeviceCreationAnyAPI<T>
++        + OpAssignArbitaryAPI<T, IxD, IxD>
++        + OpAssignAPI<T, IxD>,
++{
++    let vs = if batch_axis {
++        t.i_mut((.., slice!(None, None, 2), slice!(None, None, 3)))
++    } else {
++        t.i_mut((slice!(None, None, 2), slice!(None, None, 3)))
++    };
++    if lower {
++        rt::tril((vs, k));
++    } else {
++        rt::triu((vs, k));
++    }
++}
++
++/// The generic floor against the CPU oracle: `[3, 2]` out of `[6, 6]` and
++/// `[2, 3, 2]` out of `[2, 6, 6]` (non-square and with a batch axis, so a wrong
++/// `(i, j)` decode cannot cancel out), zeroed in place on both devices, stored
++/// in the layout order `order`. Needs a `k` that zeroes part of the matrix.
++fn generic_floor_matches_cpu(
++    lower: bool,
++    k: isize,
++    order: FlagOrder,
++    dev: &DeviceCuda,
++    cpu: &DeviceCpuSerial,
++    tag: &str,
++) {
++    for (shape, batch_axis) in [(&[6usize, 6][..], false), (&[2usize, 6, 6][..], true)] {
++        let layout = match order {
++            RowMajor => shape.to_vec().c(),
++            ColMajor => shape.to_vec().f(),
++        };
++        let data: Vec<f64> = (0..shape.iter().product::<usize>()).map(|i| i as f64).collect();
++        let mut a = rt::asarray((data.clone(), layout.clone(), dev));
++        tri_strided_in_place(&mut a, lower, k, batch_axis);
++        let mut ac = rt::asarray((data.clone(), layout, cpu));
++        tri_strided_in_place(&mut ac, lower, k, batch_axis);
++        assert_eq!(host_nd(&a), ac.to_contig(RowMajor).raw().to_vec(), "{tag}: generic floor of {shape:?}");
++    }
++}
++
+ #[test]
+ fn tri_matches_cpu_f64() {
+     require_cuda!();
+@@ -36,7 +87,7 @@ fn tri_matches_cpu_f64() {
+                 };
+                 assert_eq!(host_nd(&got), want, "{order:?} k={k} lower={lower} full");
+ 
+-                // strided operand: neither axis unit-strided — the generic floor
++                // strided operand through the view overload: made contiguous first (the line form)
+                 let ap =
+                     rt::asarray(((0..36).map(|i| i as f64).collect::<Vec<_>>(), order_layout([6, 6], order), &dev))
+                         .into_dim::<Ix2>();
+@@ -51,6 +102,7 @@ fn tri_matches_cpu_f64() {
+                     r.to_contig(RowMajor).raw().to_vec()
+                 };
+                 assert_eq!(host_nd(&got), want, "{order:?} k={k} lower={lower} strided");
++                generic_floor_matches_cpu(lower, k, order, &dev, &cpu, &format!("{order:?} k={k} lower={lower}"));
+ 
+                 // reversed operand: a transposed view (the other line form)
+                 let vr = a.view().into_reverse_axes();
+@@ -132,14 +184,16 @@ fn tri_extreme_k_matches_cpu() {
+                     let vr = a.view().into_reverse_axes();
+                     let got = if lower { rt::tril((&vr, k)) } else { rt::triu((&vr, k)) };
+                     assert_eq!(host_nd(&got), want(ac.view().into_reverse_axes(), k, lower), "reversed, {tag}");
+-                    // the generic floor: neither axis unit-strided
++                    // the strided operand through the view overload: contiguous first (the line
++                    // form)
+                     let ap = rt::asarray((strided.clone(), order_layout([6, 6], layout_order), &dev)).into_dim::<Ix2>();
+                     let vs = ap.i((slice!(None, None, 2), slice!(None, None, 2)));
+                     let apc =
+                         rt::asarray((strided.clone(), order_layout([6, 6], layout_order), &cpu)).into_dim::<Ix2>();
+                     let vsc = apc.i((slice!(None, None, 2), slice!(None, None, 2)));
+                     let got = if lower { rt::tril((&vs, k)) } else { rt::triu((&vs, k)) };
+-                    assert_eq!(host_nd(&got), want(vsc.into_dim::<Ix2>(), k, lower), "strided, {tag}");
++                    assert_eq!(host_nd(&got), want(vsc.into_dim::<Ix2>(), k, lower), "strided view, {tag}");
++                    generic_floor_matches_cpu(lower, k, layout_order, &dev, &cpu, &tag);
+                 }
+             }
+         }
+diff --git a/crates-device/rstsr-cuda/tests/linalg_func/func_c64/mod.rs b/crates-device/rstsr-cuda/tests/linalg_func/func_c64/mod.rs
+index 8f7cf864..3a7e0f19 100644
+--- a/crates-device/rstsr-cuda/tests/linalg_func/func_c64/mod.rs
++++ b/crates-device/rstsr-cuda/tests/linalg_func/func_c64/mod.rs
+@@ -17,7 +17,7 @@ macro_rules! c64 {
+ }
+ 
+ // the host copy of a result, for the tests' element reads
+-pub(crate) use super::{called_triangle, host, other_triangle};
++pub(crate) use super::{called_triangle, host, other_triangle, stack_tensor, stacked};
+ use rstsr_cuda::prelude_dev::CudaRuntimeFlags;
+ 
+ // the entries CUDA implements; the other modules of the shared body are not compiled
+@@ -43,31 +43,3 @@ pub(crate) fn general_solve_oracle(
+ ) -> Option<Tensor<c64, DeviceBLAS, IxD>> {
+     None
+ }
+-
+-/// Shape of a stack in the axis convention of the device order `order`
+-/// (matrix axes last under `RowMajor`, first under `ColMajor`).
+-pub(crate) fn stacked(batch: &[usize], inner: &[usize], order: FlagOrder) -> Vec<usize> {
+-    match order {
+-        RowMajor => [batch, inner].concat(),
+-        ColMajor => [inner, batch].concat(),
+-    }
+-}
+-
+-/// A stack of logical shape [`stacked`](..) holding the C-ordered data `v`,
+-/// stored contiguously in the memory order `stored` (`RowMajor`: C-contiguous,
+-/// `ColMajor`: Fortran-contiguous). The matrix slices are in order for a
+-/// device exactly when `stored` is the device order.
+-pub(crate) fn stack_tensor(
+-    v: &[c64],
+-    batch: &[usize],
+-    inner: &[usize],
+-    order: FlagOrder,
+-    stored: FlagOrder,
+-    device: &DeviceBLAS,
+-) -> Tensor<c64, DeviceBLAS, IxD> {
+-    let stack = rt::asarray((v.to_vec(), stacked(batch, inner, order).c(), device)).into_owned().into_dyn();
+-    match stored {
+-        RowMajor => stack,
+-        ColMajor => stack.to_contig_f(ColMajor).unwrap().into_owned().into_dyn(),
+-    }
+-}
+diff --git a/crates-device/rstsr-cuda/tests/linalg_func/func_f64/mod.rs b/crates-device/rstsr-cuda/tests/linalg_func/func_f64/mod.rs
+index 7baf53fb..cb8deab0 100644
+--- a/crates-device/rstsr-cuda/tests/linalg_func/func_f64/mod.rs
++++ b/crates-device/rstsr-cuda/tests/linalg_func/func_f64/mod.rs
+@@ -5,7 +5,7 @@ pub use rstsr_core::prelude_dev::fingerprint;
+ pub use rstsr_test_manifest::get_vec;
+ 
+ // the host copy of a result, for the tests' element reads
+-pub(crate) use super::{called_triangle, host, other_triangle};
++pub(crate) use super::{called_triangle, host, other_triangle, stack_tensor, stacked};
+ use rstsr_cuda::prelude_dev::CudaRuntimeFlags;
+ 
+ // the entries CUDA implements; the other modules of the shared body are not compiled
+@@ -38,31 +38,3 @@ pub(crate) fn symmetric_solve_oracle(
+ ) -> Option<Tensor<f64, DeviceBLAS, IxD>> {
+     None
+ }
+-
+-/// Shape of a stack in the axis convention of the device order `order`
+-/// (matrix axes last under `RowMajor`, first under `ColMajor`).
+-pub(crate) fn stacked(batch: &[usize], inner: &[usize], order: FlagOrder) -> Vec<usize> {
+-    match order {
+-        RowMajor => [batch, inner].concat(),
+-        ColMajor => [inner, batch].concat(),
+-    }
+-}
+-
+-/// A stack of logical shape [`stacked`](..) holding the C-ordered data `v`,
+-/// stored contiguously in the memory order `stored` (`RowMajor`: C-contiguous,
+-/// `ColMajor`: Fortran-contiguous). The matrix slices are in order for a
+-/// device exactly when `stored` is the device order.
+-pub(crate) fn stack_tensor(
+-    v: &[f64],
+-    batch: &[usize],
+-    inner: &[usize],
+-    order: FlagOrder,
+-    stored: FlagOrder,
+-    device: &DeviceBLAS,
+-) -> Tensor<f64, DeviceBLAS, IxD> {
+-    let stack = rt::asarray((v.to_vec(), stacked(batch, inner, order).c(), device)).into_owned().into_dyn();
+-    match stored {
+-        RowMajor => stack,
+-        ColMajor => stack.to_contig_f(ColMajor).unwrap().into_owned().into_dyn(),
+-    }
+-}
+diff --git a/rstsr-blas-traits/src/blas_tests_impl/linalg_func/func_c64/mod.rs b/rstsr-blas-traits/src/blas_tests_impl/linalg_func/func_c64/mod.rs
+index 0b681d34..ff4d6ac7 100644
+--- a/rstsr-blas-traits/src/blas_tests_impl/linalg_func/func_c64/mod.rs
++++ b/rstsr-blas-traits/src/blas_tests_impl/linalg_func/func_c64/mod.rs
+@@ -5,7 +5,7 @@ pub use rstsr_core::prelude_dev::fingerprint;
+ pub use rstsr_test_manifest::get_vec;
+ 
+ // the host copy of a result, for the tests' element reads
+-pub(crate) use super::{called_triangle, host, other_triangle};
++pub(crate) use super::{called_triangle, host, other_triangle, stacked, stack_tensor};
+ 
+ #[allow(non_camel_case_types)]
+ type c64 = num::Complex<f64>;
+@@ -72,31 +72,3 @@ pub(crate) fn general_solve_oracle(
+ ) -> Option<Tensor<c64, DeviceBLAS, IxD>> {
+     Some(rt::linalg::solve_general((a, b)))
+ }
+-
+-/// Shape of a stack in the axis convention of the device order `order`
+-/// (matrix axes last under `RowMajor`, first under `ColMajor`).
+-pub(crate) fn stacked(batch: &[usize], inner: &[usize], order: FlagOrder) -> Vec<usize> {
+-    match order {
+-        RowMajor => [batch, inner].concat(),
+-        ColMajor => [inner, batch].concat(),
+-    }
+-}
+-
+-/// A stack of logical shape [`stacked`]`(..)` holding the C-ordered data `v`,
+-/// stored contiguously in the memory order `stored` (`RowMajor`: C-contiguous,
+-/// `ColMajor`: Fortran-contiguous). The matrix slices are in order for a
+-/// device exactly when `stored` is the device order.
+-pub(crate) fn stack_tensor(
+-    v: &[c64],
+-    batch: &[usize],
+-    inner: &[usize],
+-    order: FlagOrder,
+-    stored: FlagOrder,
+-    device: &DeviceBLAS,
+-) -> Tensor<c64, DeviceBLAS, IxD> {
+-    let stack = rt::asarray((v.to_vec(), stacked(batch, inner, order).c(), device)).into_owned().into_dyn();
+-    match stored {
+-        RowMajor => stack,
+-        ColMajor => stack.to_contig_f(ColMajor).unwrap().into_owned().into_dyn(),
+-    }
+-}
+diff --git a/rstsr-blas-traits/src/blas_tests_impl/linalg_func/func_f64/mod.rs b/rstsr-blas-traits/src/blas_tests_impl/linalg_func/func_f64/mod.rs
+index 161d0f53..eca3932a 100644
+--- a/rstsr-blas-traits/src/blas_tests_impl/linalg_func/func_f64/mod.rs
++++ b/rstsr-blas-traits/src/blas_tests_impl/linalg_func/func_f64/mod.rs
+@@ -5,7 +5,7 @@ pub use rstsr_core::prelude_dev::fingerprint;
+ pub use rstsr_test_manifest::get_vec;
+ 
+ // the host copy of a result, for the tests' element reads
+-pub(crate) use super::{called_triangle, host, other_triangle};
++pub(crate) use super::{called_triangle, host, other_triangle, stacked, stack_tensor};
+ 
+ mod cho_factor;
+ mod cho_solve;
+@@ -45,15 +45,6 @@ mod svdvals;
+ mod tanhm;
+ mod tanm;
+ 
+-/// Shape of a stack in the axis convention of the device order `order`
+-/// (matrix axes last under `RowMajor`, first under `ColMajor`).
+-pub(crate) fn stacked(batch: &[usize], inner: &[usize], order: FlagOrder) -> Vec<usize> {
+-    match order {
+-        RowMajor => [batch, inner].concat(),
+-        ColMajor => [inner, batch].concat(),
+-    }
+-}
+-
+ /// A device on which a failed factorization raises the CPU's error. Every
+ /// BLAS device does; a device with another failure policy provides its own.
+ pub(crate) fn raising_device(device: &DeviceBLAS) -> DeviceBLAS {
+@@ -76,22 +67,3 @@ pub(crate) fn symmetric_solve_oracle(
+ ) -> Option<Tensor<f64, DeviceBLAS, IxD>> {
+     Some(rt::linalg::solve_symmetric((a, b)))
+ }
+-
+-/// A stack of logical shape [`stacked`]`(..)` holding the C-ordered data `v`,
+-/// stored contiguously in the memory order `stored` (`RowMajor`: C-contiguous,
+-/// `ColMajor`: Fortran-contiguous). The matrix slices are in order for a
+-/// device exactly when `stored` is the device order.
+-pub(crate) fn stack_tensor(
+-    v: &[f64],
+-    batch: &[usize],
+-    inner: &[usize],
+-    order: FlagOrder,
+-    stored: FlagOrder,
+-    device: &DeviceBLAS,
+-) -> Tensor<f64, DeviceBLAS, IxD> {
+-    let stack = rt::asarray((v.to_vec(), stacked(batch, inner, order).c(), device)).into_owned().into_dyn();
+-    match stored {
+-        RowMajor => stack,
+-        ColMajor => stack.to_contig_f(ColMajor).unwrap().into_owned().into_dyn(),
+-    }
+-}
+diff --git a/rstsr-blas-traits/src/blas_tests_impl/linalg_func/mod.rs b/rstsr-blas-traits/src/blas_tests_impl/linalg_func/mod.rs
+index a2c6f509..df9f73ce 100644
+--- a/rstsr-blas-traits/src/blas_tests_impl/linalg_func/mod.rs
++++ b/rstsr-blas-traits/src/blas_tests_impl/linalg_func/mod.rs
+@@ -20,6 +20,43 @@ where
+     rt::asarray((v, contig.layout().clone(), &DeviceCpuSerial::default())).into_dim::<D>()
+ }
+ 
++/// Shape of a stack in the axis convention of the device order `order`
++/// (matrix axes last under `RowMajor`, first under `ColMajor`).
++pub(crate) fn stacked(batch: &[usize], inner: &[usize], order: FlagOrder) -> Vec<usize> {
++    match order {
++        RowMajor => [batch, inner].concat(),
++        ColMajor => [inner, batch].concat(),
++    }
++}
++
++/// A stack of logical shape [`stacked`]`(batch, inner, order)` holding the
++/// C-ordered data `v`, stored contiguously in the memory order `stored`
++/// (`RowMajor`: C-contiguous, `ColMajor`: Fortran-contiguous). The matrix
++/// slices are in order for a device exactly when `stored` is the device order.
++pub(crate) fn stack_tensor<T>(
++    v: &[T],
++    batch: &[usize],
++    inner: &[usize],
++    order: FlagOrder,
++    stored: FlagOrder,
++    device: &DeviceBLAS,
++) -> Tensor<T, DeviceBLAS, IxD>
++where
++    T: Clone + Send + Sync + 'static,
++    <DeviceBLAS as DeviceRawAPI<T>>::Raw: Clone,
++    DeviceBLAS: DeviceAPI<T>
++        + DeviceRawAPI<MaybeUninit<T>>
++        + DeviceCreationAnyAPI<T>
++        + OpAssignAPI<T, IxD>
++        + OpAssignArbitaryAPI<T, IxD, IxD>,
++{
++    let stack = rt::asarray((v.to_vec(), stacked(batch, inner, order).c(), device));
++    match stored {
++        RowMajor => stack,
++        ColMajor => stack.into_contig(ColMajor),
++    }
++}
++
+ /// The triangle a factor with the flag `uplo` fills, on the host.
+ pub(crate) fn called_triangle<'a, T, R>(
+     t: &'a TensorAny<R, T, DeviceBLAS, Ix2>,
+diff --git a/rstsr-blas-traits/src/util/util_tensor.rs b/rstsr-blas-traits/src/util/util_tensor.rs
+index cfcb6a80..12c212ca 100644
+--- a/rstsr-blas-traits/src/util/util_tensor.rs
++++ b/rstsr-blas-traits/src/util/util_tensor.rs
+@@ -1,7 +1,6 @@
+ /* #region re-exports from rstsr-core */
+ 
+ pub use rstsr_core::tensor::manipulation::flip_trans::flip_trans;
+-pub use rstsr_core::tensor::manipulation::output_order::get_output_order;
+ pub use rstsr_core::tensor::tensor_mutable::{
+     overwritable_convert, overwritable_convert_with_order, TensorMutable1, TensorMutable2,
+ };

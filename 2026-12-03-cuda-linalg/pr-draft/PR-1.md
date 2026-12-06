@@ -11,11 +11,11 @@ Title: `rstsr-core: own the linalg ownership helpers (overwritable_convert, Tens
   `TensorMutable1`/`TensorMutable2` aliases) and `get_output_order` now live in
   `rstsr-core`, next to the tensor types they govern; `rstsr-blas-traits` re-exports
   them at their old paths, so existing imports keep working.
-- These helpers, and `solve_stack_f` / `solve_stack_enumerated_f` of `rstsr-linalg-traits`,
-  no longer require `Raw = Vec<T>` or `T: Clone`: a fresh working buffer is gathered
-  through the device's own assignment primitives, so a device whose raw storage is not
-  a host vector can use the same ownership rule (fresh buffer, in place, work buffer
-  written back).
+- These helpers no longer require `Raw = Vec<T>` or `T: Clone`, and `solve_stack_f` /
+  `solve_stack_enumerated_f` of `rstsr-linalg-traits` no longer require `Raw = Vec<T>`: a
+  fresh working buffer is gathered through the device's own assignment primitives, so a
+  device whose raw storage is not a host vector can use the same ownership rule (fresh
+  buffer, in place, work buffer written back).
 
 # Details
 
