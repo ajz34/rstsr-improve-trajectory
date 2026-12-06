@@ -549,3 +549,46 @@ tests: non-symmetric pack/unpack over 9 shapes incl. 2 × 3, 3 × 5, 5 × 3
 and tile margins, c64 plain copy, tall-block refusal), clippy `-D
 warnings` and rustfmt clean, `rstsr --features cuda,linalg` and
 `rstsr-openblas --features lapacke` build.
+
+## P10 — The translation shape, and the host-write trap
+
+**Question:** restructure the bridge into the `lapacke-translation` recipe's
+two tiers (D5 second revision). The restructure itself was mechanical once
+the CPU file was read as the template; what follows is what it exposed.
+
+**Trap 4 (after P9's three) — transcribing the CPU thunk's `info` writes.**
+The CPU `RowMajor` arm writes `*info = -5` / `-1011` / `-1010` for its
+own failures and `return *info`. Transcribed into the CUDA thunk, those
+became `info.device_ptr().write(-5)` — a **host write to device memory**,
+illegal (undefined behaviour at best, a corrupted context at worst). Four
+such lines shipped through a green suite: none of them is reachable from
+the builder's callers (`overwritable_convert` + `testify_ld` refuse a short
+`lda` earlier; the pool allocation does not fail in the tests). **A green
+suite did not cover them, and only a read of the tier against the skill's
+"info origin" section caught it.** The lesson for the recipe: the CPU
+thunk's control flow twins; its *mechanism* for reporting does not — a
+device thunk that returns `Result` reports with `Err`, and the §3b mapping
+arrives without the integer codes.
+
+**Trap 5 — a witness that cannot fail.** The write-back rule needed a
+builder-level witness; the first one (`sygvd` with an indefinite `b`,
+checking `a` is untouched under the check-info flag) **passed with the
+guard disabled** (mutation check): `sygvd` fails on `b` before touching
+`a`'s scratch, so an unconditional unpack would reproduce the input
+exactly. A pre-written nonzero slot at the tier boundary fared no better:
+the routine overwrote it with 0 on its success (the operand came back
+holding the eigenvectors of the sentinel matrix — the guard working
+correctly on a *successful* call). The discriminating test is the
+kernel's own (`relayout2d_write_back_only_on_zero_info`: a written `info`
+of 3 leaves the destination untouched); the builder cell is kept for the
+user-visible contract, with a comment saying it does not pin the guard.
+**Lesson: mutation-check every witness (P8's lesson, again) — a witness
+that passes with the fix removed is documentation, not a test.**
+
+**Measurement:** unchanged from P9 (~800 µs, 4096² f64, both directions);
+the device-side guard is one extra 4-byte read per block.
+
+**Gate log (two-tier translation):** `entry_develop` 226/226 (the new
+builder cell), `entry_linalg_cuda` 35/35, witnesses 4/4, lib 178/178
+(the guard test, the short-`lda` tier test), clippy/fmt/rustdoc clean,
+`rstsr --features cuda,linalg` builds.

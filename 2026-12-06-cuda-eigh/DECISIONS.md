@@ -101,6 +101,44 @@ driver calls in `rstsr-blas-traits/src/lapack_eigh/`), not done.
   CPU parity), you can also fix potrf"* — not taken up: it is a strict
   parity as it stands. *(See PROBES.md P9 for the investigation.)*
 
+**D5 (second revision, 2026-12-06 night) — The bridge is a translation, in
+the CPU's two tiers.** The owner, after the first bridge landed: *"I feel
+that you should also introduce explicit lapacke translation routine, just
+like what CPU's /lapacke-translation skill tells. I need explicit parity."*
+The inline pack in the builder was a bridge, not a translation. Now each
+eigensolver file carries the CPU vendor file's tiers, in the CPU file's
+order: the typed FFI entry (`CusolverXxxScalar` = `lapack_ffi::lapack::func_`),
+the `_work` tier (`syevd_work`/`sygvd_work`: the leading-dimension check,
+the scratch, the pack, the call with the flags as given, the write-back on
+`info == 0` only), and the driver tier (`driver_syevd`/`driver_sygvd`: the
+query, the workspace, the compute call as two statements). The builder is
+the CPU builder verbatim down to `driver_xxx(..)` and the info mapping.
+- **The `info`-before-write-back rule (skill §3, "do not fix this") is
+  kept exactly**, decided on the device: the write-back kernel reads the
+  slot and returns early on a nonzero `info` — no host wait. (Owner's
+  choice among three options; the host read would sync every row-major
+  call by default.)
+- **The CPU thunk's `*info = -5` / `-1010` cannot be transcribed**: `info`
+  is device memory and a host write to it is an illegal access (I wrote
+  four such lines before catching it in review). They are host checks and
+  raise through `Result` instead: `InvalidLayout` for a short leading
+  dimension (what the builder's `testify_ld` raises), `MemoryError` for a
+  failed workspace allocation — the skill §3b mapping reached directly.
+- `potrf`/`trsm`: no `_work` tier, no layout branch — their CPU builders
+  call the driver with `ColMajor` and a flipped flag (skill §2b says so
+  for `potrf` explicitly). Their CUDA twins are unchanged.
+- The operands pass as `TensorMutable`/`TensorViewMut` rather than
+  pointers: the stream-order guards of the bridge copies need the buffer's
+  allocation stream, which a raw pointer does not carry. The CPU thunk is
+  pointer-level because host memory has no streams.
+- **Gap notices for the skill** (reported to the owner; the recipe covers
+  host BLAS only): (1) a device backend's `info` is device memory — the
+  recipe's `*info` writes and the `if *info != 0` read need a device
+  mechanism, here a kernel-read slot; (2) the operands of a device thunk
+  cannot be raw pointers (stream ownership), so "keep the Fortran argument
+  order inside the thunk signature" has a type substitution the recipe
+  does not name.
+
 **D6 — The info contract covers every output.** `InfoSlot::report` takes a
 view of any rank (`D: DimAPI`; a 1-D view is one row) and the builder
 calls it once per output (`v`, then `w`) — two launches for `eigh`; the
