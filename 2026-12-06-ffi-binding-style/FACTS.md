@@ -288,3 +288,35 @@ Method, full tables and caveats: `probe/README.md`. Headlines:
   ×8.1 s).
 - `[profile.dev.package.<crate>] incremental = false` (consumer side) removes
   the incremental share; accepted by cargo 1.100.1.
+
+## 10. The unified form on the real crates (measured 2026-12-06)
+
+`prototype/convert.py` rewrote six crates' committed declarations into the
+new layout (one `mod.rs` per module; per-symbol `AtomicPtr` cache fed by a
+non-generic `lookup`; nested `extern "C"` otherwise); all compile in both
+modes with every module feature and are clippy-clean; runtime smoke tests
+pass. Same cold builds as §9:
+
+| `dynamic-loading` | today | unified form |
+|---|---|---|
+| lapack-ffi, debuginfo off | 1.9 s · 32 MB rlib · 152 MB | 0.7 s · 2.3 MB · 33 MB |
+| mkl-ffi, debuginfo off | 6.3 s · 55 MB · 306 MB | 3.2 s · 3.9 MB · 95 MB |
+| aocl-ffi + flame + lapacke, debuginfo off | 64.3 s · 242 MB · 1689 MB | 11.2 s · 27.6 MB · 474 MB |
+| aocl-ffi + flame + lapacke, debuginfo on | 82.8 s · 762 MB · 3262 MB | 12.3 s · 64.4 MB · 589 MB |
+| same, `CARGO_INCREMENTAL=0`, debuginfo off | 52.6 s · 242 MB · 542 MB | 9.3 s · 27.4 MB · 105 MB |
+
+Link mode grows from bare `extern` items to wrappers: aocl + flame 3.2 s /
+103 MB → 7.3 s / 301 MB; other crates +0.1–0.6 s, +12–35 MB.
+
+Further facts established while prototyping:
+
+- 30 declarations are variadic (`cblas_xerbla` ×5 crates, accelerate
+  `cblas_errprn`, BLIS/AOCL `bli_cntx_set_*` and `bli_arch_log`, KML
+  `KmlInform` / `KmlCannotContinue`); a Rust `fn` cannot forward `...`, and
+  today's two modes already expose them differently (variadic `extern fn` vs
+  a silently generated fixed-arity wrapper).
+- The library handle is **per module** in every crate (each module's
+  `mod.rs` has its own `OnceLock`, candidates, probe, panic text); openblas
+  and mkl keep the candidate logic at crate level in `lib.rs`. Two candidate
+  rules: the generic template loads every candidate that loads and resolves
+  symbols in order; openblas's template stops at the first that loads.

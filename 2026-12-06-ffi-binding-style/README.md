@@ -1,7 +1,7 @@
 # 2026-12-06 — FFI binding style grill (rstsr-ffi → current cudarc style)
 
-**Status: grilling; round 1 answered and round 2 issued 2026-12-06, round 2
-not yet answered.**
+**Status: grilling; round 2 answered and round 3 (closing round) issued
+2026-12-06, round 3 not yet answered.**
 
 Purpose: decide whether and how the rstsr-ffi binding crates move from
 their Python + bindgen-CLI pipeline to the binding style of cudarc
@@ -14,7 +14,9 @@ repos must cover. Nothing here is a decision until `DECISIONS.md` says so.
 | `FACTS.md` | consolidated read-only evidence (agent-authored) |
 | `GRILL-R1-QUESTIONS.md` | round 1 (six questions) + amendments after dispatch |
 | `GRILL-R2-QUESTIONS.md` | round 1 answers (on-screen transcription + correction), round 2 facts (measured disk size / build time), eleven questions |
-| `probe/` | cold-build measurements on the real rstsr-ffi crates and on synthetic declaration shapes (`README.md`, `gen.py`, `run.sh`, `rstsr_ffi_build2.sh`) |
+| `GRILL-R3-QUESTIONS.md` | round 2 answers (verbatim), settled items R2-7…R2-17, erratum to Q13 (iv), answers to the owner's two questions, ten questions |
+| `probe/` | cold-build measurements on the real rstsr-ffi crates (today) and on synthetic declaration shapes (`README.md`, `gen.py`, `run.sh`, `rstsr_ffi_build2.sh`) |
+| `prototype/` | the unified form generated for six real crates (`convert.py`), compile matrix, runtime smoke tests, measured cost after the change (`README.md`, `smoke/`) |
 | `GRILL-R<N>-ANSWERS.md` | owner-owned; the agent never creates or edits them |
 | `DECISIONS.md`, `PLAN.md` | written when the frontier is empty |
 
