@@ -387,15 +387,26 @@ appended below (§10).
   `cargo check --all-targets --features linalg`; clippy
   `-D warnings` on openblas/mkl/kml/blis; rustfmt clean on the touched
   files. Nothing committed, nothing pushed.
-- **Phase 1a** — *done 2026-12-06 in the rstsr working tree; uncommitted.*
-  `rstsr-cuda/src/kernels/transpose.rs`: the in-place conjugate-transpose
-  kernel (`a ← aᴴ`, stride-aware, the diagonal conjugated too, the real
-  dtypes taking the identity path through the `@CONJ@` substitution) and
-  its launcher `transpose_conj_in_place` — the row-major `jobz = 'V'`
-  fix-up (probe P6). Unit tests in the module (an in-crate numeric test,
-  not `tests/entry_develop`, because the launcher is `pub(crate)`):
-  `n ∈ {1, 2, 3, 17}` × {`RowMajor`, `ColMajor`} × {f64, c64}, compared
-  with the host `aᴴ` in logical order — green on the device — plus the
+- **Phase 1a** — *done 2026-12-06 in the rstsr working tree; uncommitted;
+  re-done the same evening on the owner's efficiency question (probe P8,
+  [`PROBES.md`](PROBES.md)).* `rstsr-cuda/src/kernels/transpose.rs`: the
+  in-place conjugate-transpose (`a ← aᴴ`, stride-aware, the diagonal
+  conjugated too, the real dtypes taking the identity path through the
+  `@CONJ@` substitution) — the row-major `jobz = 'V'` fix-up (probe P6)
+  — as **two entries**: a flat one-thread-per-element form below `n = 64`
+  (launch-bound) and a **tiled 32 × 32 pair-swap through shared memory**
+  from there, one block per tile pair reading both tiles coalesced and
+  writing both back transposed. The existing kernels were ruled out
+  first: the crate's tiled transpose is an out-of-place copy of a pure
+  swapped view and the general copy refuses the aliased case; the tiled
+  form sits on the clone roof at 4096² (834 vs 829 µs f64, 1654 vs 1677
+  c64) where the flat forms lose 2.5×. Both entries interned through
+  `planned_function` (no per-call source hashing). Unit tests in the
+  module (an in-crate numeric test, not `tests/entry_develop`, because
+  the launcher is `pub(crate)`): `n ∈ {1, 2, 3, 17, 63, 64, 65, 96, 257,
+  2048}` × {`RowMajor`, `ColMajor`} × {f64, c64} — both entries, the
+  tile margins off the 32 grid, a large matrix — compared with the host
+  `aᴴ` in logical order; a padded `ld > n` slot per entry; the
   host-only rendered-source checks. `linalg/info.rs` /
   `kernels/poison.rs`: `report` and the poison kernel are rank-generic —
   a strided 2-D output keeps its strides, a fresh 1-D (or any-rank
