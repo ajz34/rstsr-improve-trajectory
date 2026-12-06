@@ -1,10 +1,15 @@
 # 2026-12-06 — `eigh` / `eigvalsh` on CUDA: pre-grill
 
-**Status (2026-12-06, 17:20): grill round 1 issued** —
-[`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md) (9 questions: scope,
-driver surface, Jacobi parameters, the row-major route, the multi-output
-info contract, the subset fields, tests, probes/bench, docs). Nothing
-decided, nothing implemented, rstsr untouched. The purpose of this
+**Status (2026-12-06, 17:50): round 1 answered; round 2 issued.** Round 1
+settled the scope (`eigh`/`eigvalsh` only, `eig` deferred), the driver
+surface (`"ev"`/`"gv"` refused, `"evj"`/`"gvj"` as device-only Jacobi
+arms), no Jacobi knobs, the per-output info contract, tests, bounded
+probes + bench, docs. Round 2 ([`GRILL-R2-QUESTIONS.md`](GRILL-R2-QUESTIONS.md))
+carries the `potrf` audit the owner asked for (a line-for-line twin, no
+deviation) and two open questions: the row-major route of the `syevd`
+twins (Q10) and the CPU fix for the discarded subset fields (Q11). Probes
+P1–P7 are running ([`PROBES.md`](PROBES.md) when done). Nothing
+implemented, rstsr untouched. The purpose of this
 directory is to reach a shared understanding of the next CUDA linalg
 function — the Hermitian eigenproblem, standard and generalized — and then
 plan its implementation as a twin of the CPU `eigh`/`eigvalsh` code.
@@ -12,7 +17,8 @@ plan its implementation as a twin of the CPU `eigh`/`eigvalsh` code.
 | file | what it is |
 |---|---|
 | [`GRILL-INIT-PROMPT.md`](GRILL-INIT-PROMPT.md) | the owner's prompt that started the grill, verbatim |
-| [`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md) | round 1: the fact base inline + 9 questions with recommendations |
+| [`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md) | round 1: the fact base inline + 9 questions with recommendations — answered 2026-12-06 (Q1, Q4, Q6 with remarks; the rest as recommended) |
+| [`GRILL-R2-QUESTIONS.md`](GRILL-R2-QUESTIONS.md) | round 2: the `potrf` audit, the row-major route (Q10), the CPU subset fix (Q11) |
 | [`FACTS-cpu-eigh-surface.md`](FACTS-cpu-eigh-surface.md) | the CPU `eigh`/`eigvalsh`/`eig`/`eigvals` surface: traits, `EighArgs_`, the string drivers, the `SYEVD_`/`SYGVD_` builders, the shared conformance bodies, faer |
 | [`FACTS-cuda-tier-state.md`](FACTS-cuda-tier-state.md) | the CUDA linalg tier as it stands: the `potrf` twin, `cusolver_wrap`, `T::Real` on the device, the entries, the info contract, the tests, the declared gaps |
 | [`FACTS-cudarc-cusolver-bindings.md`](FACTS-cudarc-cusolver-bindings.md) | the cudarc 0.19.10 cuSOLVER eigensolver bindings (bound/not bound, exact signatures, the `SyevjInfo` API), the installed toolkit headers, the runtime symbols, the symbol-resolution mechanics |
