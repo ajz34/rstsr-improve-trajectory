@@ -323,9 +323,11 @@ appended below (§10).
   generalized problem — harmless with the stream pool, noted in the table.
 - **R6 — fixed first, on the owner's instruction ("you can try fix the
   generalized eigvalsh on its 2-D -> n-D dimensionality", 2026-12-06).**
-  The generalized `eigvalsh` is now n-dim with broadcasting, the `itype`
-  kind is `InvalidValue` (as in `eigh`), and `rstsr-kml` no longer carries
-  a stale 2-D copy. See the gate log (§12).
+  The generalized `eigvalsh` is now n-dim with broadcasting and the
+  `itype` kind is `InvalidValue` (as in `eigh`) on every device that
+  symlinks the template; `rstsr-kml` stays as the owner left it (its own
+  spec copy, 2-D-only) — a KML-revisit item, not this wave. See the gate
+  log (§12).
 - **R7 — the `sygvj` info convention** (`k`, not `n + k`) is moot — no
   Jacobi driver. The NaN-path garbage `info` is never decoded (P2).
 - **O1 — the two unformatted shared test files** (`func_f64/mod.rs`,
@@ -367,10 +369,15 @@ appended below (§10).
   batch dims of `a`/`b` broadcast, one reference-impl call per slice with
   `eigvals_only(true)` — and the `(TrA, TrB, FlagUpLo, i32)` impl is
   rewired to it (the two 2-D asserts are gone), exactly mirroring
-  `blas_impl_eigh_generalized_f`; `rstsr-kml` drops
-  `src/linalg_spec_impl/` (its stale pre-n-D copy), gains the same
-  `linalg_auto_impl/eigvalsh.rs` symlink as the other devices, and its
-  `mod.rs`/`lib.rs` follow; the shared body gains
+  `blas_impl_eigh_generalized_f`. **`rstsr-kml` is left untouched on the
+  owner's word ("KML is different"):** its `linalg_spec_impl/eigvalsh.rs`
+  stays its own copy, 2-D-only in the simple and the generalized forms —
+  KML's eigvalsh does not gain n-D here, and its symlinked shared body
+  (which already carried the n-D `test_eigvalsh_nd` and now the
+  generalized cell too) cannot pass at runtime until KML adopts the
+  shared template; KML is `check`-only on this machine, this is
+  pre-existing, and the revisit is a KML item until the owner says
+  otherwise. The shared body gains
   `test_eigvalsh_nd_generalized` (f64): per-slot parity with the 2-D
   entry and with `eigh`'s eigenvalues, the broadcast `b`, and itype 3.
   Gates: red without the fix (the old 2-D assert panics); OpenBLAS and
