@@ -151,7 +151,8 @@ Reading:
   load) was not ported; the single `#[doc]` attribute in aocl's `flame` was
   dropped with the extern block.
 - The converter's loader keeps *all* candidates that load (template rule);
-  openblas today keeps only the first.
+  openblas today keeps only the first. Its accessors return `*mut T` for the
+  16 immutable statics as well; the design keeps const-ness (`*const T`).
 - Measured in one sequential chain after two earlier parallel chains had
   collided on shared target directories (those runs are discarded).
 
