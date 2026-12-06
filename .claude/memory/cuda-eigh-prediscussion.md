@@ -1,6 +1,6 @@
 ---
 name: cuda-eigh-prediscussion
-description: 2026-12-06 pre-grill state for eigh/eigvalsh on CUDA in 2026-12-06-cuda-eigh/ - round 1 issued (9 questions: eigh family only with eig deferred, "ev"/"gv" refused + "evj"/"gvj" as device-only Jacobi arms and builder twins, no Jacobi knobs, uplo flip + one in-place conjugate-transpose of V for row-major slices, info contract over every output, subset fields twinned, CPU fingerprints kept, bounded probes P1-P7 then bench, docs folded into the unlanded skill/ADR drafts); nothing decided, rstsr untouched at 4131f5c5 on 261203/cuda-linalg-w1
+description: 2026-12-06 grill for eigh/eigvalsh on CUDA in 2026-12-06-cuda-eigh/ - D1-D11 settled (eigh family only, eig deferred; "ev"/"gv" refused + "evj"/"gvj" as device-only Jacobi arms and builder twins, no Jacobi knobs, uplo flip + one in-place conjugate-transpose of V for row-major slices, info contract over every output, subset fields twinned, CPU fingerprints kept, bounded probes P1-P7 then bench, docs folded into the unlanded skill/ADR drafts); CPU subset-refusal fix committed as c513d2eb on 261203/cuda-linalg-w1; probes P1-P7 running; awaiting the closing confirmation + PLAN
 metadata:
   type: project
 ---
@@ -27,7 +27,18 @@ exist and need no hook, fingerprints absolute (`v.abs()`), no driver/zero/
 non-contiguous cells; the CPU `eig` path is full of host reads and bound on
 `BlasDriverBaseAPI` — not twinnable, hence deferred (Q1).
 
-Open after round 1: everything (the owner answers in
-`GRILL-R1-ANSWERS.md`). Round 2 will likely need: the probe results
-(P3 fingerprint parity, P4 `params = NULL`, P6 the V^T claim), the
-`syevjInfo` guard vs NULL, and the fused multi-output poison kernel.
+Rounds 2-3 (2026-12-06, on screen): Q10 = (B) the `potrf`-style uplo flip
++ one in-place conjugate-transpose of V on a row-major buffer (recorded
+deviation; fallback (A) pack if probe P6 fails); `potrf` audit: the
+committed twin is line-for-line the CPU builder (the flip is the CPU's own
+line) — no change. Q11: the owner first thought the 2-D EighArgs overload
+already served subsets; the source says the fields are only defined and
+then discarded (ref_impl_blas.rs:117) — owner: "Okay. Refuse now. A small
+CPU commit. We fix this in future, but not in this round." → COMMITTED in
+rstsr as `c513d2eb` on `261203/cuda-linalg-w1` (UnImplemented refusal in
+the shared ref impl + `test_eigh_subset_refused` + docstring; OpenBLAS
+eigh 7/7, MKL green, BLIS/KML/AOCL check, clippy clean). Decisions D1–D11
+in `DECISIONS.md`. Still open: the probe verdicts (P3/P4/P6), the
+shared-understanding confirmation, then PLAN.md. Found, not fixed: two
+shared test mod.rs files unformatted since 5cb15941 (see
+cargo-fmt-shared-test-bodies).

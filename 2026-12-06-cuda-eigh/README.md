@@ -1,6 +1,6 @@
 # 2026-12-06 — `eigh` / `eigvalsh` on CUDA: pre-grill
 
-**Status (2026-12-06, 17:45): round 2 answered (Q10 = B); round 3 issued — Q11 re-asked with the source checked (no overload serves a subset today).** Round 1
+**Status (2026-12-06, 18:05): round 3 answered — Q11′ = refuse now; the CPU fix is committed in rstsr as `c513d2eb`.** All grill questions are settled ([`DECISIONS.md`](DECISIONS.md), D1–D11); what remains is the probe verdicts (P3 fingerprints, P4 `params = NULL`, P6 the `Vᵀ` claim behind D5) and the shared-understanding confirmation that closes the grill, then `PLAN.md`. Round 1
 settled the scope (`eigh`/`eigvalsh` only, `eig` deferred), the driver
 surface (`"ev"`/`"gv"` refused, `"evj"`/`"gvj"` as device-only Jacobi
 arms), no Jacobi knobs, the per-output info contract, tests, bounded
@@ -50,7 +50,8 @@ plan its implementation as a twin of the CPU `eigh`/`eigvalsh` code.
 ## Baseline
 
 - rstsr `261203/cuda-linalg-w1` @ `4131f5c5` (clean tree; the wave-1 CUDA
-  linalg tier: `trsm`/`potrf`, four entries; nothing pushed).
+  linalg tier: `trsm`/`potrf`, four entries; nothing pushed), plus the CPU
+  fix `c513d2eb` on top (D7; tree clean at `c513d2eb`).
 - cudarc 0.19.10 @ `ec1cac7` (`~/Git-Others/cudarc`).
 - Machine: RTX 5070 Laptop 8 GB (sm_120), CUDA toolkit 13.2, cuSOLVER
   runtime 12.2.0.1 (`libcusolver.so.12.2.0.1`; a 13.5 toolkit with

@@ -195,6 +195,8 @@ impl Kind {
 /// Which library routine set; `W` is always real.
 pub trait Ev: Copy + 'static {
     const NAME: &'static str;
+    const COMPLEX: bool;
+    const SINGLE: bool;
     const ESIZE: usize;
     fn enc(a: &[C]) -> Vec<u8>;
     fn dec(bytes: &[u8]) -> Vec<C>;
@@ -241,19 +243,23 @@ macro_rules! impl_ev_real {
      $evd:ident, $evdqs:ident, $evj:ident, $evjqs:ident, $gvd:ident, $gvdqs:ident, $gvj:ident, $gvjqs:ident) => {
         impl Ev for $marker {
             const NAME: &'static str = $name;
+            const COMPLEX: bool = false;
+            const SINGLE: bool = std::mem::size_of::<$st>() == 4;
             const ESIZE: usize = std::mem::size_of::<$st>();
             fn enc(a: &[C]) -> Vec<u8> {
                 assert!(a.iter().all(|x| x.im == 0.0), "imaginary part in real dtype");
-                a.iter().map(|x| x.re as $st).collect()
+                let v: Vec<$st> = a.iter().map(|x| x.re as $st).collect();
+                to_bytes(&v)
             }
             fn dec(bytes: &[u8]) -> Vec<C> {
-                bytes.chunks_exact(Self::ESIZE).map(|c| C::real($st::from_le_bytes(c.try_into().unwrap()) as f64)).collect()
+                bytes.chunks_exact(Self::ESIZE).map(|c| C::real(<$st>::from_le_bytes(c.try_into().unwrap()) as f64)).collect()
             }
             fn enc_w(w: &[f64]) -> Vec<u8> {
-                w.iter().map(|x| *x as $w).collect()
+                let v: Vec<$w> = w.iter().map(|x| *x as $w).collect();
+                to_bytes(&v)
             }
             fn dec_w(bytes: &[u8]) -> Vec<f64> {
-                bytes.chunks_exact(Self::ESIZE).map(|c| $w::from_le_bytes(c.try_into().unwrap()) as f64).collect()
+                bytes.chunks_exact(Self::ESIZE).map(|c| <$w>::from_le_bytes(c.try_into().unwrap()) as f64).collect()
             }
             unsafe fn qs(kind: Kind, h: cs::cusolverDnHandle_t, itype: cs::cusolverEigType_t, jobz: cs::cusolverEigMode_t,
                 uplo: cs::cublasFillMode_t, n: i32, a: *mut std::ffi::c_void, lda: i32, b: *mut std::ffi::c_void, ldb: i32,
@@ -289,31 +295,40 @@ impl_ev_real!(f64, F64, "f64", f64, f64,
     cusolverDnDsygvd, cusolverDnDsygvd_bufferSize, cusolverDnDsygvj, cusolverDnDsygvj_bufferSize);
 
 macro_rules! impl_ev_cplx {
-    ($marker:ty, $name:literal, $st:ident, $w:ty,
+    ($marker:ty, $name:literal, $st:path, $w:ty,
      $evd:ident, $evdqs:ident, $evj:ident, $evjqs:ident, $gvd:ident, $gvdqs:ident, $gvj:ident, $gvjqs:ident) => {
         impl Ev for $marker {
             const NAME: &'static str = $name;
-            const ESIZE: usize = std::mem::size_of::<cs::$st>();
+            const COMPLEX: bool = true;
+            const SINGLE: bool = std::mem::size_of::<$st>() == 8;
+            const ESIZE: usize = std::mem::size_of::<$st>();
             fn enc(a: &[C]) -> Vec<u8> {
-                let v: Vec<cs::$st> = a.iter().map(|x| cs::$st { x: x.re as _, y: x.im as _ }).collect();
-                unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, v.len() * Self::ESIZE).to_vec() }
+                type Z = $st;
+                let v: Vec<Z> = a.iter().map(|x| Z { x: x.re as _, y: x.im as _ }).collect();
+                to_bytes(&v)
             }
             fn dec(bytes: &[u8]) -> Vec<C> {
+                type Z = $st;
+                let h = std::mem::size_of::<$w>();
                 bytes.chunks_exact(Self::ESIZE).map(|c| {
-                    let z = cs::$st { x: <$w>::from_le_bytes(c[..4].try_into().unwrap()), y: <$w>::from_le_bytes(c[Self::ESIZE / 2..Self::ESIZE / 2 + 4].try_into().unwrap()) };
+                    let z = Z {
+                        x: <$w>::from_le_bytes(c[..h].try_into().unwrap()),
+                        y: <$w>::from_le_bytes(c[h..2 * h].try_into().unwrap()),
+                    };
                     C::new(z.x as f64, z.y as f64)
                 }).collect()
             }
             fn enc_w(w: &[f64]) -> Vec<u8> {
-                w.iter().map(|x| *x as $w).collect()
+                let v: Vec<$w> = w.iter().map(|x| *x as $w).collect();
+                to_bytes(&v)
             }
             fn dec_w(bytes: &[u8]) -> Vec<f64> {
-                bytes.chunks_exact(std::mem::size_of::<$w>()).map(|c| $w::from_le_bytes(c.try_into().unwrap()) as f64).collect()
+                bytes.chunks_exact(std::mem::size_of::<$w>()).map(|c| <$w>::from_le_bytes(c.try_into().unwrap()) as f64).collect()
             }
             unsafe fn qs(kind: Kind, h: cs::cusolverDnHandle_t, itype: cs::cusolverEigType_t, jobz: cs::cusolverEigMode_t,
                 uplo: cs::cublasFillMode_t, n: i32, a: *mut std::ffi::c_void, lda: i32, b: *mut std::ffi::c_void, ldb: i32,
                 w: *mut std::ffi::c_void, lwork: *mut i32, params: cs::syevjInfo_t) -> cs::cusolverStatus_t {
-                let (a, b, w) = (a as *const cs::$st, b as *const cs::$st, w as *const $w);
+                let (a, b, w) = (a as *const $st, b as *const $st, w as *const $w);
                 match kind {
                     Kind::Evd => cs::$evdqs(h, jobz, uplo, n, a, lda, w, lwork),
                     Kind::Evj => cs::$evjqs(h, jobz, uplo, n, a, lda, w, lwork, params),
@@ -324,7 +339,7 @@ macro_rules! impl_ev_cplx {
             unsafe fn call(kind: Kind, h: cs::cusolverDnHandle_t, itype: cs::cusolverEigType_t, jobz: cs::cusolverEigMode_t,
                 uplo: cs::cublasFillMode_t, n: i32, a: *mut std::ffi::c_void, lda: i32, b: *mut std::ffi::c_void, ldb: i32,
                 w: *mut std::ffi::c_void, work: *mut std::ffi::c_void, lwork: i32, info: *mut i32, params: cs::syevjInfo_t) -> cs::cusolverStatus_t {
-                let (a, b, w, work) = (a as *mut cs::$st, b as *mut cs::$st, w as *mut $w, work as *mut cs::$st);
+                let (a, b, w, work) = (a as *mut $st, b as *mut $st, w as *mut $w, work as *mut $st);
                 match kind {
                     Kind::Evd => cs::$evd(h, jobz, uplo, n, a, lda, w, work, lwork, info),
                     Kind::Evj => cs::$evj(h, jobz, uplo, n, a, lda, w, work, lwork, info, params),
@@ -345,14 +360,16 @@ pub struct C32;
 #[derive(Clone, Copy)]
 pub struct C64;
 
-impl_ev_cplx!(C32, "c32", float2, f32,
+impl_ev_cplx!(C32, "c32", cs::float2, f32,
     cusolverDnCheevd, cusolverDnCheevd_bufferSize, cusolverDnCheevj, cusolverDnCheevj_bufferSize,
     cusolverDnChegvd, cusolverDnChegvd_bufferSize, cusolverDnChegvj, cusolverDnChegvj_bufferSize);
-impl_ev_cplx!(C64, "c64", double2, f64,
+impl_ev_cplx!(C64, "c64", cs::double2, f64,
     cusolverDnZheevd, cusolverDnZheevd_bufferSize, cusolverDnZheevj, cusolverDnZheevj_bufferSize,
     cusolverDnZhegvd, cusolverDnZhegvd_bufferSize, cusolverDnZhegvj, cusolverDnZhegvj_bufferSize);
 
-pub const ALL: [(&'static str, fn()); 0] = [];
+fn to_bytes<T>(v: &[T]) -> Vec<u8> {
+    unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, v.len() * std::mem::size_of::<T>()) }.to_vec()
+}
 
 // ---------------------------------------------------------------- one library call
 
@@ -392,7 +409,7 @@ impl Spec {
         }
     }
 
-    fn itype(&self) -> cs::cusolverEigType_t {
+    pub fn itype(&self) -> cs::cusolverEigType_t {
         match self.itype {
             2 => cs::cusolverEigType_t::CUSOLVER_EIG_TYPE_2,
             3 => cs::cusolverEigType_t::CUSOLVER_EIG_TYPE_3,
@@ -439,10 +456,8 @@ pub fn run<T: Ev>(
     let nn = n * n;
     let a_bytes = T::enc(a_in);
     let b_bytes = if ngen { T::enc(b_in) } else { Vec::new() };
-    let w_bytes = if w_init.is_empty() { vec![0u8; n * T::ESIZE / if T::ESIZE == 8 && matches!(T::NAME, "c64" | "c32") { 1 } else { 1 }] } else { T::enc_w(w_init) };
-    // W element size for real dtypes equals ESIZE; for complex dtypes it is half.
-    let w_esize = if T::NAME.starts_with('c') { T::ESIZE / 2 } else { T::ESIZE };
-    let w_bytes = if w_init.is_empty() { vec![0u8; n * w_esize] } else { w_bytes };
+    let w_esize = w_esize::<T>();
+    let w_bytes = if w_init.is_empty() { vec![0u8; n * w_esize] } else { T::enc_w(w_init) };
     assert_eq!(w_bytes.len(), n * w_esize);
     let da = g.alloc(a_bytes.len());
     let db = if ngen { g.alloc(b_bytes.len()) } else { 0 };
@@ -537,7 +552,7 @@ pub fn matmul(opa: Op, a: &[C], opb: Op, b: &[C], n: usize) -> Vec<C> {
                 if bv == C::ZERO {
                     continue;
                 }
-                let cj = &mut c[j * n..(j + 1) * n];
+                let cj = &mut c[(j - j0) * n..(j - j0 + 1) * n];
                 for i in 0..n {
                     cj[i] = cj[i] + get(a, opa, i, k) * bv;
                 }
@@ -627,9 +642,11 @@ pub fn check_std<T: Ev>(n: usize, a: &[C], w: &[f64], v: &[C], w_ref: Option<&[f
 
 pub struct GenCheck {
     pub ev_err: f64,
-    /// itype 1: ||A V - B V diag(w)||_F / ||A||_F; itype 2: ||A B V - V diag(w)||; itype 3: ||B A V - V diag(w)||
+    /// itype 1: ||A V - B V diag(w)||_F / ||A||_F
+    /// itype 2: ||A B V - V diag(w)||_F / (||A||_F ||B||_F)
+    /// itype 3: ||B A V - V diag(w)||_F / (||A||_F ||B||_F)
     pub residual: f64,
-    /// itype 1: ||V^H B V - I||_max; itype 2/3: ||V^H V - I||_max
+    /// LAPACK normalization: itype 1/2: max|V^H B V - I|; itype 3: max|V V^H - B| / max|B|
     pub orth: f64,
     pub ascending: bool,
 }
@@ -637,34 +654,41 @@ pub struct GenCheck {
 pub fn check_gen(n: usize, a: &[C], b: &[C], itype: i32, w: &[f64], v: &[C], w_ref: Option<&[f64]>) -> GenCheck {
     let bv = matmul(Op::N, b, Op::N, v, n);
     let av = matmul(Op::N, a, Op::N, v, n);
-    let mut r = match itype {
-        2 => matmul(Op::N, a, Op::N, &bv, n),
-        3 => matmul(Op::N, b, Op::N, &av, n),
-        _ => av,
-    };
-    let scale = match itype {
-        2 => frob(a),
-        3 => frob(b),
-        _ => frob(a),
+    let (mut r, scale) = match itype {
+        2 => (matmul(Op::N, a, Op::N, &bv, n), frob(a) * frob(b)),
+        3 => (matmul(Op::N, b, Op::N, &av, n), frob(a) * frob(b)),
+        _ => (av, frob(a)),
     };
     for j in 0..n {
         for i in 0..n {
-            r[i + j * n] = r[i + j * n] - v[i + j * n].scale(w[j]);
+            let base = if itype == 1 { bv[i + j * n] } else { v[i + j * n] };
+            r[i + j * n] = r[i + j * n] - base.scale(w[j]);
         }
     }
-    let g = if itype == 1 { matmul(Op::C, v, Op::N, &bv, n) } else { matmul(Op::C, v, Op::N, v, n) };
-    let mut orth: f64 = 0.0;
-    for j in 0..n {
-        for i in 0..n {
-            let mut x = g[i + j * n];
-            if i == j {
-                x = x - C::ONE;
+    let orth = if itype == 3 {
+        let vvh = matmul(Op::N, v, Op::C, v, n);
+        (0..n * n).map(|k| (vvh[k] - b[k]).abs()).fold(0.0f64, f64::max) / maxabs(b)
+    } else {
+        let g = matmul(Op::C, v, Op::N, &bv, n);
+        let mut orth: f64 = 0.0;
+        for j in 0..n {
+            for i in 0..n {
+                let mut x = g[i + j * n];
+                if i == j {
+                    x = x - C::ONE;
+                }
+                orth = orth.max(x.abs());
             }
-            orth = orth.max(x.abs());
         }
-    }
+        orth
+    };
     GenCheck {
-        ev_err: w_ref.map(|wr| (0..n).map(|i| (w[i] - wr[i]).abs()).fold(0.0f64, f64::max) / (0..n).map(|i| wr[i].abs()).fold(0.0f64, f64::max)).unwrap_or(f64::NAN),
+        ev_err: w_ref
+            .map(|wr| {
+                (0..n).map(|i| (w[i] - wr[i]).abs()).fold(0.0f64, f64::max)
+                    / (0..n).map(|i| wr[i].abs()).fold(0.0f64, f64::max)
+            })
+            .unwrap_or(f64::NAN),
         residual: frob(&r) / scale,
         orth,
         ascending: w.windows(2).all(|p| p[0] <= p[1]),
@@ -781,19 +805,17 @@ pub fn conjugate_diag(u: &[C], d: &[f64], n: usize) -> Vec<C> {
 
 // ---------------------------------------------------------------- fingerprint (rstsr-core dev_utilities)
 
-pub fn cos_range(n: usize) -> Vec<f64> {
-    (0..n).map(|k| (k as f64).cos()).collect()
-}
-
 /// sum_k x[k] * cos(k): plain sequential f64 sum.
 pub fn fingerprint(x: &[C]) -> C {
     let mut s = C::ZERO;
     for (k, x) in x.iter().enumerate() {
-        let c = (k as f64).cos();
-        s = s + C::real(x.re * c - x.im * 0.0);
-        s.im += x.im * c;
+        s = s + *x * C::real((k as f64).cos());
     }
     s
+}
+
+pub fn fp_reals(w: &[f64]) -> f64 {
+    fingerprint(&w.iter().map(|x| C::real(*x)).collect::<Vec<_>>()).re
 }
 
 /// Neumaier-compensated companion, to show the summation-order sensitivity.
@@ -857,7 +879,12 @@ pub fn read_npy(path: &str) -> Npy {
 pub fn write_npy(path: &str, complex: bool, fortran: bool, shape: &[usize], data: &[u8]) {
     let descr = if complex { "<c16" } else { "<f8" };
     let shape_s = format!("({})", shape.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(", "));
-    let mut header = format!("{{'descr': '{}', 'fortran_order': {}, 'shape': {}, }}", descr, fortran, shape_s);
+    let mut header = format!(
+        "{{'descr': '{}', 'fortran_order': {}, 'shape': {}, }}",
+        descr,
+        if fortran { "True" } else { "False" },
+        shape_s
+    );
     while (header.len() + 10) % 64 != 0 {
         header.push(' ');
     }
@@ -955,11 +982,48 @@ pub fn child_arg() -> Option<String> {
     }
 }
 
-/// Re-run this binary as `--child <name>`, streaming its output; returns the exit code.
-pub fn run_child(name: &str) -> Option<i32> {
+/// Re-run this binary as `--child <name>`, streaming its output; returns the
+/// child's status description ("exit status: 0" or "signal: 11 (SIGSEGV)").
+pub fn run_child(name: &str) -> String {
     let exe = std::env::current_exe().unwrap();
     let st = std::process::Command::new(exe).arg("--child").arg(name).status().expect("spawn child");
-    st.code()
+    format!("{st}")
+}
+
+/// Spawn `--child <name>` and wait at most `secs`; returns (status, elapsed s, finished).
+pub fn run_child_timeout(name: &str, secs: f64) -> (String, f64, bool) {
+    let exe = std::env::current_exe().unwrap();
+    let mut child = std::process::Command::new(exe)
+        .arg("--child")
+        .arg(name)
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
+        .spawn()
+        .expect("spawn child");
+    let t = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => return (format!("{st}"), t.elapsed().as_secs_f64(), true),
+            Ok(None) => {
+                if t.elapsed().as_secs_f64() >= secs {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return ("killed after the cap".into(), t.elapsed().as_secs_f64(), false);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            },
+            Err(e) => panic!("try_wait: {e}"),
+        }
+    }
+}
+
+/// W element size in bytes (real of the matrix dtype).
+pub fn w_esize<T: Ev>() -> usize {
+    if T::COMPLEX {
+        T::ESIZE / 2
+    } else {
+        T::ESIZE
+    }
 }
 
 // ---------------------------------------------------------------- timing / printing

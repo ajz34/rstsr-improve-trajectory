@@ -1,0 +1,134 @@
+# Decisions — `eigh` / `eigvalsh` on CUDA
+
+Agent-authored 2026-12-06 from the grill rounds ([`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md)
+… [`GRILL-R3-QUESTIONS.md`](GRILL-R3-QUESTIONS.md); the owner's answers
+are transcribed in the round files). "Settled" = the owner's word in the
+grill; "pending" = waits on a probe or on the owner's go.
+
+## Settled
+
+**D1 — Scope: the Hermitian family only.** `eigh` + `eigvalsh`, standard
+and generalized (`syevd`/`syevj`/`sygvd`/`sygvj`), on rstsr branch
+`261203/cuda-linalg-w1`; trajectory directory `2026-12-06-cuda-eigh/`.
+`eig`/`eigvals` (non-symmetric) is a separate wave with its own grill:
+it would go through the 64-bit `Xgeev` (a different API shape), the CPU
+`ref_impl_eig_nd_f` is not twinnable as written (host reads,
+`BlasDriverBaseAPI` bounds), and its generalized form has no GPU routine.
+*(R1 Q1: "Yes. Only eigh, not eig.")*
+
+**D2 — Driver strings.** `"evd"` → `syevd`, `"gvd"` → `sygvd`; `"ev"` and
+`"gv"` are **refused** on CUDA (the CPU's own `_ => rstsr_invalid!(driver)`
+arm — `InvalidValue`, the answer the CPU already gives `"evr"`), not
+aliased to `evd`/`gvd`. The defaults (`"evd"`/`"gvd"`) work unchanged.
+*(R1 Q2, as recommended.)*
+
+**D3 — How the Jacobi driver enters.** Two new driver strings `"evj"`/
+`"gvj"` as **device-only arms** of the CUDA `ref_impl_eigh_simple_f`,
+with two CUDA-only builder twins `linalg/lapack_eigh/{syevj,sygvj}.rs`
+(twins of `syevd.rs`/`sygvd.rs` plus the `params` argument). The CPU keeps
+refusing `"evj"`/`"gvj"` as unknown strings. Twin-rule clause: *a driver
+the device's library has and the CPU lacks is an extra match arm plus a
+builder file at the CPU crate's path, declared in `linalg/doc.md` as
+device-only.* Rejected: a CUDA runtime flag (a second, hidden dispatch);
+a CPU builder for a routine LAPACK lacks. *(R1 Q2, as recommended.)*
+
+**D4 — Jacobi parameters: none exposed.** Library defaults only.
+`params = NULL` if the library accepts it (probe P4), otherwise an RAII
+`SyevjInfo` guard in `cusolver_wrap` created per call at defaults; the
+setters stay unused. *(R1 Q3, as recommended; the NULL/guard choice is a
+probe verdict, not a decision.)*
+
+**D5 — Row-major slices: (B) the `potrf` view trick plus one in-place
+conjugate-transpose of `V`.** Every line of the `SYEVD_` twin up to the
+driver call stays the CPU's; the driver line becomes the library call and
+what it needs: `uplo_call = uplo.flip()` for a c-prefer buffer (as
+`potrf`), then — only when `order == RowMajor && jobz == 'V'` — one
+in-place conjugate-transpose kernel on the buffer (swap
+`a[i][k] ↔ conj(a[k][i])` for `i < k`, conjugate the diagonal,
+stride-aware; identity conjugation for real). `eigvalsh` is zero-copy in
+both orders; `eigh` costs one in-place pass in the row-major order. This
+is a **recorded deviation** from the CPU driver's internals (the CPU
+driver packs: two transposes regardless of `jobz`,
+`driver_impl/lapack/eigh/syevd.rs:60,81`), entered in the twin rule's
+substitution table and the accounting table. Fallback (A) — the literal
+pack via `overwritable_convert_with_order(a, ColMajor)` — if probe P6 does
+not confirm the `Vᵀ`/`Vᴴ` reading on hardware. *(R1 Q4 "approximately
+yes", R2 Q10 "Okay.")*
+
+**D6 — The info contract covers every output.** `InfoSlot::report` takes a
+view of any rank (`D: DimAPI`; a 1-D view is one row) and the builder
+calls it once per output (`v`, then `w`) — two launches for `eigh`; the
+kernel's first-failure-wins guard keeps repeated reports correct. The
+generalized form never poisons the caller's `a`/`b` (fresh per-slice
+copies; `b`'s copy is destroyed by the library). Under `linalg_check_info`
+the raise precedes any read. A fused multi-tensor kernel is deferred until
+a measurement shows the second launch on the stack path. *(R1 Q5, as
+recommended.)*
+
+**D7 — The subset fields: refuse now; implement later.** `EighArgs_`'s
+`subset_by_index`/`subset_by_value` were accepted and **silently
+discarded** by `ref_impl_eigh_simple_f` on every BLAS device (no
+`SYEVR`/`SYEVX` builder exists). **Fixed in this branch as one small CPU
+commit, `c513d2eb` on `261203/cuda-linalg-w1` (2026-12-06, on the owner's
+word):** the reference impl raises `UnImplemented` when either field is
+set; a regression test (`test_eigh_subset_refused`, both fields, `eigh`
+and `eigvalsh`, red without the fix) in the shared `func_f64/eigh.rs`
+body; the `EighArgs_` docstring says so. Gates: OpenBLAS linalg `eigh`
+7/7, MKL green, BLIS/KML/AOCL test targets check (AOCL's libraries are
+no longer installed on this machine), clippy `-D warnings` on the touched
+crates, `cargo fmt --check` clean. The CUDA twin carries the same line.
+The implementation is a **future campaign, not this round**, shaped by the
+owner's rule — *one working overload is enough*:
+subsets only through the 2-D `EighArgs` form (SciPy semantics: 0-indexed
+inclusive `[lo, hi]` → `range='I'`; half-open `(lo, hi]` → `range='V'`;
+`m`-shaped outputs), CPU `?SYEVR`/`?HEEVR` and CUDA `syevdx` (its `m` is
+written to a **host** pointer — a sync hazard to probe) together.
+*(R1 Q6, R2 Q11, R3 Q11′: "Okay. Refuse now. A small CPU commit. We fix
+this in future, but not in this round.")*
+
+**D8 — Tests.** The shared conformance body as is (`eigh.rs`,
+`eigvalsh.rs` for f64/c64, `generalized_eigh.rs` for c64; **every
+fingerprint stays the CPU's**); a missed tolerance is reported to the
+owner before any tolerance or golden value is touched. CUDA-specific
+contracts in `entry_develop/test_linalg_{builders,entries}.rs`: the five
+layout cells, zero size, the info contract on a non-PD `b` (NaN in both
+outputs, both components for c64, the flag's error naming the slice, the
+first failed slice by index), the ownership witness (`w` = 1; `v` 0
+consumed / 1 read-only), the Jacobi drivers against `"evd"`/`"gvd"`, the
+`"ev"`/`"gv"` refusal. *(R1 Q7, as recommended.)*
+
+**D9 — Probes before, bench after, both bounded.** P1–P7
+([`PROBES.md`](PROBES.md)) before any implementation; the phase-7-style
+criterion bench (entries vs PyTorch/CuPy/CPU OpenBLAS; n = 256/1024/4096;
+stacks 16×16 and 64×64 × 1000) after. *(R1 Q8, as recommended.)*
+
+**D10 — Docs and bookkeeping.** Fold this wave's clauses (the `T::Real`
+projection rule, the device-only-driver clause, the multi-output info
+contract, the eigh rows of the accounting table) into the **still-unlanded**
+skill `cuda-linalg-translation` and ADR-0013 drafts in
+`2026-12-03-cuda-linalg/`; `linalg/doc.md` rows and the `lib.rs` gap list
+(drop `eigh`) in rstsr; no decision numbers in code; commits in rstsr only
+on the owner's word. *(R1 Q9, as recommended.)*
+
+**D11 — The `potrf` audit.** The owner asked whether the committed CUDA
+`potrf` twin follows the CPU closely. It does, line for line: the
+`uplo.flip()` of a row-major buffer is the CPU builder's own line
+(`rstsr-blas-traits/src/lapack_solve/potrf.rs:55-59`) and the CPU driver is
+always called `ColMajor`; the twin differs only by the substitution table
+rows. No change. *(R2.)*
+
+## Pending
+
+- **P-D4** NULL vs the RAII `SyevjInfo` guard — by probe P4.
+- **P-D5** (B) stands or falls back to (A) — by probe P6.
+- **P-D8** the fingerprint policy — only if probe P3 misses the shared
+  golden values on the manifest matrices.
+- **Found on the way, not fixed (the owner's word needed):** the branch's
+  last test commit `5cb15941` left two shared linalg test `mod.rs` files
+  (`func_f64/mod.rs`, `func_c64/mod.rs`) unformatted — `cargo fmt --check`
+  over the OpenBLAS test tree is red on the branch head (the phase-8 gate
+  ran `cargo fmt -p rstsr-cuda` only, which does not reach the symlinked
+  bodies). A one-line rustfmt each; reverted here to keep the authorized
+  commit to its three files.
+- The shared-understanding confirmation that closes the grill, then
+  `PLAN.md`.
