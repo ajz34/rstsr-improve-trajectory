@@ -321,11 +321,11 @@ appended below (§10).
   the 8 GB card; the c64 4096 bench cell may be skipped with a note. The
   2²¹-element floor of `sygvd` makes a 32 MiB workspace for any small
   generalized problem — harmless with the stream pool, noted in the table.
-- **R6 — CPU nits found, not fixed here (the twin keeps them):** the
-  generalized `eigvalsh` is 2-D only while generalized `eigh` is n-dim;
-  the `itype` check raises `InvalidValue` in `eigh` but `InvalidLayout` in
-  `eigvalsh`; `rstsr-kml` compiles a stale 2-D `eigvalsh` copy instead of
-  the shared file. Reported to the owner; separate tickets.
+- **R6 — fixed first, on the owner's instruction ("you can try fix the
+  generalized eigvalsh on its 2-D -> n-D dimensionality", 2026-12-06).**
+  The generalized `eigvalsh` is now n-dim with broadcasting, the `itype`
+  kind is `InvalidValue` (as in `eigh`), and `rstsr-kml` no longer carries
+  a stale 2-D copy. See the gate log (§12).
 - **R7 — the `sygvj` info convention** (`k`, not `n + k`) is moot — no
   Jacobi driver. The NaN-path garbage `info` is never decoded (P2).
 - **O1 — the two unformatted shared test files** (`func_f64/mod.rs`,
@@ -357,4 +357,25 @@ appended below (§10).
 ## 12. Gate log
 
 - **G1** — *passed 2026-12-06*: probes P1–P7 ([`PROBES.md`](PROBES.md)).
-- **G0** — *pending: the owner's approval of this plan.*
+- **G0** — *passed 2026-12-06*: the owner approved ("You can proceed to
+  implementation"), and asked that R6 be fixed first.
+- **R6 fix** — *done 2026-12-06 in the rstsr working tree; the commit is
+  pending the owner's word (no auto-commit).* File set:
+  `rstsr-linalg-traits/src/blas_impl/eigvalsh.rs` (the template every
+  device crate symlinks) gains `blas_impl_eigvalsh_generalized_f` —
+  `itype` validated (`InvalidValue`), device and square/shape checks, the
+  batch dims of `a`/`b` broadcast, one reference-impl call per slice with
+  `eigvals_only(true)` — and the `(TrA, TrB, FlagUpLo, i32)` impl is
+  rewired to it (the two 2-D asserts are gone), exactly mirroring
+  `blas_impl_eigh_generalized_f`; `rstsr-kml` drops
+  `src/linalg_spec_impl/` (its stale pre-n-D copy), gains the same
+  `linalg_auto_impl/eigvalsh.rs` symlink as the other devices, and its
+  `mod.rs`/`lib.rs` follow; the shared body gains
+  `test_eigvalsh_nd_generalized` (f64): per-slot parity with the 2-D
+  entry and with `eigh`'s eigenvalues, the broadcast `b`, and itype 3.
+  Gates: red without the fix (the old 2-D assert panics); OpenBLAS and
+  MKL 12/12 eigh-family tests green (the 7 `eigh`/`generalized_eigh`
+  cells and the 5 `eigvalsh` cells, the new one included); KML/BLIS/AOCL
+  `cargo check --all-targets --features linalg`; clippy
+  `-D warnings` on openblas/mkl/kml/blis; rustfmt clean on the touched
+  files. Nothing committed, nothing pushed.
