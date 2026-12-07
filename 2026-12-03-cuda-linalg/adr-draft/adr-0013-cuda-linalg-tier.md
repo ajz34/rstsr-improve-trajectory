@@ -67,27 +67,42 @@ are `duplicate_item` tables.
 ### 3. Memory discipline
 
 Per operand, the CPU tier's preference order is kept: zero-copy `(pointer,
-ld)`; then flag flips on the same buffer; a pack (a device-to-device
-transpose) only when the library cannot address the buffer; never an
-unconditional clone. In the cells of the accounting table the CUDA tier
-equals the CPU tier — a Hermitian **mutable** input costs 0 in either storage
-order (a c-prefer buffer through `uplo` flipped on the transposed view) and
-a read-only one costs the fresh result; `trsm` costs 0 for a factor in
-either storage order and for a right-hand side with one unit stride (the
-role swap), and `cho_solve` conjugates the right-hand side twice instead of
-materializing a conjugate-transposed off-order factor; a mutable tensor
-without a unit stride costs one work buffer written back. A stack is
-converted once by the ownership rule, every
+ld)`; then flag flips on the same buffer; a pack (a relayout, not a
+transpose) only where the CPU bridge packs too; never an unconditional
+clone. In the cells of the accounting table the CUDA tier equals the CPU
+tier — a Hermitian **mutable** input costs 0 in either storage order for
+the one-triangle builders (`potrf`: a c-prefer buffer through `uplo` flipped
+on the transposed view) and a read-only one costs the fresh result; `trsm`
+costs 0 for a factor in either storage order and for a right-hand side with
+one unit stride (the role swap), and `cho_solve` conjugates the right-hand
+side twice instead of materializing a conjugate-transposed off-order
+factor; a mutable tensor without a unit stride costs one work buffer
+written back. A stack is converted once by the ownership rule, every
 slice is derived from its own layout, and a per-call buffer (workspace,
 info slot, pack) is one slice, never a whole stack.
+
+**The full-matrix-output row.** A routine whose result is the whole matrix
+— `syevd`'s eigenvectors in `A`, the generalized `sygvd`'s write-back of
+`B` — is where the zero-copy claim stops: a row-major operand is packed
+into a tight column-major scratch and written back only on a successful
+`info`, one `n²` scratch and two launches per operand. That is the CPU
+`lapack/` bridge's own price (LAPACKE's `?ge_trans`), and paying it is the
+decision: the first draft's view trick — `uplo.flip()` plus one in-place
+conjugate-transpose of `V` for a row-major `jobz = 'V'` — would have been
+cheaper and was reversed, because a device-only route that the CPU bridge
+does not take is better than parity, not parity. The one-triangle builders
+keep the flip route: their result is a triangle or a right-hand side, which
+the CPU builder addresses by flipping `uplo` instead of copying.
 
 ### 4. Failure reporting — the one divergence
 
 By default an info-bearing call does not read `info` back and does not
-synchronize. Right after the library call, one fused kernel NaN-fills a
-failed slice and records the first failure — `{poisoned, routine, slice,
-info}` — in a per-stream poison slot; `poisoned()` reads and clears that
-slot and is the only synchronization of the policy. The opt-in runtime flag
+synchronize. Right after the library call, one fused kernel per output
+NaN-fills a failed slice and records the first failure — `{poisoned,
+routine, slice, info}` — in a per-stream poison slot; `poisoned()` reads
+and clears that slot and is the only synchronization of the policy. (The
+eigensolvers are the two-output case: `eigh` fills the eigenvector matrix
+and the eigenvalues, `eigvalsh` the eigenvalues.) The opt-in runtime flag
 `linalg_check_info` reads the `info` array back once per call and raises
 what the CPU raises. The NaN fill is a guarantee, not a convenience: a
 failed `potrf` may leave its buffer unchanged (the exactly-singular case

@@ -137,6 +137,8 @@ optional outputs (P′).
 |---|---|---|---|
 | **T** | `driver_impl/cblas/`, `driver_impl/lapack/` | `driver_impl/cublas/`, `driver_impl/cusolver/` | the library's name; sub-paths unchanged |
 | **F** | `lapack_ffi::lapack::func_(..)` inside a `duplicate_item` block | `T::syevd(handle, ..)` on the scalar trait `CusolverSyevdScalar` (one `duplicate_item` impl for the four dtypes, placed at the top of the translation file) | the typed FFI entry; the trait carries the routine's library functions only |
+| **J** | the flag characters at the FFI: `&jobz`, `&uplo`, `&itype` (a `char` / `i32` pointer) | `jobz: char`, `itype: i32` passed by value and converted to the library's enum in the scalar impl (`cusolver_wrap::flags::jobz`/`itype`); an unlisted character or integer is `InvalidValue` | the FFI takes enums, not bytes; the conversion is a free function because both types are foreign (§2 house rules) |
+| **R** | a real output of a complex routine: `T::Real: BlasReal` (the CPU `BlasFloat` projection) | the same projection through `CudaBlasFloat`'s `BlasFloat` supertrait, spelled `T::Real` where the scalar bound is present and `<T as num::complex::ComplexFloat>::Real` where it is not (a helper with no scalar bound — the eigensolvers' output alias); the routine trait pins `Real: CudaDType` for the real buffers | one projection, two spellings; no new trait. The eigenvalues (`w`, `n` reals) allocate as `T::Real`, the FFI takes `*mut T::Real` / the library's real pointer |
 | **D** | `impl SYEVDDriverAPI<T> for DeviceBLAS` | `impl CusolverSyevdDriverAPI<T> for DeviceCuda` | the seam is redeclared beside the builder (row S); the implementing type is the device |
 | **S** | `pub trait SYEVDDriverAPI<T>` in `src/lapack_eigh/syevd.rs`, listed in `LapackDriverAPI` | `pub trait CusolverSyevdDriverAPI<T>` in `linalg/lapack_eigh/syevd.rs`, listed in `CusolverLinalgDriverAPI` (`linalg/trait_def.rs`) | same name + `Cusolver`/`Cublas` prefix; same position in the list |
 | **P** | `a: *mut T, lda: usize` (and `b`, `c`, ..) | `a: &mut TensorMutable<'_, T, DeviceCuda, Ix2>` — `lda` derived inside through `testify_ld`/`ld` | §4(2); the builder's `overwritable_convert` result is passed as is. **The one signature change.** A `*mut T` seam is possible only by dropping the ordering guards; see §10 |
@@ -149,7 +151,7 @@ optional outputs (P′).
 | **Q** | the query short-circuit inside `_work`: `if lwork == -1 { func_(.., a, lda_t, ..); return *info; }` | `T::syevd_buffer_size(handle, .., lda_query, .., &mut lwork)?` in the driver tier, `lda_query = n.max(1)` for RowMajor | cuSOLVER has a separate query entry; the **no-packing** of the query is twinned (a Hermitian buffer read in the other order has the same workspace) |
 | **W** | `lwork_from_query(work_query)`, `liwork_from_query(..)`, `MAX(1, ·)` | `usize::try_from(lwork_i32)?` at the FFI boundary; `.max(1)` | the hardening, same clamps; the `nextafter` guard is not needed (the query returns an `i32`, not an `f32` mantissa) |
 | **H** | — (the handle is the vendor library) | `device.stream().cusolver()` / `.cublas()`, `ok_or_else(.. UnImplemented ..)?` | the library's context, per stream; looked up in the tier, never stored |
-| **M** | `map_lapack_info(info, "Lapack SYEVD")?` in the builder | `info.report(&device, a.view())?;` per output, after the driver call | the builder's info mapping; `InfoSlot::new_f(stream, "Lapack SYEVD")` is created before the call |
+| **M** | `map_lapack_info(info, "Lapack SYEVD")?` in the builder | `info.report(&device, a.view())?;` per output, after the driver call; the report is rank-generic (`TensorView<D>`) | the builder's info mapping; `InfoSlot::new_f(stream, "Lapack SYEVD")` is created before the call. Two outputs report twice — `eigh`: the 2-D eigenvector matrix and the 1-D `w`; a consumed scratch (`sygvd`'s `b`) is not reported |
 | **X** | `rstsr_assert_eq!(n, m, InvalidLayout)?` etc. | identical | no row: the builder's checks are the same text |
 | **U** | `util_error::{lwork_from_query,..}`, `util_tensor::overwritable_convert` | `rstsr_core`'s `overwritable_convert` / `get_output_order` are used as is; `util/` holds only `nan_words` | nothing to twin where the CPU helper moved into `rstsr-core` |
 | **L** | `#[cfg(feature = "lapacke")] pub mod lapacke;` | absent | no LAPACKE tier on the device library |
@@ -250,6 +252,34 @@ needs no bridge). Under this rule:
 `trsm`'s translation is the one-branch file the CPU has (cblas takes
 row-major natively; no `_work` tier, no layout branch) — twinned as is.
 
+### The eigensolvers' driver names (the one refusal class)
+
+The CPU `eigh` entry accepts `"ev"`/`"evd"` for the standard form and
+`"gv"`/`"gvd"` for the generalized, and refuses any other name. Rows F/R
+bind one routine per scalar, so the device accepts only the bound names —
+`"evd"` (standard), `"gvd"` (generalized) — and refuses `"ev"`, `"gv"` and
+everything else with `InvalidValue`. The refusal is a gap notice, not a
+translation, until `syev`/`sygv` are bound. **No device-only driver
+clause**: the rule adds no escape hatch for a CPU driver name that would
+map to a different device routine — no translated routine needs one here
+(the Jacobi `"evj"`/`"gvj"` drivers are not translated), and if one ever
+appears it is a gap notice for the owner, not a row of §5.
+
+### The eigensolver reference impl splits by routine
+
+The CPU's `ref_impl_eigh_simple_f` is generic over `LapackDriverAPI<T>`
+and holds both driver arms; the device driver tiers are bound to one
+routine's scalar each (row F), so the device twin of that one function is
+two — `ref_impl_eigh_simple_f` on the `syevd` scalar and
+`ref_impl_eigh_generalized_f` on the `sygvd` scalar — plus the
+`b`-dispatching `ref_impl_eigh_f` for the argument forms, whose split is
+the guard: a `b` in the standard half or missing from the generalized one
+is `InvalidValue`, so neither half can silently discard the other
+problem. This is the rule's first **function-level** split: R1–R2 pair
+files, this one splits inside a file pair; both halves carry the CPU
+function's doc comment and the dispatcher carries the CPU entry's
+`if b.is_some()` branch text.
+
 ## 8. Procedure: translating a routine (or auditing one)
 
 1. **Read the three CPU files**: the builder (`rstsr-blas-traits/src/
@@ -287,7 +317,10 @@ for the vendor crates; for `rstsr-cuda` the source is the sibling path
 translation asserts the §2-mapped path exists under `rstsr-cuda/src/`.
 Routines the device library does not provide are listed in the test as
 **`unimplemented` with the reason** (cuSOLVER has no `geev`; `syevj` is
-not translated — D3), so the list is explicit and reviewed. Adding a
+not translated), so the list is explicit and reviewed. The same list
+carries the **general-class gap notice** — `getrf`, `geqrf`, `gesvd` and
+the rest are implementable but not translated yet; they stay listed with
+that reason rather than being silently absent or half-translated. Adding a
 routine to the CPU tree without a device twin or an `unimplemented`
 entry fails this test, not a reader's memory.
 

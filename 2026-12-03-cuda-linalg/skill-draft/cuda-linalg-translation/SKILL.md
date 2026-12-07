@@ -62,7 +62,7 @@ only it:
 |---|---|
 | `B::driver_trsm(ColMajor, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)` | `T::trsm(&blas, side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb)?`: enqueued on the handle's stream |
 | `B::driver_potrf(..) -> info` and `map_lapack_info(info, "Lapack POTRF")` | the workspace-size query (a host call), the workspace buffer, `T::potrf(&handle, uplo, n, a, lda, workspace, lwork, info)?`, then the info contract with the same name (§5) |
-| `T: BlasFloat`, `B: XDriverAPI<T>` | `T: CudaBlasFloat`, `T: XScalar`: a scalar trait per routine, carrying the library functions only; `T::Real` from `CudaBlasFloat`, the FFI atom from the library's scalar trait (§3) |
+| `T: BlasFloat`, `B: XDriverAPI<T>` | `T: CudaBlasFloat`, `T: XScalar`: a scalar trait per routine, carrying the library functions only; `T::Real` from `CudaBlasFloat` (its `BlasFloat` supertrait carries the projection), the FFI atom from the library's scalar trait (§3). A routine trait that writes a real output pins `Real: CudaDType`; a helper with no scalar bound spells `<T as num::complex::ComplexFloat>::Real` |
 | `blas_int` | `usize` in the builder, `i32::try_from(..)?` at the FFI boundary |
 | reference impls: `device.with_blas_num_threads(nthreads, task)` (the CPU thread-pool pin) | `task()` directly — no host thread pool on the device path |
 | reference impls: `conj_elem`, a host loop over the raw buffer (`trsm_in_place`) | `conj_in_place`: the device's `OpConjAPI::op_muta` kernel, one launch |
@@ -105,6 +105,15 @@ routine trait carries its library functions only:
 One atom trait per library, none on `CudaBlasFloat`: cudarc declares the
 complex pair in each of its `sys` modules, so `cublas::sys::cuFloatComplex`
 and `cusolver::sys::cuComplex` are two types of one layout.
+
+The real-type projection is the CPU's `BlasFloat::Real`, reached through
+`CudaBlasFloat`'s supertrait — one projection, two spellings. A routine
+trait that allocates the real output of a complex input pins it
+(`pub trait CusolverSyevdScalar: CudaBlasFloat<Real: CudaDType> +
+CusolverScalar`), so the scalar impl may allocate `T::Real` rows; a helper
+with no scalar bound (the eigensolvers' shared output alias is the case)
+spells `<T as num::complex::ComplexFloat>::Real`, because an unbounded
+`T::Real` does not resolve. Neither spelling adds a trait.
 
 ```rust
 /// The scalars `cublas<t>xxx` covers: one routine per dtype.
@@ -155,19 +164,32 @@ impl CublasXxxScalar for T {
 
 The CPU builders' own logic, unchanged: a row-major slice is the
 column-major reading of the same bytes (`Aᵀ`), served by views and flag
-flips, never by a copy. Extra memory per call beyond the result
+flips for `potrf`/`trsm`; the eigensolver builders pack, as the CPU's
+`lapack/` bridge does. Extra memory per call beyond the result
 (`N = n²` elements):
 
 | routine class · input | extra memory | how |
 |---|---|---|
-| Hermitian (`potrf`; later `potrs`, `lauum`, `sytrf`, `syevd`) · mutable, either order | 0 | in place: pointer and `ld` derived from the stride; a c-prefer buffer through `uplo.flip()` |
+| Hermitian one-triangle (`potrf`; later `potrs`, `lauum`, `sytrf`) · mutable, either order | 0 | in place: pointer and `ld` derived from the stride; a c-prefer buffer through `uplo.flip()` |
 | · read-only, either order | 1·N | the fresh result |
 | · no unit stride, mutable | 1·N work + write-back | `overwritable_convert` |
+| `syevd`/`sygvd` (the **full-matrix output**) · mutable, column-major | 0 | in place: the routine writes the eigenvectors into `A` |
+| · mutable, row-major | 1·N per operand + write-back | the pack bridge: `pack_r2c` into a tight column-major scratch, `unpack_c2r` on `info == 0` only (read on the device); the CPU bridge's `?ge_trans` price |
+| · read-only, row-major | 1·N (the fresh result) + 1·N (the pack) | `overwritable_convert`, then the pack bridge |
+| `sygvd` · `b` (consumed scratch) | 1·N when row-major + write-back | the same pack bridge; the CPU bridge writes `b` back too |
 | `trsm` · `a` in either order, `NoTrans` / `Trans` | 0 | `flip_trans` by view; `uplo` flipped when `trans` changed |
 | `trsm` · `a` off-order, `ConjTrans`, through `cho_solve` | 0 | conj `y`, `Trans`, conj `y` (`trsm_in_place`, the CPU's own reference impl) |
 | `trsm` · `a` off-order, `ConjTrans`, by a direct builder call | 1·N | `conj(Aᵀ)` materialized, as the CPU builder does |
 | `trsm` · `b` with one unit stride | 0 | in place; a row-major `b` by reversed axes with `side` and `uplo` flipped (the role swap), the result reversed back |
 | general class (`getrf`, `geqrf`, `gesvd`, …) | not translated yet | a per-slice pack by device-to-device transpose is the designed route — **gap notice** on the first one |
+
+The full-matrix-output row is the one class where a row-major operand is
+copied in both directions: the routine's result is the whole matrix, so
+the CPU bridge packs (`?ge_trans`) and this one packs. The first draft's
+view trick — `uplo.flip()` plus one in-place conjugate-transpose of `V`
+for a row-major `jobz = 'V'` — would have avoided the scratch, and was
+reversed: a device-only route would have been better than parity, which
+is not this rule.
 
 Rules inherited unchanged: `ld` floors at one (`testify_ld`); offsets fold
 into the pointer; a zero size returns before the library (the converted
@@ -206,9 +228,14 @@ info.report(&device, a.view())?;
 - The opt-in flag `linalg_check_info` (`CudaRuntimeFlags`, default off)
   reads the info back once per call (one D2H copy and one stream wait) and
   raises what the CPU raises: `InvalidValue`, naming the slice.
-- In a stack, the `potrf` entries (`cholesky`, `cho_factor`) run each
-  slice's call inside `poison::with_slice_index(i, ..)` — a thread-local,
-  restored on drop — so a failure is reported by its index in the stack.
+- **One report per output, any rank.** `report` takes a `TensorView<D>` of
+  any rank: `eigh` reports on the 2-D eigenvector matrix and on the 1-D
+  `w` stack, `eigvalsh` on `w` only — a failed generalized slice is NaN in
+  both outputs, and `b` (consumed scratch) is not reported.
+- In a stack, the `potrf` and `eigh` entries run each slice's call inside
+  `poison::with_slice_index(i, ..)` — a thread-local, restored on drop —
+  so a failure is reported by its index in the stack. (`cho_solve` and
+  `solve_triangular` carry no `info`.)
 - A routine without `info` (`trsm`) records nothing: the solve entries are
   fully async, and a singular factor is silent, as cuBLAS is.
 
@@ -334,9 +361,23 @@ info.report(&device, a.view())?;
   reference impl, twinned); the `TRSM` builder itself materializes
   `conj(Aᵀ)` for a direct `ConjTrans`, as the CPU builder does. Moving the
   rewrite into the builder would break the twin.
-- `lu`, `qr`, `svd`, `eigh`, `eig`, `schur`, `lstsq`, the matrix functions
-  and the norms are absent on CUDA (declared gaps in the crate doc);
-  nothing hops to the host.
+- `lu`, `qr`, `svd`, `eig`, `schur`, `lstsq`, the matrix functions and the
+  norms are absent on CUDA (declared gaps in the crate doc); nothing hops
+  to the host. `eigh`/`eigvalsh` are the eigensolver wave's entries.
+- **The eigensolvers' driver names are the bound routines' set.** `eigh`
+  takes the CPU's defaults, `"evd"` (standard form) and `"gvd"`
+  (generalized); `"ev"`/`"gv"` are refused with `InvalidValue` because
+  plain `syev`/`sygv` are not bound, and so is any other name. There is no
+  device-only driver clause: every accepted name maps to a device routine
+  (the Jacobi drivers `"evj"`/`"gvj"` are not translated).
+- **The eigensolver reference impl splits by routine.** The CPU's one
+  `ref_impl_eigh_simple_f` is generic over the driver API and carries both
+  driver arms; the device drivers are bound to one routine's scalar each,
+  so the device has `ref_impl_eigh_simple_f` (the `syevd` scalar),
+  `ref_impl_eigh_generalized_f` (the `sygvd` scalar) and the `b`-dispatching
+  `ref_impl_eigh_f` the entries call. A `b` passed to the standard half or
+  missing from the generalized one is `InvalidValue` (the split's guard),
+  and a subset request stays `UnImplemented`, as the CPU refuses it.
 - No TF32 and no f64-emulation opt-in is offered: f64 emulation engages
   only through the `X` API with an EAGER strategy, at about 5 % on
   `potrf` n = 4096.

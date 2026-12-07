@@ -532,3 +532,42 @@ appended below (§10).
   through the symlinks). The diff is kept at
   [`phase-3-shared-body.patch`](phase-3-shared-body.patch) (task-dir local, as
   in the other directories). Next: phase 4 (docs).
+- **Phase 4 — *done 2026-12-07 in both working trees; uncommitted; the
+  G5 docs half passed*.** In rstsr: `linalg/doc.md` — the path-table row
+  for the relayout kernel; the Layout section and the Memory-contract
+  intro scoped (the one-triangle builders flip, the eigensolvers pack; the
+  reversed first draft's `uplo.flip()` + in-place conjugate-transpose is
+  recorded as not landed, in the Layout bullet and in the substitution
+  row's note); four accounting rows (`syevd`/`sygvd` × column/row-major:
+  3 allocations — `w`, workspace, info slot —, 1 memset, 2 poison launches,
+  +1 pack and +1 write-back per row-major operand) with the host-side
+  workspace query, the ≈4.2 n² size and the `sygvd` 2²¹ floor, and the
+  `jobz = 'N'` note; the driver table (`"evd"`/`"gvd"` accept the branch's
+  routine, `"ev"`/`"gv"`/anything else `InvalidValue`, plus the
+  problem-form, subset (`UnImplemented`) and `itype` refusals). `lib.rs`:
+  the host-blocking note in the failure-policy section (the flag's
+  read-back adds no wait for the eigensolvers; one read-back per output).
+  `cusolver_wrap/doc.md`: `syevj`/`sygvj` bound-but-unused and their
+  `params = NULL` segfault. The kernel doc (`kernels/transpose.rs`) was
+  already complete. No decision numbers in code. In this repository: the
+  wave-1 skill (`2026-12-03-cuda-linalg/skill-draft/cuda-linalg-translation/
+  SKILL.md`) gains the `T::Real` projection rule (§2 row, §3 note: the
+  `BlasFloat::Real` projection through `CudaBlasFloat`, the two spellings,
+  the `Real: CudaDType` pin), the rank-generic per-output report (§5), the
+  eigensolver memory rows (§4 full-matrix-output row + scoping fixes), and
+  in §9 `eigh` leaves the absent list, gaining the driver-name refusal and
+  the reference-impl split; the general-class gap notice stays for
+  `getrf`/`geqrf`/`gesvd`. The new rule draft
+  (`skill-draft/driver-translation-parity.md`) gains rows **J** (flags →
+  enums at the FFI) and **R** (the real-type projection), extends row **M**
+  (rank-generic, two outputs), adds the two §7 eigensolver notes — the
+  driver-name refusal with **no device-only driver clause**, and the
+  function-level ref-impl split — and keeps the general-class gap notice
+  explicit in §9. The ADR draft (`2026-12-03-cuda-linalg/adr-draft/
+  adr-0013-cuda-linalg-tier.md`) gains the **full-matrix-output row** in §3
+  and the per-output poison kernel in §4. Gates: fmt clean; clippy
+  `--all-targets --features alloc_trace -D warnings` clean; rustdoc
+  `--features docs` with `RUSTDOCFLAGS=-D warnings` clean; 47/47
+  `entry_linalg_cuda` re-run after the doc edits; no code changed (docs
+  only), so the other gates are as in phase 3. The rstsr diff is at
+  [`phase-4-docs.patch`](phase-4-docs.patch). Next: phase 5 (bench).
