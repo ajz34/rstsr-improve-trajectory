@@ -127,6 +127,14 @@ the CPU builder verbatim down to `driver_xxx(..)` and the info mapping.
 - `potrf`/`trsm`: no `_work` tier, no layout branch — their CPU builders
   call the driver with `ColMajor` and a flipped flag (skill §2b says so
   for `potrf` explicitly). Their CUDA twins are unchanged.
+  *(2026-12-07, review retrofit — superseded for `potrf`: its translation
+  now carries the `_work` tier (`potrf_work`: the `-4` check and the pack
+  bridge), reached only by a direct call, as skill `driver-translation-parity`
+  §7 requires. `trsm` stays one-branch: its CPU file has no `_work`. The
+  eigensolvers' tiers move from the builder file into
+  `driver_impl/cusolver/eigh/`; the builders keep the struct and the seam
+  trait. The "CPU's two tiers" sentence above is the CPU file's shape, not
+  the device file's location.)*
 - The operands pass as `TensorMutable`/`TensorViewMut` rather than
   pointers: the stream-order guards of the bridge copies need the buffer's
   allocation stream, which a raw pointer does not carry. The CPU thunk is

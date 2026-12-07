@@ -253,6 +253,12 @@ Context: the first 3b cut brought `linalg/args.rs` (`derive_trsm`,
   scalar trait, its `duplicate_item` impls and the builder live together
   (no `trait_def.rs`/`driver_impl/` split — those exist on the CPU for
   multi-backend sharing, which CUDA has no use for).
+  *(2026-12-07, review retrofit — the no-`driver_impl/` clause is
+  superseded: skill `driver-translation-parity` R1/R2 apply, and the
+  translations move under `src/driver_impl/{cublas,cusolver}/`. The
+  file-per-routine grouping and the directory names stand; `trait_def.rs`
+  still has no device twin. Committed as `961dd914` on
+  `261203/cuda-linalg-w1`.)*
 - **D41 — `duplicate_item`, not `macro_rules`.** Owner: *"I may prefer
   duplicate_item type, like CPU's implementation, instead of macro-like.
   But well, I'm not sure if there is a reason on macro-like."* → No
