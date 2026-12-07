@@ -279,3 +279,81 @@ Corrected in place after the re-check (neither changes a verdict):
   in `util_dyload.py`.
 - Standards duplicated block: eight lines (six-line comment plus the two-line
   call), not nine.
+
+## 9. Fix round (2026-12-07, committed as `5ea65a6`)
+
+The owner asked for R1, R2 and R4–R6 as a new commit on
+`261206/unified-dyload-lapack` (not an amend of `809626d`), R3 in a separate
+commit afterwards, and then authorized the commit explicitly. The changes are
+in `rstsr-ffi` commit `5ea65a6`: 10 files on top of `809626d`, not pushed.
+
+- **R1 — fixed.** `libs()` collects the loaded paths from the local `libs` and
+  passes them: `panic_condition_not_met(found: &[&str])`. Reproduction
+  (lapacke with only `libm` loaded): `Found libraries:
+  ["/lib/x86_64-linux-gnu/libm.so.6"]` (was `[]`).
+- **R2 — fixed**, with two corrections to the proposed fix:
+  - the re-emitted `link_name` / `cfg_attr(link_name)` attributes belong on the
+    declaration **inside** the nested extern block. On the foreign module
+    itself rustc accepts them only with an `unused_attributes` warning ("will
+    become a hard error") and they have no effect.
+  - conditional lookups are cfg-gated *block statements*
+    (`#[cfg(cond)] { _p = lookup("sym"); }`); the `#[cfg] _p = ..;` form is
+    E0658 (attributes on expressions). A `#[cfg(not(any(conds)))]` fallback
+    looks up the identifier when no conditional matches (link-mode default;
+    accelerates' pairs are exhaustive, a single `cfg_attr` is not).
+    The synthetic module compiles (check + clippy `-D warnings`) in six
+    feature combinations; dynamic mode looks up `extra_sym_`, `dgemm64_` and
+    `dgemm_` as intended, and the static's `lookup_ptr("flag_")` stays right.
+- **R3 — not in this round**, as agreed (separate commit, B1 gate).
+- **R4 — fixed.** `continue-on-error: true` on the workspace-wide clippy step
+  in both `clippy` and `test-macos` (the macOS job had the same skipped-steps
+  defect: accelerate's four test steps never ran). The per-crate steps and the
+  accelerate tests now run.
+- **R5 — fixed.** The `unsafe extern "C"` rewrite is gone; both templates emit
+  `unsafe extern "C" {`. Consequence for the record: the bindgen fn-pointer
+  aliases now read `Option<unsafe extern "C" fn>`, whereas the legacy
+  `ffi_base.rs` (and `809626d`) had `Option<extern "C" fn>` — the review's
+  "no crate has such a parameter" was wrong: lapack and lapacke have six each
+  (`LAPACK_*_SELECT*`, used by the `?gees`/`?geevx`-style wrappers).
+  `Some(safe_cb)` still coerces; a stored `Option<extern "C" fn>` value does
+  not. Kept (breaking changes allowed for 0.x, no in-tree user) but flagged as
+  the one deliberate API change of the round; a one-line
+  `unsafe extern "C" fn` -> `extern "C" fn` post-pass would restore the
+  legacy spelling if the owner prefers strict parity.
+- **R6 — fixed** except the held package size:
+  - the first item of a gated block no longer re-adds `block_cfgs` (the copied
+    prefix already carries the attribute);
+  - `module` parameter removed from `dyload_main_unified` (docstring included;
+    five call sites updated);
+  - the missing-symbol panic carries guidance bullets (version/distribution,
+    env vars and first-wins, disable the feature) plus the loaded paths;
+  - readme line 20 says the library is found on the first call of a module;
+  - the tests print `loaded_library_paths()` after the first call (cblas and
+    lapack report `["libblas.so", "liblapack.so"]` / `["liblapack.so"]`);
+  - the script prints the bindgen version (`bindgen 0.73.2`);
+  - the drift job pins `tree_sitter==0.26.0` / `tree_sitter_rust==0.24.2`,
+    installs `libclang-dev` and adds
+    `git diff --exit-code -- rstsr-lapack-ffi/header`;
+  - held: the transition layout still ships the 25 legacy files (PLAN §4);
+  - not addressed (Standards, not R6): the long comment blocks and the five
+    duplicated eight-line blocks in `perform_bindgen.py`.
+
+Verification after regeneration:
+
+- `perform_bindgen.py --check` -> `all bindings up to date`; the vendored
+  header does not differ; the 25 legacy files are byte-identical (only the
+  five `mod.rs` plus the non-generated files changed).
+- clippy `-D warnings`, default and `--all-features` -> exit 0 (the only
+  warning is the pre-existing workspace-manifest one).
+- link mode `cargo test --no-run` (default, `--features lapacke`) -> exit 0
+  (the base E0425 on lapacke stays repaired); `cargo doc --all-features` ->
+  exit 0.
+- dynamic mode: cblas and lapack pass; blas still panics on `ddotsub_` because
+  this machine's `libblas.so` is OpenBLAS (netlib-only symbol; the base test
+  panics at the same call — B0 §G4).
+- compare.py: all checks green (extern declarations, wrapper signatures,
+  lookup names, candidates, probes, consts) except the known `cblas_xerbla`
+  variadic item and the fn-pointer alias spelling above.
+- diff categories: 4330 extern blocks gain `unsafe ` (plus the alias reflow
+  that rustfmt causes in lapack/lapacke); everything else is the panic and
+  template change described above.

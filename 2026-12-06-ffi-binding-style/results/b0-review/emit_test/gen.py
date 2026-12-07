@@ -45,6 +45,6 @@ unsafe extern "C" {
 }
 '''
 loader = dict(lib_name="T", show="T show", link="t", variants=["t", "u"], probe="dgemm_", keep_all=False)
-text = util_dyload.dyload_main_unified(token, token_extra=token_extra, module="t", loader=loader)
+text = util_dyload.dyload_main_unified(token, token_extra=token_extra, loader=loader)
 open("src/t/mod.rs", "w").write(text)
 print("generated", len(text.splitlines()), "lines")

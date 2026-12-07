@@ -13,6 +13,18 @@ Established 2026-12-06 while prototyping and piloting the unified form (`2026-12
 - Valid feature sets are not `--all-features` for openblas (quad + ex precision) and blis (flame + ilp64) — `compile_error!` pairs.
 - **Symlink convention** (owner's rule, already the status quo): crate-independent generated files are stored once in `rstsr-lapack-ffi` and symlinked — netlib `lapack` in openblas/blis/aocl/kml-ffi, `lapacke` in openblas/aocl, kml `blas` = lapack `blas`; 35 links (five files × seven module dirs), targets `../../../rstsr-lapack-ffi/...`. Crate-dependent content (`mod.rs` template) is a real file. Comparing files with `md5sum < f` follows links — use `find -type l` before calling anything a copy.
 - Tree-sitter notes for parsing `ffi_extern.rs`: function nodes are `function_signature_item`, data globals `static_item`; attributes are preceding sibling `attribute_item` nodes — **siblings of the item, never of its `identifier` child** (the B0 emitter's `_adapter` scanned the identifier's siblings and silently dropped every `link_name`; found by a synthetic-module test, `results/b0-review/emit_test/`). A block's own `#[cfg]` is a sibling of the `foreign_mod_item` and also precedes it in the source text, so copying "text before the block" plus prepending `block_cfgs` emits it twice. tree-sitter 0.24.2 parses `unsafe extern "C" { .. }` as `foreign_mod_item` (child `unsafe`) — no `unsafe extern` rewrite needed; rewriting it changes fn-pointer parameter types and makes the emitted block an edition-2024 hard error. Regex notes: `\b` after `)` never matches; `pub(crate) fn` lines need a name-based match.
+- Placement of re-emitted attributes (B0 fix round, 2026-12-07): a
+  `#[link_name]` on the foreign *module* (`unsafe extern "C" { .. }`)
+  compiles but is ignored and warns `unused_attributes` (hard error
+  later) — it must go on the function/static declaration inside the
+  block. A `#[cfg]` on an assignment expression statement is E0658
+  (`stmt_expr_attributes`); the stable conditional-lookup form is a
+  cfg-gated block statement, and a non-exhaustive conditional
+  `link_name` needs a `#[cfg(not(any(conds)))]` fallback to the
+  identifier (accelerate's attrs are exhaustive pairs). Removing the
+  `unsafe extern` rewrite also changes bindgen's fn-pointer aliases
+  (`Option<unsafe extern "C" fn>`; 6 per lapack/lapacke) from the
+  legacy safe spelling — compare.py's type check flags them.
 - `#[link_name]` inventory of the crates: lapack/openblas/mkl/blis/aocl/kml none; **accelerate 4728 `#[cfg_attr(feature = "ilp64", link_name = "..$NEWLAPACK$ILP64")]` + `#[cfg_attr(not(..), link_name = "..$NEWLAPACK")]` pairs** (one pair per LAPACK function) — the conditional-link_name path of any emitter is load-bearing there. Data globals: aocl 36, blis 31, openblas 1; variadic: aocl 16, blis 7, kml 3, accelerate 2, openblas 1.
 - Measured: the unified form cuts `dynamic-loading` debug builds 3.6–8.8× in disk and 2–6× in time (aocl + flame: 1.69 GB → 0.47 GB, 64 s → 11 s); link mode grows slightly (aocl + flame 103 → 301 MB).
 - Running two measurement chains against the same target-directory names deletes builds under each other — give each chain its own `CARGO_TARGET_ROOT` or run sequentially.
