@@ -600,8 +600,9 @@ appended below (§10).
   6–8 % of the 16-stack `_enqueue` control — the entry's overhead is invisible
   — so the CPU is 2.6–19× faster and the batched PyTorch/CuPy entries
   (`syevjBatched` at small n) 60–1800× faster. This confirms the plan's
-  expectation ("behind on small stacks") and D50: the batched entry is the
-  wave-2 candidate, the entry loop stays. Deviations of the run: the chain
+  expectation ("behind on small stacks") and the wave-1 decision D50; the
+  batched entry was then put out of scope by the owner (D14, 2026-12-07),
+  so the entry loop stays. Deviations of the run: the chain
   was stopped after the Rust column and three references, so the CuPy column
   is partial (f64 `eigvalsh` 4096, the f64 stacks, c64 cut) and the
   `cupy --err ignore` column was skipped; the SciPy pass ran separately; the
@@ -622,5 +623,27 @@ appended below (§10).
   run green in phase 1–2; no CPU code has been touched since (`git diff`
   against `d29232be` is the CUDA crate's five symlinks and docs). The road
   map is noted (§11). Remaining, on the owner's word: the skill/ADR landing
-  in `rstsr-agents`, the PRs, and the wave-2 batched-small-matrix proposal;
-  nothing is pushed.
+  in `rstsr-agents` and the PRs; nothing is pushed. The batched
+  small-matrix wave is not proposed (D14).
+
+- **Phase 6 — the skills landing (2026-12-07, on the owner's "You can
+  proceed on skills").** D10's landing executed in `rstsr-agents`:
+  `skills/cuda-linalg-translation/SKILL.md` (the wave-1 recipe with this
+  wave's phase-4 rows J and R, the extended row M, and §7's driver-name
+  refusal / function-level ref-impl split) and
+  `adr/adr-0013-cuda-linalg-tier.md` (the draft, plus an amendment recording
+  the eigensolver wave: `syevd`/`sygvd` + `eigh`/`eigvalsh` on `DeviceCuda`,
+  the full-matrix-output row of §3, the per-output poison fill of §4, the
+  info policy kept from D12, the measured phase-5 result, and the owner's
+  small-matrix-stack scope decision D14); the README skills index gains its
+  one-line entry. The two new files have no internal markdown links (no
+  broken-target risk) and the index row matches the tree's style. **The
+  landing is in the `rstsr-agents` working tree only** — that repository is
+  not auto-committed (the repo rule), so the commit waits on the owner's
+  word; nothing is pushed and no PR is opened. The stricter
+  **`driver-translation-parity`** draft stays unlanded deliberately: its own
+  status gate requires §10's open points settled with the owner and a tree
+  that satisfies R1/R2 (today the CUDA builders sit under `linalg/` with no
+  `driver_impl/` seam — the CPU tree parity the rule demands), so it remains
+  a post-retrofit item. The skill is live: the session's skill catalog now
+  lists `cuda-linalg-translation` with its description.

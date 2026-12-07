@@ -224,6 +224,16 @@ the BLAS devices' golden values, never by a CUDA-only oracle or a changed
 tolerance. The plan is [`PLAN.md`](PLAN.md); **gate G0 (the owner's
 approval of the plan) is pending.**
 
+**D14 — Small-matrix stacks are out of scope for now.** The owner
+(2026-12-07): *"We do not consider stack small tensors at this time."* The
+phase-5 bench confirmed what the wave-1 decision D50 accepted: the per-slice
+loop costs the host the library's own call per matrix (78 µs f32 / 324 µs
+f64 at 16 × 16; the library alone, the entry's overhead invisible), while
+the CPU is 2.6–19× faster and the batched references 60–1800×. The batched
+entry (`syevjBatched`/`sygvjBatched`, and the same for `potrf`/`trsm`) is
+therefore **not planned now** — the per-slice loop stands, and the bench
+records the price rather than a promise. Revisit only on a new owner ask.
+
 ## Probe verdicts (2026-12-06, [`PROBES.md`](PROBES.md))
 
 - P1: all four dtypes × {`syevd`, `syevj`, `sygvd` 1/2/3, `sygvj`} correct

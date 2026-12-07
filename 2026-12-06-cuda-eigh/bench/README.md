@@ -86,7 +86,7 @@ median 2752 MHz (range 180–2790; the idle start is in the log).
 - **Generalized `eigh((a, b))` at 1024, itype 1**: f32 12.2 ms (CPU 54.6,
   SciPy 75.1), f64 63.3 ms (CPU 128, SciPy 109) — a 2.0–4.5× win over the
   CPU over the same packing bridge.
-- **1000-matrix stacks, the CPU shape's price** (D50): per matrix, CUDA costs
+- **1000-matrix stacks, the CPU shape's price** (wave-1 decision D50): per matrix, CUDA costs
   78 µs (f32) / 324 µs (f64) at 16 × 16 and 402 µs / 1.31 ms at 64 × 64 —
   ≈ the library's host-blocking call (the 16-stack `_enqueue` case agrees
   within 6–8 %, so the entry's own overhead is invisible). The CPU device is
