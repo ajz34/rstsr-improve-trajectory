@@ -484,3 +484,18 @@ appended below (§10).
   skill reported to the owner (device `info` mechanism; operand types of a
   device thunk). Next: phase 3 (the shared bodies via symlinks), then docs
   and bench.
+- **Committed (2026-12-07, on the owner's word: "Okay. You can git commit
+  this.")** — three commits on `261203/cuda-linalg-w1`, nothing pushed:
+  `17b43e68` rstsr-cuda: translate syevd and sygvd through the
+  LAPACKE-style pack bridge (the relayout kernel, `linalg/layout.rs`, the
+  two-tier `syevd`/`sygvd`, the `BlasFloat` supertrait); `08f0d470`
+  rstsr-cuda: add the eigh and eigvalsh linalg entries (phase 2);
+  `9c3b5c09` rstsr-blas-traits: record the deferred flip for the
+  eigensolver pack (comment only). Each commit verified to build and gate
+  in isolation (scratch worktree) and the assembled HEAD: 226/226
+  `entry_develop`, 35/35 `entry_linalg_cuda`, 4/4 witnesses, 178/178 lib,
+  clippy/fmt clean, `rstsr --features cuda,linalg` builds. **The tree
+  shape is still the pre-rule one** (tiers inside the builder files, no
+  `driver_impl/`, no seam): the mechanical-translation plan
+  (`skill-draft/PLAN-driver-translation-parity.md`) moves it, pending the
+  owner's go and his call on OP-1.
