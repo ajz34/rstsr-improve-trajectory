@@ -304,7 +304,7 @@ in `rstsr-ffi` commit `5ea65a6`: 10 files on top of `809626d`, not pushed.
     The synthetic module compiles (check + clippy `-D warnings`) in six
     feature combinations; dynamic mode looks up `extra_sym_`, `dgemm64_` and
     `dgemm_` as intended, and the static's `lookup_ptr("flag_")` stays right.
-- **R3 — not in this round**, as agreed (separate commit, B1 gate).
+- **R3 — emitter half in `be64e6d`** (see §10); the rstsr port stays with B1.
 - **R4 — fixed.** `continue-on-error: true` on the workspace-wide clippy step
   in both `clippy` and `test-macos` (the macOS job had the same skipped-steps
   defect: accelerate's four test steps never ran). The per-crate steps and the
@@ -357,3 +357,30 @@ Verification after regeneration:
 - diff categories: 4330 extern blocks gain `unsafe ` (plus the alias reflow
   that rustfmt causes in lapack/lapacke); everything else is the panic and
   template change described above.
+
+## 10. R3, emitter half (2026-12-07, committed as `be64e6d`)
+
+The unified loader now exposes the fallible primitive R3 needs:
+
+- `pub fn try_lookup_ptr(name: &str) -> Option<*mut c_void>` loads and probes
+  through `libs()` and returns `None` when no loaded library defines the name
+  (no panic), plus `lookup_ptr` as its panicking wrapper. Both are re-exported
+  from every module, including modules without data globals; `lookup` stays
+  conditional on the module having functions.
+- `libloading`'s pointer-typed `Symbol` yields the symbol address on deref
+  (`*sym`), which is what the old `flag_addr` already relied on; the wrapper
+  keeps the current panic text for statics.
+- The cblas playground asserts the present/absent behaviour:
+  `try_lookup_ptr("cblas_ddot").is_some()` and an absent name is `None`.
+
+Gates: `perform_bindgen.py --check`, clippy default and all-features, the
+cblas playground, `cargo fmt --check`, and the synthetic emitter matrix (six
+feature combinations, clippy in both modes) are all green.
+
+Not in this commit: the rstsr `flag_addr()` port. `rstsr-openblas-ffi` still
+uses the legacy five-file form, whose loader has no `try_lookup_ptr`, so the
+port cannot compile until B1 unifies that crate (as §7 proposed). The rstsr
+change is then `try_lookup_ptr(FLAG.to_str().ok()?)` -> `p as usize`, replacing
+the `dyload_lib()` / `__libraries` access. A transitional hand-written shim in
+the legacy crate would allow the port now, at the cost of a second path change
+at B1.

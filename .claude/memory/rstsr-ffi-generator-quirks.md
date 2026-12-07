@@ -25,6 +25,11 @@ Established 2026-12-06 while prototyping and piloting the unified form (`2026-12
   `unsafe extern` rewrite also changes bindgen's fn-pointer aliases
   (`Option<unsafe extern "C" fn>`; 6 per lapack/lapacke) from the
   legacy safe spelling — compare.py's type check flags them.
+- Unified loader API (R3, `be64e6d`): `try_lookup_ptr(&str) ->
+  Option<*mut c_void>` is the fallible primitive (loads/probes via
+  `libs()`); `lookup_ptr` is its panicking wrapper. Both are re-exported
+  from every module, `lookup` only when the module has functions.
+  `Symbol<*mut c_void>` deref is the symbol address (`*sym`).
 - `#[link_name]` inventory of the crates: lapack/openblas/mkl/blis/aocl/kml none; **accelerate 4728 `#[cfg_attr(feature = "ilp64", link_name = "..$NEWLAPACK$ILP64")]` + `#[cfg_attr(not(..), link_name = "..$NEWLAPACK")]` pairs** (one pair per LAPACK function) — the conditional-link_name path of any emitter is load-bearing there. Data globals: aocl 36, blis 31, openblas 1; variadic: aocl 16, blis 7, kml 3, accelerate 2, openblas 1.
 - Measured: the unified form cuts `dynamic-loading` debug builds 3.6–8.8× in disk and 2–6× in time (aocl + flame: 1.69 GB → 0.47 GB, 64 s → 11 s); link mode grows slightly (aocl + flame 103 → 301 MB).
 - Running two measurement chains against the same target-directory names deletes builds under each other — give each chain its own `CARGO_TARGET_ROOT` or run sequentially.
