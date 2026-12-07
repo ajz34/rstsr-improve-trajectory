@@ -6,9 +6,10 @@ metadata:
 ---
 
 2026-12-07, after the owner answered the B2–B6 review (probes A, Accelerate A,
-fixes A, CI matrix A, branch A): the fixes are implemented **uncommitted** on
-`rstsr-ffi` branch `261207/unified-dyload-rest` (seven commits `fe71fb9`..
-`a2105fb` + working tree; no rstsr-ffi commit without the owner's word).
+fixes A, CI matrix A, branch A): committed as four follow-ups on `rstsr-ffi`
+branch `261207/unified-dyload-rest` (`f7c6048`, `87980d1`, `e8df86c`,
+`4160d4d`, on top of `fe71fb9`..`a2105fb`), unpushed; the B7 docs are one
+commit in `rstsr-agents` (`9cd9851`) on `main`, unpushed too.
 
 What changed: `util_dyload.py` 889 → 647 lines (legacy emitter deleted, new
 `dyload_loader` table keys `probes`/`env`/`hints`/`plain`, `check_generated_modules()`

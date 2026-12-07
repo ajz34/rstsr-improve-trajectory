@@ -7,8 +7,10 @@ postponed), fixes **A** (fix everything as follow-up commits), CI matrix **A**
 records what was implemented on the Linux crates, the gates, and what waits
 for the owner's Mac.
 
-All changes are **uncommitted** in `rstsr-ffi` (house rule); branch
-`261207/unified-dyload-rest` at `a2105fb`, plus the fixes below.
+Committed 2026-12-07 as four follow-up commits on `261207/unified-dyload-rest`
+(`f7c6048`, `87980d1`, `e8df86c`, `4160d4d`), on top of `a2105fb`; the B7 docs
+are one commit in `rstsr-agents` (`9cd9851`). Neither repository is pushed, and
+no PR is opened.
 
 ## Priority-table status
 
@@ -24,7 +26,7 @@ All changes are **uncommitted** in `rstsr-ffi` (house rule); branch
 | M7a | P1 | fixed | `clippy.yml`: per-crate matrix + advisory workspace job |
 | S1 | P1 | fixed | `util_dyload.py` 889 → 647 lines |
 | S3a | P1 | fixed (BLIS, KML) / deferred (Accelerate) | changelog provenance |
-| S9 | P1 | done in rstsr-agents (uncommitted) | skill + references + ADR-0013 |
+| S9 | P1 | done in rstsr-agents (`9cd9851`) | skill + references + ADR-0013 |
 | S3b | P2 | fixed | allow moved into the generated list; see correction below |
 | S4 | P2 | partial | `check_generated_modules()` shared; writers still per script |
 | S5 | P2 | fixed but the cfg-arm item | loader template rewritten; `plan`/`hints`/`env`; newline literal |
