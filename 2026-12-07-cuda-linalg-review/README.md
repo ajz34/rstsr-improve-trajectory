@@ -106,7 +106,15 @@ them.
 
 ## Status
 
-- The tree was not modified by this review; nothing was committed to `rstsr` or
-  `rstsr-agents`.
+- The review itself did not modify the tree. The follow-up to P15/R02 did
+  (uncommitted, `rstsr` working tree on `261203/cuda-linalg-w1`): the tiers
+  moved into `src/driver_impl/{cublas,cusolver}/`, the builders keep the
+  struct and the seam trait, and `tests/entry_develop/test_path_parity.rs` is
+  the R1/R2 ratchet — see `BENCH.md` for the retrofit's cost check (time
+  within the run-to-run noise, no new allocations on any entry path).
+- `rstsr-agents` carries the matching doc edits (ADR-0013 §2, skills
+  `driver-translation-parity` and `cuda-linalg-translation`), also
+  uncommitted.
+- Nothing was committed to `rstsr` or `rstsr-agents`.
 - No `GRILL-*` files: this pass asked nothing interactively.
 - `REVIEW.md` Appendix C lists the method and the reproduction commands.
