@@ -28,3 +28,5 @@ Round 3 settled (owner, 2026-12-06): copies → **symlinks** (already the repo c
 Key design points to remember (D-numbers live in DECISIONS.md only, never in code): per-symbol `static AtomicPtr<()>` cache + one non-generic `lookup` (cudarc's literal `OnceLock<_F>` is bigger than today's code); loader per module, hand-written; only feature `dynamic_loading` (no rename/alias; the D11 rename was withdrawn), default features stay link mode; no rstsr change in this task; a later runtime library path is additive (no breaking change).
 
 Owner phrases worth remembering: "we are pure FFI"; "bindgen as library and python do not affect the user's FFI code, it's just parsing"; headers are provided manually (no download step); "we are only doing what `sys/mod.rs` do in cudarc"; "try first consider symlink, and separate crate-dependent (no symlink) and crate-independent (use symlink)"; "try follow current rule".
+
+**2026-12-07 fix pass:** the review's Linux items were implemented uncommitted (see `ffi-binding-style-fixes`); the review verdict "not ready to push" now applies only to the deferred macOS items and the P2/P3 leftovers.
