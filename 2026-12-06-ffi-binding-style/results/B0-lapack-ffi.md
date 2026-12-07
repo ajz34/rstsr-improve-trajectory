@@ -12,9 +12,9 @@ The owner withdrew D11's feature rename (`dynamic_loading` →
 `dynamic-loading`) as an avoidable breaking change for `rstsr`'s forwarders
 and downstream users; the feature keeps its name `dynamic_loading`. The
 labels and commands in this record have been updated to the final name.
-The B0 commit `809626d` still carries the temporary rename; the branch is
-corrected (feature key, `cfg`s, tests, readme, generated files) before it is
-pushed.
+The B0 commit `809626d` still carries the temporary rename; the correction
+landed as a follow-up commit `a59d8ef` on the same branch (the owner
+disallowed amending), together with the three-file split.
 
 ## Review (2026-12-06, late evening)
 

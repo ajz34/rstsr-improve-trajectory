@@ -1,11 +1,11 @@
 # B1 — `rstsr-openblas-ffi` (results)
 
-Working tree of `~/rstsr_pack/rstsr-ffi` on branch
-`261206/unified-dyload-lapack`, on top of `be64e6d`: the **three-file
-form** of the generated modules (a B0 follow-up, committed later on the B0
-branch) and the **openblas migration** (intended for
-`261207/openblas-unified`).
-Nothing committed or pushed yet (house rule: the owner's word per batch).
+Commits of `~/rstsr_pack/rstsr-ffi` on branch
+`261206/unified-dyload-lapack`, on top of `be64e6d`: `a59d8ef` (the
+**three-file form** of the generated modules, B0 follow-up, including the
+`dynamic_loading` name restoration) and `a0a359c` (the **openblas
+migration**). Both stay on the same branch and no commit was amended, per
+the owner's instruction. Nothing pushed yet.
 Measured 2026-12-07, rustc 1.102.0-nightly (852931e6d), cargo
 1.102.0-nightly, 16 threads. System OpenBLAS 0.3.32 (openmp flavour,
 `/usr/lib/x86_64-linux-gnu/openblas-openmp/libopenblasp-r0.3.32.so`), no
@@ -92,7 +92,7 @@ Emitter changes in `util_dyload.py`:
 
 ## What landed
 
-### `rstsr-lapack-ffi` (B0 rework, uncommitted)
+### `rstsr-lapack-ffi` (B0 rework, `a59d8ef`)
 
 - `src/{blas,cblas,lapack,lapacke,lapacke_utils}/mod.rs` regenerated as the
   crate-owned glue; five new `src/<module>/ffi_content.rs` hold the
@@ -395,9 +395,9 @@ with crate-local loaders, and the `--check` mode.
 
 ## Leftovers
 
-- The owner's commit word: the three-file rework as a B0 follow-up on
-  `261206/unified-dyload-lapack`, then the migration as the B1 commit on
-  `261207/openblas-unified` (branch name owner's choice).
+- Committed as `a59d8ef` (B0 follow-up) and `a0a359c` (B1) on
+  `261206/unified-dyload-lapack`; no new branch and no amend, per the
+  owner.
 - Push to `ajz34` and PR against `RESTGroup` only on the explicit word.
 - The rstsr PR (version bump + `flag_addr()` port) after a release, D18.
 - B2 (mkl), B3 (blis), B4 (aocl), B5 (kml + legacy cleanup), B6

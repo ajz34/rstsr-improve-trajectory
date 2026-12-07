@@ -3,8 +3,8 @@
 Implements `DECISIONS.md` (D1–D21). Status: **B0 done and reviewed
 (2026-12-06, `results/B0-review.md`); the B0 follow-up three-file form
 (`ffi_content.rs` + `mod.rs` + `loader.rs`) and B1 (`rstsr-openblas-ffi`)
-implemented but uncommitted (2026-12-07, `results/B1-openblas.md`), waiting
-for the owner's commit word; B2–B7 not started.** Each
+committed on `261206/unified-dyload-lapack` as `a59d8ef` and `a0a359c`
+(2026-12-07), no amend and no new branch; unpushed; B2–B7 not started.** Each
 batch starts only on the owner's go; the agent commits nothing in rstsr-ffi
 without the owner's word for that batch (house rule), works on branch
 `2612xx/<slug>` pushed to the fork `ajz34`, and opens the PR against
@@ -140,10 +140,11 @@ superseded by that follow-up.
 Gate: checker passes; `--check` passes; both modes build; runtime smoke
 test against the system `liblapack.so`; numbers recorded. Review of the
 emitter by the owner before any other crate uses it. **Done 2026-12-06; the
-review's must-fix items (R1, R2, R5) go into the amended commit on the
-owner's word — `results/B0-review.md`.**
+review's must-fix items (R1, R2, R5) landed in the B0 fix commits
+(`5ea65a6`, `be64e6d`), and the three-file split in the follow-up
+`a59d8ef` — `results/B0-review.md`.**
 
-**B1 — `rstsr-openblas-ffi`** (→ 0.7.0, implemented 2026-12-07, uncommitted):
+**B1 — `rstsr-openblas-ffi`** (→ 0.7.0, implemented and committed 2026-12-07 as `a0a359c`):
 own generated modules blas, cblas; the five legacy links of `lapack` and
 `lapacke` become **one `ffi_content.rs` link each**, with a generated
 crate-owned `mod.rs` and a crate-local `loader.rs` beside them (the owner's
