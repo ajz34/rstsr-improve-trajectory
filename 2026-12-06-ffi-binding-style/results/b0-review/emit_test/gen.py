@@ -1,3 +1,4 @@
+import os
 import sys
 sys.path.insert(0, "/home/a/rstsr_pack/rstsr-ffi")
 import util_dyload
@@ -44,7 +45,25 @@ unsafe extern "C" {
     pub fn from_extra(a: i32);
 }
 '''
-loader = dict(lib_name="T", show="T show", link="t", variants=["t", "u"], probe="dgemm_", keep_all=False)
-text = util_dyload.dyload_main_unified(token, token_extra=token_extra, loader=loader)
-open("src/t/mod.rs", "w").write(text)
-print("generated", len(text.splitlines()), "lines")
+loader = dict(
+    lib_name="T",
+    show="T show",
+    link="t",
+    variants=["t", "u"],
+    probe="dgemm_",
+    keep_all=False,
+    versioned=True,
+)
+text = util_dyload.dyload_ffi_content(token, token_extra=token_extra)
+mod_text = util_dyload.dyload_mod_rs()
+loader_text = util_dyload.dyload_loader(loader)
+os.makedirs("src/t", exist_ok=True)
+open("src/t/mod.rs", "w").write(mod_text)
+open("src/t/ffi_content.rs", "w").write(text)
+open("src/t/loader.rs", "w").write(loader_text)
+print(
+    "generated",
+    len(text.splitlines()), "ffi content lines,",
+    len(mod_text.splitlines()), "glue lines and",
+    len(loader_text.splitlines()), "loader lines",
+)

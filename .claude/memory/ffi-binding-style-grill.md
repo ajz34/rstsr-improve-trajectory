@@ -13,7 +13,7 @@ Record in `2026-12-06-ffi-binding-style/` (INIT, FACTS, R1–R4, probe/, prototy
 
 Settled by round 1 (owner, 2026-12-06):
 - Drivers: consistency with cudarc and future FFI crates; uncontrolled **disk size** under `dynamic-loading` (owner's correction: disk size of debug builds, not code size; rstsr-ffi's readme already warns about it) plus one huge stack function (AOCL `flame`: one `DyLoadLib::new` with 15 237 `get_symbol` calls).
-- In (as revised by round 2): one generated file per module, per-symbol lazy loading, feature `dynamic-loading` only.
+- In (as revised by round 2): one generated file per module, per-symbol lazy loading, feature `dynamic_loading` only (the kebab-case rename in D11 was withdrawn by the owner on 2026-12-07).
 - Out: a Rust generator (Python stays), multi-version merge, header download, safe wrappers ("we are pure FFI"), link-mode features and an ffi `build.rs` (round 2: "we only do what `sys/mod.rs` does in cudarc; we handle how to link for API caller").
 - Breaking changes accepted; task scope rstsr-ffi only — **rstsr itself is not changed in this task** (round 2, Q16; it depends on the ffi crates by version, so it keeps the published ones).
 
@@ -21,6 +21,6 @@ Settled by round 2 (owner, 2026-12-06): Python restructured (Q7); bindgen is `ca
 
 Round 3 settled (owner, 2026-12-06): copies → **symlinks** (already the repo convention: crate-independent generated file is a symlink, crate-dependent `mod.rs` a real file; the generated single file must stay crate-independent), CI pins bindgen in the workflow only and moves on the owner's instruction, this migration uses an updated bindgen, no `fallback-dynamic-loading`, variadic functions → fixed-arity wrappers in both modes, one adapter shape in both modes (cudarc's form), hand-written `src/dyload.rs` per crate, **candidate rule follows the current rule per crate** (no unification), CI matrix + macOS job, skill + ADR, batches B0–B7 with pilot `rstsr-lapack-ffi`.
 
-Key design points to remember (D-numbers live in DECISIONS.md only, never in code): per-symbol `static AtomicPtr<()>` cache + one non-generic `lookup` (cudarc's literal `OnceLock<_F>` is bigger than today's code); loader per module, hand-written; only feature `dynamic-loading` (no alias), default features stay link mode; no rstsr change in this task; a later runtime library path is additive (no breaking change).
+Key design points to remember (D-numbers live in DECISIONS.md only, never in code): per-symbol `static AtomicPtr<()>` cache + one non-generic `lookup` (cudarc's literal `OnceLock<_F>` is bigger than today's code); loader per module, hand-written; only feature `dynamic_loading` (no rename/alias; the D11 rename was withdrawn), default features stay link mode; no rstsr change in this task; a later runtime library path is additive (no breaking change).
 
 Owner phrases worth remembering: "we are pure FFI"; "bindgen as library and python do not affect the user's FFI code, it's just parsing"; headers are provided manually (no download step); "we are only doing what `sys/mod.rs` do in cudarc"; "try first consider symlink, and separate crate-dependent (no symlink) and crate-independent (use symlink)"; "try follow current rule".

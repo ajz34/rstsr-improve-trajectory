@@ -56,7 +56,9 @@ ineffective as written (R4).
 
 Intended (DECISIONS §7, all confirmed):
 
-1. Feature `dynamic_loading` → `dynamic-loading`, no alias.
+1. ~~Feature `dynamic_loading` → `dynamic-loading`, no alias.~~ **Withdrawn
+   by the owner on 2026-12-07**: the feature keeps the name `dynamic_loading`
+   (D11 revision); no forwarder or user break.
 2. Link mode: `extern` fn items become `pub unsafe fn` wrappers — same names,
    parameters and call syntax; no longer coercible to `extern "C" fn` by name.
 3. `cblas_xerbla` takes its named parameters in both modes (today's dynamic mode

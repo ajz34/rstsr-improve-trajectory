@@ -6,6 +6,16 @@ Base `ee7175b`. Upstream pinned at v3.12.1 (`6ec7f2bc4`); bindgen 0.73.2
 (registry latest; already installed). Everything below measured 2026-12-06
 evening, rustc 1.102.0-nightly, 16 threads.
 
+## Revision (2026-12-07, owner)
+
+The owner withdrew D11's feature rename (`dynamic_loading` →
+`dynamic-loading`) as an avoidable breaking change for `rstsr`'s forwarders
+and downstream users; the feature keeps its name `dynamic_loading`. The
+labels and commands in this record have been updated to the final name.
+The B0 commit `809626d` still carries the temporary rename; the branch is
+corrected (feature key, `cfg`s, tests, readme, generated files) before it is
+pushed.
+
 ## Review (2026-12-06, late evening)
 
 The owner asked whether the change alters behaviour and retains the
@@ -48,7 +58,7 @@ within noise to the crate-level-loader variant).
 - `tests/playground.rs`: one call per module through the lazy lookup,
   properly feature-gated (fixing lapacke's, which was ungated and broke
   `cargo test` in link mode before).
-- Feature rename, readme (structure, measured profile hint with
+- Readme (structure, measured profile hint with
   `incremental = false`, Windows symlink note), changelog v0.6.0, version
   0.6.0, CI (per-crate clippy steps for both modes + `bindings-drift` job;
   bindgen pinned in the workflow only; upstream checkout at v3.12.1).
@@ -63,7 +73,7 @@ within noise to the crate-level-loader variant).
   date", run twice (idempotent). Caught and fixed the legacy-formatting gap
   on the way.
 - **G2 compile matrix**: `cargo check` exits 0 for link mode (defaults),
-  `dynamic-loading` (defaults), all-5-modules + `dynamic-loading` +
+  `dynamic_loading` (defaults), all-5-modules + `dynamic_loading` +
   `ilp64`, and + `lp64_as_int`; no warnings from generated code (the only
   cargo warnings are the pre-existing workspace-manifest ones). `cargo
   clippy --all-targets -D warnings` exits 0 in link mode and with all
@@ -73,7 +83,7 @@ within noise to the crate-level-loader variant).
   extern declaration set is byte-identical (legacy files regenerated
   without content drift — only the stale `#![allow]` header of
   `dyload_initializer.rs` was refreshed).
-- **G4 runtime**: `cargo test --features dynamic-loading` (default
+- **G4 runtime**: `cargo test --features dynamic_loading` (default
   features): cblas and lapack playgrounds pass through the lazy lookup
   (`cblas_ddot` = 70.0, `dpotrf_` info = 0). The blas playground fails on
   `ddotsub_` **through the new diagnostic** — this machine's
@@ -98,14 +108,14 @@ within noise to the crate-level-loader variant).
 | features | build s | rlib MB | incremental MB | on disk MB |
 |---|---|---|---|---|
 | default (link mode) | 0.4 | 0.8 | 16.1 | 17.7 |
-| dynamic-loading (defaults) | 0.7 | 2.4 | 27.9 | 33.1 |
-| + lapacke, lapacke_utils, dynamic-loading | 1.6 | 5.5 | 69.0 | 80.2 |
-| dynamic-loading, debuginfo on | 0.8 | 6.3 | 32.1 | 45.2 |
-| dynamic-loading, CARGO_INCREMENTAL=0 | 0.6 | 2.3 | 0 | 5.9 |
+| dynamic_loading (defaults) | 0.7 | 2.4 | 27.9 | 33.1 |
+| + lapacke, lapacke_utils, dynamic_loading | 1.6 | 5.5 | 69.0 | 80.2 |
+| dynamic_loading, debuginfo on | 0.8 | 6.3 | 32.1 | 45.2 |
+| dynamic_loading, CARGO_INCREMENTAL=0 | 0.6 | 2.3 | 0 | 5.9 |
 
 Against the baseline (`probe/README.md`, same commit of the bindings):
 
-| dynamic-loading | baseline | B0 |
+| dynamic_loading | baseline | B0 |
 |---|---|---|
 | build s (debuginfo off / on) | 1.9 / 2.7 | 0.7 / 0.8 |
 | rlib MB | 31.7 / 108.8 | 2.4 / 6.3 |

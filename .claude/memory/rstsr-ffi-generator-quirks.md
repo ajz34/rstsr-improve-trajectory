@@ -28,8 +28,35 @@ Established 2026-12-06 while prototyping and piloting the unified form (`2026-12
 - Unified loader API (R3, `be64e6d`): `try_lookup_ptr(&str) ->
   Option<*mut c_void>` is the fallible primitive (loads/probes via
   `libs()`); `lookup_ptr` is its panicking wrapper. Both are re-exported
-  from every module, `lookup` only when the module has functions.
-  `Symbol<*mut c_void>` deref is the symbol address (`*sym`).
+  from every module (the glue's re-export list is unconditional).
+  `Symbol<*mut c_void>` deref is the symbol address (`*sym`); the deref
+  needs no `unsafe` block (the old file-wide `unused_unsafe` allow hid it
+  until `loader.rs` became a separate file).
 - `#[link_name]` inventory of the crates: lapack/openblas/mkl/blis/aocl/kml none; **accelerate 4728 `#[cfg_attr(feature = "ilp64", link_name = "..$NEWLAPACK$ILP64")]` + `#[cfg_attr(not(..), link_name = "..$NEWLAPACK")]` pairs** (one pair per LAPACK function) — the conditional-link_name path of any emitter is load-bearing there. Data globals: aocl 36, blis 31, openblas 1; variadic: aocl 16, blis 7, kml 3, accelerate 2, openblas 1.
-- Measured: the unified form cuts `dynamic-loading` debug builds 3.6–8.8× in disk and 2–6× in time (aocl + flame: 1.69 GB → 0.47 GB, 64 s → 11 s); link mode grows slightly (aocl + flame 103 → 301 MB).
+- Measured: the unified form cuts `dynamic_loading` debug builds 3.6–8.8× in disk and 2–6× in time (aocl + flame: 1.69 GB → 0.47 GB, 64 s → 11 s); link mode grows slightly (aocl + flame 103 → 301 MB).
 - Running two measurement chains against the same target-directory names deletes builds under each other — give each chain its own `CARGO_TARGET_ROOT` or run sequentially.
+- **Three-file form (B1, 2026-12-07, owner's two steers).** A generated
+  module is `src/<module>/ffi_content.rs` (crate-independent: allow list,
+  `use super::lookup`/`lookup_ptr` under `dynamic_loading`, bindgen body,
+  adapters, accessors, token prelude; the *only* symlink target for a shared
+  module), `src/<module>/mod.rs` (crate-owned glue: `MOD_NAME` =
+  `module_path!()`, `mod ffi_content` + re-export, `mod loader` +
+  re-exports; never symlinked) and `src/<module>/loader.rs` (crate-local:
+  `LIB_NAME*`, candidates, probe, panics, `pub mod imp` importing
+  `super::super::MOD_NAME`; never symlinked). The emitters are
+  `dyload_ffi_content(token, token_extra=None)` -> `ffi_content.rs`,
+  `dyload_mod_rs()` -> `mod.rs` and `dyload_loader(loader)` -> `loader.rs`.
+  Openblas has two links (`lapack`, `lapacke` `ffi_content.rs`) plus real
+  `mod.rs`/`loader.rs`; total links into `rstsr-lapack-ffi` after B1 = 27.
+  Table extras: `versioned=True` appends the SONAME (`libopenblas.so.0`),
+  `keep_all=False` makes the doc/panic text say "only the first candidate
+  that loads is used". For a shared module `--check` copies the owning
+  crate's `ffi_content.rs` into the temp module directory so plain rustfmt
+  can resolve the glue `mod.rs` child (no `skip_children`; the copy is not
+  compared, the lapack-ffi check owns that file).
+- B1 openblas numbers (cold debug, `probe/rstsr_ffi_build2.sh`): dynamic mode
+  34.3 -> 2.7 MB rlib at `debug=0` (114.8 -> 6.7 MB at `debug=2`), cold build
+  1.8 -> 0.7 s (2.6 -> 0.7 s); link mode rlib grows 2.4 KB -> 1.1 MB (wrappers
+  in link mode), target total 0.7 -> 2.5 MB. Ubuntu OpenBLAS has no `LAPACKE_*`
+  symbols, so openblas's `lapacke` smoke test fails with the intended
+  probe panic on this machine (module compiles; not a defect).
