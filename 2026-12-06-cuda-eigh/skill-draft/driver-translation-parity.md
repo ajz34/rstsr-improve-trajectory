@@ -17,12 +17,15 @@ CPU's.
 > **Status: DRAFT, written 2026-12-06 in the trajectory directory
 > `2026-12-06-cuda-eigh/skill-draft/`, not installed.** It is grounded in
 > four routines translated on `rstsr-cuda` (`trsm`, `potrf`, `syevd`,
-> `sygvd`) and in three probes (the trajectory's P9–P11). Before install:
-> walk §8 against a routine not used to write it (candidates: `gesvd`,
-> `geqrf`, `getrf`), and settle the open points of §10 with the owner.
-> **Walked against `gesvd` and `getrf` on 2026-12-06 (CPU side only):**
-> the walk exposed rows P′, N and I′ (added to §5) — `gesvd` is the first
-> routine that needs them and the right first audit of an installed skill.
+> `sygvd`) and in three probes (the trajectory's P9–P11). The §8 walk
+> against a routine not used to write it is done: `gesvd` and `getrf`
+> (CPU side, 2026-12-06) exposed rows P′, N and I′.
+> **OP-2 … OP-5 were ruled by the owner on 2026-12-07 (§10); OP-1, the
+> operand type of the seam, is the one open call — install follows it.**
+> The tree does not satisfy R1/R2 yet (the device builders hold their
+> seams inline and no `driver_impl/` tree exists); the rule installs as
+> the policy, and the retrofit of the committed routines is its first
+> application, with the path-parity test (§9) as the conformance gate.
 
 > **Gap-notice rule (mandatory, inherited):** if a routine hits a situation
 > this recipe does not cover, **stop and report** — the rule's table is
@@ -59,6 +62,21 @@ hold and the path-parity test (§9) passes.
 
 A reviewer checks R3–R4 by placing the two `_work` arms side by side:
 lines pair up one to one, and each unpaired token names its row.
+
+**Exceptions (the owner, 2026-12-07).** The mechanical translation is the
+baseline: the first version is the CPU text under the table, and it must
+compile, pass, and be reviewed as a twin. A divergence is then a *separate
+patch commit*, one per exception, named in the commit subject and in the
+file's own doc note — never folded silently into the twin. Two families
+are expected: (a) an *improvement* on top of a working twin — the candidate
+is the `potrf`/`trsm`-family builder flip (the translation twins the CPU's
+flip; the exception would be a device-side variant, and `trsm`'s builder is
+already the CPU text, so it needs none); (b) *device-only additions* with
+no CPU counterpart — the batched (`syevjBatched`, a batched `potrf`/`trsm`)
+and Jacobi (`syevj`) special drivers. An addition is declared as an
+addition with its own tests and doc note, not written as a row of the
+translation. Every exception patch states what differs, why, and the
+measurement (or the missing routine) that justifies it.
 
 ## 2. The CPU tree, the device tree
 
@@ -324,30 +342,56 @@ that reason rather than being silently absent or half-translated. Adding a
 routine to the CPU tree without a device twin or an `unimplemented`
 entry fails this test, not a reader's memory.
 
-## 10. Open points (owner's call before install)
+## 10. Open points (the owner's rulings)
 
-- **OP-1 — Operand type of the seam (row P).** `&mut TensorMutable` keeps
-  the ordering guards; `*mut T` + an assumed stream would keep the CPU
-  signature. The draft takes the former; the cost is one signature
-  difference per operand, named in the table. If a `Raw`-generic
-  `BlasDriverBaseAPI` ever lands, this row disappears and the seam twins
-  exactly.
-- **OP-2 — The builder's flip for `potrf`/`trsm`.** §7 twins the CPU
-  builder's flip. If the deferred CPU improvement (the flip for the
-  *eigensolvers* too, recorded in `rstsr-blas-traits/src/lapack_eigh/`)
-  is ever adopted, it must be adopted on **both** sides in one change;
-  under this rule there is no device-only route.
-- **OP-3 — Cost, stated.** Row-major calls pay the CPU's own price: one
-  `n²` scratch and two launches (~800 µs per pass at 4096², ~5 % of a
-  solve; launch-bound for small matrices in a stack). The flip route
-  avoided it for `eigvalsh`. Parity means paying it.
-- **OP-4 — Shared test bodies.** The CPU's `blas_tests_impl` bodies run on
-  the device through symlinks (phase 3 of the plan); a device-specific
-  failure policy (poison by default, raise under a flag) is covered by
-  device-specific cells, listed in `tests/README.md`.
-- **OP-5 — A second device backend.** Nothing here is CUDA-specific except
-  rows F, H and the kernel's name; a HIP backend would take the same rule
-  with `hipblas`/`hipsolver` rows. Not written until needed.
+**Settled by the owner, 2026-12-07** — these are binding on the installed
+skill:
+
+- **OP-2 — the builder flips and the device-only drivers are the
+  *exception* mechanism** ("first make mechanical translation, then patch
+  commits that serve as exception and note them explicitly"). The twin is
+  written first and must work; the candidate exceptions are the
+  `potrf`/`trsm` builder flip (note: `trsm`'s builder already twins the
+  CPU's flip, so it needs no exception) and the batched / Jacobi special
+  drivers that the GPU has and the CPU does not (those are additions, not
+  translation rows). See §1 "Exceptions".
+- **OP-3 — the cost is paid** ("paying it"). The row-major bridge's `n²`
+  scratch and two launches are accepted as the price of the CPU text;
+  removing the pay is an explicit deviation from the mechanical
+  translation — an exception patch, named as such, with the measurement.
+- **OP-4 — shared test bodies are preferred**; if the shared body hits a
+  problem, the maintainer is asked — the body is not forked per device
+  silently.
+- **OP-5 — the scope is CUDA-first.** HIP is expected to be similar; when
+  a HIP backend lands, the skill/ADR scope is widened then (rows F, H and
+  the kernel name are the CUDA-specific parts).
+
+**Still open — OP-1, the operand type of the seam (row P), the one
+signature change of the table.** The CPU seam takes
+`a: *mut T, lda: usize`; the device needs the operand's layout for the
+row-major bridge (`pack_r2c`/`unpack_c2r`, row K) and for the ordering
+guard (`testify_ld`), or the call site hands over a raw pointer and the
+derived `lda`. Three shapes are on the table:
+
+- **A — tensor operands (the draft, and the committed
+  `driver_syevd`/`driver_sygvd`).** `a: &mut TensorMutable<'_, T,
+  DeviceCuda, Ix2>`, the `lda` derived and checked inside; the 1-D
+  outputs stay raw pointers (`w: *mut T::Real`). The guard stays in the
+  seam, the bridge keeps its tensor view, the `&mut` carries the
+  write-back ownership. Cost: one other-than-table signature line per
+  matrix operand (row P).
+- **B — the full CPU signature (`*mut T, lda: usize`).** The seam line
+  twins exactly, but the guard moves to every call site that builds the
+  raw parts and the packing/write-back reconstructs a view from raw
+  parts. This is the shape in which trap 1 of §11 was written (a
+  transposed operand passing a symmetric round-trip); the draft rejects
+  it, unless the raw parts are built only in one guarded place.
+- **C — the real mechanical fix: a `Raw`-generic CPU seam.** Make
+  `BlasDriverBaseAPI`/the seam traits generic over `Raw` (`Vec<T>` on the
+  CPU, a device-buffer/pointer type on CUDA), so the signature *and* the
+  guard twin exactly and row P disappears. That is a `rstsr-blas-traits`
+  refactor — a campaign of its own, deliberately outside this rule (§3)
+  but the only route to an exact twin with the guard intact.
 
 ## 11. Traps this rule exists to prevent (each one happened)
 

@@ -234,6 +234,27 @@ entry (`syevjBatched`/`sygvjBatched`, and the same for `potrf`/`trsm`) is
 therefore **not planned now** — the per-slice loop stands, and the bench
 records the price rather than a promise. Revisit only on a new owner ask.
 
+**D15 — The mechanical-translation rule's open points are settled (owner,
+2026-12-07).** The stricter `driver-translation-parity` draft (the rule
+that the device twin's *text* follows the CPU's, not only its results) had
+five open points; four are ruled: **OP-2** — the mechanical twin comes
+first and must work, and improvements / device-only additions land as
+*separate exception commits*, named explicitly (candidates: the
+`potrf`/`trsm` builder flip — `trsm` already twins the CPU's flip, so it
+needs none — and the batched/Jacobi special drivers the GPU has and the
+CPU does not, which are additions, not translation rows); **OP-3** — the
+row-major bridge's `n²` scratch and two launches are paid, and removing
+the pay is a named exception; **OP-4** — shared test bodies are preferred,
+and a problem with one goes to the maintainer rather than to a per-device
+fork; **OP-5** — the scope stays CUDA-first and is widened when a HIP
+backend lands. **OP-1** (the operand type of the seam: tensor operands as
+in the draft vs the CPU's raw `*mut T, lda` vs a `Raw`-generic CPU seam
+campaign) was explained to the owner for the call; the draft's §10
+records the rulings and the three shapes. The draft stays unlanded until
+OP-1 is ruled; then it installs as the policy, with the path-parity test
+as the conformance gate and the committed routines' retrofit as its first
+application.
+
 ## Probe verdicts (2026-12-06, [`PROBES.md`](PROBES.md))
 
 - P1: all four dtypes × {`syevd`, `syevj`, `sygvd` 1/2/3, `sygvj`} correct

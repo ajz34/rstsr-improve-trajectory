@@ -642,8 +642,14 @@ appended below (§10).
   not auto-committed (the repo rule), so the commit waits on the owner's
   word; nothing is pushed and no PR is opened. The stricter
   **`driver-translation-parity`** draft stays unlanded deliberately: its own
-  status gate requires §10's open points settled with the owner and a tree
+  status gate required §10's open points settled with the owner and a tree
   that satisfies R1/R2 (today the CUDA builders sit under `linalg/` with no
-  `driver_impl/` seam — the CPU tree parity the rule demands), so it remains
-  a post-retrofit item. The skill is live: the session's skill catalog now
+  `driver_impl/` seam — the CPU tree parity the rule demands). **The owner
+  settled OP-2 … OP-5 on 2026-12-07 (D15: mechanical twin first and it must
+  work, improvements/device-only additions as named exception commits, the
+  bridge cost paid, shared test bodies preferred, CUDA-first scope);
+  OP-1 (the seam's operand type) was explained to the owner and awaits the
+  call.** So the rule installs as the policy after OP-1, with the retrofit
+  of the committed routines as its first application and §9's path-parity
+  test as the gate. The skill is live: the session's skill catalog now
   lists `cuda-linalg-translation` with its description.
