@@ -190,6 +190,17 @@ subset_by_value.is_none(), UnImplemented, ..)`), `jobz`, the driver match
 (no `with_blas_num_threads`), the `eigvals_only` split with
 `v.clone_to_mut()`.
 
+**Landing note (2026-12-07).** The single function became three: the CUDA
+drivers are bound per routine, so `ref_impl_eigh_simple_f` (the `syevd`
+scalar; a `b` is refused), `ref_impl_eigh_generalized_f` (the `sygvd` scalar;
+a missing `b` is refused) and the `ref_impl_eigh_f` dispatcher on `b` — the
+entry paths below are unchanged. The 2-D assert of generalized `eigvalsh`
+left the CPU template in R6 (`e9c22d20`), so its absence is parity, not a
+gap. The `f32`/`c32` entry cells are
+`eigh_entries_serve_f32_and_c32` and
+`failed_c32_pencil_is_nan_in_both_components`; the generalized D7 refusal is
+exercised through `EighArgs` with a `b`.
+
 **`linalg/func_impl/eigh.rs`, `eigvalsh.rs` (new)** — twins of
 `rstsr-linalg-traits/src/blas_impl/{eigh,eigvalsh}.rs`: every impl
 (`(Tr, FlagUpLo)`, `Tr`, the `TensorMut`/`Tensor` in-place forms, the
