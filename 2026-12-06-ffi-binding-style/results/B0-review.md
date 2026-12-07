@@ -179,9 +179,10 @@ repository has such a parameter, so nothing changes today).
   explicitly, and the vendored `header/` is rewritten from upstream but not
   compared (`git diff --exit-code rstsr-lapack-ffi/header` would close that).
 - Package: `cargo package` ships the 25 legacy files beside the five `mod.rs`
-  during the transition (14.5 MB of generated Rust against 5.7 MB on main;
-  `lapacke/mod.rs` is 5.3 MB). Known and held (PLAN §4); an `exclude` for the
-  legacy files would shrink it.
+  during the transition (8.6 MiB of new `mod.rs` beside the 5.6 MiB legacy
+  set: 14.2 MiB total against 5.6 MiB on main; `lapacke/mod.rs` alone is
+  5.2 MiB). Known and held (PLAN §4); an `exclude` for the legacy files would
+  shrink it.
 - Repaired in passing: main's `dyload_initializer.rs` files lacked the lint
   header that main's generator already emits (a pre-existing drift, caught by
   `--check`).
@@ -189,13 +190,14 @@ repository has such a parameter, so nothing changes today).
 ## 6. Standards (AGENTS.md of the pack; no CONTRIBUTING in rstsr-ffi)
 
 - Hard, low: comment blocks longer than the four lines the rule allows — the
-  six-line "unified single-file module" comment ×5 and the five-line table
-  comment in `perform_bindgen.py`, the thirteen-line block above the unified
-  emitter in `util_dyload.py`. Both files already carry five- to thirteen-line
-  blocks, so this follows the file, not the rule.
-- Judgement (Duplicated Code): the five identical nine-line blocks in
-  `perform_bindgen.py` (comment + `dyload_main_unified` call) want a
-  `write_module(dir_relative)` helper.
+  six-line "unified single-file module" comment ×5 and the six-line table
+  comment in `perform_bindgen.py`, plus the new twelve-line section banner at
+  `util_dyload.py:413` (the unified-emission region). Both files already carry
+  long blocks (the base `perform_bindgen.py` has a thirteen-line one, the base
+  `util_dyload.py` a seven-line one), so this follows the files, not the rule.
+- Judgement (Duplicated Code): the five identical eight-line blocks in
+  `perform_bindgen.py` (the six-line comment plus the `dyload_main_unified`
+  call) want a `write_module(dir_relative)` helper.
 - Judgement (Speculative Generality): `keep_all` and the `@RULE@` / `@BREAK@`
   tokens have no user until B1 — planned there, and the table comment says so.
 - Met: branch name, `<crate>:` subject, trailers, English, no auto-commit;
@@ -214,3 +216,66 @@ repository has such a parameter, so nothing changes today).
 Per axis: Standards — 3 findings, worst = the five duplicated blocks; Spec —
 R1–R6, worst = R1 (merged as is, a wrong diagnostic ships) and R3 (B1 as planned
 breaks `rstsr-openblas` under `dynamic_loading`).
+
+## 8. Re-verification (2026-12-07)
+
+Every finding and every "verified" claim of §3–§4 was re-checked from the
+committed branch and the base commit; the compare script and the synthetic
+emitter module were rebuilt from the copies in `b0-review/`.
+
+Confirmed unchanged:
+
+- **R1** — re-ran the probe-failure path (lapacke with only `libm` loaded):
+  `Condition: \`LAPACKE_dsyevd\` not found.` / `Found libraries: []`. Code: the
+  panic is called at `libs()` inside `LIBS.get_or_init`, and the template
+  renders `found = loaded_library_paths()` (`LIBS.get()`, still `None`); the
+  legacy template passes `&lib.__libraries_path`.
+- **R2** — regenerated the synthetic module: no `extra_sym_` / `dgemm64_`
+  string anywhere in the output, `lookup("extra_fn")` / `lookup("dgemm_")`
+  unconditional, link-mode blocks without the attributes, while the static's
+  `#[link_name]` and `lookup_ptr("flag_")` are correct. `_adapter` still scans
+  `_preceding_attrs(dict_fn["identifier"])`; `dyload_fn_split` still returns
+  `symbols` that `_adapter` ignores.
+- **R3** — rstsr is unchanged at `5231fe66`; `threading.rs:74,76` is still the
+  only use of `dyload_lib`/`__libraries` in the workspace. The base cblas and
+  blas OpenBLAS modules `break` after the first candidate that loads, so the
+  proposed all-library `try_lookup_ptr` is equivalent to today's
+  `__libraries.first()` lookup.
+- **R4** — `cargo check -p rstsr-openblas-ffi --all-features` still exits 101
+  on the `compile_error!` (present at base `lib.rs:19`); the two added
+  lapack-ffi clippy steps pass when run (exit 0 each), i.e. they are written
+  correctly and only skipped because the first step fails.
+- **R5** — edition 2024 rejects the plain block ("extern blocks must be
+  unsafe"), edition 2021 accepts it; tree-sitter 0.24.2 parses
+  `unsafe extern "C"` with the attribute and no `ERROR` node. The generated
+  crate contains 175 plain `extern "C" {` blocks and zero `unsafe` ones.
+- **R6** — readme line 20, the four tests' pre-load `[]` print, the
+  missing-symbol text (no guidance bullets; D10 says "with today's guidance
+  text"), the three `print()` calls (none prints the bindgen version), the
+  drift job's unpinned `tree_sitter`/`tree_sitter_rust`, missing `libclang`
+  and missing header diff, the duplicated block-level `#[cfg]`, and the unused
+  `module` parameter (docstring still mentions `MOD_NAME`).
+- §3/§4 — compare.py still reports all checks green except the intended
+  `cblas_xerbla` variadic signature; the no-library panic text matches the
+  legacy template (1099 characters, identical after whitespace normalization
+  and the feature rename); no `#[link]` anywhere; the legacy files differ from
+  base only in `dyload_initializer.rs` (+7 lint lines) and the replaced
+  `mod.rs`; `libloading` 0.8.9 still routes symbol names through
+  `cstr_cow_from_bytes`; `cargo doc --all-features` exits 0 with only a
+  workspace-manifest warning; the link-mode release wrapper is still a single
+  `jmpq *ddot_@GOTPCREL(%rip)`; base link-mode `cargo test --features lapacke`
+  fails with `E0425: cannot find function \`dyload_lib\`` while the branch
+  compiles it (the §4 item 7 repair is real).
+
+Corrected in place after the re-check (neither changes a verdict):
+
+- R6 package sizes: 8.6 MiB new + 5.6 MiB legacy = 14.2 MiB, against 5.6 MiB
+  on main (the earlier "14.5 MB / 5.7 MB" was the same figure in different
+  units and rounded); `lapacke/mod.rs` is 5.2 MiB.
+- Standards comment lengths: the table comment is six lines (not five) and the
+  new `util_dyload.py` block is the twelve-line section banner at line 413
+  (not "thirteen lines above the unified emitter"); the base files' long
+  blocks are a thirteen-line one in `perform_bindgen.py` and a seven-line one
+  in `util_dyload.py`.
+- Standards duplicated block: eight lines (six-line comment plus the two-line
+  call), not nine.
