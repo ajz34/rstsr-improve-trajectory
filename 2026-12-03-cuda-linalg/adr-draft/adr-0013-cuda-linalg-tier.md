@@ -1,6 +1,6 @@
 ---
 rstsr_meta:
-  date: 2026-12-05
+  date: 2026-12-07
   rstsr_version: "0.10.4"
   ai_generated: true
 ---
@@ -41,10 +41,13 @@ can call them). `rstsr-cuda` depends on `rstsr-core` and
 ### 2. Twins, not parameterized builders
 
 Every CUDA builder (`rstsr-cuda/src/linalg/blas3/trsm.rs`,
-`linalg/lapack_solve/potrf.rs`) and every entry
-(`linalg/func_impl/<entry>.rs`, with the per-matrix reference impls in
-`linalg/ref_impl_blas.rs`) is a **line-for-line twin** of its CPU file,
-under the CPU crate's path and name. A normalized diff of the two bodies
+`linalg/lapack_solve/potrf.rs`, `linalg/lapack_eigh/syevd.rs`,
+`sygvd.rs`) and every entry (`linalg/func_impl/<entry>.rs`, with the
+per-matrix reference impls in `linalg/ref_impl_blas.rs` — the eigensolvers
+split one CPU function by routine: `ref_impl_eigh_simple_f`,
+`ref_impl_eigh_generalized_f` and the `b`-dispatching `ref_impl_eigh_f`)
+is a **line-for-line twin** of its CPU file, under the CPU crate's path
+and name. A normalized diff of the two bodies
 (blank lines, comments and indentation stripped; `DeviceCuda` mapped to the
 CPU device parameter) must leave `run()` identical and `internal_run()`
 different in the driver line only. The permitted differences are a closed
@@ -102,12 +105,16 @@ NaN-fills a failed slice and records the first failure — `{poisoned,
 routine, slice, info}` — in a per-stream poison slot; `poisoned()` reads
 and clears that slot and is the only synchronization of the policy. (The
 eigensolvers are the two-output case: `eigh` fills the eigenvector matrix
-and the eigenvalues, `eigvalsh` the eigenvalues.) The opt-in runtime flag
+and the eigenvalues, `eigvalsh` the eigenvalues; for a complex `T`, both
+components of both outputs.) The opt-in runtime flag
 `linalg_check_info` reads the `info` array back once per call and raises
 what the CPU raises. The NaN fill is a guarantee, not a convenience: a
 failed `potrf` may leave its buffer unchanged (the exactly-singular case
 returns a plausible factor). Calls without an `info` (`trsm`) stay fully
-asynchronous and record nothing.
+asynchronous and record nothing. The eigensolvers could afford a read-back
+— their cuSOLVER calls block the host, so the information is there — and
+the policy is still the uniform one: a free read-back is not a reason for
+a second error contract in the tier.
 
 ### 5. Machine layer
 
@@ -122,12 +129,21 @@ buffer allocated from the stream-ordered pool. The cuBLAS handle carries
 the lock — every call of the crate goes through `with_math_mode`; the
 cuSOLVER handle is cudarc's `DnHandle`, documented thread-safe.
 
-### 6. Scope of the first wave
+### 6. Scope
 
-The routines `trsm` and `potrf`, the entries `solve_triangular`,
-`cholesky`, `cho_factor` and `cho_solve`; no batched library entry (the
-per-slice loop, as on the CPU); `eig`, `eigvals`, `schur`, the matrix
-functions and `lstsq` declared absent on CUDA, with no hop to the host.
+The tier is two waves under this decision. The first wave: the routines
+`trsm` and `potrf`, the entries `solve_triangular`, `cholesky`,
+`cho_factor` and `cho_solve`. The eigensolver wave (2026-12-07): the
+routines `syevd` and `sygvd`, the entries `eigh` and `eigvalsh`, every CPU
+overload (view input, explicit `uplo`, the generalized `(a, b)` pair with
+`itype`, f32/f64/c32/c64, both storage orders); the five previously
+unverified shared linalg bodies (`eigh`, `eigvalsh`, the c64
+`generalized_eigh`) run on CUDA through symlinks, green at 47/47
+`entry_linalg_cuda` and 228/228 OpenBLAS `entry_develop` at rstsr
+`9be5c755`. No batched library entry in either wave (the per-slice loop,
+as on the CPU; the owner put small-matrix stacks out of scope for now,
+2026-12-07). `eig`, `eigvals`, `schur`, the matrix functions and `lstsq`
+are declared absent on CUDA, with no hop to the host.
 
 ## Considered
 
@@ -163,11 +179,14 @@ functions and `lstsq` declared absent on CUDA, with no hop to the host.
   16.6 to 5.7 µs per 16 × 16 matrix and a stack call is 2.8–3.9× quicker.
   Rejected by the maintainer: the entries keep the CPU shape, the loop
   included; a faster stack is to come from a cheaper builder or from a new
-  batched entry.
-- **Batched library entries** (`potrfBatched`, pointer arrays). Deferred:
-  the first wave is the per-slice loop as on the CPU; batched entries are a
-  later wave, and only where they add no memory (Hermitian and triangular
-  presentations by pointer arrays; `potrfBatched` for `cholesky`).
+  batched entry (the latter is out of scope for now, below).
+- **Batched library entries** (`potrfBatched`, pointer arrays;
+  `syevjBatched` for the eigensolvers). Rejected for now: the per-slice
+  loop is the tier's shape — the same route as the CPU — and the owner put
+  small-matrix stacks out of scope (2026-12-07); a batched entry, if ever
+  added, is a new entry and only where it adds no memory (Hermitian and
+  triangular presentations by pointer arrays; `potrfBatched` for
+  `cholesky`).
 - **An `rstsr-ffi` crate for cuBLAS / cuSOLVER.** Not needed: cudarc
   carries the bindings of both libraries.
 - **A cache of cuSOLVER workspace sizes.** Tried first, dropped on review:
@@ -181,9 +200,9 @@ functions and `lstsq` declared absent on CUDA, with no hop to the host.
   values, the ownership of results, the layout handling and the defaults
   follow from the twin, and the shared conformance body of the CPU devices
   runs on CUDA unchanged wherever its idioms compile.
-- The two builders exist twice (CPU and CUDA); a change to a twinned CPU
-  body must be mirrored by hand, and the normalized diff is the tool that
-  finds an unmirrored change.
+- The builders exist twice (CPU and CUDA); a change to a twinned CPU body
+  must be mirrored by hand, and the normalized diff is the tool that finds
+  an unmirrored change.
 - A failed factorization is silent by default: callers who need the error
   query `poisoned()` or set `linalg_check_info`; a failed slice is NaN, so
   it is visible in any later result.
@@ -192,23 +211,39 @@ functions and `lstsq` declared absent on CUDA, with no hop to the host.
   quicker there); for single large matrices `matmul` and the triangular
   solves sit within ±10 % of PyTorch and CuPy, and `cholesky` is 1.3–1.7×
   behind PyTorch (the triangle cuSOLVER factors, not the entry). This is
-  the accepted price of the CPU shape in the first wave.
+  the accepted price of the CPU shape.
+- The eigensolver wave measured the same shape (2026-12-07, RTX 5070
+  Laptop): the single-matrix entries are at parity with PyTorch/CuPy (the
+  same `syevd` kernels, 0.96–1.01×) and 1.4–5.8× ahead of the 16-thread
+  CPU OpenBLAS device from n = 1024 (behind at 256, where the blocking
+  call dominates); the generalized form is 2.0–4.5× ahead at 1024 and
+  `eigvalsh` is 1.3–2× cheaper than `eigh`. On stacks the per-slice loop
+  pays the library's own blocking eigensolver call per matrix — the
+  entry's overhead is invisible — so the CPU is 2.6–19× faster and the
+  batched references 60–1800×; the owner put the batched small-matrix
+  entry out of scope for now (2026-12-07), so the bench records the price
+  rather than a promise.
 - `rstsr-cuda` gains a dependency on `rstsr-linalg-traits`, which is pure
   (its `rstsr-blas-traits` edge pulls no BLAS library).
 - The recipe for extending the tier is the skill `cuda-linalg-translation`
-  (`skills/` of this repository).
+  (`skills/` of this repository); the mechanical rule its twins are held to
+  is skill `driver-translation-parity` (mechanical in text, point-to-point
+  in functionality, declared exceptions).
 
 ## Prior state
 
-`rstsr-cuda/src/linalg.rs` held the device-generic expression impls
-(`outer`, `cross`) only; `DeviceCuda` had no `rt::linalg` entry, and
-`tril`/`triu` were not implemented for it.
+Before the first wave, `rstsr-cuda/src/linalg.rs` held the device-generic
+expression impls (`outer`, `cross`) only; `DeviceCuda` had no `rt::linalg`
+entry, and `tril`/`triu` were not implemented for it. The eigensolver wave
+started from the first wave's tier (the two builders, the four entries)
+with `syevd`/`sygvd` and the `eigh`/`eigvalsh` entries absent.
 
 ## References
 
-- Fact base and measurements:
-  `rstsr-improve-trajectory/2026-12-03-cuda-linalg/` (`DECISIONS.md`,
-  `PROBES.md`, `PLAN.md`, `bench/results/`).
+- Fact base and measurements: `rstsr-improve-trajectory/2026-12-03-cuda-linalg/`
+  (first wave; `DECISIONS.md`, `PROBES.md`, `PLAN.md`, `bench/results/`) and
+  `rstsr-improve-trajectory/2026-12-06-cuda-eigh/` (eigensolver wave;
+  `DECISIONS.md`, `PROBES.md`, `PLAN.md`, `bench/results/`).
 - ADR-0009 (LAPACKE translation layer), ADR-0010 (LAPACK interface layer):
   the CPU tiers this one twins.
 - ADR-0012 (entry-binary test matrix): how the shared linalg body reaches

@@ -631,12 +631,18 @@ appended below (§10).
   `skills/cuda-linalg-translation/SKILL.md` (the wave-1 recipe with this
   wave's phase-4 rows J and R, the extended row M, and §7's driver-name
   refusal / function-level ref-impl split) and
-  `adr/adr-0013-cuda-linalg-tier.md` (the draft, plus an amendment recording
-  the eigensolver wave: `syevd`/`sygvd` + `eigh`/`eigvalsh` on `DeviceCuda`,
-  the full-matrix-output row of §3, the per-output poison fill of §4, the
-  info policy kept from D12, the measured phase-5 result, and the owner's
-  small-matrix-stack scope decision D14); the README skills index gains its
-  one-line entry. The two new files have no internal markdown links (no
+  `adr/adr-0013-cuda-linalg-tier.md`, with the eigensolver wave **merged
+  into the body rather than appended as an amendment** — the record was
+  never accepted, so it lands as one coherent decision (the owner's note,
+  2026-12-07): §2 names the eigensolver builders and the function-level
+  reference-impl split, §4 the two outputs' per-component fill and the
+  uniform info policy kept from D12, §6 the scope of both waves,
+  §Considered the batched-entry and lean-loop rulings, §Consequences the
+  phase-5 measurements and the owner's small-matrix-stack scope decision
+  (D14), and §Prior state / §References the eigensolver wave's starting
+  point and fact base; the `rstsr_meta.date` is the record's completion date
+  (2026-12-07), and the wave-1 `adr-draft/` copy is synced to the landed
+  text; the README skills index gains its one-line entries. The two new files have no internal markdown links (no
   broken-target risk) and the index row matches the tree's style. **The
   landing is in the `rstsr-agents` working tree only** — that repository is
   not auto-committed (the repo rule), so the commit waits on the owner's
