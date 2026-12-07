@@ -6,7 +6,8 @@ metadata:
 ---
 
 Rule: `rstsr-agents/skills/driver-translation-parity/SKILL.md` (installed
-2026-12-07; drafted in
+2026-12-07; committed in `rstsr-agents` as `dd9d2ad` on branch
+`261207/cuda-linalg-tier`, not pushed; drafted in
 `rstsr-improve-trajectory/2026-12-06-cuda-eigh/skill-draft/`). Sibling:
 skill `cuda-linalg-translation` + ADR-0013 (the same landing). The CPU recipe
 is skill `lapacke-translation`.

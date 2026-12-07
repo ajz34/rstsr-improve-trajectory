@@ -626,40 +626,31 @@ appended below (§10).
   in `rstsr-agents` and the PRs; nothing is pushed. The batched
   small-matrix wave is not proposed (D14).
 
-- **Phase 6 — the skills landing (2026-12-07, on the owner's "You can
-  proceed on skills").** D10's landing executed in `rstsr-agents`:
-  `skills/cuda-linalg-translation/SKILL.md` (the wave-1 recipe with this
-  wave's phase-4 rows J and R, the extended row M, and §7's driver-name
-  refusal / function-level ref-impl split) and
-  `adr/adr-0013-cuda-linalg-tier.md`, with the eigensolver wave **merged
-  into the body rather than appended as an amendment** — the record was
-  never accepted, so it lands as one coherent decision (the owner's note,
-  2026-12-07): §2 names the eigensolver builders and the function-level
-  reference-impl split, §4 the two outputs' per-component fill and the
-  uniform info policy kept from D12, §6 the scope of both waves,
-  §Considered the batched-entry and lean-loop rulings, §Consequences the
-  phase-5 measurements and the owner's small-matrix-stack scope decision
-  (D14), and §Prior state / §References the eigensolver wave's starting
-  point and fact base; the `rstsr_meta.date` is the record's completion date
-  (2026-12-07), and the wave-1 `adr-draft/` copy is synced to the landed
-  text; the README skills index gains its one-line entries. The two new files have no internal markdown links (no
-  broken-target risk) and the index row matches the tree's style. **The
-  landing is in the `rstsr-agents` working tree only** — that repository is
-  not auto-committed (the repo rule), so the commit waits on the owner's
-  word; nothing is pushed and no PR is opened. The stricter
-  **`driver-translation-parity`** draft stays unlanded deliberately: its own
-  status gate required §10's open points settled with the owner and a tree
-  that satisfies R1/R2 (today the CUDA builders sit under `linalg/` with no
-  `driver_impl/` seam — the CPU tree parity the rule demands). **The owner
-  settled OP-2 … OP-5 on 2026-12-07 (D15: mechanical twin first and it must
-  work, improvements/device-only additions as named exception commits, the
-  bridge cost paid, shared test bodies preferred, CUDA-first scope);
-  OP-1 (the seam's operand type) was explained and ruled on 2026-12-07:
-  **shape A**, the tensor operand (D16), with shape B rejected and shape C
-  rejected on the cuSOLVER `syevd`/`heevd`-vs-LAPACK drift — mechanical in
-  text, point-to-point in functionality.** The rule is therefore
-  **installed** as `skills/driver-translation-parity` too (with the status
-  line that the tree is not yet R1/R2-conformant): it governs new
-  translations and the retrofit of the committed routines, whose gate is
-  §9's path-parity test (to be written with the first retrofit). The skill is live: the session's skill catalog now
-  lists `cuda-linalg-translation` with its description.
+- **Phase 6 — the skills landing (2026-12-07; committed in `rstsr-agents`
+  as `dd9d2ad` on the new branch `261207/cuda-linalg-tier`, the owner's
+  "You can git commit rstsr-agents at a new branch").** D10's landing
+  executed: `skills/cuda-linalg-translation/SKILL.md` (the wave-1 recipe
+  with this wave's phase-4 rows J/R, the extended row M, and §7's
+  driver-name refusal / function-level ref-impl split),
+  `adr/adr-0013-cuda-linalg-tier.md` with the eigensolver wave **merged
+  into the body rather than appended as an amendment** (the record was
+  never accepted — the owner's note; §2 names the eigensolver builders and
+  the function-level ref-impl split, §4 the per-output fill and the uniform
+  info policy kept from D12, §6 the scope of both waves, §Considered the
+  batched/lean-loop rulings, §Consequences the phase-5 measurements and
+  D14, §Prior state / §References the wave's base; `rstsr_meta.date` is
+  the record's completion date), and `skills/driver-translation-parity/`
+  — the stricter mechanical rule, installed after the owner settled all
+  five open points (D15/D16: the mechanical twin first and it must work,
+  improvements and device-only additions as separate named exception
+  commits, the bridge cost paid, shared test bodies preferred, CUDA-first
+  with HIP as a fresh translation file pair rather than a symlinked twin;
+  OP-1 shape A, tensor operands at the seam, with the raw-pointer and
+  Raw-generic shapes rejected on the cuSOLVER `syevd`/`heevd`-vs-LAPACK
+  drift — "mechanical in text, point-to-point in functionality"). The
+  README skills index gains the two rows; both skills are live in the
+  session catalog. The rule's status and this plan's §11 record that
+  `rstsr-cuda` is not yet R1/R2-conformant, so the rule governs new
+  translations and the committed routines' retrofit, gated by §9's
+  path-parity test (to be written with the first retrofit). Nothing is
+  pushed and no PR is opened.
