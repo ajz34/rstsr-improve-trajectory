@@ -1,9 +1,11 @@
 # 2026-12-06 — FFI binding style grill (rstsr-ffi → current cudarc style)
 
-**Status: implementation started 2026-12-06 — B0 (pilot `rstsr-lapack-ffi`)
-done on branch `261206/unified-dyload-lapack` (commit `153a2da`, local,
-unpushed), results in `results/B0-lapack-ffi.md`. Awaiting the owner's
-review of the branch before B1; nothing pushed, nothing published.**
+**Status: B0 and B1 committed on their branches; B2–B6 implemented in the
+working tree of `261207/unified-dyload-rest` (base `a0a359c`), uncommitted and
+unpushed; B7 (skill/ADR) pending. Results: `results/B0-lapack-ffi.md`,
+`results/B0-review.md`, `results/B1-openblas.md`,
+`results/B2-mkl.md` … `results/B6-accelerate.md`. Awaiting the owner's review;
+nothing pushed, nothing published.**
 
 Purpose: decide whether and how the rstsr-ffi binding crates move from
 their Python + bindgen-CLI pipeline to the binding style of cudarc

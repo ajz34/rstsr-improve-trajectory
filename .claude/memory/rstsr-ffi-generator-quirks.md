@@ -47,13 +47,14 @@ Established 2026-12-06 while prototyping and piloting the unified form (`2026-12
   `dyload_ffi_content(token, token_extra=None)` -> `ffi_content.rs`,
   `dyload_mod_rs()` -> `mod.rs` and `dyload_loader(loader)` -> `loader.rs`.
   Openblas has two links (`lapack`, `lapacke` `ffi_content.rs`) plus real
-  `mod.rs`/`loader.rs`; total links into `rstsr-lapack-ffi` after B1 = 27.
+  `mod.rs`/`loader.rs`; after B1 there were 27 links; after B3–B5 (all sibling crates migrated) there are 5: blis lapack; aocl lapack+lapacke; kml blas+lapack.
   Table extras: `versioned=True` appends the SONAME (`libopenblas.so.0`),
   `keep_all=False` makes the doc/panic text say "only the first candidate
   that loads is used". For a shared module `--check` copies the owning
   crate's `ffi_content.rs` into the temp module directory so plain rustfmt
   can resolve the glue `mod.rs` child (no `skip_children`; the copy is not
   compared, the lapack-ffi check owns that file).
+- B2–B6 (2026-12-07) added `extra_candidates` to the loader table (raw Rust snippet for MKL's `MKL_ROOT`/install dirs, AOCL/KML's explicit names, Accelerate's framework paths) and made the loader import `DLL_PREFIX`/`DLL_SUFFIX` only when the variants or the extra snippet use them; `int_type`/`int_name` are emitted only with variants. The legacy `dyload_main` emission was removed from lapack-ffi's generator and its five-file set deleted; every migrated crate now generates only the three files. Accelerate's generator is macOS-only, so its committed `ffi_content.rs` was converted from the old generated declarations on Linux; re-run `--check` on macOS.
 - B1 openblas numbers (cold debug, `probe/rstsr_ffi_build2.sh`): dynamic mode
   34.3 -> 2.7 MB rlib at `debug=0` (114.8 -> 6.7 MB at `debug=2`), cold build
   1.8 -> 0.7 s (2.6 -> 0.7 s); link mode rlib grows 2.4 KB -> 1.1 MB (wrappers
