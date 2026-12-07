@@ -1,0 +1,1 @@
+{"group_id":"cuda/f32/eigvalsh/stack_16x64_enqueue","function_id":"call","value_str":null,"throughput":null,"full_id":"cuda/f32/eigvalsh/stack_16x64_enqueue/call","directory_name":"cuda_f32_eigvalsh_stack_16x64_enqueue/call","title":"cuda/f32/eigvalsh/stack_16x64_enqueue/call"}

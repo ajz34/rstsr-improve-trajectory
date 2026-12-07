@@ -1,0 +1,39 @@
+[package]
+name = "rstsr-cuda-eigh-bench"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+publish = false
+
+# Phase 5 of ../PLAN.md: the `eigh`/`eigvalsh` entries on DeviceCuda, with
+# DeviceOpenBLAS of the same facade build as the CPU column. Path-depends on
+# the local rstsr checkout (branch 261203/cuda-linalg-w1); adapted from the
+# phase-7 harness of 2026-12-03-cuda-linalg/bench.
+
+[workspace]
+
+[dependencies]
+# the runner lives in src/lib.rs, shared with the python-free summary tools
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+# the complex fixture type of the c64 case (the same `num` rstsr uses)
+num = "0.4"
+rstsr = { path = "../../../rstsr/rstsr", default-features = false, features = [
+    "std",
+    "row_major",
+    "cuda",
+    "linalg",
+    "openblas",
+] }
+
+[lib]
+name = "eigh_bench"
+
+[[bench]]
+name = "eigh"
+harness = false
+
+[profile.release]
+opt-level = 3
+debug = false
+lto = false
+codegen-units = 16

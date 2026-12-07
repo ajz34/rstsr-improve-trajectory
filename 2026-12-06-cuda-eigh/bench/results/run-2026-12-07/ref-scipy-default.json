@@ -1,0 +1,41 @@
+{
+ "backend": "scipy",
+ "cases": {
+  "f32/eigh/generalized/n1024": {
+   "median_ms": 75.1422459998139,
+   "mad_ms": 3.4663330006878823,
+   "min_ms": 67.73676900047576,
+   "mean_ms": 75.70560460020108,
+   "n": 15,
+   "warm": 3
+  },
+  "f32/eigvalsh/generalized/n1024": {
+   "median_ms": 56.47178800063557,
+   "mad_ms": 1.31488800070656,
+   "min_ms": 52.644815999883576,
+   "mean_ms": 56.389385200115306,
+   "n": 15,
+   "warm": 3
+  },
+  "f64/eigh/generalized/n1024": {
+   "median_ms": 109.22615100025723,
+   "mad_ms": 9.348338000563672,
+   "min_ms": 96.56983900094929,
+   "mean_ms": 119.96372786658564,
+   "n": 15,
+   "warm": 3
+  },
+  "f64/eigvalsh/generalized/n1024": {
+   "median_ms": 71.98945300115156,
+   "mad_ms": 2.4279269982798724,
+   "min_ms": 64.71303000034823,
+   "mean_ms": 73.10770060006082,
+   "n": 15,
+   "warm": 3
+  }
+ },
+ "version": "scipy 1.17.1 / numpy 2.4.6",
+ "gpu": "CPU (scipy.linalg)",
+ "err": "default",
+ "quick": false
+}

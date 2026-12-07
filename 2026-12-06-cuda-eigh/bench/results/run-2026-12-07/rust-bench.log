@@ -1,0 +1,728 @@
+   Compiling rstsr-openblas v0.10.4 (/scratch/rstsr_pack/rstsr/crates-device/rstsr-openblas)
+   Compiling rstsr v0.10.4 (/scratch/rstsr_pack/rstsr/rstsr)
+   Compiling rstsr-cuda-eigh-bench v0.1.0 (/scratch/rstsr_pack/rstsr-improve-trajectory/2026-12-06-cuda-eigh/bench)
+    Finished `bench` profile [optimized] target(s) in 10.54s
+     Running benches/eigh.rs (target/release/build/rstsr-cuda-eigh-bench/8c267e42c2a2b117/out/eigh-8c267e42c2a2b117)
+check eigh n = 256: relative residual 2.83e-7
+check eigvalsh n = 256: vs eigh 0.00e0
+[1796622436448] cuda/f32/eigh/read_only/n256
+Benchmarking cuda/f32/eigh/read_only/n256/call
+Benchmarking cuda/f32/eigh/read_only/n256/call: Warming up for 89.687 ms
+Benchmarking cuda/f32/eigh/read_only/n256/call: Collecting 100 samples in estimated 282.83 ms (200 iterations)
+Benchmarking cuda/f32/eigh/read_only/n256/call: Analyzing
+cuda/f32/eigh/read_only/n256/call
+                        time:   [1.4054 ms 1.4137 ms 1.4228 ms]
+Found 18 outliers among 100 measurements (18.00%)
+  18 (18.00%) high severe
+
+[1796622437241] cuda/f32/eigvalsh/read_only/n256
+Benchmarking cuda/f32/eigvalsh/read_only/n256/call
+Benchmarking cuda/f32/eigvalsh/read_only/n256/call: Warming up for 91.161 ms
+Benchmarking cuda/f32/eigvalsh/read_only/n256/call: Collecting 100 samples in estimated 264.15 ms (200 iterations)
+Benchmarking cuda/f32/eigvalsh/read_only/n256/call: Analyzing
+cuda/f32/eigvalsh/read_only/n256/call
+                        time:   [1.3089 ms 1.3168 ms 1.3254 ms]
+Found 17 outliers among 100 measurements (17.00%)
+  17 (17.00%) high severe
+
+check eigh n = 1024: relative residual 2.24e-7
+check eigvalsh n = 1024: vs eigh 0.00e0
+[1796622438036] cuda/f32/eigh/read_only/n1024
+Benchmarking cuda/f32/eigh/read_only/n1024/call
+Benchmarking cuda/f32/eigh/read_only/n1024/call: Warming up for 271.55 ms
+Benchmarking cuda/f32/eigh/read_only/n1024/call: Collecting 30 samples in estimated 658.14 ms (60 iterations)
+Benchmarking cuda/f32/eigh/read_only/n1024/call: Analyzing
+cuda/f32/eigh/read_only/n1024/call
+                        time:   [10.761 ms 10.855 ms 10.979 ms]
+Found 2 outliers among 30 measurements (6.67%)
+  2 (6.67%) high severe
+
+[1796622439276] cuda/f32/eigvalsh/read_only/n1024
+Benchmarking cuda/f32/eigvalsh/read_only/n1024/call
+Benchmarking cuda/f32/eigvalsh/read_only/n1024/call: Warming up for 259.89 ms
+Benchmarking cuda/f32/eigvalsh/read_only/n1024/call: Collecting 30 samples in estimated 597.57 ms (60 iterations)
+Benchmarking cuda/f32/eigvalsh/read_only/n1024/call: Analyzing
+cuda/f32/eigvalsh/read_only/n1024/call
+                        time:   [9.9789 ms 10.002 ms 10.025 ms]
+
+check eigh n = 4096: relative residual 3.58e-7
+check eigvalsh n = 4096: vs eigh 0.00e0
+[1796622441371] cuda/f32/eigh/read_only/n4096
+Benchmarking cuda/f32/eigh/read_only/n4096/call
+Benchmarking cuda/f32/eigh/read_only/n4096/call: Warming up for 4.0000 s
+Benchmarking cuda/f32/eigh/read_only/n4096/call: Collecting 15 samples in estimated 12.578 s (45 iterations)
+Benchmarking cuda/f32/eigh/read_only/n4096/call: Analyzing
+cuda/f32/eigh/read_only/n4096/call
+                        time:   [280.32 ms 280.83 ms 281.35 ms]
+
+[1796622458703] cuda/f32/eigvalsh/read_only/n4096
+Benchmarking cuda/f32/eigvalsh/read_only/n4096/call
+Benchmarking cuda/f32/eigvalsh/read_only/n4096/call: Warming up for 4.0000 s
+Benchmarking cuda/f32/eigvalsh/read_only/n4096/call: Collecting 15 samples in estimated 11.843 s (45 iterations)
+Benchmarking cuda/f32/eigvalsh/read_only/n4096/call: Analyzing
+cuda/f32/eigvalsh/read_only/n4096/call
+                        time:   [262.20 ms 262.83 ms 263.50 ms]
+
+check stack m = 16: first slot off by 0.00e0
+[1796622479080] cuda/f32/eigh/stack_1000x16
+Benchmarking cuda/f32/eigh/stack_1000x16/call
+Benchmarking cuda/f32/eigh/stack_1000x16/call: Warming up for 1.6524 s
+Benchmarking cuda/f32/eigh/stack_1000x16/call: Collecting 15 samples in estimated 3.5623 s (45 iterations)
+Benchmarking cuda/f32/eigh/stack_1000x16/call: Analyzing
+cuda/f32/eigh/stack_1000x16/call
+                        time:   [78.071 ms 78.527 ms 79.091 ms]
+Found 2 outliers among 15 measurements (13.33%)
+  2 (13.33%) high mild
+
+[1796622485376] cuda/f32/eigvalsh/stack_1000x16
+Benchmarking cuda/f32/eigvalsh/stack_1000x16/call
+Benchmarking cuda/f32/eigvalsh/stack_1000x16/call: Warming up for 1.4736 s
+Benchmarking cuda/f32/eigvalsh/stack_1000x16/call: Collecting 15 samples in estimated 3.1764 s (45 iterations)
+Benchmarking cuda/f32/eigvalsh/stack_1000x16/call: Analyzing
+cuda/f32/eigvalsh/stack_1000x16/call
+                        time:   [70.682 ms 70.828 ms 70.981 ms]
+
+[1796622490990] cuda/f32/eigh/stack_16x16_enqueue
+Benchmarking cuda/f32/eigh/stack_16x16_enqueue/call
+Benchmarking cuda/f32/eigh/stack_16x16_enqueue/call: Warming up for 87.235 ms
+Benchmarking cuda/f32/eigh/stack_16x16_enqueue/call: Collecting 100 samples in estimated 251.41 ms (200 iterations)
+Benchmarking cuda/f32/eigh/stack_16x16_enqueue/call: Analyzing
+cuda/f32/eigh/stack_16x16_enqueue/call
+                        time:   [1.2357 ms 1.2428 ms 1.2506 ms]
+Found 13 outliers among 100 measurements (13.00%)
+  9 (9.00%) high mild
+  4 (4.00%) high severe
+
+[1796622491733] cuda/f32/eigvalsh/stack_16x16_enqueue
+Benchmarking cuda/f32/eigvalsh/stack_16x16_enqueue/call
+Benchmarking cuda/f32/eigvalsh/stack_16x16_enqueue/call: Warming up for 86.374 ms
+Benchmarking cuda/f32/eigvalsh/stack_16x16_enqueue/call: Collecting 100 samples in estimated 226.45 ms (200 iterations)
+Benchmarking cuda/f32/eigvalsh/stack_16x16_enqueue/call: Analyzing
+cuda/f32/eigvalsh/stack_16x16_enqueue/call
+                        time:   [1.1009 ms 1.1056 ms 1.1107 ms]
+Found 15 outliers among 100 measurements (15.00%)
+  1 (1.00%) low mild
+  14 (14.00%) high severe
+
+check stack m = 64: first slot off by 0.00e0
+[1796622493057] cuda/f32/eigh/stack_1000x64
+Benchmarking cuda/f32/eigh/stack_1000x64/call
+Benchmarking cuda/f32/eigh/stack_1000x64/call: Warming up for 4.0000 s
+Benchmarking cuda/f32/eigh/stack_1000x64/call: Collecting 15 samples in estimated 18.146 s (45 iterations)
+Benchmarking cuda/f32/eigh/stack_1000x64/call: Analyzing
+cuda/f32/eigh/stack_1000x64/call
+                        time:   [401.66 ms 402.39 ms 403.18 ms]
+Found 3 outliers among 15 measurements (20.00%)
+  3 (20.00%) high mild
+
+[1796622517642] cuda/f32/eigvalsh/stack_1000x64
+Benchmarking cuda/f32/eigvalsh/stack_1000x64/call
+Benchmarking cuda/f32/eigvalsh/stack_1000x64/call: Warming up for 3.9704 s
+Benchmarking cuda/f32/eigvalsh/stack_1000x64/call: Collecting 15 samples in estimated 8.7067 s (45 iterations)
+Benchmarking cuda/f32/eigvalsh/stack_1000x64/call: Analyzing
+cuda/f32/eigvalsh/stack_1000x64/call
+                        time:   [190.99 ms 192.14 ms 193.43 ms]
+
+[1796622532527] cuda/f32/eigh/stack_16x64_enqueue
+Benchmarking cuda/f32/eigh/stack_16x64_enqueue/call
+Benchmarking cuda/f32/eigh/stack_16x64_enqueue/call: Warming up for 185.51 ms
+Benchmarking cuda/f32/eigh/stack_16x64_enqueue/call: Collecting 30 samples in estimated 384.46 ms (60 iterations)
+Benchmarking cuda/f32/eigh/stack_16x64_enqueue/call: Analyzing
+cuda/f32/eigh/stack_16x64_enqueue/call
+                        time:   [6.2747 ms 6.2927 ms 6.3110 ms]
+Found 1 outliers among 30 measurements (3.33%)
+  1 (3.33%) high mild
+
+[1796622533348] cuda/f32/eigvalsh/stack_16x64_enqueue
+Benchmarking cuda/f32/eigvalsh/stack_16x64_enqueue/call
+Benchmarking cuda/f32/eigvalsh/stack_16x64_enqueue/call: Warming up for 119.40 ms
+
+Warning: Unable to complete 100 samples in 238.8ms. You may wish to increase target time to 305.9ms, or reduce sample count to 70.
+Benchmarking cuda/f32/eigvalsh/stack_16x64_enqueue/call: Collecting 100 samples in estimated 305.91 ms (100 iterations)
+Benchmarking cuda/f32/eigvalsh/stack_16x64_enqueue/call: Analyzing
+cuda/f32/eigvalsh/stack_16x64_enqueue/call
+                        time:   [2.9161 ms 2.9352 ms 2.9559 ms]
+Found 24 outliers among 100 measurements (24.00%)
+  5 (5.00%) high mild
+  19 (19.00%) high severe
+
+check generalized n = 1024: relative residual 9.31e-9
+check generalized eigvalsh n = 1024: vs eigh 0.00e0
+[1796622534224] cuda/f32/eigh/generalized/n1024
+Benchmarking cuda/f32/eigh/generalized/n1024/call
+Benchmarking cuda/f32/eigh/generalized/n1024/call: Warming up for 303.88 ms
+Benchmarking cuda/f32/eigh/generalized/n1024/call: Collecting 30 samples in estimated 746.80 ms (60 iterations)
+Benchmarking cuda/f32/eigh/generalized/n1024/call: Analyzing
+cuda/f32/eigh/generalized/n1024/call
+                        time:   [12.283 ms 12.430 ms 12.599 ms]
+Found 6 outliers among 30 measurements (20.00%)
+  3 (10.00%) high mild
+  3 (10.00%) high severe
+
+[1796622535604] cuda/f32/eigvalsh/generalized/n1024
+Benchmarking cuda/f32/eigvalsh/generalized/n1024/call
+Benchmarking cuda/f32/eigvalsh/generalized/n1024/call: Warming up for 292.79 ms
+Benchmarking cuda/f32/eigvalsh/generalized/n1024/call: Collecting 30 samples in estimated 683.28 ms (60 iterations)
+Benchmarking cuda/f32/eigvalsh/generalized/n1024/call: Analyzing
+cuda/f32/eigvalsh/generalized/n1024/call
+                        time:   [11.080 ms 11.161 ms 11.271 ms]
+Found 1 outliers among 30 measurements (3.33%)
+  1 (3.33%) high severe
+
+check eigh n = 256: relative residual 5.55e-16
+check eigvalsh n = 256: vs eigh 0.00e0
+[1796622536918] cuda/f64/eigh/read_only/n256
+Benchmarking cuda/f64/eigh/read_only/n256/call
+Benchmarking cuda/f64/eigh/read_only/n256/call: Warming up for 186.65 ms
+Benchmarking cuda/f64/eigh/read_only/n256/call: Collecting 30 samples in estimated 380.37 ms (60 iterations)
+Benchmarking cuda/f64/eigh/read_only/n256/call: Analyzing
+cuda/f64/eigh/read_only/n256/call
+                        time:   [6.2756 ms 6.2994 ms 6.3244 ms]
+
+[1796622537733] cuda/f64/eigvalsh/read_only/n256
+Benchmarking cuda/f64/eigvalsh/read_only/n256/call
+Benchmarking cuda/f64/eigvalsh/read_only/n256/call: Warming up for 173.01 ms
+Benchmarking cuda/f64/eigvalsh/read_only/n256/call: Collecting 30 samples in estimated 504.34 ms (90 iterations)
+Benchmarking cuda/f64/eigvalsh/read_only/n256/call: Analyzing
+cuda/f64/eigvalsh/read_only/n256/call
+                        time:   [5.5926 ms 5.6105 ms 5.6295 ms]
+Found 3 outliers among 30 measurements (10.00%)
+  3 (10.00%) high mild
+
+check eigh n = 1024: relative residual 5.27e-16
+check eigvalsh n = 1024: vs eigh 0.00e0
+[1796622538789] cuda/f64/eigh/read_only/n1024
+Benchmarking cuda/f64/eigh/read_only/n1024/call
+Benchmarking cuda/f64/eigh/read_only/n1024/call: Warming up for 991.54 ms
+Benchmarking cuda/f64/eigh/read_only/n1024/call: Collecting 30 samples in estimated 2.8198 s (60 iterations)
+Benchmarking cuda/f64/eigh/read_only/n1024/call: Analyzing
+cuda/f64/eigh/read_only/n1024/call
+                        time:   [46.824 ms 46.947 ms 47.083 ms]
+Found 2 outliers among 30 measurements (6.67%)
+  2 (6.67%) high mild
+
+[1796622543331] cuda/f64/eigvalsh/read_only/n1024
+Benchmarking cuda/f64/eigvalsh/read_only/n1024/call
+Benchmarking cuda/f64/eigvalsh/read_only/n1024/call: Warming up for 697.84 ms
+Benchmarking cuda/f64/eigvalsh/read_only/n1024/call: Collecting 30 samples in estimated 1.9077 s (60 iterations)
+Benchmarking cuda/f64/eigvalsh/read_only/n1024/call: Analyzing
+cuda/f64/eigvalsh/read_only/n1024/call
+                        time:   [31.857 ms 31.986 ms 32.139 ms]
+Found 4 outliers among 30 measurements (13.33%)
+  4 (13.33%) high severe
+
+check eigh n = 4096: relative residual 8.33e-16
+check eigvalsh n = 4096: vs eigh 0.00e0
+[1796622551218] cuda/f64/eigh/read_only/n4096
+Benchmarking cuda/f64/eigh/read_only/n4096/call
+Benchmarking cuda/f64/eigh/read_only/n4096/call: Warming up for 4.0000 s
+Benchmarking cuda/f64/eigh/read_only/n4096/call: Collecting 10 samples in estimated 29.889 s (20 iterations)
+Benchmarking cuda/f64/eigh/read_only/n4096/call: Analyzing
+cuda/f64/eigh/read_only/n4096/call
+                        time:   [1.4853 s 1.4867 s 1.4883 s]
+
+[1796622586511] cuda/f64/eigvalsh/read_only/n4096
+Benchmarking cuda/f64/eigvalsh/read_only/n4096/call
+Benchmarking cuda/f64/eigvalsh/read_only/n4096/call: Warming up for 4.0000 s
+Benchmarking cuda/f64/eigvalsh/read_only/n4096/call: Collecting 10 samples in estimated 25.743 s (30 iterations)
+Benchmarking cuda/f64/eigvalsh/read_only/n4096/call: Analyzing
+cuda/f64/eigvalsh/read_only/n4096/call
+                        time:   [852.14 ms 853.35 ms 854.65 ms]
+
+check stack m = 16: first slot off by 0.00e0
+[1796622618973] cuda/f64/eigh/stack_1000x16
+Benchmarking cuda/f64/eigh/stack_1000x16/call
+Benchmarking cuda/f64/eigh/stack_1000x16/call: Warming up for 4.0000 s
+Benchmarking cuda/f64/eigh/stack_1000x16/call: Collecting 15 samples in estimated 14.576 s (45 iterations)
+Benchmarking cuda/f64/eigh/stack_1000x16/call: Analyzing
+cuda/f64/eigh/stack_1000x16/call
+                        time:   [324.10 ms 325.51 ms 327.10 ms]
+
+[1796622639025] cuda/f64/eigvalsh/stack_1000x16
+Benchmarking cuda/f64/eigvalsh/stack_1000x16/call
+Benchmarking cuda/f64/eigvalsh/stack_1000x16/call: Warming up for 4.0000 s
+Benchmarking cuda/f64/eigvalsh/stack_1000x16/call: Collecting 15 samples in estimated 13.916 s (45 iterations)
+Benchmarking cuda/f64/eigvalsh/stack_1000x16/call: Analyzing
+cuda/f64/eigvalsh/stack_1000x16/call
+                        time:   [308.58 ms 309.53 ms 310.63 ms]
+Found 3 outliers among 15 measurements (20.00%)
+  3 (20.00%) high mild
+
+[1796622657831] cuda/f64/eigh/stack_16x16_enqueue
+Benchmarking cuda/f64/eigh/stack_16x16_enqueue/call
+Benchmarking cuda/f64/eigh/stack_16x16_enqueue/call: Warming up for 157.57 ms
+
+Warning: Unable to complete 100 samples in 315.1ms. You may wish to increase target time to 520.5ms, or reduce sample count to 60.
+Benchmarking cuda/f64/eigh/stack_16x16_enqueue/call: Collecting 100 samples in estimated 520.46 ms (100 iterations)
+Benchmarking cuda/f64/eigh/stack_16x16_enqueue/call: Analyzing
+cuda/f64/eigh/stack_16x16_enqueue/call
+                        time:   [4.9307 ms 4.9583 ms 4.9879 ms]
+Found 3 outliers among 100 measurements (3.00%)
+  3 (3.00%) high mild
+
+[1796622658845] cuda/f64/eigvalsh/stack_16x16_enqueue
+Benchmarking cuda/f64/eigvalsh/stack_16x16_enqueue/call
+Benchmarking cuda/f64/eigvalsh/stack_16x16_enqueue/call: Warming up for 154.38 ms
+
+Warning: Unable to complete 100 samples in 308.8ms. You may wish to increase target time to 494.8ms, or reduce sample count to 60.
+Benchmarking cuda/f64/eigvalsh/stack_16x16_enqueue/call: Collecting 100 samples in estimated 494.80 ms (100 iterations)
+Benchmarking cuda/f64/eigvalsh/stack_16x16_enqueue/call: Analyzing
+cuda/f64/eigvalsh/stack_16x16_enqueue/call
+                        time:   [4.7094 ms 4.7338 ms 4.7605 ms]
+Found 1 outliers among 100 measurements (1.00%)
+  1 (1.00%) high severe
+
+check stack m = 64: first slot off by 0.00e0
+[1796622662310] cuda/f64/eigh/stack_1000x64
+Benchmarking cuda/f64/eigh/stack_1000x64/call
+Benchmarking cuda/f64/eigh/stack_1000x64/call: Warming up for 4.0000 s
+Benchmarking cuda/f64/eigh/stack_1000x64/call: Collecting 10 samples in estimated 26.471 s (20 iterations)
+Benchmarking cuda/f64/eigh/stack_1000x64/call: Analyzing
+cuda/f64/eigh/stack_1000x64/call
+                        time:   [1.3126 s 1.3142 s 1.3159 s]
+
+[1796622699083] cuda/f64/eigvalsh/stack_1000x64
+Benchmarking cuda/f64/eigvalsh/stack_1000x64/call
+Benchmarking cuda/f64/eigvalsh/stack_1000x64/call: Warming up for 4.0000 s
+Benchmarking cuda/f64/eigvalsh/stack_1000x64/call: Collecting 10 samples in estimated 29.878 s (30 iterations)
+Benchmarking cuda/f64/eigvalsh/stack_1000x64/call: Analyzing
+cuda/f64/eigvalsh/stack_1000x64/call
+                        time:   [995.01 ms 995.65 ms 996.40 ms]
+
+[1796622736169] cuda/f64/eigh/stack_16x64_enqueue
+Benchmarking cuda/f64/eigh/stack_16x64_enqueue/call
+Benchmarking cuda/f64/eigh/stack_16x64_enqueue/call: Warming up for 458.07 ms
+Benchmarking cuda/f64/eigh/stack_16x64_enqueue/call: Collecting 30 samples in estimated 1.2670 s (60 iterations)
+Benchmarking cuda/f64/eigh/stack_16x64_enqueue/call: Analyzing
+cuda/f64/eigh/stack_16x64_enqueue/call
+                        time:   [19.906 ms 19.925 ms 19.945 ms]
+Found 1 outliers among 30 measurements (3.33%)
+  1 (3.33%) high mild
+
+[1796622738333] cuda/f64/eigvalsh/stack_16x64_enqueue
+Benchmarking cuda/f64/eigvalsh/stack_16x64_enqueue/call
+Benchmarking cuda/f64/eigvalsh/stack_16x64_enqueue/call: Warming up for 359.52 ms
+Benchmarking cuda/f64/eigvalsh/stack_16x64_enqueue/call: Collecting 30 samples in estimated 956.30 ms (60 iterations)
+Benchmarking cuda/f64/eigvalsh/stack_16x64_enqueue/call: Analyzing
+cuda/f64/eigvalsh/stack_16x64_enqueue/call
+                        time:   [14.956 ms 14.971 ms 14.986 ms]
+Found 3 outliers among 30 measurements (10.00%)
+  1 (3.33%) low mild
+  2 (6.67%) high mild
+
+check generalized n = 1024: relative residual 2.43e-17
+check generalized eigvalsh n = 1024: vs eigh 0.00e0
+[1796622740219] cuda/f64/eigh/generalized/n1024
+Benchmarking cuda/f64/eigh/generalized/n1024/call
+Benchmarking cuda/f64/eigh/generalized/n1024/call: Warming up for 1.3730 s
+Benchmarking cuda/f64/eigh/generalized/n1024/call: Collecting 15 samples in estimated 2.8952 s (45 iterations)
+Benchmarking cuda/f64/eigh/generalized/n1024/call: Analyzing
+cuda/f64/eigh/generalized/n1024/call
+                        time:   [63.134 ms 63.528 ms 63.967 ms]
+
+[1796622745350] cuda/f64/eigvalsh/generalized/n1024
+Benchmarking cuda/f64/eigvalsh/generalized/n1024/call
+Benchmarking cuda/f64/eigvalsh/generalized/n1024/call: Warming up for 933.17 ms
+Benchmarking cuda/f64/eigvalsh/generalized/n1024/call: Collecting 30 samples in estimated 2.6201 s (60 iterations)
+Benchmarking cuda/f64/eigvalsh/generalized/n1024/call: Analyzing
+cuda/f64/eigvalsh/generalized/n1024/call
+                        time:   [43.777 ms 44.066 ms 44.389 ms]
+Found 1 outliers among 30 measurements (3.33%)
+  1 (3.33%) high mild
+
+check c64 eigh n = 1024: relative residual 7.56e-16
+check c64 eigvalsh n = 1024: vs eigh 0.00e0
+[1796622749982] cuda/c64/eigh/read_only/n1024
+Benchmarking cuda/c64/eigh/read_only/n1024/call
+Benchmarking cuda/c64/eigh/read_only/n1024/call: Warming up for 2.1894 s
+Benchmarking cuda/c64/eigh/read_only/n1024/call: Collecting 15 samples in estimated 4.8003 s (45 iterations)
+Benchmarking cuda/c64/eigh/read_only/n1024/call: Analyzing
+cuda/c64/eigh/read_only/n1024/call
+                        time:   [105.76 ms 105.99 ms 106.26 ms]
+Found 1 outliers among 15 measurements (6.67%)
+  1 (6.67%) high mild
+
+[1796622758348] cuda/c64/eigvalsh/read_only/n1024
+Benchmarking cuda/c64/eigvalsh/read_only/n1024/call
+Benchmarking cuda/c64/eigvalsh/read_only/n1024/call: Warming up for 1.1733 s
+Benchmarking cuda/c64/eigvalsh/read_only/n1024/call: Collecting 15 samples in estimated 2.5159 s (45 iterations)
+Benchmarking cuda/c64/eigvalsh/read_only/n1024/call: Analyzing
+cuda/c64/eigvalsh/read_only/n1024/call
+                        time:   [55.793 ms 55.899 ms 56.055 ms]
+Found 1 outliers among 15 measurements (6.67%)
+  1 (6.67%) high severe
+
+check eigh n = 256: relative residual 1.16e-6
+check eigvalsh n = 256: vs eigh 1.67e-6
+[1796622762833] cpu/f32/eigh/read_only/n256
+Benchmarking cpu/f32/eigh/read_only/n256/call
+Benchmarking cpu/f32/eigh/read_only/n256/call: Warming up for 103.49 ms
+
+Warning: Unable to complete 100 samples in 207.0ms. You may wish to increase target time to 220.3ms, or reduce sample count to 90.
+Benchmarking cpu/f32/eigh/read_only/n256/call: Collecting 100 samples in estimated 220.31 ms (100 iterations)
+Benchmarking cpu/f32/eigh/read_only/n256/call: Analyzing
+cpu/f32/eigh/read_only/n256/call
+                        time:   [2.2109 ms 3.1863 ms 4.7213 ms]
+Found 20 outliers among 100 measurements (20.00%)
+  3 (3.00%) high mild
+  17 (17.00%) high severe
+
+[1796622763421] cpu/f32/eigvalsh/read_only/n256
+Benchmarking cpu/f32/eigvalsh/read_only/n256/call
+Benchmarking cpu/f32/eigvalsh/read_only/n256/call: Warming up for 81.754 ms
+Benchmarking cpu/f32/eigvalsh/read_only/n256/call: Collecting 100 samples in estimated 235.62 ms (200 iterations)
+Benchmarking cpu/f32/eigvalsh/read_only/n256/call: Analyzing
+cpu/f32/eigvalsh/read_only/n256/call
+                        time:   [1.1522 ms 1.2668 ms 1.4075 ms]
+Found 15 outliers among 100 measurements (15.00%)
+  11 (11.00%) high mild
+  4 (4.00%) high severe
+
+check eigh n = 1024: relative residual 1.03e-6
+check eigvalsh n = 1024: vs eigh 4.59e-6
+[1796622764191] cpu/f32/eigh/read_only/n1024
+Benchmarking cpu/f32/eigh/read_only/n1024/call
+Benchmarking cpu/f32/eigh/read_only/n1024/call: Warming up for 1.2833 s
+Benchmarking cpu/f32/eigh/read_only/n1024/call: Collecting 15 samples in estimated 3.1975 s (45 iterations)
+Benchmarking cpu/f32/eigh/read_only/n1024/call: Analyzing
+cpu/f32/eigh/read_only/n1024/call
+                        time:   [60.248 ms 76.297 ms 100.30 ms]
+Found 1 outliers among 15 measurements (6.67%)
+  1 (6.67%) high severe
+
+[1796622769903] cpu/f32/eigvalsh/read_only/n1024
+Benchmarking cpu/f32/eigvalsh/read_only/n1024/call
+Benchmarking cpu/f32/eigvalsh/read_only/n1024/call: Warming up for 506.53 ms
+
+Warning: Unable to complete 30 samples in 1.0s. You may wish to increase target time to 1.1s, or reduce sample count to 20.
+Benchmarking cpu/f32/eigvalsh/read_only/n1024/call: Collecting 30 samples in estimated 1.1130 s (30 iterations)
+Benchmarking cpu/f32/eigvalsh/read_only/n1024/call: Analyzing
+cpu/f32/eigvalsh/read_only/n1024/call
+                        time:   [27.221 ms 41.683 ms 61.771 ms]
+Found 4 outliers among 30 measurements (13.33%)
+  4 (13.33%) high severe
+
+check eigh n = 4096: relative residual 9.33e-7
+check eigvalsh n = 4096: vs eigh 4.77e-6
+[1796622775354] cpu/f32/eigh/read_only/n4096
+Benchmarking cpu/f32/eigh/read_only/n4096/call
+Benchmarking cpu/f32/eigh/read_only/n4096/call: Warming up for 4.0000 s
+Benchmarking cpu/f32/eigh/read_only/n4096/call: Collecting 10 samples in estimated 26.146 s (20 iterations)
+Benchmarking cpu/f32/eigh/read_only/n4096/call: Analyzing
+cpu/f32/eigh/read_only/n4096/call
+                        time:   [1.2824 s 1.4472 s 1.6208 s]
+
+[1796622814165] cpu/f32/eigvalsh/read_only/n4096
+Benchmarking cpu/f32/eigvalsh/read_only/n4096/call
+Benchmarking cpu/f32/eigvalsh/read_only/n4096/call: Warming up for 4.0000 s
+
+Warning: Unable to complete 10 samples in 20.0s. You may wish to increase target time to 34.0s or enable flat sampling.
+Benchmarking cpu/f32/eigvalsh/read_only/n4096/call: Collecting 10 samples in estimated 33.983 s (55 iterations)
+Benchmarking cpu/f32/eigvalsh/read_only/n4096/call: Analyzing
+cpu/f32/eigvalsh/read_only/n4096/call
+                        time:   [426.81 ms 469.15 ms 542.53 ms]
+
+check stack m = 16: first slot off by 0.00e0
+[1796622845680] cpu/f32/eigh/stack_1000x16
+Benchmarking cpu/f32/eigh/stack_1000x16/call
+Benchmarking cpu/f32/eigh/stack_1000x16/call: Warming up for 366.06 ms
+Benchmarking cpu/f32/eigh/stack_1000x16/call: Collecting 30 samples in estimated 898.97 ms (60 iterations)
+Benchmarking cpu/f32/eigh/stack_1000x16/call: Analyzing
+cpu/f32/eigh/stack_1000x16/call
+                        time:   [14.843 ms 14.866 ms 14.889 ms]
+
+[1796622847079] cpu/f32/eigvalsh/stack_1000x16
+Benchmarking cpu/f32/eigvalsh/stack_1000x16/call
+Benchmarking cpu/f32/eigvalsh/stack_1000x16/call: Warming up for 222.37 ms
+Benchmarking cpu/f32/eigvalsh/stack_1000x16/call: Collecting 30 samples in estimated 485.07 ms (60 iterations)
+Benchmarking cpu/f32/eigvalsh/stack_1000x16/call: Analyzing
+cpu/f32/eigvalsh/stack_1000x16/call
+                        time:   [8.1151 ms 8.1218 ms 8.1295 ms]
+Found 1 outliers among 30 measurements (3.33%)
+  1 (3.33%) high severe
+
+[1796622847852] cpu/f32/eigh/stack_16x16_enqueue
+Benchmarking cpu/f32/eigh/stack_16x16_enqueue/call
+Benchmarking cpu/f32/eigh/stack_16x16_enqueue/call: Warming up for 64.662 ms
+Benchmarking cpu/f32/eigh/stack_16x16_enqueue/call: Collecting 100 samples in estimated 146.87 ms (700 iterations)
+Benchmarking cpu/f32/eigh/stack_16x16_enqueue/call: Analyzing
+cpu/f32/eigh/stack_16x16_enqueue/call
+                        time:   [209.13 µs 209.61 µs 210.13 µs]
+Found 12 outliers among 100 measurements (12.00%)
+  4 (4.00%) high mild
+  8 (8.00%) high severe
+
+[1796622848233] cpu/f32/eigvalsh/stack_16x16_enqueue
+Benchmarking cpu/f32/eigvalsh/stack_16x16_enqueue/call
+Benchmarking cpu/f32/eigvalsh/stack_16x16_enqueue/call: Warming up for 62.455 ms
+Benchmarking cpu/f32/eigvalsh/stack_16x16_enqueue/call: Collecting 100 samples in estimated 132.69 ms (1300 iterations)
+Benchmarking cpu/f32/eigvalsh/stack_16x16_enqueue/call: Analyzing
+cpu/f32/eigvalsh/stack_16x16_enqueue/call
+                        time:   [101.34 µs 101.52 µs 101.72 µs]
+Found 14 outliers among 100 measurements (14.00%)
+  2 (2.00%) high mild
+  12 (12.00%) high severe
+
+check stack m = 64: first slot off by 0.00e0
+[1796622848834] cpu/f32/eigh/stack_1000x64
+Benchmarking cpu/f32/eigh/stack_1000x64/call
+Benchmarking cpu/f32/eigh/stack_1000x64/call: Warming up for 3.4618 s
+Benchmarking cpu/f32/eigh/stack_1000x64/call: Collecting 15 samples in estimated 8.1876 s (45 iterations)
+Benchmarking cpu/f32/eigh/stack_1000x64/call: Analyzing
+cpu/f32/eigh/stack_1000x64/call
+                        time:   [156.29 ms 160.06 ms 164.55 ms]
+Found 1 outliers among 15 measurements (6.67%)
+  1 (6.67%) high mild
+
+[1796622861780] cpu/f32/eigvalsh/stack_1000x64
+Benchmarking cpu/f32/eigvalsh/stack_1000x64/call
+Benchmarking cpu/f32/eigvalsh/stack_1000x64/call: Warming up for 1.4429 s
+Benchmarking cpu/f32/eigvalsh/stack_1000x64/call: Collecting 15 samples in estimated 2.9167 s (45 iterations)
+Benchmarking cpu/f32/eigvalsh/stack_1000x64/call: Analyzing
+cpu/f32/eigvalsh/stack_1000x64/call
+                        time:   [64.203 ms 64.311 ms 64.442 ms]
+Found 1 outliers among 15 measurements (6.67%)
+  1 (6.67%) high mild
+
+[1796622866719] cpu/f32/eigh/stack_16x64_enqueue
+Benchmarking cpu/f32/eigh/stack_16x64_enqueue/call
+Benchmarking cpu/f32/eigh/stack_16x64_enqueue/call: Warming up for 104.95 ms
+
+Warning: Unable to complete 100 samples in 209.9ms. You may wish to increase target time to 249.4ms, or reduce sample count to 80.
+Benchmarking cpu/f32/eigh/stack_16x64_enqueue/call: Collecting 100 samples in estimated 249.40 ms (100 iterations)
+Benchmarking cpu/f32/eigh/stack_16x64_enqueue/call: Analyzing
+cpu/f32/eigh/stack_16x64_enqueue/call
+                        time:   [2.4008 ms 2.4975 ms 2.6201 ms]
+Found 3 outliers among 100 measurements (3.00%)
+  2 (2.00%) high mild
+  1 (1.00%) high severe
+
+[1796622867256] cpu/f32/eigvalsh/stack_16x64_enqueue
+Benchmarking cpu/f32/eigvalsh/stack_16x64_enqueue/call
+Benchmarking cpu/f32/eigvalsh/stack_16x64_enqueue/call: Warming up for 81.720 ms
+Benchmarking cpu/f32/eigvalsh/stack_16x64_enqueue/call: Collecting 100 samples in estimated 200.58 ms (200 iterations)
+Benchmarking cpu/f32/eigvalsh/stack_16x64_enqueue/call: Analyzing
+cpu/f32/eigvalsh/stack_16x64_enqueue/call
+                        time:   [995.64 µs 997.55 µs 999.60 µs]
+Found 12 outliers among 100 measurements (12.00%)
+  9 (9.00%) high mild
+  3 (3.00%) high severe
+
+check generalized n = 1024: relative residual 2.50e-8
+check generalized eigvalsh n = 1024: vs eigh 4.66e-9
+[1796622867900] cpu/f32/eigh/generalized/n1024
+Benchmarking cpu/f32/eigh/generalized/n1024/call
+Benchmarking cpu/f32/eigh/generalized/n1024/call: Warming up for 1.0936 s
+Benchmarking cpu/f32/eigh/generalized/n1024/call: Collecting 15 samples in estimated 2.7955 s (45 iterations)
+Benchmarking cpu/f32/eigh/generalized/n1024/call: Analyzing
+cpu/f32/eigh/generalized/n1024/call
+                        time:   [54.599 ms 59.891 ms 68.537 ms]
+Found 1 outliers among 15 measurements (6.67%)
+  1 (6.67%) high severe
+
+[1796622872604] cpu/f32/eigvalsh/generalized/n1024
+Benchmarking cpu/f32/eigvalsh/generalized/n1024/call
+Benchmarking cpu/f32/eigvalsh/generalized/n1024/call: Warming up for 1.0111 s
+Benchmarking cpu/f32/eigvalsh/generalized/n1024/call: Collecting 30 samples in estimated 3.6715 s (60 iterations)
+Benchmarking cpu/f32/eigvalsh/generalized/n1024/call: Analyzing
+cpu/f32/eigvalsh/generalized/n1024/call
+                        time:   [48.741 ms 53.015 ms 58.837 ms]
+Found 5 outliers among 30 measurements (16.67%)
+  5 (16.67%) high severe
+
+check eigh n = 256: relative residual 1.25e-15
+check eigvalsh n = 256: vs eigh 2.66e-15
+[1796622877783] cpu/f64/eigh/read_only/n256
+Benchmarking cpu/f64/eigh/read_only/n256/call
+Benchmarking cpu/f64/eigh/read_only/n256/call: Warming up for 117.05 ms
+
+Warning: Unable to complete 100 samples in 234.1ms. You may wish to increase target time to 315.2ms, or reduce sample count to 70.
+Benchmarking cpu/f64/eigh/read_only/n256/call: Collecting 100 samples in estimated 315.16 ms (100 iterations)
+Benchmarking cpu/f64/eigh/read_only/n256/call: Analyzing
+cpu/f64/eigh/read_only/n256/call
+                        time:   [3.0894 ms 3.2651 ms 3.4793 ms]
+Found 13 outliers among 100 measurements (13.00%)
+  6 (6.00%) high mild
+  7 (7.00%) high severe
+
+[1796622878509] cpu/f64/eigvalsh/read_only/n256
+Benchmarking cpu/f64/eigvalsh/read_only/n256/call
+Benchmarking cpu/f64/eigvalsh/read_only/n256/call: Warming up for 1.3140 s
+Benchmarking cpu/f64/eigvalsh/read_only/n256/call: Collecting 15 samples in estimated 2.7130 s (1680 iterations)
+Benchmarking cpu/f64/eigvalsh/read_only/n256/call: Analyzing
+cpu/f64/eigvalsh/read_only/n256/call
+                        time:   [1.5602 ms 1.6720 ms 1.9010 ms]
+Found 2 outliers among 15 measurements (13.33%)
+  2 (13.33%) high severe
+
+check eigh n = 1024: relative residual 8.88e-16
+check eigvalsh n = 1024: vs eigh 2.66e-15
+[1796622883448] cpu/f64/eigh/read_only/n1024
+Benchmarking cpu/f64/eigh/read_only/n1024/call
+Benchmarking cpu/f64/eigh/read_only/n1024/call: Warming up for 1.3034 s
+Benchmarking cpu/f64/eigh/read_only/n1024/call: Collecting 15 samples in estimated 3.5332 s (45 iterations)
+Benchmarking cpu/f64/eigh/read_only/n1024/call: Analyzing
+cpu/f64/eigh/read_only/n1024/call
+                        time:   [66.494 ms 70.115 ms 75.986 ms]
+Found 1 outliers among 15 measurements (6.67%)
+  1 (6.67%) high severe
+
+[1796622889102] cpu/f64/eigvalsh/read_only/n1024
+Benchmarking cpu/f64/eigvalsh/read_only/n1024/call
+Benchmarking cpu/f64/eigvalsh/read_only/n1024/call: Warming up for 679.51 ms
+Benchmarking cpu/f64/eigvalsh/read_only/n1024/call: Collecting 30 samples in estimated 1.7653 s (60 iterations)
+Benchmarking cpu/f64/eigvalsh/read_only/n1024/call: Analyzing
+cpu/f64/eigvalsh/read_only/n1024/call
+                        time:   [28.954 ms 36.297 ms 48.684 ms]
+Found 5 outliers among 30 measurements (16.67%)
+  2 (6.67%) high mild
+  3 (10.00%) high severe
+
+check eigh n = 4096: relative residual 4.40e-16
+check eigvalsh n = 4096: vs eigh 5.11e-15
+[1796622897670] cpu/f64/eigh/read_only/n4096
+Benchmarking cpu/f64/eigh/read_only/n4096/call
+Benchmarking cpu/f64/eigh/read_only/n4096/call: Warming up for 4.0000 s
+Benchmarking cpu/f64/eigh/read_only/n4096/call: Collecting 10 samples in estimated 36.734 s (20 iterations)
+Benchmarking cpu/f64/eigh/read_only/n4096/call: Analyzing
+cpu/f64/eigh/read_only/n4096/call
+                        time:   [1.9887 s 2.2398 s 2.5098 s]
+
+[1796622948902] cpu/f64/eigvalsh/read_only/n4096
+Benchmarking cpu/f64/eigvalsh/read_only/n4096/call
+Benchmarking cpu/f64/eigvalsh/read_only/n4096/call: Warming up for 4.0000 s
+Benchmarking cpu/f64/eigvalsh/read_only/n4096/call: Collecting 10 samples in estimated 20.699 s (20 iterations)
+Benchmarking cpu/f64/eigvalsh/read_only/n4096/call: Analyzing
+cpu/f64/eigvalsh/read_only/n4096/call
+                        time:   [900.81 ms 1.0092 s 1.1272 s]
+
+check stack m = 16: first slot off by 0.00e0
+[1796622976392] cpu/f64/eigh/stack_1000x16
+Benchmarking cpu/f64/eigh/stack_1000x16/call
+Benchmarking cpu/f64/eigh/stack_1000x16/call: Warming up for 397.09 ms
+Benchmarking cpu/f64/eigh/stack_1000x16/call: Collecting 30 samples in estimated 1.0120 s (60 iterations)
+Benchmarking cpu/f64/eigh/stack_1000x16/call: Analyzing
+cpu/f64/eigh/stack_1000x16/call
+                        time:   [16.815 ms 16.877 ms 16.948 ms]
+Found 1 outliers among 30 measurements (3.33%)
+  1 (3.33%) high mild
+
+[1796622977972] cpu/f64/eigvalsh/stack_1000x16
+Benchmarking cpu/f64/eigvalsh/stack_1000x16/call
+Benchmarking cpu/f64/eigvalsh/stack_1000x16/call: Warming up for 247.60 ms
+Benchmarking cpu/f64/eigvalsh/stack_1000x16/call: Collecting 30 samples in estimated 561.33 ms (60 iterations)
+Benchmarking cpu/f64/eigvalsh/stack_1000x16/call: Analyzing
+cpu/f64/eigvalsh/stack_1000x16/call
+                        time:   [9.2755 ms 9.3193 ms 9.3628 ms]
+Found 7 outliers among 30 measurements (23.33%)
+  1 (3.33%) low severe
+  5 (16.67%) low mild
+  1 (3.33%) high severe
+
+[1796622978856] cpu/f64/eigh/stack_16x16_enqueue
+Benchmarking cpu/f64/eigh/stack_16x16_enqueue/call
+Benchmarking cpu/f64/eigh/stack_16x16_enqueue/call: Warming up for 65.717 ms
+Benchmarking cpu/f64/eigh/stack_16x16_enqueue/call: Collecting 100 samples in estimated 147.53 ms (600 iterations)
+Benchmarking cpu/f64/eigh/stack_16x16_enqueue/call: Analyzing
+cpu/f64/eigh/stack_16x16_enqueue/call
+                        time:   [244.00 µs 244.83 µs 245.82 µs]
+Found 13 outliers among 100 measurements (13.00%)
+  8 (8.00%) high mild
+  5 (5.00%) high severe
+
+[1796622979256] cpu/f64/eigvalsh/stack_16x16_enqueue
+Benchmarking cpu/f64/eigvalsh/stack_16x16_enqueue/call
+Benchmarking cpu/f64/eigvalsh/stack_16x16_enqueue/call: Warming up for 63.230 ms
+Benchmarking cpu/f64/eigvalsh/stack_16x16_enqueue/call: Collecting 100 samples in estimated 134.73 ms (1100 iterations)
+Benchmarking cpu/f64/eigvalsh/stack_16x16_enqueue/call: Analyzing
+cpu/f64/eigvalsh/stack_16x16_enqueue/call
+                        time:   [121.81 µs 122.14 µs 122.51 µs]
+Found 14 outliers among 100 measurements (14.00%)
+  13 (13.00%) high mild
+  1 (1.00%) high severe
+
+check stack m = 64: first slot off by 0.00e0
+[1796622979997] cpu/f64/eigh/stack_1000x64
+Benchmarking cpu/f64/eigh/stack_1000x64/call
+Benchmarking cpu/f64/eigh/stack_1000x64/call: Warming up for 4.0000 s
+Benchmarking cpu/f64/eigh/stack_1000x64/call: Collecting 15 samples in estimated 11.184 s (45 iterations)
+Benchmarking cpu/f64/eigh/stack_1000x64/call: Analyzing
+cpu/f64/eigh/stack_1000x64/call
+                        time:   [243.95 ms 257.25 ms 270.78 ms]
+
+[1796622999404] cpu/f64/eigvalsh/stack_1000x64
+Benchmarking cpu/f64/eigvalsh/stack_1000x64/call
+Benchmarking cpu/f64/eigvalsh/stack_1000x64/call: Warming up for 1.8946 s
+Benchmarking cpu/f64/eigvalsh/stack_1000x64/call: Collecting 15 samples in estimated 3.9743 s (45 iterations)
+Benchmarking cpu/f64/eigvalsh/stack_1000x64/call: Analyzing
+cpu/f64/eigvalsh/stack_1000x64/call
+                        time:   [87.836 ms 87.980 ms 88.132 ms]
+
+[1796623006137] cpu/f64/eigh/stack_16x64_enqueue
+Benchmarking cpu/f64/eigh/stack_16x64_enqueue/call
+Benchmarking cpu/f64/eigh/stack_16x64_enqueue/call: Warming up for 120.06 ms
+
+Warning: Unable to complete 100 samples in 240.1ms. You may wish to increase target time to 354.4ms, or reduce sample count to 60.
+Benchmarking cpu/f64/eigh/stack_16x64_enqueue/call: Collecting 100 samples in estimated 354.45 ms (100 iterations)
+Benchmarking cpu/f64/eigh/stack_16x64_enqueue/call: Analyzing
+cpu/f64/eigh/stack_16x64_enqueue/call
+                        time:   [3.2596 ms 4.7886 ms 7.6377 ms]
+Found 10 outliers among 100 measurements (10.00%)
+  5 (5.00%) high mild
+  5 (5.00%) high severe
+
+[1796623006970] cpu/f64/eigvalsh/stack_16x64_enqueue
+Benchmarking cpu/f64/eigvalsh/stack_16x64_enqueue/call
+Benchmarking cpu/f64/eigvalsh/stack_16x64_enqueue/call: Warming up for 88.325 ms
+Benchmarking cpu/f64/eigvalsh/stack_16x64_enqueue/call: Collecting 100 samples in estimated 265.27 ms (200 iterations)
+Benchmarking cpu/f64/eigvalsh/stack_16x64_enqueue/call: Analyzing
+cpu/f64/eigvalsh/stack_16x64_enqueue/call
+                        time:   [1.3169 ms 1.3188 ms 1.3208 ms]
+Found 2 outliers among 100 measurements (2.00%)
+  2 (2.00%) high mild
+
+check generalized n = 1024: relative residual 2.48e-17
+check generalized eigvalsh n = 1024: vs eigh 8.24e-18
+[1796623007889] cpu/f64/eigh/generalized/n1024
+Benchmarking cpu/f64/eigh/generalized/n1024/call
+Benchmarking cpu/f64/eigh/generalized/n1024/call: Warming up for 2.5027 s
+Benchmarking cpu/f64/eigh/generalized/n1024/call: Collecting 15 samples in estimated 6.5260 s (45 iterations)
+Benchmarking cpu/f64/eigh/generalized/n1024/call: Analyzing
+cpu/f64/eigh/generalized/n1024/call
+                        time:   [122.04 ms 140.84 ms 162.26 ms]
+Found 1 outliers among 15 measurements (6.67%)
+  1 (6.67%) high mild
+
+[1796623018843] cpu/f64/eigvalsh/generalized/n1024
+Benchmarking cpu/f64/eigvalsh/generalized/n1024/call
+Benchmarking cpu/f64/eigvalsh/generalized/n1024/call: Warming up for 1.7323 s
+Benchmarking cpu/f64/eigvalsh/generalized/n1024/call: Collecting 15 samples in estimated 5.1555 s (45 iterations)
+Benchmarking cpu/f64/eigvalsh/generalized/n1024/call: Analyzing
+cpu/f64/eigvalsh/generalized/n1024/call
+                        time:   [107.85 ms 119.41 ms 132.49 ms]
+Found 1 outliers among 15 measurements (6.67%)
+  1 (6.67%) high mild
+
+check c64 eigh n = 1024: relative residual 6.77e-16
+check c64 eigvalsh n = 1024: vs eigh 6.22e-15
+[1796623028526] cpu/c64/eigh/read_only/n1024
+Benchmarking cpu/c64/eigh/read_only/n1024/call
+Benchmarking cpu/c64/eigh/read_only/n1024/call: Warming up for 3.8537 s
+Benchmarking cpu/c64/eigh/read_only/n1024/call: Collecting 15 samples in estimated 7.9954 s (30 iterations)
+Benchmarking cpu/c64/eigh/read_only/n1024/call: Analyzing
+cpu/c64/eigh/read_only/n1024/call
+                        time:   [150.90 ms 198.86 ms 254.83 ms]
+Found 3 outliers among 15 measurements (20.00%)
+  3 (20.00%) high severe
+
+[1796623038638] cpu/c64/eigvalsh/read_only/n1024
+Benchmarking cpu/c64/eigvalsh/read_only/n1024/call
+Benchmarking cpu/c64/eigvalsh/read_only/n1024/call: Warming up for 2.3518 s
+Benchmarking cpu/c64/eigvalsh/read_only/n1024/call: Collecting 15 samples in estimated 4.8503 s (60 iterations)
+Benchmarking cpu/c64/eigvalsh/read_only/n1024/call: Analyzing
+cpu/c64/eigvalsh/read_only/n1024/call
+                        time:   [65.457 ms 73.980 ms 86.983 ms]
+Found 3 outliers among 15 measurements (20.00%)
+  1 (6.67%) high mild
+  2 (13.33%) high severe
+

@@ -1,0 +1,31 @@
+[1796623117996] cupy/default/f32/eigh/read_only/n256
+f32/eigh/read_only/n256                                  1.3845 ms
+[1796623118474] cupy/default/f32/eigvalsh/read_only/n256
+f32/eigvalsh/read_only/n256                              1.2928 ms
+[1796623118846] cupy/default/f32/eigh/read_only/n1024
+f32/eigh/read_only/n1024                                10.3295 ms
+[1796623119587] cupy/default/f32/eigvalsh/read_only/n1024
+f32/eigvalsh/read_only/n1024                             9.5929 ms
+[1796623120495] cupy/default/f32/eigh/read_only/n4096
+f32/eigh/read_only/n4096                               281.8253 ms
+[1796623126332] cupy/default/f32/eigvalsh/read_only/n4096
+f32/eigvalsh/read_only/n4096                           263.9080 ms
+[1796623131830] cupy/default/f32/eigh/stack_1000x16
+f32/eigh/stack_1000x16                                   0.1776 ms
+[1796623132192] cupy/default/f32/eigvalsh/stack_1000x16
+f32/eigvalsh/stack_1000x16                               0.1641 ms
+[1796623132462] cupy/default/f32/eigh/stack_1000x64
+f32/eigh/stack_1000x64                                  51.4787 ms
+[1796623133729] cupy/default/f32/eigvalsh/stack_1000x64
+f32/eigvalsh/stack_1000x64                              50.3540 ms
+[1796623134938] cupy/default/f64/eigh/read_only/n256
+f64/eigh/read_only/n256                                  6.2485 ms
+[1796623135535] cupy/default/f64/eigvalsh/read_only/n256
+f64/eigvalsh/read_only/n256                              5.5424 ms
+[1796623136037] cupy/default/f64/eigh/read_only/n1024
+f64/eigh/read_only/n1024                                45.8779 ms
+[1796623138629] cupy/default/f64/eigvalsh/read_only/n1024
+f64/eigvalsh/read_only/n1024                            31.0075 ms
+[1796623140666] cupy/default/f64/eigh/read_only/n4096
+f64/eigh/read_only/n4096                              1477.8997 ms
+[1796623162996] cupy/default/f64/eigvalsh/read_only/n4096

@@ -58,8 +58,8 @@ a CUDA-only oracle).
 | 2 | `ref_impl_eigh_simple_f` twin; the `eigh`/`eigvalsh` entry twins | entry contracts green (G3) |
 | 3 | the shared body on CUDA (symlinks); the fallback rule of §0 | `entry_linalg_cuda` green (G4) |
 | 4 | docs in rstsr; the skill/ADR drafts amended | docs build clean (G5) |
-| 5 | bench (`bench/` here) | numbers in README |
-| 6 | review rounds; commits on the owner's word | DoD (§9) |
+| 5 | bench (`bench/` here) | **done 2026-12-07** (numbers in README) |
+| 6 | review rounds; commits on the owner's word | DoD (§9) — checklist status below |
 
 ## 3. Phase 1a — the kernel and the info contract (`rstsr-cuda/src/`)
 
@@ -571,3 +571,56 @@ appended below (§10).
   `entry_linalg_cuda` re-run after the doc edits; no code changed (docs
   only), so the other gates are as in phase 3. The rstsr diff is at
   [`phase-4-docs.patch`](phase-4-docs.patch). Next: phase 5 (bench).
+
+- **Phase 5 — *done 2026-12-07; the chain was cut short on the owner's
+  note that the time is long*.** The harness is [`bench/`](bench/) (criterion
+  0.8, adapted from the phase-7 harness of `2026-12-03-cuda-linalg/bench`;
+  the sample count is scaled to the call — 100/30/15/10 samples below 5 ms /
+  50 ms / 500 ms / above — since `eigh` at n = 4096 costs 1.5 s on the GPU
+  and 2.2 s on the CPU). The **Rust column is complete** (68 cases): the
+  entries from a view for f32/f64 at n = 256/1024/4096, c64 at 1024, both
+  entries; 1000-matrix stacks of 16 × 16 and 64 × 64 with the 16-stack
+  `_enqueue` control; the generalized pair at 1024 (itype 1) for f32/f64; on
+  the CPU OpenBLAS device (16 threads) as well. References: PyTorch complete
+  (22 cases), CuPy partial (15), SciPy (generalized; run separately after
+  the kill). **Numbers** (medians; full tables in
+  [`bench/results/run-2026-12-07/summary.md`](bench/results/run-2026-12-07/summary.md),
+  the reading in [`README.md`](README.md#numbers-phase-5-2026-12-07-the-entries-criterion-medians)):
+  the single-matrix entries are at parity with PyTorch/CuPy (same `syevd`
+  kernels; torch/CUDA 0.96–1.01×) and ahead of the 16-thread CPU from
+  n = 1024 — f32 `eigh` 10.8 / 281 ms against 62 / 1410 ms (5.0–5.8×), f64
+  `eigh` 46.8 / 1490 ms against 67.2 / 2190 ms (1.44–1.48×), c64 `eigh` 106
+  vs 152 ms (1.44×); at n = 256 the host-blocking call puts the GPU behind
+  (f64 `eigh` 0.46×, `eigvalsh` 0.29×) and f64 `eigvalsh` only leads at 4096
+  (1.06×); `eigvalsh` is 1.3–2× cheaper than `eigh` on both sides. The
+  generalized form wins 2.0–4.5× at 1024 over the CPU over the same packing
+  bridge (f32 12.2 vs 54.6 ms, f64 63.3 vs 128 ms; SciPy 75.1 / 109 ms). The
+  **stacks are host-bound at the library's own call**: per matrix 78 µs
+  (f32) / 324 µs (f64) at 16 × 16 and 402 µs / 1.31 ms at 64 × 64, within
+  6–8 % of the 16-stack `_enqueue` control — the entry's overhead is invisible
+  — so the CPU is 2.6–19× faster and the batched PyTorch/CuPy entries
+  (`syevjBatched` at small n) 60–1800× faster. This confirms the plan's
+  expectation ("behind on small stacks") and D50: the batched entry is the
+  wave-2 candidate, the entry loop stays. Deviations of the run: the chain
+  was stopped after the Rust column and three references, so the CuPy column
+  is partial (f64 `eigvalsh` 4096, the f64 stacks, c64 cut) and the
+  `cupy --err ignore` column was skipped; the SciPy pass ran separately; the
+  adapted sample counts are the protocol's one deviation from phase 7. The
+  harness, protocol and files are documented in
+  [`bench/README.md`](bench/README.md); the criterion JSON, logs, clock log
+  and markers are in the run directory.
+- **Phase 6 — DoD status.** All the rstsr-side items are green as of
+  `9be5c755` (phase 4): the two entries with every CPU overload for
+  f32/f64/c32/c64 and both orders (phase 2), the five symlinked shared bodies
+  (phase 3; 47/47 `entry_linalg_cuda`, 228/228 `entry_develop`), the §4/§5
+  contracts (builder and entry tests green through phases 1–3), fmt, clippy
+  `--all-targets --features alloc_trace -D warnings`, rustdoc
+  `--features docs` and the two `CUDARC_CUDA_VERSION` pins (phase 3/4; the
+  crate's `--all-features` of the DoD sketch is impossible — cudarc's two
+  version features conflict, recorded in §9), the docs (phase 4), and the
+  bench with its P5 attribution (phase 5). The OpenBLAS linalg body was last
+  run green in phase 1–2; no CPU code has been touched since (`git diff`
+  against `d29232be` is the CUDA crate's five symlinks and docs). The road
+  map is noted (§11). Remaining, on the owner's word: the skill/ADR landing
+  in `rstsr-agents`, the PRs, and the wave-2 batched-small-matrix proposal;
+  nothing is pushed.

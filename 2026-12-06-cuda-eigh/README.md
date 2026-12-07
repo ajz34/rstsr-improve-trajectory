@@ -1,6 +1,6 @@
 # 2026-12-06 — `eigh` / `eigvalsh` on CUDA: pre-grill
 
-**Status (2026-12-07, 14:05): phase 4 (docs) done in both working trees, uncommitted — the rstsr docs (`linalg/doc.md`, `lib.rs`, `cusolver_wrap/doc.md`) and the three trajectory drafts (the wave-1 skill, the new rule draft, ADR-0013) carry the eigensolver facts; G5's docs half passed. Next: phase 5 (bench).** *(Earlier, 13:25: phase 3 (the shared bodies via per-file symlinks) done in the rstsr working tree, uncommitted — `entry_linalg_cuda` 35 → 47, G4 passed, the six previously unverified c64 `generalized_eigh` fingerprint cells pass at the BLAS devices' goldens (R1 closed); docs updated. Next: phase 4 (docs).)* *(Earlier, 2026-12-06, 21:30: D5 (B) reversed by the owner's parity challenge → the LAPACKE-like pack bridge landed in the rstsr working tree ([`DECISIONS.md`](DECISIONS.md) D5 revised, [`PROBES.md`](PROBES.md) P9); phases 1a+1b committed as `69c22785`; the bridge + phase 2 + the CPU notes COMMITTED 2026-12-07 as `17b43e68`, `08f0d470`, `9c3b5c09` (nothing pushed). The mechanical-translation rule (stricter than parity) is drafted, not implemented: `skill-draft/`.)* *(Earlier: 2026-12-06, 18:30: grill CLOSED (round 4 confirmed); [`PLAN.md`](PLAN.md) written — awaiting gate G0 (the owner's approval).)* Decisions D1–D13 in [`DECISIONS.md`](DECISIONS.md) (D3 reversed on the probe: no Jacobi driver in this wave; D7 committed in rstsr as `c513d2eb`); probe verdicts in [`PROBES.md`](PROBES.md): 16/16 shared fingerprints pass on cuSOLVER, the row-major claim of D5 confirmed, `params = NULL` segfaults, the unbatched `syevj` dominated by `syevd`, the cuSOLVER eigensolver calls block the host. Decisions D1–D11 in [`DECISIONS.md`](DECISIONS.md) (D7 committed in rstsr as `c513d2eb`); probe verdicts in [`PROBES.md`](PROBES.md): 16/16 shared fingerprints pass on cuSOLVER, the row-major claim of D5 is confirmed, `params = NULL` segfaults (RAII guard), the unbatched `syevj` is dominated by `syevd`, and the cuSOLVER eigensolver calls block the host. All grill questions are settled ([`DECISIONS.md`](DECISIONS.md), D1–D11); what remains is the probe verdicts (P3 fingerprints, P4 `params = NULL`, P6 the `Vᵀ` claim behind D5) and the shared-understanding confirmation that closes the grill, then `PLAN.md`. Round 1
+**Status (2026-12-07, 14:15): phase 5 (bench) done — the single-matrix entries are at parity with PyTorch/CuPy and 1.4–5.8× ahead of the 16-thread CPU from n = 1024, behind at 256; the stacks are host-bound at the library call (CPU 2.6–19× faster, batched references 60–1800×); the generalized form wins 2.0–4.5× at 1024. The chain was stopped early on the owner's note (CuPy column partial, cupy-ignore skipped). Phase 6 DoD status in `PLAN.md` §12; the rstsr tree is clean at `9be5c755`, nothing pushed.** *(Earlier, 13:25: phase 3 (the shared bodies via per-file symlinks) done in the rstsr working tree, uncommitted — `entry_linalg_cuda` 35 → 47, G4 passed, the six previously unverified c64 `generalized_eigh` fingerprint cells pass at the BLAS devices' goldens (R1 closed); docs updated. Next: phase 4 (docs).)* *(Earlier, 2026-12-06, 21:30: D5 (B) reversed by the owner's parity challenge → the LAPACKE-like pack bridge landed in the rstsr working tree ([`DECISIONS.md`](DECISIONS.md) D5 revised, [`PROBES.md`](PROBES.md) P9); phases 1a+1b committed as `69c22785`; the bridge + phase 2 + the CPU notes COMMITTED 2026-12-07 as `17b43e68`, `08f0d470`, `9c3b5c09` (nothing pushed). The mechanical-translation rule (stricter than parity) is drafted, not implemented: `skill-draft/`.)* *(Earlier: 2026-12-06, 18:30: grill CLOSED (round 4 confirmed); [`PLAN.md`](PLAN.md) written — awaiting gate G0 (the owner's approval).)* Decisions D1–D13 in [`DECISIONS.md`](DECISIONS.md) (D3 reversed on the probe: no Jacobi driver in this wave; D7 committed in rstsr as `c513d2eb`); probe verdicts in [`PROBES.md`](PROBES.md): 16/16 shared fingerprints pass on cuSOLVER, the row-major claim of D5 confirmed, `params = NULL` segfaults, the unbatched `syevj` dominated by `syevd`, the cuSOLVER eigensolver calls block the host. Decisions D1–D11 in [`DECISIONS.md`](DECISIONS.md) (D7 committed in rstsr as `c513d2eb`); probe verdicts in [`PROBES.md`](PROBES.md): 16/16 shared fingerprints pass on cuSOLVER, the row-major claim of D5 is confirmed, `params = NULL` segfaults (RAII guard), the unbatched `syevj` is dominated by `syevd`, and the cuSOLVER eigensolver calls block the host. All grill questions are settled ([`DECISIONS.md`](DECISIONS.md), D1–D11); what remains is the probe verdicts (P3 fingerprints, P4 `params = NULL`, P6 the `Vᵀ` claim behind D5) and the shared-understanding confirmation that closes the grill, then `PLAN.md`. Round 1
 settled the scope (`eigh`/`eigvalsh` only, `eig` deferred), the driver
 surface (`"ev"`/`"gv"` refused, `"evj"`/`"gvj"` as device-only Jacobi
 arms), no Jacobi knobs, the per-output info contract, tests, bounded
@@ -64,6 +64,35 @@ plan its implementation as a twin of the CPU `eigh`/`eigvalsh` code.
 The calls block the host (legacy and `X` API): 308 µs per call at n = 16
 whatever the queue holds, so a stack of small matrices is library-bound at
 ≈ 0.3 ms per matrix (f64) — the entry's own cost is invisible there.
+
+## Numbers (phase 5, 2026-12-07; the entries, criterion medians)
+
+Full tables: [`bench/results/run-2026-12-07/summary.md`](bench/results/run-2026-12-07/summary.md);
+the harness and its protocol are in [`bench/README.md`](bench/README.md).
+
+| case (view input) | CUDA | CPU OpenBLAS 16t | PyTorch | CPU/CUDA |
+|---|---|---|---|---|
+| `eigh` f32 n = 256 / 1024 / 4096 | 1.39 / 10.8 / 281 ms | 1.75 / 62 / 1410 ms | 1.4 / 10.3 / 283 ms | 1.25× / 5.75× / 5.04× |
+| `eigh` f64 n = 256 / 1024 / 4096 | 6.29 / 46.8 / 1490 ms | 2.89 / 67.2 / 2190 ms | 6.24 / 45.8 / 1450 ms | 0.46× / 1.44× / 1.48× |
+| `eigvalsh` f32 n = 256 / 1024 / 4096 | 1.3 / 9.98 / 262 ms | 0.99 / 26.1 / 514 ms | 1.3 / 9.57 / 265 ms | 0.77× / 2.61× / 1.96× |
+| `eigvalsh` f64 n = 256 / 1024 / 4096 | 5.6 / 31.9 / 853 ms | 1.63 / 28.9 / 905 ms | 5.56 / 31 / 832 ms | 0.29× / 0.91× / 1.06× |
+| `eigh` / `eigvalsh` c64 n = 1024 | 106 / 55.8 ms | 152 / 66.5 ms | 104 / 54.3 ms | 1.44× / 1.19× |
+| generalized `eigh` / `eigvalsh`, f32 1024 | 12.2 / 11.1 ms | 54.6 / 48.5 ms | SciPy 75.1 / 56.5 | 4.47× / 4.38× |
+| generalized `eigh` / `eigvalsh`, f64 1024 | 63.3 / 43.9 ms | 128 / 113 ms | SciPy 109 / 72 | 2.02× / 2.57× |
+| 1000 × 16 `eigh` (per matrix) | 78 µs f32 / 324 µs f64 | 14.9 / 16.8 µs | 0.18 / 4.1 µs (batched) | CPU 5–19× ahead |
+| 1000 × 64 `eigh` (per matrix) | 402 µs / 1.31 ms | 157 / 259 µs | 6.3 / 62 µs (batched) | CPU 2.6–5× ahead |
+
+**Conclusion.** The single-matrix entries are at parity with PyTorch and CuPy
+(same cuSOLVER `syevd` kernels, 0.96–1.01×) and beat the 16-thread CPU from
+n = 1024 (f32 5×, f64 1.4–1.5×, c64 1.4×; at 256 the host-blocking call puts
+the GPU behind, and f64 `eigvalsh` only leads at 4096). The generalized form
+wins 2.0–4.5× at 1024 over the CPU's same packing bridge. The stack path is
+the CPU shape's price (D50): the per-matrix cost equals the library's
+host-blocking call (the entry's own overhead is invisible in a 1000-stack vs
+a 16-stack), so the CPU wins small stacks and batched `syevjBatched` wins
+them by 60–1800× — the batched entry remains the wave-2 candidate, not a
+rewritten loop. The run's CuPy column is partial (f64 `eigvalsh` 4096, the
+f64 stacks and c64 were cut; see the bench README's deviations).
 
 ## Baseline
 
