@@ -348,3 +348,45 @@ accepted price): aocl + flame + lapacke builds in 5.7 s / 6.0 s, rlib 13.0 /
 Everything else (M2, M3, M5, S1–S8, nits) is within the decisions and can be
 fixed on this branch as follow-up commits on the owner's go. No commit was
 made in `rstsr-ffi` for this review.
+
+## 7. Priority table (re-review, 2026-12-07)
+
+Priority: **P0** = blocks merge (defect, or loss of the only safety net, or the
+D16 reproducibility criterion unmet); **P1** = land in the same PR; **P2** =
+same PR if cheap, otherwise the cleanup after it; **P3** = cosmetic or
+already closed. "Gate" = whether the item must be closed before the branch is
+pushed.
+
+| # | P | Item | Impact / why this rank | Fix size | Gate | Owner |
+|---|---|---|---|---|---|---|
+| M1 | P0 | Accelerate probes are the legacy identifiers | The only functional defect of the migration: new-interface-only libraries are rejected, libraries without the bound symbols are accepted, the `ilp64` probe is an LP64 name. Invisible to CI because of M2a. | low (table/emitter cfg-aware probe; 3 modules) | yes | probe decision |
+| M2a | P0 | Accelerate `dynamic_loading` tests | The two macOS dynamic steps went from 4 tests to 0 — the crate's only runtime coverage, deleted by this branch. | low (`tests/playground.rs`, ~40 lines) | yes | no |
+| M6 | P0 | Accelerate not regenerated; stamp stripped; no macOS job | D16's "regenerable and drift-checked" is unverifiable for this crate, which is exactly how M1 and the conversion passed review. | medium (CI job + a regeneration on macOS + drop the strip) | yes | A/B |
+| M3 | P1 | KML `RSTSR_DYLOAD_KML` no longer read | Documented behaviour of 3 of 4 modules dropped; a user following the readme gets a confusing failure. | low (one table field) | yes | no |
+| M5 | P1 | MKL `home_dir()` fallback dropped | Real regression on Windows (`USERPROFILE`) and `HOME`-less Linux; the fallback is warning-free on the pinned nightly (`home_dir()` is no longer deprecated), so the fix is 2 lines. | low | yes | no |
+| M4 | P1 | Compound probes reduced (5 modules); AOCL `libaoclutils.so` hint lost | Behaviour change D9 forbids; the weakened probe misdiagnoses partial libraries. Fix once the probe decision names the fields (`probes`, `hints`). | low | yes | A/B (D8 vs D9/D10) |
+| M2b | P1 | MKL's 4 playground tests deleted | Local runtime coverage lost; not in CI, so lower than M2a. | low | yes | no |
+| M7a | P1 | CI matrix ≠ D17 | The gate does not build the combinations the plan names; 24 such combinations pass locally, i.e. the gap is not theoretical. | medium (workflow) | yes | A/B |
+| S1 | P1 | Dead legacy emitter + stale comment + `.gitignore` | ≈320 of 889 lines unreachable; the stale comment misstates the file layout (it sent this review to `mod.rs` first) and carries decision numbers; PLAN §2/§4 promises the deletion. | medium | yes (D14) | no |
+| S3a | P1 | Bindgen provenance: BLIS/KML 0.71.1 → 0.73.2 unrecorded; Accelerate's "generated, not written by hand" claim | D15's provenance requirement; the version change is invisible in the changelogs. | low | yes | no |
+| S9 | P1 | B7 before merge | The `update-ffi-blas` references still instruct `gen_*.py`, which this branch deletes; a user following the skill fails. | B7 itself | yes | branch/B7 decision |
+| S3b | P2 | BLIS `#![allow(improper_ctypes)]`; allows in `lib.rs` | The allow fires in no mode (dead suppression that could hide future hand-written FFI issues); the two needed allows belong in the generated `_ALLOW` list. | low | no | no |
+| S4 | P2 | Generator scaffolding duplicated | `write_module`/`write_shared`/`--check` copied 5–7 times; already diverged (7 different `--check`). Move into `util_dyload.py`. | medium | no | no |
+| S5 | P2 | Emitter warts | Cosmetic/design: `candidates.extend(vec![])` in 17 loaders, `plain` candidates as raw Rust, always-false cfg arm in 2364 wrappers, raw newline in 29 error literals, `FEATURE_DYLOAD` unused by templates, "shared with the sibling crates" in 22 owned modules. | medium | no | no |
+| S6 | P2 | D20 note missing in 4 readmes + root | The measured effect (57–86 % incremental share; −46…−70 % with `incremental = false`) is in §5 now but not where consumers read it. | low | no | no |
+| S7 | P2 | `--check` blind spots | Stray/stale files and a non-symlinked shared `loader.rs` are not flagged; `gen_types.py` has no check at all. | low–medium | no | no |
+| M7b | P2 | Pre-existing KML lint (`kblas` off) | Not caused by this branch, but it blocks adding the `--no-default-features` CI step. Three unused imports in hand-written `kml_types.rs`. | trivial | no | no |
+| M2c | P2 | Playground tests for BLIS/AOCL/KML | New coverage, not a regression (they never had them); completes PLAN §1's layout. | low | no | no |
+| S2 | P3 | Decision numbers in a comment | Disappears with S1's rewrite. | trivial | no | no |
+| N1 | P3 | Accelerate generator PROVENANCE path | `../../header` should be `../header`; comment only. | trivial | no | no |
+| N2 | P3 | Linux generators need cwd = `scripts/` | The Accelerate script's `__file__`-relative form is the robust one. | trivial | no | no |
+| N3 | P3 | `gen_types.py` | Unused `util_dyload` import; `mkl_types_rstsr.h` step duplicated by the new script. | trivial | no | no |
+| N4 | P3 | Panic wording drift | "Condition: functions `x` must be present" → "Condition: `x` not found". | trivial | no | no |
+| N5 | P3 | `scripts/tmp/` left behind | Ignored; harmless. | trivial | no | no |
+| S8 | — | G5 numbers missing | Closed: measured (§5, `g5-numbers.log`). | — | — | — |
+
+Dependencies: M6 must follow M1/M4 (the regeneration turns the table into
+files); M7b precedes the `--no-default-features` step of M7a; S9 is a merge
+order, not a code change. Decision lead time, in order: probes (P0, shapes M1
+and M4), Accelerate regeneration vs exemption (P0, shapes M6), authorisation
+to fix (P0, process), CI matrix (P1), branch/PR shape (P2, timing only).
