@@ -255,6 +255,30 @@ OP-1 is ruled; then it installs as the policy, with the path-parity test
 as the conformance gate and the committed routines' retrofit as its first
 application.
 
+**D16 — OP-1: the seam takes tensor operands; option C is rejected (owner,
+2026-12-07).** The `driver-translation-parity` draft's last open point is
+ruled: **shape A** — the device seam takes
+`a: &mut TensorMutable<'_, T, DeviceCuda, Ix2>` (the `lda` derived and
+checked inside; 1-D outputs like `w` stay raw pointers), as the committed
+`driver_syevd`/`driver_sygvd` already do. Shape B (the CPU's
+`*mut T, lda: usize`) is rejected (the ordering guard would move to every
+call site — the §11 trap-1 shape), and **shape C (a `Raw`-generic CPU seam)
+is rejected**: it would force the seam signatures to agree across two
+libraries whose eigensolver APIs genuinely differ — cuSOLVER's
+`syevd`/`heevd`, the complex variants' extra real workspaces, the `X` API
+against LAPACK's `dsyevd`/`zheevd` — buying text parity by hiding the
+drift. The owner's principle, now in the rule: *"this mechanical
+translation does not mean everything to be mechanical, but should be
+functionality point-to-point"* — mechanical in text where the two
+libraries' calls correspond, with the drift absorbed at the seam and every
+real divergence declared (an exception patch per D15 or a new table row).
+A HIP backend will be a **new translation file pair**, not a symlinked
+twin, and option C is not applied for it. With OP-1 ruled, the rule is
+installed in `rstsr-agents` (`skills/driver-translation-parity`); the
+current CUDA tree is not yet R1/R2-conformant, so the rule governs new
+translations and the retrofit of the committed routines, gated by the
+path-parity test (§9, to be written with the first retrofit).
+
 ## Probe verdicts (2026-12-06, [`PROBES.md`](PROBES.md))
 
 - P1: all four dtypes × {`syevd`, `syevj`, `sygvd` 1/2/3, `sygvj`} correct

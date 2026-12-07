@@ -648,8 +648,12 @@ appended below (§10).
   settled OP-2 … OP-5 on 2026-12-07 (D15: mechanical twin first and it must
   work, improvements/device-only additions as named exception commits, the
   bridge cost paid, shared test bodies preferred, CUDA-first scope);
-  OP-1 (the seam's operand type) was explained to the owner and awaits the
-  call.** So the rule installs as the policy after OP-1, with the retrofit
-  of the committed routines as its first application and §9's path-parity
-  test as the gate. The skill is live: the session's skill catalog now
+  OP-1 (the seam's operand type) was explained and ruled on 2026-12-07:
+  **shape A**, the tensor operand (D16), with shape B rejected and shape C
+  rejected on the cuSOLVER `syevd`/`heevd`-vs-LAPACK drift — mechanical in
+  text, point-to-point in functionality.** The rule is therefore
+  **installed** as `skills/driver-translation-parity` too (with the status
+  line that the tree is not yet R1/R2-conformant): it governs new
+  translations and the retrofit of the committed routines, whose gate is
+  §9's path-parity test (to be written with the first retrofit). The skill is live: the session's skill catalog now
   lists `cuda-linalg-translation` with its description.

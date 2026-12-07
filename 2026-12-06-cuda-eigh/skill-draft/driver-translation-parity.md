@@ -1,6 +1,6 @@
 ---
 name: driver-translation-parity
-description: The mechanical translation rule from a CPU BLAS device crate to a device backend (rstsr-cuda first) - same tree, same tiers, same control flow, a closed substitution table; how to translate driver_impl/lapack, driver_impl/cblas and the linalg builders of rstsr-blas-traits line for line onto cuSOLVER/cuBLAS, what the device forces to differ (info on device, operands as tensors, the query entry) and how each forced difference is written down; the path-parity test that keeps the two trees locked. Use when translating a BLAS/LAPACK routine onto a device backend, when reviewing such a translation for parity, or when the CPU tree changes and the device twin must follow. DRAFT - not installed in rstsr-agents; see "Status".
+description: The mechanical translation rule from a CPU BLAS device crate to a device backend (rstsr-cuda first) - same tree, same tiers, same control flow, a closed substitution table plus declared exceptions; how to translate driver_impl/lapack, driver_impl/cblas and the linalg builders of rstsr-blas-traits line for line onto cuSOLVER/cuBLAS, what the device forces to differ (info on device, operands as tensors, the query entry) and how each difference is written down - mechanical in text, point-to-point in functionality, with the seam absorbing per-dtype API drift (syevd/heevd) and improvements landing as named exception commits; the path-parity test that keeps the two trees locked. Use when translating a BLAS/LAPACK routine onto a device backend, when reviewing such a translation for parity, or when the CPU tree changes and the device twin must follow.
 metadata:
   type: project
 ---
@@ -10,22 +10,22 @@ metadata:
 The rule that governs how a BLAS/LAPACK routine of `rstsr-blas-traits` is
 carried onto a device backend. It is **stricter than parity**: parity says
 the results agree, the rule says the *text* agrees except where a closed
-table says it may not. The CPU recipe is skill `lapacke-translation` (ADRs
+table — or a declared exception (§1) — says it may not. The CPU recipe is skill `lapacke-translation` (ADRs
 0009 and 0010); this skill adds the device side and changes nothing on the
 CPU's.
 
-> **Status: DRAFT, written 2026-12-06 in the trajectory directory
-> `2026-12-06-cuda-eigh/skill-draft/`, not installed.** It is grounded in
-> four routines translated on `rstsr-cuda` (`trsm`, `potrf`, `syevd`,
-> `sygvd`) and in three probes (the trajectory's P9–P11). The §8 walk
-> against a routine not used to write it is done: `gesvd` and `getrf`
-> (CPU side, 2026-12-06) exposed rows P′, N and I′.
-> **OP-2 … OP-5 were ruled by the owner on 2026-12-07 (§10); OP-1, the
-> operand type of the seam, is the one open call — install follows it.**
-> The tree does not satisfy R1/R2 yet (the device builders hold their
-> seams inline and no `driver_impl/` tree exists); the rule installs as
-> the policy, and the retrofit of the committed routines is its first
-> application, with the path-parity test (§9) as the conformance gate.
+> **Status: installed in `rstsr-agents` (`skills/driver-translation-parity`)
+> on 2026-12-07, after the owner ruled all five open points (§10).** It
+> is grounded in four routines translated on `rstsr-cuda` (`trsm`,
+> `potrf`, `syevd`, `sygvd`) and in three probes (the trajectory's
+> P9–P11); the §8 walk against a routine not used to write it was done on
+> `gesvd` and `getrf` (CPU side, 2026-12-06), which exposed rows P′, N and
+> I′. **The tree does not satisfy R1/R2 yet** — the device builders hold
+> their seams inline and no `driver_impl/` tree exists — so the rule
+> governs every *new* translation and the **retrofit** of the committed
+> ones; the retrofit's gate is the path-parity test of §9, which has not
+> been written yet (it lands with the first retrofit, not the other way
+> around).
 
 > **Gap-notice rule (mandatory, inherited):** if a routine hits a situation
 > this recipe does not cover, **stop and report** — the rule's table is
@@ -55,13 +55,29 @@ hold and the path-parity test (§9) passes.
   indices", "Allocate memory for temporary array(s)", "Transpose input
   matrices", "Call LAPACK function and adjust info", "Transpose output
   matrices"). The builder's `internal_run` is the CPU builder's body.
-- **R4 — Differences only from the table.** Every token that differs
-  from the CPU text must be an instance of a row of §5. No other
-  difference exists. If a translation needs a difference the table lacks,
-  that is a gap notice (above), not an edit.
+- **R4 — Differences only from the table or a declared exception.**
+  Every token that differs from the CPU text must be an instance of a row
+  of §5 or of an exception declared as such (§1 "Exceptions"). No
+  undeclared difference exists. If a translation needs one the table
+  lacks, that is a gap notice (above), not an edit.
 
 A reviewer checks R3–R4 by placing the two `_work` arms side by side:
 lines pair up one to one, and each unpaired token names its row.
+
+**Mechanical is the method; point-to-point functionality is the goal**
+(the owner, 2026-12-07). The rule makes the *text* mechanical where the
+two libraries' calls correspond, not where they cannot: cuSOLVER names
+the complex routine `heevd` (`cusolverDnCheevd`/`Zheevd`) while the real
+ones are `syevd`, and the complex variants carry a real workspace the
+real ones do not — LAPACK's `zheevd` is `dsyevd` plus `RWORK`/`LRWORK`,
+and cuSOLVER's complex variants differ similarly (the `X` API differs
+again). Those drifts are absorbed **at the seam**, which is why it takes
+tensors (OP-1, shape A): the seam's per-dtype scalar impls may differ in
+what they call and what they allocate, while the builder above them and
+the table's rows stay one shape. A difference beyond that — a genuine
+API-shape mismatch, not a rename — is a declared exception (§1) or a new
+row by the owner's decision, never an improvisation. The rule's closure
+is on undeclared differences, not on the libraries being identical.
 
 **Exceptions (the owner, 2026-12-07).** The mechanical translation is the
 baseline: the first version is the CPU text under the table, and it must
@@ -127,9 +143,14 @@ builder cannot be shared anyway: `BlasDriverBaseAPI<T>` pins `Raw = Vec<T>`,
 which `DeviceCuda` (raw `CudaBuffer<T>`) cannot implement. So the device
 crate **carries its own copy of every builder file**, line for line, and
 the seam trait is **redeclared** beside it (row S). The cost is
-duplication of ~150 lines per builder; the price of not paying it is a
-`Raw`-generic refactor of `rstsr-blas-traits`, which is a separate
-campaign and not part of this rule.
+duplication of ~150 lines per builder; the `Raw`-generic alternative
+(option C of OP-1: `Vec<T>` → a device buffer behind the same trait)
+would make the seams literally identical, and the owner rejected it
+(2026-12-07) because it would force the seam signatures to agree across
+two libraries whose eigensolver APIs genuinely differ (`syevd`/`heevd`,
+the real workspaces, the `X` variants) — the duplication is the price of
+point-to-point functionality, and a HIP backend would be a fresh
+translation, not a symlinked twin.
 
 ## 4. The memory model, stated once
 
@@ -364,34 +385,34 @@ skill:
   silently.
 - **OP-5 — the scope is CUDA-first.** HIP is expected to be similar; when
   a HIP backend lands, the skill/ADR scope is widened then (rows F, H and
-  the kernel name are the CUDA-specific parts).
+  the kernel name are the CUDA-specific parts). The HIP translation is a
+  **new translation file pair**, not a symlinked/twinned CUDA one (the
+  owner, 2026-12-07); option C is not applied for it either — the same
+  rule, a fresh translation against that library's own API.
 
-**Still open — OP-1, the operand type of the seam (row P), the one
-signature change of the table.** The CPU seam takes
-`a: *mut T, lda: usize`; the device needs the operand's layout for the
-row-major bridge (`pack_r2c`/`unpack_c2r`, row K) and for the ordering
-guard (`testify_ld`), or the call site hands over a raw pointer and the
-derived `lda`. Three shapes are on the table:
+**OP-1 — settled: shape A, the tensor operand** (the owner, 2026-12-07).
+`a: &mut TensorMutable<'_, T, DeviceCuda, Ix2>` at the seam, `lda`
+derived and checked inside, 1-D outputs like `w` staying raw pointers; the
+row-major bridge keeps the view (`pack_r2c`/`unpack_c2r`), the ordering
+guard stays in the seam where the layout is known, and the `&mut` carries
+the write-back ownership. The cost is row P's one signature line per
+matrix operand — a declared difference, which is the point: the seam is
+where the two libraries' drifts are absorbed (see §1's goal paragraph).
 
-- **A — tensor operands (the draft, and the committed
-  `driver_syevd`/`driver_sygvd`).** `a: &mut TensorMutable<'_, T,
-  DeviceCuda, Ix2>`, the `lda` derived and checked inside; the 1-D
-  outputs stay raw pointers (`w: *mut T::Real`). The guard stays in the
-  seam, the bridge keeps its tensor view, the `&mut` carries the
-  write-back ownership. Cost: one other-than-table signature line per
-  matrix operand (row P).
-- **B — the full CPU signature (`*mut T, lda: usize`).** The seam line
-  twins exactly, but the guard moves to every call site that builds the
-  raw parts and the packing/write-back reconstructs a view from raw
-  parts. This is the shape in which trap 1 of §11 was written (a
-  transposed operand passing a symmetric round-trip); the draft rejects
-  it, unless the raw parts are built only in one guarded place.
-- **C — the real mechanical fix: a `Raw`-generic CPU seam.** Make
-  `BlasDriverBaseAPI`/the seam traits generic over `Raw` (`Vec<T>` on the
-  CPU, a device-buffer/pointer type on CUDA), so the signature *and* the
-  guard twin exactly and row P disappears. That is a `rstsr-blas-traits`
-  refactor — a campaign of its own, deliberately outside this rule (§3)
-  but the only route to an exact twin with the guard intact.
+- **B (the full CPU signature, `*mut T, lda: usize`) — rejected.** It
+  twinned the line but moved the ordering guard to every call site that
+  builds the raw parts, and the packing/write-back would reconstruct
+  views from raw parts: the shape in which §11's trap 1 was written.
+- **C (a `Raw`-generic CPU seam) — rejected.** It would make the seams
+  literally identical, but it would force the seam signatures to agree
+  across two libraries whose eigensolver APIs genuinely differ — cuSOLVER
+  `syevd`/`heevd`, the complex variants' real workspaces, the `X` API
+  against LAPACK's `dsyevd`/`zheevd` — so the "uniform" seam would buy
+  text parity by hiding exactly the drift it cannot represent. "This
+  mechanical translation does not mean everything to be mechanical, but
+  should be functionality point-to-point" (the owner); the duplication in
+  §3 is the price, and HIP will be a new translation rather than a
+  symlinked twin.
 
 ## 11. Traps this rule exists to prevent (each one happened)
 
