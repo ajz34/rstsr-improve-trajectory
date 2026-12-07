@@ -24,7 +24,7 @@ the action beside it is the right one:
 | --- | --- | --- |
 | **H** | the fact is verified directly in the tree or by running it, and the fix is unambiguous | nothing needed from you; the action column is the fix |
 | **M** | the fact is verified, but whether/how it should change is a judgement call | I recommend an option, you decide |
-| **L** | I cannot settle it from the tree or from runs (a record/product decision, or a risk I cannot measure here) | **decision left to you** — see [§4](#4-decisions-left-to-you) |
+| **L** | I cannot settle it from the tree or from runs (a record/product decision, or a risk I cannot measure here) | **decision left to you** — see [§4](#4-decisions-resolved) |
 
 Severity is my own: `high` blocks the PR, `med` will bite a user or a future agent,
 `low` is a text/record nit.
@@ -91,9 +91,10 @@ where a published sentence about the failure policy is stronger or older than th
 code, and (c) a record (`rstsr-agents`, `DECISIONS.md`) that describes a different
 tree shape than the one that landed. The worst per axis:
 
-- **Standards, worst:** P13 (fmt red — CI blocker) and P15 (R1/R2 structural gap).
-- **Spec, worst:** R02 (three documents, three shapes) and R01 (an edge both the
-  ADR and a closed decision forbid).
+- **Standards, worst:** P13 (fmt red — CI blocker) and P15 (R1/R2 structural gap;
+  P15 closed by the retrofit, §3a).
+- **Spec, worst:** R02 (three documents, three shapes; closed by `6685ef2`) and
+  R01 (an edge both the ADR and a closed decision forbid; accepted, §4 D03).
 
 Positives I re-verified as correct: the entry/ref-impl/builder twins' `run()` bodies
 are identical to the CPU's in all four routines; the ref impls and entries differ
@@ -106,10 +107,23 @@ per stream and lock-free (documented thread-safe); all CUDA linalg tests pass
 locally; the OpenBLAS conformance suites pass; all 39 commits carry trailers and
 conform to the subject convention.
 
-## 4. Decisions left to you
+## 3a. Closed by the retrofit (2026-12-07)
 
-Rows marked **M**/*decision* and **L**. Each one is a real fork; I have not made the
-call.
+The tree was changed after this review, before the resolutions below. The rows
+this closed:
+
+- **P15 / R02 / R17 / D01 / D02** — the tree now satisfies SK-PAR R1/R2 (`rstsr`
+  `961dd914`: translations under `src/driver_impl/{cublas,cusolver}/`, builders
+  keep the struct and the seam trait) and the record describes it (`rstsr-agents`
+  `6685ef2`). The retrofit's cost is measured in `BENCH.md`.
+- **P01** — the moved `sygvd` translation reports "Fortran argument 6"/"8" for
+  `lda`/`ldb`, the CPU thunk's `-6`/`-8`; HEAD's text said 7/9.
+
+## 4. Decisions (resolved)
+
+Rows marked **M**/*decision* and **L**. Each one was a real fork; the owner
+decided them on 2026-12-07. The fork text stays for the record, with the
+resolution below it.
 
 - **D01 — the tier shape (R02, R17, P15).** Three candidates: (a) retrofit the tree
   to SK-PAR R1/R2 before this PR (`driver_impl/cusolver/…`, `trait_def.rs`, seam
@@ -120,26 +134,73 @@ call.
   My read: the seam traits have one implementor and no generic consumer, so (b) with
   (c)'s `potrf` `_work` is the cheapest honest state; I cannot defend (a) on
   engineering grounds, only on "the rule says so".
+  **Resolved: (a) with the `potrf` `_work` of (c).** The tree was retrofitted
+  before the PR — translations under `src/driver_impl/{cublas,cusolver}/`, the
+  builders keep the struct and the seam trait, `potrf` gained `potrf_work` (the
+  `-4` check and the pack bridge). The seam traits stay (the builder names no
+  library atom), but the driver *list* is dropped — no
+  `CusolverLinalgDriverAPI`, no `linalg/trait_def.rs`: the one implementor is the
+  bound. Landed as `961dd914` and `6685ef2`, with
+  `tests/entry_develop/test_path_parity.rs` as the ratchet; the cost check says
+  (a) is free (`BENCH.md`).
 - **D02 — `potrf`'s `_work` (R12).** Keep SK-PAR §7 (write the tier) or keep EIGH
   D5 rev.2 (no tier). Whichever loses must gain a note saying why.
+  **Resolved: SK-PAR §7 wins** — the tier exists (`potrf_work`); EIGH D5's "no
+  `_work` tier, no layout branch" gained the superseding note (trajectory
+  `f5fef45a`). The builder never enters the row-major arm (it passes `ColMajor`);
+  `BENCH.md` records that with the cost check.
 - **D03 — the `rstsr-blas-traits` edge (R01).** Remove it (the marker can be
   re-exported from `rstsr-linalg-traits`, which already depends on it) or accept it
   and amend §1/O3. Functionally it is harmless (a pure marker); the defect is that a
   recorded constraint was reversed by a commit.
+  **Resolved: leave it in.** Keep the `rstsr-cuda → rstsr-blas-traits` edge (the
+  marker) and amend ADR-0013 §1 and W1 O3 to record it as accepted, not
+  forbidden. No code change.
 - **D04 — KML and the n-D generalized test (R14).** Record the divergence, skip the
   test per device, or extend KML in this PR.
+  **Resolved: do not extend KML now.** Record the divergence (KML's
+  `linalg_spec_impl/eigvalsh.rs` still asserts 2-D) and skip the shared n-D
+  generalized test per device; KML catches up separately.
 - **D05 — the "guarantee" words (R07, P05, P06).** Either harden the no-slot and
   racing paths, or weaken ADR §4 to describe what the code does. The policy is
   user-visible API documentation; I would not leave the two disagreeing.
+  **Resolved: weaken.** ADR-0013 §4's "guarantee" wording is replaced by what the
+  code does — a failed factorization is silent unless the poison record is read
+  or `linalg_check_info` is set, and the no-slot and racing paths are described
+  as they are. The code does not change.
 - **D06 — `poisoned`'s name, path and error handling (R16, P04).** `rt::cuda::poisoned`
   vs `rt::cuda::linalg::poisoned` vs `linalg_poisoned`; `Option`-swallow vs
   `rstsr_unwrap`.
+  **Resolved: `rt::cuda::linalg::poisoned`.** The accessors move from
+  `rt::cuda::poisoned[_f]` into the linalg module. P04 (a failed slot read read
+  as "no failure") remains open; the move is the natural place to fix it.
 - **D07 — O12/CI (`alloc_trace`, P12).** Land the job in this PR or keep it open with
   a date.
+  **Resolved: in this PR.** The `alloc_trace` CI job lands with this branch:
+  `--features alloc_trace --lib` and the `test_linalg` subset of `entry_develop`.
 - **D08 — ADR-0012 naming (`entry_linalg_cuda`, P10).** Amend the ADR (one sentence)
   or rename the target and the symlink set.
+  **Resolved: amend ADR-0012.** One sentence: `entry_linalg_cuda` (and the
+  `tests/linalg_func` symlink set) is a cross-device conformance entry, outside
+  the `entry_<order>_<device>.rs` rule; no rename.
 - **D09 — house style in commit bodies and module docs (P20, P23).** Leave as-is or
   tighten the rules.
+  **Resolved: tighten the rules.** `rstsr-agents/rules/code-style-general-guide.md:7`
+  already forbids temporary decision ids in code; the tightening names what is
+  forbidden — decision, plan, probe and wave numbers, and trajectory references —
+  in code comments first, then in commit bodies and module docs (P20, P23). The
+  tree still has instances: `src/dtype.rs:59,69` ("a later wave"),
+  `src/kernels/transpose.rs:19` ("see the trajectory's P8"). The rule edit and
+  the sweep are the follow-up.
+
+### Still open after D01–D09
+
+Three table rows are low confidence and have no D item, so they still need the
+owner's call: **P06** (the poison record's threading contract — one host thread
+per ordinal, or many?), **P17** (the rstsr-core doc policy on the moved items —
+does W1 D62's "device internal" exemption stand?), **R09** (ADR-0013 §3's
+"better than parity, not parity" — typo or intended contrast?). **D06** bears
+on **P04**: the name and path are settled, the `Option`-swallow is not.
 
 ## Appendix A — corrections versus the first pass
 

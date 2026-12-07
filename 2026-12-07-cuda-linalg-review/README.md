@@ -73,9 +73,15 @@ Worst per axis:
   "driver line only" against `potrf`/`syevd`/`sygvd`; "once per call" and "the
   NaN fill is a guarantee" against the code).
 
-## Decisions left to you
+## Decisions — resolved (2026-12-07)
 
-Nine forks, detailed in `REVIEW.md` §4. Short form:
+The nine forks are decided by the owner; the detailed resolutions are in
+`REVIEW.md` §4, the fork text stays below for the record. In short: D01 = (a)
+with `potrf`'s `_work`, D02 = SK-PAR §7, D03 = keep the `rstsr-blas-traits`
+edge, D04 = KML not extended, D05 = weaken the words, D06 =
+`rt::cuda::linalg::poisoned`, D07 = CI in this PR, D08 = amend ADR-0012, D09 =
+tighten the rules. D01/D02 were landed by the retrofit (`961dd914`,
+`6685ef2`; cost in `BENCH.md`).
 
 1. **D01** — retrofit R1/R2 now, record the current shape as the transitional
    exception, or only add `potrf`'s `_work`. (Seam traits have one implementor
@@ -98,23 +104,23 @@ Nine forks, detailed in `REVIEW.md` §4. Short form:
 
 The implementation is careful and the runs are green; the merge blockers are one
 mechanical fmt failure, a handful of published sentences that are older or
-stronger than the code, and a record that describes a shape the tree does not
-have. Fix the text errors (P01–P03, P08, P18, P24, P25) and fmt (P13), close
-the three row-13 items (P11), and settle D01/D02/D03 before the PR: those three
-decide what the record should say, and the rest of the record edits follow from
-them.
+stronger than the code, and the record edits the decisions imply. Fix the text
+errors (P02, P03, P08, P18, P24, P25; P01 closed by the retrofit) and fmt (P13),
+close the three row-13 items (P11), and carry the decided edits (D03, D04, D05,
+D06, D08, D09) with the branch: those are what remains between the tree and a
+PR.
 
 ## Status
 
-- The review itself did not modify the tree. The follow-up to P15/R02 did
-  (uncommitted, `rstsr` working tree on `261203/cuda-linalg-w1`): the tiers
-  moved into `src/driver_impl/{cublas,cusolver}/`, the builders keep the
-  struct and the seam trait, and `tests/entry_develop/test_path_parity.rs` is
-  the R1/R2 ratchet — see `BENCH.md` for the retrofit's cost check (time
-  within the run-to-run noise, no new allocations on any entry path).
-- `rstsr-agents` carries the matching doc edits (ADR-0013 §2, skills
-  `driver-translation-parity` and `cuda-linalg-translation`), also
-  uncommitted.
-- Nothing was committed to `rstsr` or `rstsr-agents`.
+- The review itself did not modify the tree. The follow-up to P15/R02 did and
+  is committed: `rstsr` `961dd914` (`261203/cuda-linalg-w1` — tiers under
+  `src/driver_impl/{cublas,cusolver}/`, builders keep the struct and the seam
+  trait, `tests/entry_develop/test_path_parity.rs` as the R1/R2 ratchet) and
+  `rstsr-agents` `6685ef2` (ADR-0013 §2, skills `driver-translation-parity` and
+  `cuda-linalg-translation`). `BENCH.md` measures the retrofit's cost: time
+  within the run-to-run noise, no new allocation on any entry path.
+- The decisions D01–D09 are recorded as resolved in `REVIEW.md` §4 (owner,
+  2026-12-07); the remaining edits they imply are listed there and in the
+  conclusion.
 - No `GRILL-*` files: this pass asked nothing interactively.
 - `REVIEW.md` Appendix C lists the method and the reproduction commands.
