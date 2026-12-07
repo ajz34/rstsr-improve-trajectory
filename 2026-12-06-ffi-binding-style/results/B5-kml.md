@@ -1,7 +1,7 @@
 # B5 — `rstsr-kml-ffi` (0.2.1 → 0.3.0) and legacy cleanup
 
-**Status: implemented in the working tree on branch `261207/unified-dyload-rest`
-(base `a0a359c`); not committed, not pushed.** Date: 2026-12-07.
+**Status: committed on branch `261207/unified-dyload-rest` as `b295f80`
+(base `a0a359c`); not pushed.** Date: 2026-12-07.
 
 ## Scope
 
@@ -40,4 +40,4 @@
 
 - KML is not installed on this machine; this batch is compile/lint/`--check`
   only. The old code was also compile-only here.
-- No commits/push; owner review pending.
+- The legacy cleanup and CI gates are in `a2105fb`; not pushed; owner review pending.

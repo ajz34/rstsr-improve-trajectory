@@ -1,7 +1,7 @@
 # B3 — `rstsr-blis-ffi` (0.2.1 → 0.3.0)
 
-**Status: implemented in the working tree on branch `261207/unified-dyload-rest`
-(base `a0a359c`); not committed, not pushed.** Date: 2026-12-07.
+**Status: committed on branch `261207/unified-dyload-rest` as `870512a`
+(base `a0a359c`); not pushed.** Date: 2026-12-07.
 
 ## Scope
 
@@ -53,4 +53,4 @@ functions themselves are unchanged.
 - `--all-features` is not a plain build (FLAME + ILP64 is compile_error outside
   clippy); clippy's `cfg(clippy)` disables that pair and the all-features clippy
   gate passes.
-- No commits/push; owner review pending.
+- Not pushed; owner review pending.

@@ -1,7 +1,7 @@
 # B2 — `rstsr-mkl-ffi` (0.3.1 → 0.4.0)
 
-**Status: implemented in the working tree on branch `261207/unified-dyload-rest`
-(base `a0a359c`); not committed, not pushed.** Date: 2026-12-07.
+**Status: committed on branch `261207/unified-dyload-rest` as `1d4cbba`
+(base `a0a359c`); not pushed.** Date: 2026-12-07.
 
 ## Scope
 
@@ -50,4 +50,4 @@
   dispatcher.
 - The temporary smoke test was not committed (CI has no MKL install); the
   committed evidence is this report plus the compile/clippy gates.
-- No commits/push; owner review pending.
+- Not pushed; owner review pending.

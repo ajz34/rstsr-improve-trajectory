@@ -1,7 +1,7 @@
 # B6 — `rstsr-accelerate-ffi` (0.1.0 → 0.2.0)
 
-**Status: implemented in the working tree on branch `261207/unified-dyload-rest`
-(base `a0a359c`); not committed, not pushed.** Date: 2026-12-07.
+**Status: committed on branch `261207/unified-dyload-rest` as `2a3e112`
+(base `a0a359c`); not pushed.** Date: 2026-12-07.
 
 ## Scope
 
@@ -49,4 +49,4 @@
 - The conditional link-name path (4728 pairs) is compile-tested in both
   features, but static linking and the framework runtime still need the macOS
   CI job (or a Mac).
-- No commits/push; owner review pending.
+- Not pushed; owner review pending.

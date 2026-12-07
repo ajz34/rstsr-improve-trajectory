@@ -1,7 +1,7 @@
 # B4 — `rstsr-aocl-ffi` (0.4.0 → 0.5.0)
 
-**Status: implemented in the working tree on branch `261207/unified-dyload-rest`
-(base `a0a359c`); not committed, not pushed.** Date: 2026-12-07.
+**Status: committed on branch `261207/unified-dyload-rest` as `23a4e84`
+(base `a0a359c`); not pushed.** Date: 2026-12-07.
 
 ## Scope
 
@@ -44,4 +44,4 @@
 
 - Runtime smoke was LP64; AOCL also ships ILP64 (`lib_ILP64`), not exercised.
 - Temporary smoke test removed; CI has no AOCL install.
-- No commits/push; owner review pending.
+- Not pushed; owner review pending.

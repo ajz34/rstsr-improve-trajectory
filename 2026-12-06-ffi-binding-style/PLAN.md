@@ -4,9 +4,9 @@ Implements `DECISIONS.md` (D1–D21). Status: **B0 done and reviewed
 (2026-12-06, `results/B0-review.md`); the B0 follow-up three-file form
 (`ffi_content.rs` + `mod.rs` + `loader.rs`) and B1 (`rstsr-openblas-ffi`)
 committed on `261206/unified-dyload-lapack` as `a59d8ef` and `a0a359c`
-(2026-12-07), no amend and no new branch; unpushed; B2–B6 implemented in the
-working tree of `261207/unified-dyload-rest` (base `a0a359c`), uncommitted;
-B7 pending.** Each
+(2026-12-07), no amend and no new branch; unpushed; B2–B6 committed on
+`261207/unified-dyload-rest` (base `a0a359c`) as `fe71fb9`, `1d4cbba`,
+`870512a`, `23a4e84`, `b295f80`, `2a3e112`, `a2105fb`; B7 pending.** Each
 batch starts only on the owner's go; the agent commits nothing in rstsr-ffi
 without the owner's word for that batch (house rule), works on branch
 `2612xx/<slug>` pushed to the fork `ajz34`, and opens the PR against
