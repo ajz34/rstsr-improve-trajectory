@@ -9,8 +9,11 @@ for the owner's Mac.
 
 Committed 2026-12-07 as four follow-up commits on `261207/unified-dyload-rest`
 (`f7c6048`, `87980d1`, `e8df86c`, `4160d4d`), on top of `a2105fb`; the B7 docs
-are one commit in `rstsr-agents` (`9cd9851`). Neither repository is pushed, and
-no PR is opened.
+are one commit in `rstsr-agents` (`9cd9851`). The branch was then pushed to the
+`ajz34` fork and four commits from there were fast-forwarded in (Accelerate
+probes and regeneration, the AOCL `immintrin` strip, probe-wording docs, the CI
+split), reaching `d613865`. Consumer validation against rstsr is in
+`rstsr-consumer-validation.md`. `rstsr-agents` is not pushed; no PR is opened.
 
 ## Priority-table status
 
