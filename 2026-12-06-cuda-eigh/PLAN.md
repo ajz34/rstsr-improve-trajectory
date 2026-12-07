@@ -315,7 +315,7 @@ appended below (§10).
 
 ## 10. Open points and risks
 
-- **R1 — a shared fingerprint cell misses on CUDA.** Not seen in P3
+- **R1 — a shared fingerprint cell misses on CUDA.** *(Closed by phase 3: all 16 + 6 cells pass unchanged, §12.)* Not seen in P3
   (16/16), but `generalized_eigh.rs` (c64, six cells) was not
   fingerprinted by the probe. Policy D8: report before touching any
   tolerance; the fallback is the parity subset (§6), never a new oracle.
@@ -510,3 +510,25 @@ appended below (§10).
   `driver_impl/`, no seam): the mechanical-translation plan
   (`skill-draft/PLAN-driver-translation-parity.md`) moves it, pending the
   owner's go and his call on OP-1.
+- **Phase 3 — *done 2026-12-07 in the rstsr working tree; uncommitted;
+  G4 passed*.** Five per-file symlinks (`func_f64/{eigh,eigvalsh}.rs`,
+  `func_c64/{eigh,eigvalsh,generalized_eigh}.rs`) and the `mod` lines in the
+  two real `mod.rs` files; `entry_linalg_cuda` 35 → 47, all green. No device
+  gap: the bodies compile and run as-is — no dedicated-file exception, no
+  tolerance and no golden value touched. The f64 fingerprint cells (5
+  `eigh`, 4 `eigvalsh`), the c64 `eigh`/`eigvalsh` cells and — outside the
+  probe's coverage — all six c64 `generalized_eigh` cells pass at the BLAS
+  devices' values: the CUDA fingerprints land within ~1e-12 of the goldens
+  (e.g. itype 1 Lower: `w` -97.43376763322796 vs -97.43376763322635,
+  `v.abs()` -4.318117798357661 vs -4.3181177983574255), so **R1 is
+  closed**. The nd / col-major / generalized-stack residual cells
+  (1e-8/1e-10) green. Docs: `tests/README.md` (47 tests, the six entries,
+  the eigensolver files are hookless, the entry-only contracts stay in
+  `entry_develop`), the `lib.rs` test paragraph. Gates: fmt clean; clippy
+  `--all-targets --features alloc_trace -D warnings` clean; rustdoc
+  `--features docs` with `RUSTDOCFLAGS=-D warnings` clean; `cargo check
+  --all-targets` clean under both pins (12.6, 13.2); 228/228
+  `entry_develop`; no CPU code touched (the shared files are only read
+  through the symlinks). The diff is kept at
+  [`phase-3-shared-body.patch`](phase-3-shared-body.patch) (task-dir local, as
+  in the other directories). Next: phase 4 (docs).
