@@ -1,0 +1,41 @@
+rstsr-mkl-ffi      link + all modules                                         rc=0
+rstsr-mkl-ffi      dyn + all modules (no ilp64)                               rc=0
+rstsr-mkl-ffi      link + ilp64 + all modules                                 rc=0
+rstsr-mkl-ffi      dyn + lp64_as_int                                          rc=0
+rstsr-mkl-ffi      link + lp64_as_int + all modules                           rc=0
+rstsr-mkl-ffi      no features                                                rc=0
+rstsr-aocl-ffi     link + all modules                                         rc=0
+rstsr-aocl-ffi     dyn + all modules (no ilp64)                               rc=0
+rstsr-aocl-ffi     link + ilp64 + all modules                                 rc=0
+rstsr-aocl-ffi     dyn + lp64_as_int                                          rc=0
+rstsr-aocl-ffi     no features                                                rc=0
+rstsr-blis-ffi     link + all modules                                         rc=0
+rstsr-blis-ffi     dyn + all modules (no ilp64)                               rc=0
+rstsr-blis-ffi     link + ilp64 (no flame)                                    rc=0
+rstsr-blis-ffi     no features                                                rc=0
+rstsr-blis-ffi     x86_64 off, link                                           rc=0
+rstsr-blis-ffi     x86_64 off, dyn                                            rc=0
+rstsr-kml-ffi      link + ilp64                                               rc=0
+rstsr-kml-ffi      dyn (no ilp64)                                             rc=0
+rstsr-kml-ffi      kblas off, link                                            rc=101
+      1 error: could not compile `rstsr-kml-ffi` (lib) due to 3 previous errors
+      1 error: unused import: `core::ffi::*`
+      1 error: unused import: `half::f16`
+      1 error: unused import: `num::complex::Complex`
+      1 warning: unused field `description` in `workspace.package`
+rstsr-kml-ffi      kblas off, dyn                                             rc=101
+      1 error: could not compile `rstsr-kml-ffi` (lib) due to 3 previous errors
+      1 error: unused import: `core::ffi::*`
+      1 error: unused import: `half::f16`
+      1 error: unused import: `num::complex::Complex`
+      1 warning: unused field `description` in `workspace.package`
+rstsr-kml-ffi      no features                                                rc=101
+      1 error: could not compile `rstsr-kml-ffi` (lib) due to 3 previous errors
+      1 error: unused import: `core::ffi::*`
+      1 error: unused import: `half::f16`
+      1 error: unused import: `num::complex::Complex`
+      1 warning: unused field `description` in `workspace.package`
+rstsr-accelerate-ffi dyn (no ilp64)                                             rc=0
+rstsr-accelerate-ffi link + ilp64                                               rc=0
+rstsr-accelerate-ffi no features                                                rc=0
+MATRIX-DONE

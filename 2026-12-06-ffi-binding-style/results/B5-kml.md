@@ -41,3 +41,8 @@
 - KML is not installed on this machine; this batch is compile/lint/`--check`
   only. The old code was also compile-only here.
 - The legacy cleanup and CI gates are in `a2105fb`; not pushed; owner review pending.
+
+**Review addendum (2026-12-07, `B2-B6-review.md`):** M2 (no `tests/playground.rs`),
+M3 (`RSTSR_DYLOAD_KML` is no longer read although the readme documents it),
+M4 (compound probes of `lapack`/`kblas` reduced), M7 (pre-existing lint with
+`kblas` off), S3 (bindgen 0.71.1 → 0.73.2 not recorded).

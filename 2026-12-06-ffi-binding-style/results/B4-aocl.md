@@ -45,3 +45,7 @@
 - Runtime smoke was LP64; AOCL also ships ILP64 (`lib_ILP64`), not exercised.
 - Temporary smoke test removed; CI has no AOCL install.
 - Not pushed; owner review pending.
+
+**Review addendum (2026-12-07, `B2-B6-review.md`):** M2 (no `tests/playground.rs`),
+M4 (compound probes of `blis`/`flame` reduced; `lapack`/`lapacke` lost the
+`libaoclutils.so` hint), S4 (generator scaffolding duplicated), S6.

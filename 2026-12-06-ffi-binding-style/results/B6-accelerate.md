@@ -50,3 +50,11 @@
   features, but static linking and the framework runtime still need the macOS
   CI job (or a Mac).
 - Not pushed; owner review pending.
+
+**Review addendum (2026-12-07, `B2-B6-review.md`):** M1 (the probes are the
+legacy identifiers `dgemm_`/`cblas_dgemm`/`dgesv_`, not the looked-up
+`…$NEWLAPACK` symbols — a defect), M2 (the macOS `dynamic_loading` tests
+now number zero), M6 (not regenerated; D17's dispatch job missing; bindgen
+stamp stripped). The adapter path itself is verified at runtime on Linux
+with stub libraries (`b2-b6-review/accelerate_stub/`): LP64 and ILP64 both
+resolve their `$NEWLAPACK` symbols.

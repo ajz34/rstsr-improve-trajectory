@@ -51,3 +51,8 @@
 - The temporary smoke test was not committed (CI has no MKL install); the
   committed evidence is this report plus the compile/clippy gates.
 - Not pushed; owner review pending.
+
+**Review addendum (2026-12-07, `B2-B6-review.md`):** M2 (the four
+playground tests were deleted, not moved to `tests/playground.rs`), M5 (the
+`std::env::home_dir()` fallback was dropped from the candidate list), S6, S7
+(`gen_types.py` has no `--check`).

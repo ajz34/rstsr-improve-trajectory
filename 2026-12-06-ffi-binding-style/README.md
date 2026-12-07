@@ -4,7 +4,13 @@
 committed on `261207/unified-dyload-rest` (base `a0a359c`) as `fe71fb9`
 (loader table), `1d4cbba` (MKL), `870512a` (BLIS), `23a4e84` (AOCL),
 `b295f80` (KML), `2a3e112` (Accelerate) and `a2105fb` (CI + legacy cleanup);
-nothing pushed. B7 (skill/ADR) pending.** Results: `results/B0-lapack-ffi.md`,
+nothing pushed. **Reviewed 2026-12-07: `results/B2-B6-review.md` — structure
+and API surface verified preserved, G5 numbers recorded (largest build
+3.26 GB / 83 s → 0.49 GB / 11 s), but seven must-fix items (Accelerate
+probes name the legacy symbols; runtime tests deleted rather than moved;
+KML `RSTSR_DYLOAD_KML` dropped; compound probes reduced; MKL `home_dir()`
+fallback dropped; Accelerate not regenerated and no macOS job; CI matrix
+≠ D17) and four owner decisions pending; B7 pending.** Results: `results/B0-lapack-ffi.md`,
 `results/B0-review.md`, `results/B1-openblas.md`, and
 `results/B2-mkl.md` … `results/B6-accelerate.md`.
 

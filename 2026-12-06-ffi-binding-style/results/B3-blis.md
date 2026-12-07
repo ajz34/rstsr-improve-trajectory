@@ -54,3 +54,8 @@ functions themselves are unchanged.
   clippy); clippy's `cfg(clippy)` disables that pair and the all-features clippy
   gate passes.
 - Not pushed; owner review pending.
+
+**Review addendum (2026-12-07, `B2-B6-review.md`):** M2 (no `tests/playground.rs`),
+M4 (probe reduced to `bli_thread_set_num_threads`; candidates gained the
+`lp64` variants), S3 (`improper_ctypes` allow fires in no mode; bindgen
+0.71.1 → 0.73.2 not recorded in the changelog), S6.

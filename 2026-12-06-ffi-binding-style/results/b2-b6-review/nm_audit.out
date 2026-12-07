@@ -1,0 +1,12 @@
+rstsr-mkl-ffi/blas: function names=313 absent=0 | data names=0 absent=0
+rstsr-mkl-ffi/cblas: function names=303 absent=0 | data names=0 absent=0
+rstsr-mkl-ffi/lapack: function names=2258 absent=0 | data names=0 absent=0
+rstsr-mkl-ffi/lapacke: function names=2564 absent=16 | data names=0 absent=0 e.g. ['LAPACKE_cgedmd', 'LAPACKE_cgedmd_work', 'LAPACKE_cgedmdq', 'LAPACKE_cgedmdq_work']
+rstsr-mkl-ffi/service: function names=44 absent=0 | data names=0 absent=0
+rstsr-aocl-ffi/blis: function names=5252 absent=2077 | data names=11 absent=3 e.g. ['AOCL_FAL_Close', 'AOCL_FAL_Error', 'AOCL_FAL_Open', 'AOCL_FAL_Read'] data e.g. ['AOCL_progress_ptr', 'tls_aoclprogress_counter', 'tls_aoclprogress_last_update']
+rstsr-aocl-ffi/flame: function names=15237 absent=291 | data names=25 absent=0 e.g. ['AOCL_FAL_Close', 'AOCL_FAL_Error', 'AOCL_FAL_Open', 'AOCL_FAL_Read']
+rstsr-aocl-ffi/lapack: function names=1332 absent=51 | data names=0 absent=0 e.g. ['cgbrfsx_', 'cgbsvxx_', 'cgerfsx_', 'cgesvxx_']
+rstsr-aocl-ffi/lapacke: function names=2516 absent=100 | data names=0 absent=0 e.g. ['LAPACKE_cgbrfsx', 'LAPACKE_cgbrfsx_work', 'LAPACKE_cgbsvxx', 'LAPACKE_cgbsvxx_work']
+rstsr-blis-ffi/blis_x86_64: function names=2933 absent=1417 | data names=9 absent=3 e.g. ['bla_c_abs', 'bla_c_div', 'bla_d_abs', 'bla_d_cnjg'] data e.g. ['BLIS_MINUS_ONE_I', 'BLIS_NAN', 'BLIS_ONE_I']
+rstsr-blis-ffi/flame: function names=4951 absent=285 | data names=22 absent=0 e.g. ['FLASH_LQ2_UT', 'FLASH_LQ_UT_inv', 'FLASH_Obj_shift_diagonal', 'FLASH_Transpose_cntl_finalize']
+rstsr-blis-ffi/lapack: function names=1332 absent=51 | data names=0 absent=0 e.g. ['cgbrfsx_', 'cgbsvxx_', 'cgerfsx_', 'cgesvxx_']
