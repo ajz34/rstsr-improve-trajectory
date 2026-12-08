@@ -24,5 +24,5 @@ invalid env warns once and falls back to `auto`; no per-key/cross-process
 lock; docs = canonical ADR `adr-0015-cuda-nvrtc-cubin.md`, `book/` untouched;
 no CuPy PCH/nvcc/extra-cache surface; no cudarc change. Owner's alpha policy
 in [[rstsr-cuda-alpha-policy]]. Implemented on `261208/cuda-cubin`
-(`163e5f1a`, `6b45d72b`, review fixes `166b04d2`); evidence in
+(`163e5f1a`, `6b45d72b`, review fixes `166b04d2`, `eac48a30`); evidence in
 `2026-12-08-cuda-cubin/IMPLEMENTATION.md`.

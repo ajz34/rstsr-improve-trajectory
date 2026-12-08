@@ -1,8 +1,8 @@
 # Implementation and review record — CUBIN default
 
-Status: implemented on `rstsr` branch `261208/cuda-cubin`; the review fixes are
-in `166b04d2`. This file records the implementation outcome and the evidence
-that does not belong in tracked code or commit messages.
+Status: implemented on `rstsr` branch `261208/cuda-cubin`; review fixes are in
+`166b04d2` and `eac48a30`. This file records the implementation outcome and the
+evidence that does not belong in tracked code or commit messages.
 
 ## Commits
 
@@ -11,6 +11,7 @@ that does not belong in tracked code or commit messages.
 | `163e5f1a` | capability: NVRTC CUBIN emission, `RSTSR_CUDA_ARCH` selector, `FORMAT_VERSION` 5 + NVRTC-version cache key, ADR-0015 |
 | `6b45d72b` | default flip: `auto` resolves to native `sm_` CUBIN; lib docs and ADR |
 | `166b04d2` | review fixes: NVRTC ownership move, pure resolver + cache-key tests, D6 both-limits error, #189 regression test, doc/ADR/parity fixes |
+| `eac48a30` | remaining review points: enum `KernelArch` in the key/target, raw env in the load error (tested), shared arch checks, `arch_override` simplification, `into_module_image`, concurrency docs |
 
 ## Review outcome
 
@@ -37,12 +38,25 @@ Applied:
   ADR Decision work log; added the ADR-0015 `book/dev/adr` symlink and the
   ADR↔book parity rule in `rstsr-agents/AGENTS.md`.
 
-Left open (Could/Defer, not part of this round): raw `RSTSR_CUDA_ARCH` value in
-the load error; D9 concurrent-cold-compile note; artifact kind as a string
-prefix in `KernelKey`; duplicated `auto_target`/`cubin_target` checks;
-`arch_override`'s `Option` return; `KernelImage::into_ptx` naming. Commit 2
-still carries the three capability hunks that a rebase would have folded into
-commit 1; the owner chose to keep history.
+The remaining Could/Defer code points were closed in `eac48a30`:
+
+- `KernelKey.arch` and the per-ordinal `arch_slot` now carry `KernelArch`; the
+  cache extension, log artifact and CUBIN/PTX compile branch read the enum
+  instead of re-parsing the `sm_` prefix, and the enum owns its `Display`.
+- The load error quotes the raw `RSTSR_CUDA_ARCH` value (or `<unset>`) and the
+  capped/explicit branches are covered by a pure message test.
+- `non_empty`/`arch_bounds` replace the duplicated supported-arch checks in
+  `auto_target`/`cubin_target`.
+- `arch_override` returns `ArchRequest` directly (its `Option` was the
+  unset state, which was already `Auto`).
+- `KernelImage::into_ptx` is now `into_module_image`.
+- The lib docs and ADR record that cold compiles are not locked; concurrent
+  threads or ranks may compile the same key twice and the atomic rename keeps
+  the cache correct.
+
+The only item not changed is the placement of commit 2's capability hunks
+(#13): folding them into commit 1 would rewrite history, which the owner
+declined.
 
 ## Environment
 
@@ -57,7 +71,7 @@ commit 1; the owner chose to keep history.
 
 | Command | Result |
 |---|---|
-| `cargo test -p rstsr-cuda --lib` | 187 passed (185 before the two new tests) |
+| `cargo test -p rstsr-cuda --lib` | 188 passed (185 before the three new tests) |
 | `cargo test -p rstsr-cuda --test entry_develop -- --test-threads=1` (default CUBIN) | 230 passed |
 | same with `RSTSR_CUDA_ARCH=ptx` | 230 passed |
 | `cargo test -p rstsr-cuda --test tests_issues` | 1 passed (`issue_189_default_kernels_are_cubin`) |
