@@ -1,0 +1,36 @@
+mkl/blas: env=['RSTSR_DYLOAD'] candidates=['/opt/intel/oneapi/mkl/latest/lib', '/opt/miniconda3/lib', '/usr/lib', '/usr/local/lib', '{LIB_NAME_LINK}'] probe=['dgemm_'] keep_all=False
+mkl/cblas: env=['RSTSR_DYLOAD'] candidates=['/opt/intel/oneapi/mkl/latest/lib', '/opt/miniconda3/lib', '/usr/lib', '/usr/local/lib', '{LIB_NAME_LINK}'] probe=['cblas_dgemm'] keep_all=False
+mkl/lapack: env=['RSTSR_DYLOAD'] candidates=['/opt/intel/oneapi/mkl/latest/lib', '/opt/miniconda3/lib', '/usr/lib', '/usr/local/lib', '{LIB_NAME_LINK}'] probe=['dsyevd_'] keep_all=False
+mkl/lapacke: env=['RSTSR_DYLOAD'] candidates=['/opt/intel/oneapi/mkl/latest/lib', '/opt/miniconda3/lib', '/usr/lib', '/usr/local/lib', '{LIB_NAME_LINK}'] probe=['LAPACKE_dsyevd'] keep_all=False
+mkl/service: env=['RSTSR_DYLOAD'] candidates=['/opt/intel/oneapi/mkl/latest/lib', '/opt/miniconda3/lib', '/usr/lib', '/usr/local/lib', '{LIB_NAME_LINK}'] probe=['MKL_Get_Version'] keep_all=False
+blis/blis_x86_64: env=['RSTSR_DYLOAD'] candidates=['blis', 'blis-mt', 'blis-{int_name}', 'blis-{int_type}', 'blis_mt', 'blis_{int_name}', 'blis_{int_type}', 'blis{int_type}'] probe=['bli_thread_set_num_threads'] keep_all=True
+    + candidates added: ['blis-{int_name}', 'blis_{int_name}']
+    != probe: old ['bli_thread_set_num_threads', 'dgemm_', 'cblas_dgemm'] new ['bli_thread_set_num_threads']
+blis/flame: env=['RSTSR_DYLOAD'] candidates=['flame', 'flame-{int_name}', 'flame-{int_type}', 'flame_{int_name}', 'flame_{int_type}', 'flame{int_type}'] probe=['FLA_Check_num_threads'] keep_all=True
+    + candidates added: ['flame-{int_name}', 'flame_{int_name}']
+blis/lapack: env=['RSTSR_DYLOAD'] candidates=['flame', 'flame-{int_name}', 'flame-{int_type}', 'flame_{int_name}', 'flame_{int_type}', 'flame{int_type}'] probe=['dsyevd_'] keep_all=True
+    + candidates added: ['flame-{int_name}', 'flame_{int_name}']
+aocl/blis: env=['RSTSR_DYLOAD'] candidates=['{LIB_NAME_LINK}'] probe=['bli_thread_set_num_threads'] keep_all=True
+    != probe: old ['bli_thread_set_num_threads', 'dgemm_', 'cblas_dgemm'] new ['bli_thread_set_num_threads']
+aocl/flame: env=['RSTSR_DYLOAD'] candidates=['{LIB_NAME_LINK}'] probe=['FLA_Check_num_threads'] keep_all=True
+    != probe: old ['FLA_Check_num_threads', 'dsyevd_'] new ['FLA_Check_num_threads']
+aocl/lapack: env=['RSTSR_DYLOAD'] candidates=['{LIB_NAME_LINK}'] probe=['dsyevd_'] keep_all=True
+aocl/lapacke: env=['RSTSR_DYLOAD'] candidates=['{LIB_NAME_LINK}'] probe=['LAPACKE_dsyevd'] keep_all=True
+kml/blas: env=['RSTSR_DYLOAD'] candidates=['kblas', '{LIB_NAME_LINK}'] probe=['dgemm_'] keep_all=True
+    != env: old ['RSTSR_DYLOAD', 'RSTSR_DYLOAD_KML'] new ['RSTSR_DYLOAD']
+kml/lapack: env=['RSTSR_DYLOAD'] candidates=['{LIB_NAME_LINK}'] probe=['dsyevd_'] keep_all=True
+    != env: old ['RSTSR_DYLOAD', 'RSTSR_DYLOAD_KML'] new ['RSTSR_DYLOAD']
+    != probe: old ['dsyevd_', 'dsygvd_'] new ['dsyevd_']
+kml/kblas: env=['RSTSR_DYLOAD'] candidates=['kblas', '{LIB_NAME_LINK}'] probe=['cblas_dgemm'] keep_all=True
+    != env: old ['RSTSR_DYLOAD', 'RSTSR_DYLOAD_KML'] new ['RSTSR_DYLOAD']
+    != probe: old ['BlasSetNumThreads', 'cblas_dgemm'] new ['cblas_dgemm']
+kml/service: env=['RSTSR_DYLOAD'] candidates=['kservice', '{LIB_NAME_LINK}'] probe=['KmlSetNumThreads'] keep_all=True
+accelerate/blas: env=['RSTSR_DYLOAD'] candidates=['/System/Library/Frameworks/Accelerate.framework/Accelerate', '/System/Library/Frameworks/Accelerate.framework/Frameworks/vecLib.framework/Versions/A/vecLib', '/System/Library/Frameworks/Accelerate.framework/Frameworks/vecLib.framework/vecLib', '/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate', '/System/Library/Frameworks/Accelerate.framework/Versions/Current/Accelerate'] probe=['dgemm_'] keep_all=True
+    != probe: old ['dgemm$NEWLAPACK$ILP64/dgemm$NEWLAPACK'] new ['dgemm_']
+accelerate/cblas: env=['RSTSR_DYLOAD'] candidates=['/System/Library/Frameworks/Accelerate.framework/Accelerate', '/System/Library/Frameworks/Accelerate.framework/Frameworks/vecLib.framework/Versions/A/vecLib', '/System/Library/Frameworks/Accelerate.framework/Frameworks/vecLib.framework/vecLib', '/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate', '/System/Library/Frameworks/Accelerate.framework/Versions/Current/Accelerate'] probe=['cblas_dgemm'] keep_all=True
+    != probe: old ['cblas_dgemm$NEWLAPACK$ILP64/cblas_dgemm$NEWLAPACK'] new ['cblas_dgemm']
+accelerate/lapack: env=['RSTSR_DYLOAD'] candidates=['/System/Library/Frameworks/Accelerate.framework/Accelerate', '/System/Library/Frameworks/Accelerate.framework/Frameworks/vecLib.framework/Versions/A/vecLib', '/System/Library/Frameworks/Accelerate.framework/Frameworks/vecLib.framework/vecLib', '/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate', '/System/Library/Frameworks/Accelerate.framework/Versions/Current/Accelerate'] probe=['dgesv_'] keep_all=True
+    != probe: old ['dgesv$NEWLAPACK$ILP64/dgesv$NEWLAPACK'] new ['dgesv_']
+accelerate/thread_api: env=['RSTSR_DYLOAD'] candidates=['/System/Library/Frameworks/Accelerate.framework/Accelerate', '/System/Library/Frameworks/Accelerate.framework/Frameworks/vecLib.framework/Versions/A/vecLib', '/System/Library/Frameworks/Accelerate.framework/Frameworks/vecLib.framework/vecLib', '/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate', '/System/Library/Frameworks/Accelerate.framework/Versions/Current/Accelerate'] probe=['BLASGetThreading'] keep_all=True
+
+9 module(s) with a behaviour difference

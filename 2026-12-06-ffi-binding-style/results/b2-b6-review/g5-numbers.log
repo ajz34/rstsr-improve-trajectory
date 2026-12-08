@@ -1,0 +1,3 @@
+# Cold debug builds of the migrated crates, probe/rstsr_ffi_build2.sh, 2026-12-07.
+# Knobs: run 1 default (debug off, incremental on); run 2 CARGO_PROFILE_DEV_DEBUG=true;
+# run 3 debug on + CARGO_INCREMENTAL=0 (the readmes' profile guidance).

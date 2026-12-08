@@ -1,0 +1,15 @@
+[package]
+name = "dyload-size-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[features]
+v0 = []
+v1 = []
+v2 = []
+v3 = []
+v4 = []
+
+[dependencies]
+libloading = "0.8"

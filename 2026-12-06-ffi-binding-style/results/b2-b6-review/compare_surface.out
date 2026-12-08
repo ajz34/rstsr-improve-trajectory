@@ -1,0 +1,44 @@
+== mkl/blas: old fns=313 statics=0 | new wrappers=313 accessors=0 | non-fn items old=1 new=315
+   non-fn items added: [('use', 'caxpby_'), ('use', 'caxpy_'), ('use', 'caxpy_batch_'), ('use', 'caxpy_batch_strided_'), ('use', 'caxpyi_'), ('use', 'ccopy_'), ('use', 'ccopy_batch_'), ('use', 'ccopy_batch_strided_'), ('use', 'cdgmm_batch_'), ('use', 'cdgmm_batch_strided_'), ('use', 'cdotc_'), ('use', 'cdotci_'), ('use', 'cdotu_'), ('use', 'cdotui_'), ('use', 'cgbmv_')]
+== mkl/cblas: old fns=303 statics=0 | new wrappers=303 accessors=0 | non-fn items old=23 new=24
+   non-fn items added: [('use', 'super')]
+== mkl/lapack: old fns=2258 statics=0 | new wrappers=2258 accessors=0 | non-fn items old=17 new=2276
+   non-fn items added: [('use', 'cbbcsd_'), ('use', 'cbdsqr_'), ('use', 'cdtsvb_'), ('use', 'cdttrfb_'), ('use', 'cdttrsb_'), ('use', 'cgbbrd_'), ('use', 'cgbcon_'), ('use', 'cgbequ_'), ('use', 'cgbequb_'), ('use', 'cgbrfs_'), ('use', 'cgbrfsx_'), ('use', 'cgbsv_'), ('use', 'cgbsvx_'), ('use', 'cgbsvxx_'), ('use', 'cgbtf2_')]
+== mkl/lapacke: old fns=2564 statics=0 | new wrappers=2564 accessors=0 | non-fn items old=13 new=14
+   non-fn items added: [('use', 'super')]
+== mkl/service: old fns=44 statics=0 | new wrappers=44 accessors=0 | non-fn items old=37 new=38
+   non-fn items added: [('use', 'super')]
+== blis/blis_x86_64: old fns=2933 statics=9 | new wrappers=2942 accessors=19 | non-fn items old=1818 new=1821
+   statics != accessors: ['bli_gks_query_cntx', 'bli_gks_query_cntx_impl', 'bli_gks_query_cntx_noinit', 'bli_global_rntm', 'bli_global_rntm_at_init', 'bli_global_rntm_mutex', 'bli_info_get_int_type_size_str', 'bli_info_get_version_str', 'bli_pba_query', 'bli_sba_query']
+   non-fn items added: [('struct', '__BindgenBitfieldUnit'), ('type', '__uint64_t'), ('use', 'super')]
+== blis/flame: old fns=4951 statics=22 | new wrappers=4973 accessors=22 | non-fn items old=498 new=501
+   non-fn items added: [('struct', '__BindgenBitfieldUnit'), ('type', '__uint64_t'), ('use', 'super')]
+== blis/lapack: old fns=1332 statics=0 | new wrappers=1332 accessors=0 | non-fn items old=12 new=13
+   non-fn items added: [('use', 'super')]
+== aocl/blis: old fns=5252 statics=11 | new wrappers=5263 accessors=18 | non-fn items old=2082 new=2083
+   statics != accessors: ['bli_gks_query_cntx', 'bli_gks_query_cntx_noinit', 'bli_gks_query_nat_cntx', 'bli_info_get_int_type_size_str', 'bli_info_get_version_str', 'bli_pba_query', 'bli_sba_query']
+   non-fn items added: [('use', 'super')]
+== aocl/flame: old fns=15237 statics=25 | new wrappers=15262 accessors=26 | non-fn items old=698 new=699
+   statics != accessors: ['FLA_Get_AOCL_Version']
+   non-fn items added: [('use', 'super')]
+== aocl/lapack: old fns=1332 statics=0 | new wrappers=1332 accessors=0 | non-fn items old=12 new=13
+   non-fn items added: [('use', 'super')]
+== aocl/lapacke: old fns=2516 statics=0 | new wrappers=2516 accessors=0 | non-fn items old=15 new=16
+   non-fn items added: [('use', 'super')]
+== kml/blas: old fns=175 statics=0 | new wrappers=175 accessors=0 | non-fn items old=2 new=3
+   non-fn items added: [('use', 'super')]
+== kml/lapack: old fns=1332 statics=0 | new wrappers=1332 accessors=0 | non-fn items old=12 new=13
+   non-fn items added: [('use', 'super')]
+== kml/kblas: old fns=217 statics=0 | new wrappers=217 accessors=0 | non-fn items old=13 new=14
+   non-fn items added: [('use', 'super')]
+== kml/service: old fns=34 statics=0 | new wrappers=34 accessors=2 | non-fn items old=21 new=22
+   statics != accessors: ['KmlGetBuildConfig', 'KmlStoreSettings']
+   non-fn items added: [('use', 'super')]
+== accelerate/blas: old fns=151 statics=0 | new wrappers=151 accessors=0 | non-fn items old=5 new=6
+   non-fn items added: [('use', 'super')]
+== accelerate/cblas: old fns=159 statics=0 | new wrappers=159 accessors=0 | non-fn items old=6 new=7
+   non-fn items added: [('use', 'super')]
+== accelerate/lapack: old fns=2054 statics=0 | new wrappers=2054 accessors=0 | non-fn items old=13 new=14
+   non-fn items added: [('use', 'super')]
+== accelerate/thread_api: old fns=2 statics=0 | new wrappers=2 accessors=0 | non-fn items old=3 new=4
+   non-fn items added: [('use', 'super')]
