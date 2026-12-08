@@ -1,9 +1,11 @@
 # 2026-12-08 — CUBIN alongside NVRTC in `rstsr-cuda`
 
-Status: **grill closed 2026-12-08** — R1 and R2 answered; decisions in
-[`DECISIONS.md`](DECISIONS.md), handoff in [`PLAN.md`](PLAN.md). No code in
-`rstsr` or cudarc was edited by this session; another session owns the #189
-implementation. This directory is the decision record only.
+Status: **implemented 2026-12-08** — R1 and R2 answered; decisions in
+[`DECISIONS.md`](DECISIONS.md), handoff in [`PLAN.md`](PLAN.md), and the
+implementation/review evidence in [`IMPLEMENTATION.md`](IMPLEMENTATION.md).
+The feature landed on `rstsr` branch `261208/cuda-cubin` (`163e5f1a`,
+`6b45d72b`, review fixes `166b04d2`); this directory keeps the decision and
+evidence record.
 
 ## Subject
 
@@ -32,6 +34,7 @@ NVRTC backend already defaults to CUBIN and exposes PTX through
 | [`GRILL-R2-QUESTIONS.md`](GRILL-R2-QUESTIONS.md) | round 2: R1 answers transcribed from screen; alpha/sequencing, naming, invalid env, unsafe boundary, concurrency, scope, close |
 | [`DECISIONS.md`](DECISIONS.md) | closed decisions D1–D10, including the R2 answers and the alpha-direct rollout |
 | [`PLAN.md`](PLAN.md) | implementation handoff B0–B6, acceptance criteria, risks |
+| [`IMPLEMENTATION.md`](IMPLEMENTATION.md) | implementation commits, review outcome, test evidence, cold/warm numbers |
 
 There is deliberately no `GRILL-R1-ANSWERS.md`: the R1 answers arrived on
 screen, and answers files are user-owned. They are transcribed, clearly
