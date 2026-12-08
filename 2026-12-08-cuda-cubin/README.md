@@ -1,9 +1,9 @@
 # 2026-12-08 — CUBIN alongside NVRTC in `rstsr-cuda`
 
-Status: **grill open** — round 1 answered on screen 2026-12-08; round 2
-questions open. No code in `rstsr` or cudarc was edited by this session;
-another session owns the #189 implementation. This directory is the decision
-record only.
+Status: **grill closed 2026-12-08** — R1 and R2 answered; decisions in
+[`DECISIONS.md`](DECISIONS.md), handoff in [`PLAN.md`](PLAN.md). No code in
+`rstsr` or cudarc was edited by this session; another session owns the #189
+implementation. This directory is the decision record only.
 
 ## Subject
 
@@ -30,14 +30,16 @@ NVRTC backend already defaults to CUBIN and exposes PTX through
 | [`GRILL-INIT-PROMPT.md`](GRILL-INIT-PROMPT.md) | the owner's initiating prompt, verbatim, plus the context carried in |
 | [`GRILL-R1-QUESTIONS.md`](GRILL-R1-QUESTIONS.md) | round 1: default policy, selector, timing, ownership, cache, arch, evidence, scope |
 | [`GRILL-R2-QUESTIONS.md`](GRILL-R2-QUESTIONS.md) | round 2: R1 answers transcribed from screen; alpha/sequencing, naming, invalid env, unsafe boundary, concurrency, scope, close |
+| [`DECISIONS.md`](DECISIONS.md) | closed decisions D1–D10, including the R2 answers and the alpha-direct rollout |
+| [`PLAN.md`](PLAN.md) | implementation handoff B0–B6, acceptance criteria, risks |
 
 There is deliberately no `GRILL-R1-ANSWERS.md`: the R1 answers arrived on
 screen, and answers files are user-owned. They are transcribed, clearly
 marked as agent-authored, in `GRILL-R2-QUESTIONS.md`.
 
-## Round 1 outcome (summary; details in R2)
+## Final outcome (R1 + R2)
 
-- Adopt CUBIN as the target default, PTX as the explicit opt-in
+- Adopt CUBIN as the native-arch default, PTX as the explicit opt-in
   (`auto | cubin | ptx | sm_XY | compute_XY` in one `RSTSR_CUDA_ARCH`).
 - Read once per process at first kernel; env-only; no programmatic setter.
 - Implement locally in `rstsr-cuda`, not through an upstream cudarc PR.
@@ -46,9 +48,12 @@ marked as agent-authored, in `GRILL-R2-QUESTIONS.md`.
 - Arch: `auto` caps to NVRTC's supported arch and falls back to PTX with a
   warning; explicit `cubin` fails when NVRTC cannot target; explicit
   `sm_`/`compute_` may be cross-compile targets with a warning.
-- Docs + canonical ADR in `rstsr-agents`; no CuPy PCH/nvcc surface.
-
-The owner's alpha note (rstsr-cuda is unreleased and will stay alpha for some
-time; large behavior changes are accepted) reopens only the rollout
-sequencing, the env name, and the scope edges in round 2 — not the decision to
-adopt CUBIN.
+- Alpha-direct rollout: CUBIN default is the PR's final state (no
+  opt-in-only release); capability and default flip are two commits, the
+  first may keep PTX as the default for review. Local full suite mandatory;
+  reporter V100 preferred but not a hard gate.
+- Documentation is the canonical ADR (`adr-0015` proposed); the stale
+  `book/` is not updated and no separate readme guide is added.
+- Keep `RSTSR_CUDA_ARCH` as the name; invalid values warn once and fall back
+  to `auto`; no per-key/cross-process lock.
+- No CuPy PCH/nvcc/extra-cache surface; no cudarc change.
