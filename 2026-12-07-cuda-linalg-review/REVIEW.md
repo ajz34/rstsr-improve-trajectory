@@ -193,14 +193,74 @@ resolution below it.
   `src/kernels/transpose.rs:19` ("see the trajectory's P8"). The rule edit and
   the sweep are the follow-up.
 
-### Still open after D01–D09
+### Resolved after D01–D09 (owner, 2026-12-08)
 
-Three table rows are low confidence and have no D item, so they still need the
-owner's call: **P06** (the poison record's threading contract — one host thread
-per ordinal, or many?), **P17** (the rstsr-core doc policy on the moved items —
-does W1 D62's "device internal" exemption stand?), **R09** (ADR-0013 §3's
-"better than parity, not parity" — typo or intended contrast?). **D06** bears
-on **P04**: the name and path are settled, the `Option`-swallow is not.
+The four remaining rows were put to the owner with a recommendation each, and
+all four recommendations were accepted: **P06** — many host threads share an
+ordinal; keep the policy, document the read-and-clear contract; **P17** — the
+device-internal exemption stands, but `TensorMutable1/2` get summaries and the
+CSV gets its row; **R09** — adopt SK-CUDA's sentence; **P04** — `rstsr_unwrap`.
+The fixes are in §5.
+
+## 5. Fixes landed (2026-12-08)
+
+Working tree of `rstsr` (branch `261203/cuda-linalg-w1`, on `961dd914`) and
+`rstsr-agents` (`261207/cuda-linalg-tier`, on `6685ef2`); **uncommitted** — the
+owner's word to commit is separate.
+
+| id | what landed | where |
+| --- | --- | --- |
+| P01 | closed by the retrofit: the `-5`/`-7` doc it cited no longer exists | — |
+| P02 | the row-major doc/test say the builder reaches the tier's check for a row-major operand | `driver_impl/cusolver/eigh/syevd.rs` |
+| P03 | the 7-line deferred comments trimmed to 4, pointer to the SK-PAR row kept | `rstsr-blas-traits/src/lapack_eigh/{syevd,sygvd}.rs` |
+| P04 | `poisoned` is `poisoned_f(..).rstsr_unwrap()` | `linalg/poison.rs` |
+| P05/R07 | the no-slot path is stated and "guarantee" is gone (D05 = weaken) | ADR-0013 §4, SK-CUDA §5, `linalg/doc.md` |
+| P06 | read-and-clear is one kernel launch plus one D2H (no `memset`); the slot is shared by the host threads and the first query wins | `kernels/poison.rs`, `linalg/poison.rs`, `linalg/doc.md`, SK-CUDA §5 |
+| P07/R06 | "once per output (two for `eigh`)"; `eigvalsh` reports on its scratch `a` and `w`; SK-CUDA's self-contradiction removed | ADR-0013 §4, SK-CUDA §5, `linalg/doc.md` |
+| P08 | the `with_slice_index` docs name the four reporting entries | `linalg/poison.rs`, `linalg/doc.md` |
+| P09 | the accepted `rstsr_structs` deviation recorded as §5 item 8 | `prelude-conventions` |
+| P10 | ADR-0012 rule 1 names `entry_linalg_<device>.rs` (D08) | ADR-0012 |
+| P11 | CUDA's row is real; `test-device` names the shared linalg body; `lapacke-translation` says the helpers moved to core | `rules/testing.md`, `test-device`, `lapacke-translation` |
+| P12 | the `alloc-trace` job exists and the header says 180 tests (D07) | `.github/workflows/tier3-cuda.yml` |
+| P13 | `cargo fmt --all -- --check` clean (the two shared `mod.rs`) | `func_{f64,c64}/mod.rs` |
+| P14/P18 | the four stale comments and the trajectory/probe references dropped | `kernels/transpose.rs`, `cublas_wrap/error.rs`, `test_linalg_builders.rs`, `syevd.rs`, `dtype.rs` |
+| P16 | SK-CUDA and ADR-0013 §2 name `func_impl/<entry>.rs` as the entry twin's path (the CPU's `blas_impl/<entry>.rs`) | SK-CUDA §1/§2, ADR-0013 §2 |
+| P17 | `TensorMutable1/2` summaries, the CSV row, the §1.3 exemption (P17 = keep the exemption, document it) | `tensor_mutable.rs`, `doc_coverage.csv`, `api-doc-conventions` §1.3 |
+| P19/P20/P23 | the canonical trailer is used from here; the house rule now covers commit bodies and module docs (D09) | `rules/code-style-general-guide.md`, SK-CUDA §2 |
+| P24/P25 | the module list and the `12060` pin fixed in both places | `tests/README.md` |
+| P26 | SK-CUDA §7 records the `_work` unit-test exception | SK-CUDA §7 |
+| R03 | the criterion points at the normalized diff and SK-PAR §5 (already in `6685ef2`) | ADR-0013 §2 |
+| R04 | ADR-0013 §2's table replaced by the SK-PAR §5 pointer; only "no `LapackDriverAPI` bound" and `blas_int` → `usize` stay named | ADR-0013 §2 |
+| R05 | the heading is "the divergences that remain"; the driver-name refusal class is declared there | ADR-0013 §4 |
+| R08 | the real targets and counts: 47/47 `entry_linalg_cuda`; OpenBLAS `tests_linalg_func` 405 and `tests_driver_impl` 132; CUDA `entry_develop` 230 | ADR-0013 §6 |
+| R09 | SK-CUDA's readable sentence adopted | ADR-0013 §3 |
+| R10 | the duplicated sentence deleted | SK-CUDA §7 |
+| R11 | tree rows for `lapack_eigh/`, `layout.rs`, `util.rs`, `kernels/transpose.rs`; §8 gains the pack-bridge step; §9's gap bullet is unnecessary (the gap is closed) | SK-CUDA §1/§8 |
+| R12 | "the builder never packs `potrf`: it passes `ColMajor`" | SK-PAR §7 |
+| R13 | the Jacobi clause struck from D8 | EIGH D8 |
+| R14 | the KML divergence recorded (D04) | `rstsr-kml/tests/README.md`, `GENERALIZED_ND_EIGVALSH` |
+| R15 | EIGH D17: the change is cross-device and the error kind follows the CPU's `InvalidValue` | EIGH DECISIONS |
+| R16 | D06: `rt::cuda::linalg::poisoned[_f]` | `rstsr-cuda/src/prelude.rs`, `rstsr/src/prelude.rs`, entry tests |
+| D03 | the `rstsr-blas-traits` edge is accepted (marker only) | ADR-0013 §1, W1 D65 |
+
+Gates run on this tree (hardware, RTX 5070): `cargo fmt --all -- --check`
+clean; `--lib` 180, also under `--features alloc_trace`; `entry_linalg_cuda`
+47/47; `entry_develop` 230/230 and `--features alloc_trace` `test_linalg`
+31/31; `test_path_parity` 2/2; clippy `--all-targets --all-features -D
+warnings`; `cargo check --features docs`; `cargo doc -D warnings` for
+`rstsr-cuda`; facade `cargo test -p rstsr --features "cuda backtrace
+row_major" --no-default-features --lib` 2/2; OpenBLAS `test_eigvalsh` 5/5
+(the n-D generalized cell included); `cargo check --tests` for
+kml/blis/mkl/aocl/openblas.
+
+Two caveats, both environmental: the hardware suites must run
+`--test-threads=1` (SK-CUDA §7, `tests/README.md`) — in parallel, two poison
+tests can lose their record to another test's query, the documented
+single-consumer behavior, and the pre-existing race at HEAD; and `rstsr-kml`'s
+runtime could not be linked here (missing `BlasGetNumThreads` symbols), so its
+suite was compile-checked only. Separately, `cargo doc -p rstsr-core -D
+warnings` fails on three pre-existing `format/mod.rs` links — outside this
+review's diff and untouched.
 
 ## Appendix A — corrections versus the first pass
 

@@ -730,3 +730,13 @@ three decisions.
   branch spell it `Deepseek Harness`. Still open: O12 (CI for
   `alloc_trace`) and the `rstsr-agents` landing (row 13, with the three
   stale places named in D62).
+
+## Review 2026-12-07 — the accepted `rstsr-blas-traits` edge
+
+- **D65 — the `rstsr-cuda → rstsr-blas-traits` edge is accepted (owner,
+  2026-12-07).** D33's "no BLAS dependency" and O3's "the alternative edge
+  stays against D33" are superseded: `CudaBlasFloat: BlasFloat` needs the
+  scalar marker, and re-exporting it from `rstsr-linalg-traits` would move
+  the same dependency one crate along. The edge is a marker-only use (the
+  comment in `Cargo.toml` says so), and ADR-0013 §1 now records it as
+  accepted rather than forbidden. D45 (the `flip_trans` move) is unchanged.

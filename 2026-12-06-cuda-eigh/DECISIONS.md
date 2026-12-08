@@ -190,8 +190,9 @@ contracts in `entry_develop/test_linalg_{builders,entries}.rs`: the five
 layout cells, zero size, the info contract on a non-PD `b` (NaN in both
 outputs, both components for c64, the flag's error naming the slice, the
 first failed slice by index), the ownership witness (`w` = 1; `v` 0
-consumed / 1 read-only), the Jacobi drivers against `"evd"`/`"gvd"`, the
-`"ev"`/`"gv"` refusal. *(R1 Q7, as recommended.)*
+consumed / 1 read-only), the `"ev"`/`"gv"` refusal. *(R1 Q7, as
+recommended; the Jacobi clause struck 2026-12-07 — D3 removed those
+drivers, so there is nothing to test.)*
 
 **D9 — Probes before, bench after, both bounded.** P1–P7
 ([`PROBES.md`](PROBES.md)) before any implementation; the phase-7-style
@@ -285,7 +286,22 @@ twin, and option C is not applied for it. With OP-1 ruled, the rule is
 installed in `rstsr-agents` (`skills/driver-translation-parity`); the
 current CUDA tree is not yet R1/R2-conformant, so the rule governs new
 translations and the retrofit of the committed routines, gated by the
-path-parity test (§9, to be written with the first retrofit).
+path-parity test (§9). The retrofit landed 2026-12-07 (`rstsr` `961dd914`,
+`rstsr-agents` `6685ef2`): the test exists and the tree is conformant.
+
+**D17 — The n-D generalized `eigvalsh` fix is a cross-device change (owner,
+2026-12-07).** The change (`e9c22d20`) is recorded as a decision of its own,
+not only as a plan sentence: `blas_impl_eigvalsh_generalized_f` gains a
+stacked `(a, b)` path, `eigvalsh_f` goes through it, and the built-in
+generalized call gets the same n-D broadcast rule as `eigh`. It is
+deliberately cross-device — every BLAS device runs the shared body, so the
+fingerprint and per-slot parity cells move at once, not just CUDA's.
+The `itype` error kind moves from `InvalidLayout` to `InvalidValue`, because
+the CPU's generalized path already refuses an unsupported `itype` with
+`InvalidValue` (`rstsr-linalg-traits/src/blas_impl/eigvalsh.rs:70`); the fix
+makes the front door agree with the path it now calls. KML's generalized
+`eigvalsh` is still 2-D only and skips the new cell (its
+`tests/README.md`).
 
 ## Probe verdicts (2026-12-06, [`PROBES.md`](PROBES.md))
 
@@ -312,14 +328,9 @@ path-parity test (§9, to be written with the first retrofit).
 
 - **G0**: the owner's approval of [`PLAN.md`](PLAN.md); then implementation
   phase 1a. Commits in rstsr only on the owner's word (the plan's §9).
-- The owner's word on the two unformatted shared test `mod.rs` files
-  (found on the way; a trivial separate commit).
-- **Found on the way, not fixed (the owner's word needed):** the branch's
-  last test commit `5cb15941` left two shared linalg test `mod.rs` files
-  (`func_f64/mod.rs`, `func_c64/mod.rs`) unformatted — `cargo fmt --check`
-  over the OpenBLAS test tree is red on the branch head (the phase-8 gate
-  ran `cargo fmt -p rstsr-cuda` only, which does not reach the symlinked
-  bodies). A one-line rustfmt each; reverted here to keep the authorized
-  commit to its three files.
+- The two shared test `mod.rs` files that `5cb15941` left unformatted
+  (`func_f64/mod.rs`, `func_c64/mod.rs`: the `stack_tensor`/`stacked`
+  re-export order) — fixed 2026-12-07; `cargo fmt --all -- --check` is
+  clean over the workspace, symlinked bodies included.
 - The shared-understanding confirmation that closes the grill, then
   `PLAN.md`.

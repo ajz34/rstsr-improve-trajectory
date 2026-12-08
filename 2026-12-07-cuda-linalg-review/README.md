@@ -120,7 +120,9 @@ PR.
   `cuda-linalg-translation`). `BENCH.md` measures the retrofit's cost: time
   within the run-to-run noise, no new allocation on any entry path.
 - The decisions D01–D09 are recorded as resolved in `REVIEW.md` §4 (owner,
-  2026-12-07); the remaining edits they imply are listed there and in the
-  conclusion.
+  2026-12-07); the four last open rows (P06, P17, R09, P04) were decided on
+  2026-12-08, and every fix they and the rest of the tables imply landed in
+  the two working trees — uncommitted, awaiting the owner's commit word.
+  `REVIEW.md` §5 is the id-by-id mapping and the gate log.
 - No `GRILL-*` files: this pass asked nothing interactively.
 - `REVIEW.md` Appendix C lists the method and the reproduction commands.
