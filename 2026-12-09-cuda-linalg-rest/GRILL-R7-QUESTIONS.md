@@ -80,3 +80,49 @@ calls the `X*` family the generic API). Alternatives: `xapi.rs`, or split
 Should f32/c32 gain corpus cells? The corpus has `func_f64` and `func_c64`
 only, so the f32/c32 cells exist only in the hand-written `entry_develop`
 tests — exactly where the compute-type bug surfaced. Not blocking.
+
+## Ruling (owner, recorded 2026-12-09)
+
+Q1 = (a), refined to a three-tier order:
+
+1. **X entry ungated** -> use the X entry.
+2. **X entry gated, legacy entry ungated** -> use the legacy entry, and record
+   the reason (the X floor) in that routine's translation doc.
+3. **Both gated** -> compile-time branch on the toolkit version. No routine in
+   the current campaign hits this tier; it is a policy slot, not a task now.
+
+Checked: the legacy typed entries are ungated in cudarc 0.19.10 (no `cfg`
+on `cusolverDnDsygvd`, `Dsytrf`, `Dpotrf`, `Dgetrf`), so tier 2 always has a
+fallback today.
+
+### Can rstsr-cuda gate on cudarc's features? No.
+
+Cargo features of a dependency are not exposed to the dependent crate:
+`#[cfg(feature = "cuda-13040")]` inside `rstsr-cuda` names one of *its own*
+features. cudarc additionally auto-detects the toolkit in its `build.rs`
+(`detect_version_from_env` -> `cargo:rustc-cfg=feature="cuda-13020"`), so the
+correct version is decided in cudarc's build and is not readable from us.
+
+Options, if tier 3 is ever needed:
+
+- mirror the features (`cuda-13040 = ["cudarc/cuda-13040"]`): mechanically
+  works, but a manually enabled feature can promise a symbol the installed
+  toolkit does not have (link-time failure), and cargo feature unification
+  makes it sticky across the workspace. Not recommended.
+- own `build.rs` that repeats the same probe (nvcc `--version`, `CUDA_VERSION`)
+  and emits a private cfg (`cargo:rustc-cfg=rstsr_cuda_at_least_13_4`, declared
+  with `cargo:rustc-check-cfg`): robust, and the only clean route. Costs a
+  build script and duplicated version logic; add it only when tier 3 appears.
+
+### Consequence for the work list
+
+- `syevd`: X, ungated -- already compliant.
+- `potrf`: `Xpotrf` ungated -> move to X.
+- `sygvd`: `Xsygvd` is **13.2-gated**, legacy `?sygvd`/`?hegvd` ungated ->
+  tier 2, **stays legacy** unless the supported floor is raised to 13.2 (a
+  separate decision; this reverses the earlier "sygvd can move now").
+- `getrf`, `geqrf`, `gesvd`: ungated X -> born on X.
+- `sytrf`/`sysv`: `Xsytrf` 13.4-gated, legacy `?sytrf` ungated -> legacy +
+  `astype` + `Xsytrs` (R6 (a)); the ruling makes (a) the policy-consistent
+  answer, not merely a tolerated one.
+- `getri`, `orgqr`: no X entry -> legacy.

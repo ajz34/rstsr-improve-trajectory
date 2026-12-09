@@ -290,3 +290,13 @@ points at it).
   builder untouched. CUDA 13.2 gotcha: `CUSOLVERDN_SYEVD` is gated to 13.4,
   so `SetAdvOptions` cannot name the syevd function here; the probe uses a
   fresh default `Params`.
+
+## 13. R7 ruling: the route order
+
+X when the entry is ungated; the legacy typed entry when the X entry is
+version-gated and the legacy one is not; a toolkit-version cfg branch only
+when both are gated (no such routine in the campaign). Concretely: `potrf`
+moves to X; `sygvd` stays legacy (its X entry needs 13.2); `getrf`/`geqrf`/
+`gesvd` are born on X; `sytrf`/`sysv` take the R6 (a) mixed route; `getri`/
+`orgqr` have no X entry. Gating on cudarc's own features is impossible from
+this crate; tier 3 would need a private `build.rs` probe.
