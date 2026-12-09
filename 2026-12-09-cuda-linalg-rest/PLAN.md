@@ -167,10 +167,14 @@ the complex twins.
   check), and the `gesdd` row. Every removed `UNIMPLEMENTED` row
   must gain its twin in the same commit.
 - **Statement parity** (new `tests/entry_develop/test_statement_parity.rs`,
-  D13): per routine and per entry, compare the CPU body and the device twin
-  after applying the declared normalization table (the executable §5 rows),
-  failing on an unlisted difference; an opt-out list starts with the rows
-  the table cannot express yet.
+  D13): per entry and per builder, compare the public functions' bodies after
+  the declared normalization (the executable §5 rows), failing on an
+  unlisted difference and on a stale exception row. **Scope, as built:** the
+  bodies, not the API boilerplate; the translation files are out — the CPU
+  carries one arm per dtype where the device carries one generic body (rows
+  F/R2), so a line diff there would only re-state those rows as giant
+  exceptions, and §6's side-by-side review stays their check. The `gesdd`
+  row of the path-parity list already existed; nothing to add.
 - **Hardware suites**: `entry_develop` (entry-level contracts: poison/NaN,
   the `linalg_check_info` raise, argument refusals, allocation witness) and
   `entry_linalg_cuda` (the symlinked conformance bodies, `--test-threads=1`).
@@ -182,10 +186,12 @@ rows land in the commit that introduces the substitution.
 
 - **C0 — `rstsr-agents (docs): repair the false statements against HEAD`**
   (D14): the seven items of round-2 Q8. No code. Done: `e2c4589f`.
-- **C1 — `rstsr-cuda: check entry twins and statement parity`**: the two
-  ratchets, seeded with the current six entries / four routines. Gate:
-  `cargo test -p rstsr-cuda --test entry_develop test_path_parity
-  test_statement_parity` (file-based, no GPU).
+- **C1 — `rstsr-cuda: check the entry twins, the twin bodies and duplicate
+  rows`**: the two ratchets, seeded with the current six entries / four
+  routines; 31 `ENTRY_UNIMPLEMENTED` rows and 13 statement exceptions.
+  Gate: the six parity tests (file-based, no GPU), clippy `-D warnings`,
+  rustfmt, and the full `entry_develop` suite on the GPU (235 passed).
+  Done: `41b58f31`.
 - **C2 — `rstsr-cuda: add the pivot kit, info rule and rectangular bridge`**:
   §3.1–§3.5, §3.6 (the shared `diagonal_mut` change), with their unit tests.
   Gate: the new unit tests + `cargo test -p rstsr-blas-traits` + one CPU
@@ -245,5 +251,6 @@ Benchmarks (in the PR body only): `n = 1024/4096`, f64, fresh input per rep
 Approve §1 (scope), §2 (decisions), and §7 (the ten commits). On approval I
 start at C0; nothing is written into `rstsr` before that word.
 
-Granted on 2026-12-09 (R4 Q2). C0 landed as `e2c4589f`; C1 waits on the
-owner's word.
+Granted on 2026-12-09 (R4 Q2). C0 landed as `e2c4589f`; C1 was granted on
+2026-12-09 (R5) with automatic commit for this task, and landed as
+`41b58f31`. C2 waits on the owner's word.
