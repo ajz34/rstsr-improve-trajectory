@@ -415,3 +415,49 @@ private-item links.
 Next: the seven entry twins this family unlocks (`lu`, `lu_factor`,
 `lu_solve`, `solve_general`, `inv`, `det`, `slogdet`) with their
 `ref_impl_blas` bodies and symlinked conformance tests.
+
+## 16. The LU family's entries landed (C3)
+
+Three entry twins: `lu`, `lu_factor`, `lu_solve`, each a twin of
+`rstsr_linalg_traits::blas_impl::<name>` after the established table
+(`super::`, `CudaBuffer`, the scalar bound, no `with_blas_num_threads`).
+
+The device additions were the pivots' last mile, not the drivers:
+
+| addition | why |
+|---|---|
+| `PivotWidth for usize` | the CPU's public pivots are `usize` (`lu_solve`'s API), and the kit's kernels are written over `PivotWidth` |
+| `perm_to_ipiv` kernel (`kernels/pivots.rs` + kit) | `lu_solve`'s factor form needs the CPU's `lu_perm_to_ipiv` (row indices → swap sequence) with the pivots on the device; a one-thread scan over two scratch arrays, like `to_perm` |
+| `lu_pl_into` kernel | `lu`'s `permute_l`: the CPU gathers `l`'s rows by the permutation on the host; on the device the unit-lower write is one masked gather kernel from the LU buffer |
+| `ref_impl_lu_factor_f` / `ref_impl_lu_into_f` / `ref_impl_lu_solve_f` | the per-slice bodies, incl. the private `lu_solve_in_place` (swap then two `trsm`) |
+
+One deviation, recorded in the file: `ref_impl_lu_factor_f` returns the
+pivots as `usize` and **no `info`** — the CPU's third value is
+`?getrf`'s record, which on the device is the builder's rule
+(`run_with_info` = `NegativeOnly`), so nothing reads it back. The CPU's
+`lu_solve` keeps its stack walk; the device's replaces the host
+`to_vec`/`lu_perm_to_ipiv` pair with `perm_to_ipiv` into a scratch tensor.
+
+Tests: the LAPACK reference factors (`p`, `L`, `U`, the packed form and the
+0-based pivots) against values derived with SciPy, `permute_l`, both factor
+forms of `lu_solve` with `NoTrans`/`Trans` plus the `A x = b` residual, and
+a stacked factor whose every slice equals its 2-D result. Ratchets: the
+three `UNIMPLEMENTED` rows gone, three statement-parity rows added with
+seven declared exceptions (the thread-pool pair, the `info`-free tuple, the
+host offset walk for the pivots).
+
+**Gap notice (new, measured):** the shared conformance bodies of the LU
+family (`rstsr-blas-traits/src/blas_tests_impl/linalg_func/func_{f64,c64}/
+{lu,lu_factor,lu_solve}.rs`) are **not device neutral**: they read the raw
+buffers on the host (`raw()`, `to_vec()`, `iter()`; ~123 sites in these six
+files alone, and the same shape for `det`/`slogdet`/`inv`). Symlinking them
+into `tests/linalg_func/` fails to compile with 166 errors, so the device
+coverage lives in `tests/entry_develop/test_linalg_entries.rs` for now and
+the symlink comment in `tests/linalg_func/func_*/mod.rs` says so. Converting
+those bodies to the `host(..)` helper is a separate campaign step (proposed
+C10), not part of this task's commit series.
+
+A test-helper bug surfaced on the way: `tests/entry_develop/main.rs`'s
+`host_nd` dropped the window of a contiguous *view* (it copied the whole
+storage), so a sliced `piv` slot read back six values instead of three. It
+now slices by the layout's offset and size.
