@@ -24,9 +24,11 @@ Precedence: `CUDARC_CUDA_VERSION` > explicit version feature > nvcc probe
 
 Two consequences for gating a routine whose X entry has a CUDA floor:
 
-- the compile-time test is `min <= cudarc::driver::sys::CUDA_VERSION`; no
-  cargo feature needs to be mirrored, and `--all-features` stays safe
-  (mirroring 19 version features would enable them all at once);
+- the compile-time test is `min <= cudarc::driver::sys::CUDA_VERSION`; the
+  gate needs no mirrored feature, and `--all-features` stays safe;
+  mirrored version features are for *pinning* (R9), and code must never
+  branch on them (the const also reflects `CUDARC_CUDA_VERSION`, which a
+  feature cannot see);
 - the runtime test (binary built on a newer toolkit than the loaded library)
   must be a symbol probe, not a version compare: cuSOLVER's numbering is
   independent (12.2 for CUDA 13.2) and the driver can be newer than the
