@@ -1,6 +1,6 @@
 <!-- Draft; opened only on the owner's word. Base: main at 9d01ef62; head:
-261209/cuda-linalg-rest at d585ea40 (27 commits). Benchmarks not run yet: the plan lists
-them for the body, the owner decides whether to spend the time. -->
+261209/cuda-linalg-rest at d585ea40 (27 commits). Bench table below is ad-hoc: one box,
+median of 3, the same operand reused across reps. -->
 
 Title: `rstsr-cuda: serve the linalg surface on cuSOLVER`
 
@@ -60,6 +60,34 @@ Title: `rstsr-cuda: serve the linalg surface on cuSOLVER`
 - Tests: the shared `rstsr-blas-traits` linalg bodies run for both dtypes on hardware
   (196 cells, up from 159), and the builders and entries get their own tests over both
   device and storage orders.
+- Timings (f64, row-major operands on both sides, median of 3, the same operand reused
+  across reps, CUDA release against OpenBLAS release on the same laptop — an RTX 5070
+  Laptop GPU and a many-core CPU; `lu_solve` measured on a factor built once):
+
+| entry | n | CUDA ms | OpenBLAS ms | entry | n | CUDA ms | OpenBLAS ms |
+|---|---|---|---|---|---|---|---|
+| `lu` | 1024 | 7.06 | 16.54 | `lu` | 2048 | 31.25 | 95.52 |
+| `lu_factor` | 1024 | 6.22 | 8.62 | `lu_factor` | 2048 | 30.27 | 82.28 |
+| `lu_solve` | 1024 | 1.63 | 0.48 | `lu_solve` | 2048 | 4.06 | 4.86 |
+| `det` | 1024 | 6.26 | 9.03 | `det` | 2048 | 31.93 | 83.28 |
+| `slogdet` | 1024 | 7.07 | 7.32 | `slogdet` | 2048 | 31.90 | 83.51 |
+| `inv` | 1024 | 18.04 | 43.36 | `inv` | 2048 | 103.86 | 181.56 |
+| `ldl` | 1024 | 22.88 | 31.94 | `ldl` | 2048 | 57.34 | 190.23 |
+| `solve_symmetric` | 1024 | 29.62 | 25.98 | `solve_symmetric` | 2048 | 69.11 | 217.32 |
+| `solve_general` | 1024 | 6.58 | 12.95 | `solve_general` | 2048 | 29.16 | 94.34 |
+| `matrix_power` (3) | 1024 | 15.22 | 38.99 | `matrix_power` (3) | 2048 | 117.37 | 61.38 |
+| `vector_norm` | 1024 | 0.06 | 0.26 | `vector_norm` | 2048 | 0.76 | 0.45 |
+| `qr` | 1024 | 32.70 | 160.07 | `qr` | 2048 | 144.49 | 749.56 |
+| `svd` (reduced) | 1024 | 106.79 | 423.68 | `svd` (reduced) | 2048 | 385.50 | 2328.77 |
+| `svdvals` | 1024 | 65.65 | 246.09 | `svdvals` | 2048 | 210.94 | 1409.23 |
+| `pinv` | 1024 | 121.33 | 459.51 | `pinv` | 2048 | 381.79 | 2979.16 |
+| `matrix_rank` | 1024 | 73.38 | 191.16 | `matrix_rank` | 2048 | 210.17 | 1632.02 |
+| `matrix_norm` `'fro'` | 1024 | 0.03 | 0.13 | `matrix_norm` `'fro'` | 2048 | 0.05 | 0.76 |
+| `matrix_norm` `'nuc'` | 1024 | 68.14 | 283.13 | `matrix_norm` `'nuc'` | 2048 | 204.18 | 1685.02 |
+
+  The SVD-based family gains most (4-8x at n = 2048); the launch-bound calls
+  (`lu_solve`, `vector_norm`, `matrix_power`) stay CPU-side or near it, which is where
+  the workspace and the follow-up work would go.
 
 PR summarized by
 - Agent: Deepseek Harness
