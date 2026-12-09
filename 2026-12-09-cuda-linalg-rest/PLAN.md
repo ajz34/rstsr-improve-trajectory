@@ -304,3 +304,6 @@ this crate; tier 3 would need a private `build.rs` probe.
 The tier-2 wording now counts **every** gate, not only 13.x: `Xgeev` (12.6)
 and `Xlarft` (12.4/12.5) also fall to the legacy entry, so the X-eligible
 surface is exactly the ungated entries.
+
+Q2/Q3/Q4 answered (owner): sytrf/sysv = (a); the module is
+`cusolver_wrap/x_routine.rs`; f32/c32 verified locally, corpus cells deferred.

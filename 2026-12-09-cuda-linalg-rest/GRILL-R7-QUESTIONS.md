@@ -138,3 +138,13 @@ Options, if tier 3 is ever needed:
   `astype` + `Xsytrs` (R6 (a)); the ruling makes (a) the policy-consistent
   answer, not merely a tolerated one.
 - `getri`, `orgqr`: no X entry -> legacy.
+
+### Answers on the R7 questions (owner, 2026-12-09)
+
+- **Q2**: (a) confirmed -- legacy `?sytrf` + `astype` + `Xsytrs` for the
+  symmetric-indefinite pair.
+- **Q3**: the module is `cusolver_wrap/x_routine.rs` (renamed from
+  `generic.rs`; `generic` read like a placeholder).
+- **Q4**: f32/c32 checked locally and passing (the seven `c32` tests in
+  `entry_develop`, including `eigh_entries_serve_f32_and_c32`); corpus cells
+  for f32/c32 are deferred to a future round.
