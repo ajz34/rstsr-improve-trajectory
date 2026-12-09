@@ -86,14 +86,26 @@ tests — exactly where the compute-type bug surfaced. Not blocking.
 Q1 = (a), refined to a three-tier order:
 
 1. **X entry ungated** -> use the X entry.
-2. **X entry gated, legacy entry ungated** -> use the legacy entry, and record
-   the reason (the X floor) in that routine's translation doc.
+2. **X entry gated (any minimum CUDA -- 12.4/12.5/12.6 count the same as
+   13.2/13.4), legacy entry ungated** -> use the legacy entry, and record the
+   reason (the X floor) in that routine's translation doc. The age of the gate
+   is irrelevant: a 12.6 floor is as much a gate as a 13.4 one (owner, same
+   round). E.g. `Xgeev` (12.6) -> legacy `?geev` when `eig` lands; `Xlarft`
+   (12.4/12.5) -> legacy `?larft` if ever needed.
 3. **Both gated** -> compile-time branch on the toolkit version. No routine in
    the current campaign hits this tier; it is a policy slot, not a task now.
 
 Checked: the legacy typed entries are ungated in cudarc 0.19.10 (no `cfg`
-on `cusolverDnDsygvd`, `Dsytrf`, `Dpotrf`, `Dgetrf`), so tier 2 always has a
-fallback today.
+on `cusolverDnDsygvd`, `Dsytrf`, `Dpotrf`, `Dgetrf`, `Dgeev`, `Dlarft`,
+`Dorgqr`), so tier 2 always has a fallback today.
+
+The X-eligible surface is therefore exactly the **ungated** entries:
+`Xgetrf`, `Xgetrs`, `Xpotrf`, `Xpotrs`, `Xgeqrf`, `Xgesvd`, `Xsyevd`,
+`Xsyevdx`, `Xsytrs`, `Xtrtri` (plus the `Xgesvdp`/`Xgesvdr` and
+`Xgesvdj*`/`Xsyevj*` families). Everything with a floor -- `Xlarft` 12.4,
+`Xgeev`/`XsyevBatched` 12.6, `Xsyevj`? no, `Xpolar`/`Xstedc`/`Xsygvd`/
+`Xsygvdx` 13.2, `Xhetrf`/`Xhetrs`/`Xsytrf` 13.4 -- stays on the legacy
+typed entry.
 
 ### Can rstsr-cuda gate on cudarc's features? No.
 

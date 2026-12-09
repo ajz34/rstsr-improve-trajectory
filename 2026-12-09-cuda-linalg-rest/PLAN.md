@@ -300,3 +300,7 @@ moves to X; `sygvd` stays legacy (its X entry needs 13.2); `getrf`/`geqrf`/
 `gesvd` are born on X; `sytrf`/`sysv` take the R6 (a) mixed route; `getri`/
 `orgqr` have no X entry. Gating on cudarc's own features is impossible from
 this crate; tier 3 would need a private `build.rs` probe.
+
+The tier-2 wording now counts **every** gate, not only 13.x: `Xgeev` (12.6)
+and `Xlarft` (12.4/12.5) also fall to the legacy entry, so the X-eligible
+surface is exactly the ungated entries.
