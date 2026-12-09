@@ -40,7 +40,7 @@ cuSOLVER translations:
 | D6 | `lu_solve` = the CPU body (`trsm` + permutation kernel), no `getrs` | derived (R3 §Settled) |
 | D7 | `det`/`slogdet` = one fused per-slice kernel over factors + pivots | derived |
 | D8 | `ldl` = split kernel; **fallback: defer `ldl`** if the complex 2×2 blocks disagree with the CPU split | grill R2 Q2 |
-| D9 | `solve_symmetric` = `Xsytrf` + `Xsytrs` | grill R2/R3 |
+| D9 | `solve_symmetric` = legacy `?sytrf` + `astype`-widened pivots + `Xsytrs` (R6: `Xsytrf` is `cuda-13040`-gated, not built here; PyTorch's `ldl_factor`/`ldl_solve` use the same construction) | grill R2/R3, R6 |
 | D10 | `svd`: legacy `gesvd`; CUDA default `"gesvd"`, explicit `"gesdd"` refused | grill R2 Q4 |
 | D11 | `InfoRule { AnyNonzero, NegativeOnly }` returns | grill R2 Q5 |
 | D12 | the non-square bridge generalises `pack_r2c`/`unpack_c2r` in place | derived |
@@ -55,9 +55,12 @@ All of these are device-only additions; each gets a row in the
 
 ### 3.1 Pivot kit — `src/kernels/pivots.rs` + `src/linalg/pivots.rs`
 
-The kernels carry the called library's pivot width (`i32` for the legacy
-calls, `i64` for the X pair); the public pivot output is `usize` (D3). Four
-kernels, each one launch for the whole stack where the stack is contiguous:
+The kernels carry the called library's pivot width — `i32`, the only width
+the calls in scope produce (`Xsytrf` is gated to CUDA >= 13.4 and is not
+built here); a call that wants `i64` pivots (`Xsytrs`) gets them from
+`astype`, which the device already supports (R6), so no widening kernel
+exists. The public pivot output is `usize` (D3). Four kernels, each one
+launch for the whole stack where the stack is contiguous:
 
 - `ipiv_to_zero_based` — `ipiv[i] - 1`, in place, in the library's width.
 - `ipiv_to_perm` — the SciPy `p_indices` permutation the CPU builds with
@@ -68,14 +71,18 @@ kernels, each one launch for the whole stack where the stack is contiguous:
   pivot parity, both written into the output slices (D7).
 
 Host-reference unit tests compare every kernel against the CPU helpers on
-both orders, on a stack, and for both pivot widths.
+both orders, on a stack, and in both pivot widths (the kit is width-generic
+even though only `i32` is produced today).
 
 ### 3.2 Info rule — `src/linalg/info.rs`
 
 `InfoRule { AnyNonzero, NegativeOnly }` as an argument of
-`InfoSlot::new_f`/`report`; `getrf`/`sytrf`/`getri` pass `NegativeOnly`
-(the CPU's `map_lapack_info` rule), everything else `AnyNonzero`. The stale
-comment at `linalg/info.rs:3` is replaced by the rule.
+`InfoSlot::new_f`/`report`; `getrf`/`sytrf` pass `NegativeOnly` (their
+positive `info` is a pivot index the CPU keeps as data; `sytrf.rs:66` guards
+`info < 0` only), everything else `AnyNonzero` — including `getri`, whose
+positive `info` is a failure (corrected at R6; the earlier note listed it
+with the factorization pair). The stale comment at `linalg/info.rs:3` is
+replaced by the rule.
 
 ### 3.3 Rectangular bridge — `src/linalg/layout.rs`
 
@@ -83,20 +90,25 @@ comment at `linalg/info.rs:3` is replaced by the rule.
 square callers (the eigensolver path) are untouched. New test: a
 rectangular round-trip under both orders.
 
-### 3.4 The 64-bit pair plumbing — `src/cusolver_wrap/`
+### 3.4 The `Xsytrs` plumbing — `src/cusolver_wrap/` (R6, shrunk)
 
-- `Params` RAII (`cusolverDnCreateParams`/`DestroyParams`), one per handle.
-- buffer sizes as a `(device, host)` pair; a host workspace buffer held for
-  the call (`Vec<u8>`, the CuPy shape).
-- the `sytrf`/`sytrs` X calls (`i64` dims, `dataType`/`computeType`,
-  `i64` pivots) — used by `sytrf` (§4) and `sysv` (§4).
-- the workspace cache key gains the mode (today: one entry per routine; the
-  emulation flag is deferred, so the key stays constant).
+- **No `Params` RAII**: `Xsytrs` takes no `params` argument, and nothing else
+  in scope calls a params-taking X routine. A `Params` wrapper would be dead
+  code (PyTorch's `ldl_solve` passes none either).
+- `Xsytrs` (`i64` dims, `i32` `info`, `dataTypeA`/`dataTypeB`, `i64` pivots,
+  no `computeType`) + `Xsytrs_bufferSize`.
+- buffer sizes as a `(device, host)` byte pair; the device side is a
+  `CudaBuffer<u8>`, the host side a `Vec<u8>` held for the call (the CuPy
+  shape). Null when the queried size is zero.
+- no widening kernel: `ipiv.astype::<i64>()` is one `copy_cast` launch (R6).
+- the sytrf/sytrs `info` division: a singular matrix is reported by the
+  *factor* step — `Xsytrs`' `info` is an argument check only (PyTorch's
+  comment in `BatchLinearAlgebraLib.cpp`).
 
 ### 3.5 The `ldl` split kernel — `src/kernels/pivots.rs`
 
 Ports `ref_impl_blas.rs:2402-2452` (`sytrf` factors → unit-L, block-D,
-reversed block-order permutation), reading `i64` pivots. Tested against the
+reversed block-order permutation), reading `i32` pivots. Tested against the
 CPU split on real symmetric (1×1 + 2×2 blocks) and complex Hermitian
 matrices.
 
@@ -121,8 +133,8 @@ the `syev`/`sygv` rows.
 | `driver_impl/lapack/solve/gesv.rs` + `src/lapack_solve/gesv.rs` | `driver_impl/cusolver/solve/gesv.rs` + `src/linalg/lapack_solve/gesv.rs` | legacy `cusolverDn?gesv` (one call, no workspace) |
 | `…/solve/getrf.rs` | `…/cusolver/solve/getrf.rs` | legacy `getrf` + workspace; `NegativeOnly`; `i32` pivots |
 | `…/solve/getri.rs` | `…/cusolver/solve/getri.rs` | **no library call**: identity buffer + `getrs`, copied back into `A` (the in-place contract) |
-| `…/solve/sytrf.rs` | `…/cusolver/solve/sytrf.rs` | `Xsytrf` (`i64` pivots) |
-| `…/solve/sysv.rs` | `…/cusolver/solve/sysv.rs` | `Xsytrf` + `Xsytrs` |
+| `…/solve/sytrf.rs` | `…/cusolver/solve/sytrf.rs` | legacy `?sytrf` (`i32` pivots) |
+| `…/solve/sysv.rs` | `…/cusolver/solve/sysv.rs` | `?sytrf` + `astype` + `Xsytrs` |
 | `…/qr/geqrf.rs` | `…/cusolver/qr/geqrf.rs` | legacy `geqrf` + workspace |
 | `…/qr/orgqr.rs` | `…/cusolver/qr/orgqr.rs` | legacy `orgqr` |
 | `…/svd/gesvd.rs` | `…/cusolver/svd/gesvd.rs` | legacy `gesvd` (`rwork`, `superb`); the entry-level driver check refuses `"gesdd"` |
@@ -141,9 +153,9 @@ Each entry file `src/linalg/func_impl/<name>.rs` twins
 |---|---|
 | `lu`, `lu_factor` | `getrf` → `ipiv_to_zero_based` / `ipiv_to_perm` (output `usize` tensor) |
 | `lu_solve` | `trsm` ×2 + `apply_row_perm` (D6) |
-| `ldl` | `Xsytrf` + split kernel (D8) |
+| `ldl` | `?sytrf` + split kernel over `i32` pivots (D8) |
 | `solve_general` | `gesv` |
-| `solve_symmetric` | `sysv` = `Xsytrf` + `Xsytrs` (D9) |
+| `solve_symmetric` | `sysv` = `?sytrf` + `astype` + `Xsytrs` (D9 as amended at R6) |
 | `inv` | `getrf` + `getri` = `getrs(I)` (D5) |
 | `det`, `slogdet` | `getrf` + `slogdet_from_factors` (D7) |
 | `matrix_power` | `matmul` chain; `inv` for negative powers |
@@ -253,4 +265,8 @@ start at C0; nothing is written into `rstsr` before that word.
 
 Granted on 2026-12-09 (R4 Q2). C0 landed as `e2c4589f`; C1 was granted on
 2026-12-09 (R5) with automatic commit for this task, and landed as
-`41b58f31`. C2 waits on the owner's word.
+`41b58f31`. C2 was granted on 2026-12-09 (R6), with the round-5 answers:
+the bodies-only statement scope stands as built (no mechanical layer on the
+translations), and the test's normalization const becomes the canonical
+executable copy of §5's vocabulary (skill `driver-translation-parity` §5
+points at it).
