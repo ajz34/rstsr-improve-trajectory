@@ -83,10 +83,12 @@ even though only `i32` is produced today).
 `InfoRule { AnyNonzero, NegativeOnly }` as an argument of
 `InfoSlot::new_f`/`report`; `getrf`/`sytrf` pass `NegativeOnly` (their
 positive `info` is a pivot index the CPU keeps as data; `sytrf.rs:66` guards
-`info < 0` only), everything else `AnyNonzero` — including `getri`, whose
-positive `info` is a failure (corrected at R6; the earlier note listed it
-with the factorization pair). The stale comment at `linalg/info.rs:3` is
-replaced by the rule.
+`info < 0` only), everything else `AnyNonzero` — `getri`'s included, though on
+the device that slot only sees the solve's argument errors: a singular `U` is
+the factorization's `info` there, not the inversion's. `getrf` carries both
+rules (`run_with_info` against `run`), the device's substitute for the CPU's
+collected `info` value. The stale comment at `linalg/info.rs:3` is replaced
+by the rule.
 
 ### 3.3 Rectangular bridge — `src/linalg/layout.rs`
 
@@ -151,18 +153,23 @@ the `syev`/`sygv` rows.
 
 | CPU | CUDA | route |
 |---|---|---|
-| `driver_impl/lapack/solve/gesv.rs` + `src/lapack_solve/gesv.rs` | `driver_impl/cusolver/solve/gesv.rs` + `src/linalg/lapack_solve/gesv.rs` | legacy `cusolverDn?gesv` (one call, no workspace) |
-| `…/solve/getrf.rs` | `…/cusolver/solve/getrf.rs` | legacy `getrf` + workspace; `NegativeOnly`; `i32` pivots |
-| `…/solve/getri.rs` | `…/cusolver/solve/getri.rs` | **no library call**: identity buffer + `getrs`, copied back into `A` (the in-place contract) |
+| `driver_impl/lapack/solve/gesv.rs` + `src/lapack_solve/gesv.rs` | `driver_impl/cusolver/solve/gesv.rs` + `src/linalg/lapack_solve/gesv.rs` | **composition**: `Xgetrf` + `Xgetrs` (no `?gesv` exists); the factorization's `info` is the caller's slot, the solve's argument-only `info` its own; `nrhs == 0` factorizes only |
+| `…/solve/getrf.rs` | `…/cusolver/solve/xgetrf.rs` | `Xgetrf` (ungated): `XWorkspace` pair, `i64` pivots narrowed by `astype` to the seam's `i32`; `NegativeOnly` in `run_with_info`, `AnyNonzero` in `run` |
+| `…/solve/getri.rs` | `…/cusolver/solve/getri.rs` | **no `?getri`**: identity uploaded + `Xgetrs(A, I)`, the solution relayed into `A` by `relayout2d` (the CPU in-place contract); the solve's `info` is argument-only, so a singular `U` is the factorization's to report |
+| — (no CPU twin) | `…/cusolver/solve/xgetrs.rs` | the `Xgetrs` atom the two compositions share; no workspace, `i64` pivots, `cublasOperation_t` |
 | `…/solve/sytrf.rs` | `…/cusolver/solve/sytrf.rs` | legacy `?sytrf` (`i32` pivots) |
 | `…/solve/sysv.rs` | `…/cusolver/solve/sysv.rs` | `?sytrf` + `astype` + `Xsytrs` |
 | `…/qr/geqrf.rs` | `…/cusolver/qr/geqrf.rs` | legacy `geqrf` + workspace |
 | `…/qr/orgqr.rs` | `…/cusolver/qr/orgqr.rs` | legacy `orgqr` |
 | `…/svd/gesvd.rs` | `…/cusolver/svd/gesvd.rs` | legacy `gesvd` (`rwork`, `superb`); the entry-level driver check refuses `"gesdd"` |
 
-`getrf`/`getrs` are the only readers and writers of the `i32` pivot buffers;
-the X pair never mixes with them, so no pivot-conversion kernel is needed
-(D3). `gesdd` has no twin (D10).
+Corrected at R10 against the 13.4 headers and `libcusolver.so`: cuSOLVER has
+neither `?gesv` nor `?gesv_bufferSize` (nor `?getrs_bufferSize`), and
+`Xgetrf`/`Xgetrs` are *ungated*, so the route policy takes the generic pair
+rather than the legacy typed one — the seam still keeps the CPU's `i32`
+pivots (R10 Q2), and the crossing is one `astype` kernel. `getrf` and `gesv`
+share the `i64`-pivot factorization; `getri`'s inversion is the solve against
+an uploaded identity. `gesdd` has no twin (D10).
 
 ## 5. Entry twins (17 names)
 
@@ -359,3 +366,52 @@ Tests: the two arm pins (`the_legacy_arm_is_the_typed_entry`,
 13.4 Hermitian factorization and solve, and the `version` unit tests. Full
 suite after: lib 201, `entry_develop` 235, `entry_linalg_cuda` 47, clippy
 `-D warnings` clean.
+
+## 15. The general LU solve family landed (`90d940eb`)
+
+R10 is answered: all seven recommendations accepted (owner, 2026-12-09), so
+this round implemented the first four routine twins of §4 instead of asking
+again. One of them is not what §4 predicted, and the prediction was wrong on
+two counts, both measured this round against the 13.4 headers and the
+exported symbols of `libcusolver.so`:
+
+- **cuSOLVER has no `?gesv`** (no `cusolverDn?gesv`, no `?gesv_bufferSize`),
+  and no `?getri` either. `gesv` and `getri` are therefore compositions in
+  the CPU routine's file: `Xgetrf` + `Xgetrs`, and `Xgetrs(A, I)` with the
+  solution relayed into the caller's buffer. They carry no `x` prefix
+  (the file name is the CPU routine; §9's mapping is for one entry per file).
+- **`Xgetrf`/`Xgetrs` are ungated**, so R7's policy takes the generic pair,
+  not the legacy typed one §4 listed. The seam still keeps the CPU's `i32`
+  pivots (R10 Q2): one `astype` kernel narrows the generic `i64`, and the
+  builder's 0-based shift is the device kernel
+  (`ipiv_to_zero_based`/`ipiv_to_one_based`; the pivot kernel gained a signed
+  delta, so `?getri`'s `ipiv += 1` reuses the launch shape).
+
+What the four files are:
+
+| file | content |
+|---|---|
+| `solve/xgetrf.rs` | `Xgetrf` FFI, the workspace query, the `_work` tier (the CPU thunk's `-4` check and c2r write-back), the driver tier, the seam impl |
+| `solve/xgetrs.rs` | the `Xgetrs` atom: no workspace, `i64` pivots, `flags::trans` → `cublasOperation_t`; device-only (the CPU translates no `?getrs`) |
+| `solve/gesv.rs` | `_work` + forward driver tier; the factorization's `info` is the caller's slot, the solve's argument-only `info` its own; `nrhs == 0` factorizes only |
+| `solve/getri.rs` | `_work` + forward driver tier; identity upload, `Xgetrs`, `relayout2d` into the caller's buffer |
+
+`getrf` carries both info rules (the CPU's value-based split): `run_with_info`
+keeps a zero pivot as data (`NegativeOnly`), `run` fails on it (`AnyNonzero`).
+`gesv`/`getri` document their one-call-becomes-two (and in-place-becomes-copy)
+deviations in the translation and builder docs.
+
+Tests: a row-major and a column-major factor (the bridge), the singular
+matrix under both rules (the poison slot records `Lapack GETRF`), the two
+orders of a solve against `A^-1 b` (f64 and a complex system), the
+`nrhs == 0` factorization, the transpose operation, and `A^-1 A = I` for the
+two orders. Ratchets: the six `UNIMPLEMENTED` rows for the three routines on
+both trees are gone, `xgetrs.rs` joined `DEVICE_ONLY`, and the three builders
+carry statement-parity rows. Suite after: lib 207, `entry_develop` 235,
+`entry_linalg_cuda` 47, clippy `-D warnings` clean, `docs`/`cuda-13020`/
+`dynamic-linking` compile, rustdoc warnings back to the five pre-existing
+private-item links.
+
+Next: the seven entry twins this family unlocks (`lu`, `lu_factor`,
+`lu_solve`, `solve_general`, `inv`, `det`, `slogdet`) with their
+`ref_impl_blas` bodies and symlinked conformance tests.
