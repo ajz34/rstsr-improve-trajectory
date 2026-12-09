@@ -904,10 +904,9 @@ C7–C9 deviations + the new builders' launch structure.
    cuSOLVER status or pool allocation) or a latent race needing a specific
    interleaving. Open, not dismissed: the gate now keeps full logs so a
    recurrence is diagnosable.
-3. **`norm.rs` for c64 is unwired.** The whole body fails to compile for
-   complex (the entries are `Real = T`), so `func_c64/mod.rs` excludes
-   `norm` with a comment; complex norms have no device coverage until the
-   complex L2 fold lands. `matrix_rank`/`svd`/`pinv` for c64 *are* wired.
+3. ~~**`norm.rs` for c64 is unwired.**~~ Resolved by the complex-reduction
+   campaign (§24): the entries take `T::Real` as the accumulator, the shared
+   body compiles for both dtypes, and the six `c64` cells run.
 4. **`rt::diag` takes `&Tensor`, not a device view.** `DiagAPI` is not
    implemented for `TensorView`, so tests write `rt::diag(&s)`; the `pinv`
    reference impl avoids it with `i((None, ..))` broadcasting.
@@ -943,3 +942,69 @@ on OpenBLAS); (B) a norms-only shim inside `OpL2NormAPI` for complex
 leaves `sum`/`mean` complex-dead and adds a departure to a twin body.
 Recommendation: (A), as its own campaign. Nothing changes in this PR, where the
 gap is declared in `lib.rs`, `doc.md`, `func_c64/mod.rs` and the entry's doc.
+Owner chose (A) in turn 48; it landed as `6a37562d` (§24).
+
+## 24. The complex-reduction campaign, route (A) (`6a37562d`)
+
+Owner picked (A) in turn 48 ("Okay. Try (A)."). The fold table's struct rows
+are the whole of it, plus one bound relaxation and one corpus line.
+
+**The kernel.** `AccSpec` carries five more strings than the accumulator's
+C name: the shuffle, `mean`'s post-step, and the two identities. The tree is
+untouched — the accumulator is still one `@TACC@` value — but three pieces of
+the generated source had to become spec-driven. `__shfl_down_sync` has no
+struct overload (the first NVRTC failure a complex run produces is
+`no suitable constructor exists to convert from "int" to "rstsr_complex<float>"`
+at the `RSTSR_INIT` line, which is the *identity*, not the shuffle), so the
+macro pair `RSTSR_SHFL_SCALAR`/`RSTSR_SHFL_COMPLEX` moves a pair as two real
+halves. The identities are constructed, and that is a C++ trap worth recording:
+a C-style cast cannot take two arguments, so `(rstsr_c64)(0.0, 0.0)` is a cast
+of the comma expression `0.0, 0.0` and the compiler reports "no suitable
+constructor exists to convert from double" — the spelling has to be the
+function-style `rstsr_c64(0.0, 0.0)`. `mean`'s divisor is the same trap once
+removed: `(@TACC@)n_contract` cannot build a pair, so `rstsr_cdiv_count`
+divides by the real count, which is the CPU's `acc / T::from_usize(size)`
+evaluated (complex ÷ complex-with-zero-imag, Smith's algorithm, same result).
+
+**The L2 fold.** `A + X*X` became `A + abs2(X)`, with `rstsr_abs2` overloaded
+by the complex header (`re² + im²`, the CPU's `(x * x.conj()).re`). One kernel
+text for both operand kinds, which is why `OpL2NormAPI` is a single impl over
+`T: CudaDType + ComplexFloat` with `TOut = T::Real`: two impls keyed on `Float`
+and `ComplexFloat` are `E0119` (the compiler cannot rule out a type
+implementing both), and a marker trait carrying `type Acc` was dropped because
+the projection `T::Acc = T::Real` is not expressible as an equality bound — the
+entry's `Tensor<T::Real, ..>` return type would not see it. `ComplexFloat` is
+also what covers `mean`'s empty-input fill (`0/0`, NaN for both kinds), so
+`OpMeanAPI` widened from `num::Float` to it.
+
+**One hole opened and closed.** A complex `ReduceAcc` row makes the explicit
+output-dtype rows (`OpSumDtypeAPI`, `OpProdDtypeAPI`) admissible with a complex
+accumulator, whose fold casts the element into it — a struct has no cast. Both
+now bound `T: CudaReal`/`TOut: CudaReal` (the mean row already did via `Float`),
+so the mistake is a compile error rather than an NVRTC one. The device has no
+dtype-cast coverage at all (`test_reduce_dtype` is not in the CUDA selection),
+which is why a runtime probe rather than a test found this.
+
+**The norms.** `T: CudaBlasFloat<Real = T> + ReduceAcc + num::Float` became
+`T: CudaBlasFloat` plus `T::Real: CudaBlasFloat + ReduceAcc + num::Float` — the
+real bound is the bundle that satisfies `abs_f`/`sign_f`/`pow_f`, not a BLAS
+fact about the operand. Six places (two entry fns, four impl blocks) of pure
+signature text; the statement-parity test did not object, and the six `c64`
+corpus cells pass (the NumPy golden fingerprints included).
+
+**Coverage.** `tests/linalg_func/func_c64/norm.rs` symlink + `mod norm;` (the
+exclusion comment in `func_c64/mod.rs` is gone), and a new
+`tests/entry_develop/test_reduce_complex.rs` compares the folds against the CPU
+on one fixture: full and axes reductions, a transposed operand, the empty-input
+mean (NaN on both), and the `c32` pair. Device vector results read through
+`DeviceToCpuAPI::to_cpu_vec(storage)` (the `raw_vec` pattern), not
+`to_cpu_tensor`.
+
+**Gates.** corpus 202 (196 + six c64 norm cells), `entry_develop` 256 / 263
+with `alloc_trace`, `entry_row_cuda` 249, `--lib` 208, `rstsr-core --lib` 201,
+`rstsr-linalg-traits --lib` 7, OpenBLAS 11 targets clean, `clippy --all-targets`
+and `fmt --check` clean.
+
+Docs moved with it: `lib.rs`'s capability row and gap list, `linalg/doc.md`'s
+norm bullet, and the kernel module docs (the new rows, the three-type note, the
+`abs2` fold).
