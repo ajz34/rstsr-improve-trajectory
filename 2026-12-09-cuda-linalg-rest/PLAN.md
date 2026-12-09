@@ -491,7 +491,16 @@ one on the host-side call (`fill`, one kernel; no read-back).
 Tests: `det`/`slogdet`/`inv` of the reference matrix, the complex sign and
 determinant, `A A^-1 = I`, the in-place and read-only `inv` overloads, the
 singular factor through the poison slot, the non-square refusal, and a
-stacked pair against its 2-D slices in both orders. Ratchet rows: three
+stacked pair against its 2-D slices in both orders. **Corrected after
+measuring (`fb1d79a3`)**: the det family's *shared* conformance bodies are
+device neutral after all — they read through `to_scalar` (a D2H served by
+`DeviceStorageAPI::get_index`) and `fingerprint`/`allclose` (device ops), and
+upload inputs with the owned-`Vec` `asarray` form — so their six symlinks are
+back in `tests/linalg_func/func_{f64,c64}/` and the conformance binary went
+47 -> 59 tests. The gap notice shrinks to the LU family only: its bodies use
+`raw()`, `raw().iter()` and buffer indexing, which a device buffer does not
+have. `to_vec`/`to_scalar` are device-neutral, so the conversion of those six
+files is a read-side edit, not a redesign. Ratchet rows: three
 `UNIMPLEMENTED` removed, three pairs added (five exceptions: two per
 `det`/`inv` for the thread pool, three for `det`'s host offset write and
 the fused bucket). Suite after: lib 207, `entry_develop` 241,
