@@ -47,7 +47,10 @@ cuSOLVER translations:
 | D13 | statement-parity ratchet as a Rust test, `internal_run` scope | grill R2 Q7 |
 | D14 | the seven false corpus statements repaired first | grill R2 Q8 |
 | D15 | `diagonal_mut(None).fill(..)` replaces the shared diagonal loop | grill R2 Q1 |
-| D16 | **the complex Hermitian form has no route on CUDA 13.2**: the legacy complex `?sytrf` factors `P A Pᵀ = L D Lᵀ` (no conjugation), measured on the device, and there is no legacy `?hetrf` (`cusolverDnXhetrf` is 13.4-gated), so `ldl`/`solve_symmetric` serve the complex *symmetric* form only; the HM-complex arms are refused as `UnImplemented` rather than answered with the transpose system's solution (D8's fallback condition) | measured, R7 13.2 gate |
+| D16 | **the complex Hermitian form is the generic `Xhetrf` + `Xhetrs` pair (13.4), or a refusal**: the legacy complex `?sytrf` factors `P A Pᵀ = L D Lᵀ` (no conjugation), measured on the device, and there is no legacy `?hetrf` — so on a library without `Xhetrf` the HM-complex arms are refused as `UnImplemented` rather than answered with the transpose system's solution (D8's fallback condition), and on 13.4 they answer (measured: `ZHESV` returns `(0.75, -0.25+0.25i)` for the 2x2 Hermitian system, det 4) | measured, R7 13.2 gate, revised R10 |
+| D17 | **the file name is the route** (owner Q5(a)): `x<routine>.rs` calls the generic `cusolverDnX<routine>` entry, `<routine>.rs` the legacy typed one; a routine with both keeps the CPU-named file for the seam impl and the dispatch. The path-parity ratchet accepts either name forward and strips the prefix when walking back, the skill's R1 and §9 record it | grill R10 Q5 |
+| D18 | **the route gate**: features declare intent (never `cfg`'d on in code), the loaded library is asked for the symbol (cached per symbol, `cusolver_wrap/version.rs`), `dynamic-linking` falls back to the build const as the ceiling, `RSTSR_CUDA_GATE=x\|legacy` pins an arm for tests and diagnostics only. Consequence: the build const is *not* a ceiling in the default mode (measured: a 13.2 build called a 13.4 entry) | measured, R10 §What landed |
+| D19 | the seam keeps the CPU builder's `ipiv: Tensor<i32>`: the generic arms narrow `i64 -> i32` (the values are indices into `1..=n`), the legacy arm widens for `Xsytrs`. D3's "the called library's width" applies at the call site, not at the seam | derived, R10 Q2 |
 
 ## 3. Device additions (C2)
 
@@ -325,3 +328,34 @@ surface is exactly the ungated entries.
 
 Q2/Q3/Q4 answered (owner): sytrf/sysv = (a); the module is
 `cusolver_wrap/x_routine.rs`; f32/c32 verified locally, corpus cells deferred.
+
+## 14. Q5(a) and the route gate landed (`2771b0ba`, `b130d153`)
+
+The naming split (D17) moved three files: `solve/xpotrf.rs`,
+`solve/xsytrs.rs`, `eigh/xsyevd.rs`; the ratchet gained
+`with_route_prefix`/`without_route_prefix`, and `DEVICE_ONLY` grew the two
+new device-only routes (`xhetrf.rs`, `xhetrs.rs`) beside the existing
+`xsytrs.rs`. The skill's R1 now states the convention and §9 the mapping; the
+`test_statement_parity` rows are untouched (the translation files are out of
+its scope, the builders keep their names).
+
+The gate (D18) is `cusolver_wrap/version.rs`: `parse_gate` (pure, tested),
+`gate()` (env once per process, `#[cfg(test)]` thread-local pin),
+`generic_entry_available(min, symbol)`, and the probe with its per-symbol
+cache. `dynamic-linking` keeps the build const as the ceiling; everything else
+asks `is_culib_present()` + `culib().get(..)`.
+
+The two consumers are `sytrf` and `sysv`, which now carry both routes:
+
+- the generic factorizations share `x_routine::factorize_indefinite<T,
+  const HERMITIAN: bool>` (query, workspace pair, call) and split into
+  `xsytrf_factor` / `xhetrf_factor` for the two entries and their floors;
+- `sysv` composes `factorize::<T, HERMI>` with `Xsytrs` or `Xhetrs`, and the
+  `astype` widening is now the legacy arm's alone;
+- the seam narrows the generic pivots back to the CPU's `i32` (D19).
+
+Tests: the two arm pins (`the_legacy_arm_is_the_typed_entry`,
+`the_two_arms_agree_and_the_legacy_one_refuses_the_hermitian_form`), the
+13.4 Hermitian factorization and solve, and the `version` unit tests. Full
+suite after: lib 201, `entry_develop` 235, `entry_linalg_cuda` 47, clippy
+`-D warnings` clean.
