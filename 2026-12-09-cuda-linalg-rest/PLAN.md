@@ -837,3 +837,76 @@ coverage until `matrix_norm` lands, so its coverage is one dev test.
 
 Next: C7 `qr` (`geqrf` + `orgqr`), C8 `svd`/`svdvals`/`pinv`/`matrix_rank`,
 C9 `matrix_norm` + docs + the full-suite run + PR body.
+
+## 23. C7–C9 landed (qr, the SVD family, matrix_norm)
+
+**C7 `7882e62c`.** `geqrf` takes the generic `Xgeqrf` (unconditional in
+cudarc, exported by every supported toolkit: no gate); `orgqr` the legacy
+typed `?orgqr`/`?ungqr` pair (cuSOLVER has no generic `orgqr`). Both follow
+the CPU thunk's layout branch. Shared `qr` body was already neutral except
+two host reads (`canonical_r`'s diagonal and the matmuls); neutralized, both
+dtypes wired: 6 cells including the 1024x512 fingerprints. Four builder
+tests, one entry test, two alloc_trace cells (QR writes nothing back).
+
+**C8 `796ee409`.** One `gesvd` seam on `Xgesvd`; `svd`/`svdvals`/`pinv`/
+`matrix_rank` as twins. Two device facts forced declared deviations:
+
+- No `superb`: the generic entry keeps the bidiagonal data in its workspace,
+  so the builder returns the CPU's shape zero-filled (`minmn - 1`).
+- `Xgesvd` refuses `m < n` (probed with the in-crate `_bufferSize` call:
+  (8,4) ok, (4,8) `INVALID_VALUE`, (4,4) ok, all job pairs), so the driver
+  factors `A^H` and relays `U = (VT')^H`, `VT = (U')^H`; the caller's `a` is
+  untouched on that arm.
+- Shared `stack_split_layout` bug the rank output found: `inner_ndim == 0`
+  under `RowMajor` split at `-0` = the front, so a batch-only stack had
+  `len() == 1`; fixed with a unit test in `rstsr-linalg-traits`.
+- `pinv` keeps the CPU `take_while` rank rule; `matrix_rank` folds the mask
+  on the host (no `bool` reduce) — one `d2h_full` for the stack.
+- Corpus 185 cells; three builder tests (tall/wide/square x both orders with
+  orthonormality oracles, the c64 conjugate pair, values-only), one entry
+  test (a wide stack), two alloc_trace cells (4 buffers with factors, 2
+  without).
+
+**C9 `d585ea40`.** `matrix_norm` (the `norm.rs` twin completed): `'nuc'`/`±2`
+ask the device's `svdvals`; `'fro'` the fused L2; `±1`/`±inf` abs->sum->
+max/min. Two declared deviations: real-typed only (`Real = T`, the vector
+half's reason) and a strided operand is materialized first — the reduce
+kernel contracts one contiguous block (`reduce_plan::classify_reduce_k`),
+where the CPU reduces in place. Corpus `norm.rs` wired for f64 (11 cells,
+both halves, the NumPy golden fingerprints and the layout cells included).
+Docs: `lib.rs` twenty-three entries / absent list, `doc.md` entries +
+C7–C9 deviations + the new builders' launch structure.
+
+**Gate.** fmt clean, clippy clean, corpus 196, entry_develop 254 (261 with
+`alloc_trace`), `--lib` 208, `rstsr-core --lib` 201, `rstsr-linalg-traits
+--lib` 7, OpenBLAS 405 + 132 + 504 + 29.
+
+**Smells and facts recorded.**
+
+1. **`c_prefer` is not contiguity.** The first materialization guard used
+   `c_prefer()/f_prefer()`, which only require monotone strides: a sliced
+   `[3,4]` with strides `[8,1]` passes, so the guard never fired and the
+   reduce plan still refused. The NumPy-style `c_contig()`/`f_contig()`
+   (what `to_contig_f` itself tests) is the right predicate.
+2. **One flake, unreproduced.** One corpus run reported 195/1 failed; the
+   output was not captured and three later full runs (196 each) passed. No
+   test name, so it stays open — watch it, do not dismiss it.
+3. **`norm.rs` for c64 is unwired.** The whole body fails to compile for
+   complex (the entries are `Real = T`), so `func_c64/mod.rs` excludes
+   `norm` with a comment; complex norms have no device coverage until the
+   complex L2 fold lands. `matrix_rank`/`svd`/`pinv` for c64 *are* wired.
+4. **`rt::diag` takes `&Tensor`, not a device view.** `DiagAPI` is not
+   implemented for `TensorView`, so tests write `rt::diag(&s)`; the `pinv`
+   reference impl avoids it with `i((None, ..))` broadcasting.
+5. **Borrow fact.** `to_dyn(&self)` returns a view borrowed from the
+   receiver, so on a temporary it cannot outlive the statement;
+   `into_dyn(self)` consumes and is the one to use when the receiver is a
+   local (`owned.view().into_dyn()`).
+6. **Parity exceptions match the normalized text.** The `gesvd` info
+   exception first listed the trailing `if compute_uv { .. }` block; rustfmt
+   collapses the device side to one line, so the exception must carry only
+   the pair that actually differs (the test reports the minimal diff).
+7. **`tests/linalg_func/func_*/mod.rs` asymmetry** (from §22) now bites
+   more often: the new `svd`/`svdvals`/`pinv`/`matrix_rank`/`norm` lines are
+   hand-edited in both dtypes while the shared `mod` file is symlinked by
+   the other six device crates. Still worth symlinking after the campaign.
