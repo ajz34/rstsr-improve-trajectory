@@ -47,6 +47,7 @@ cuSOLVER translations:
 | D13 | statement-parity ratchet as a Rust test, `internal_run` scope | grill R2 Q7 |
 | D14 | the seven false corpus statements repaired first | grill R2 Q8 |
 | D15 | `diagonal_mut(None).fill(..)` replaces the shared diagonal loop | grill R2 Q1 |
+| D16 | **the complex Hermitian form has no route on CUDA 13.2**: the legacy complex `?sytrf` factors `P A Pᵀ = L D Lᵀ` (no conjugation), measured on the device, and there is no legacy `?hetrf` (`cusolverDnXhetrf` is 13.4-gated), so `ldl`/`solve_symmetric` serve the complex *symmetric* form only; the HM-complex arms are refused as `UnImplemented` rather than answered with the transpose system's solution (D8's fallback condition) | measured, R7 13.2 gate |
 
 ## 3. Device additions (C2)
 
@@ -105,12 +106,29 @@ rectangular round-trip under both orders.
   *factor* step — `Xsytrs`' `info` is an argument check only (PyTorch's
   comment in `BatchLinearAlgebraLib.cpp`).
 
+**Landed** (`src/driver_impl/cusolver/solve/sytrs.rs`, `sytrs_solve`), with
+the `sysv` composition in `.../solve/sysv.rs`: `Xsytrs_bufferSize` → the
+`XWorkspace` pair (reused, floor 1 byte) → `cusolverDnXsytrs`, no `Params`;
+the pivots are widened by `astype::<i64>` in the composition. Declared as a
+device-only translation in the path-parity test (there is no CPU `?sytrs`
+twin to line up with).
+
 ### 3.5 The `ldl` split kernel — `src/kernels/pivots.rs`
 
 Ports `ref_impl_blas.rs:2402-2452` (`sytrf` factors → unit-L, block-D,
 reversed block-order permutation), reading `i32` pivots. Tested against the
 CPU split on real symmetric (1×1 + 2×2 blocks) and complex Hermitian
 matrices.
+
+**Landed** as four launches behind `linalg::pivots::ldl_split` (the CPU's
+`ldl_sanitize_ipiv` scan and block-order swap sequence in `ldl_sanitize`, the
+diagonal/strict-triangle/2×2 expansion in `ldl_split`, the row interchanges in
+`ldl_interchange`, the `argsort` in `ldl_perm_invert`), no host read. The
+tests check the exact 1×1 expansion, `A = lu d luᵀ` with `lu[perm, :]` unit
+triangular for a factor carrying a 2×2 block, and the conjugated mirror of a
+Hermitian 2×2 block. The CPU's malformed-pivot `InvalidValue` is clamped
+instead (a kernel cannot raise; a successful factorization never produces
+one).
 
 ### 3.6 The shared diagonal fill
 
