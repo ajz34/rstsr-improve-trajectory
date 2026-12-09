@@ -778,3 +778,62 @@ expose the feature today.
 to col-major (operand created in that order), read to a col-major host,
 then relayouted to row-major for fixture comparison.
 
+
+## 22. C5 + C6 landed in one campaign (`f2017c07`, `992f44b0`, `57cdb36b`)
+
+Owner ruling (round 46): land `ldl`, `solve_symmetric` (C5) and
+`solve_general`, `matrix_power`, `vector_norm` (C6) as one campaign.
+
+**What landed.** Five entries, each the statement-for-statement twin of
+its `rstsr_linalg_traits::blas_impl` body (the dev test's parity harness
+now carries the five pairs; the only declared rows are the thread-pool
+lines), plus their `ref_impl_blas` halves:
+
+| entry | driver | note |
+|---|---|---|
+| `ldl` | `sytrf` (`Xsytrf`+`Xhetrf` by the gate, legacy typed fallback) | pivot kit expands the compact factor; CPU's `Result<usize>` becomes `Result<()>` (a positive `info` is data) |
+| `solve_symmetric` | `sysv` (`Xsysv`+`Xhesv`) | same kit behind it |
+| `solve_general` | `Xgetrf` + `Xgetrs` | the CPU's `?gesv` composition, argument-only `info` in its own slot |
+| `matrix_power` | device `inv` + generic `matmul` | integer powers by squaring; real-typed only |
+| `vector_norm` | `sum`/`max`/`min`/`pow` + fused L2 | real-typed only (`ReduceAcc` is real) |
+
+Corpus: `ldl`, `solve_general`, `solve_symmetric`, `matrix_power` wired
+for both dtypes against the *shared* bodies (now device neutral: fixtures
+built by tensor expressions, results read through `host_row_major`,
+`storage_id` for the in-place identity check, and two new helpers
+`perm_vec`/`perm_vec_f64`). CUDA corpus 153 tests, dev 245, OpenBLAS 504
++ 405, `rstsr-core --lib` 201, fmt/clippy clean.
+
+**The bug this found.** `ldl_split`'s sanitize scan built the permutation
+with the transpositions in block order (ascending under `Lower`) while
+the CPU applies them in factor order (descending) — transpositions do not
+commute, so with any 1x1 interchange the device `perm` did not make
+`lu[perm, :]` triangular (1024x1024: CPU `perm[1] = 209`, device `884`,
+with identical `lu`/`d`). Fixed in `f2017c07`; the kit's unit-test
+fixtures were all interchange-free, which is why `ldl`'s own test never
+saw it, and the regression case now pins an interchange.
+
+**Two assertions pinned LAPACK, not the contract.** `matrix_power`'s
+failing in-place slice is unspecified (LAPACK leaves LU factors, the
+device leaves the originals) and is no longer asserted; `ldl`'s
+complex-diagonal case asserts that the factors reconstruct the
+real-diagonal matrix, because cuSOLVER drops the imaginary diagonal from
+the values but may still use it to choose pivots (identical values, a
+different — also valid — permutation). Both docstrings updated.
+
+**Declared gaps, carried forward.** `matrix_power` and `vector_norm` are
+real-typed only; complex `vector_norm` needs a complex L2 fold in
+`ReduceAcc`/the reduce table, `matrix_norm` needs `svdvals` (C9), and
+`matrix_power` on `c32`/`c64` needs a complex inverse.
+
+**Smells recorded.** (1) CUDA's `tests/linalg_func/func_{f64,c64}/mod.rs`
+are hand-written while the other six device crates symlink the shared
+file, so every shared-hook addition is edited twice and the symmetry can
+drift — worth symlinking after the campaign. (2) The statement-parity
+harness needed a `pub(crate)` twin (the `ReduceAcc` bound cannot be
+public) and a declared-absent function row (`blas_impl_matrix_norm_f`)
+before `norm.rs` could pair. (3) `vector_norm` has no shared corpus
+coverage until `matrix_norm` lands, so its coverage is one dev test.
+
+Next: C7 `qr` (`geqrf` + `orgqr`), C8 `svd`/`svdvals`/`pinv`/`matrix_rank`,
+C9 `matrix_norm` + docs + the full-suite run + PR body.
