@@ -1,0 +1,249 @@
+# Plan: the rest of the CUDA linalg surface
+
+Agent-authored 2026-12-09, for the grill closed by
+[`GRILL-R4-QUESTIONS.md`](GRILL-R4-QUESTIONS.md). **No code before G0.**
+
+Branch (after G0): `261209/cuda-linalg-rest` in `rstsr`, one PR. Ten separated
+commits (C0–C9 below). `rstsr-ffi` untouched. Trajectory commits are
+autonomous under this repo's rules.
+
+## 1. Scope
+
+**In** — the 16 shared linalg conformance bodies / 17 API names below, with
+their per-slice reference impls, `DeviceCuda` entries, routine builders and
+cuSOLVER translations:
+
+`lu`, `lu_factor`, `lu_solve`, `ldl`, `solve_general`, `solve_symmetric`,
+`inv`, `det`, `slogdet`, `matrix_power`, `qr`, `svd`, `svdvals`, `pinv`,
+`matrix_rank`, `matrix_norm`, `vector_norm` (`norm.rs` covers both norms).
+
+**Out** (declared, not silently missing):
+
+- `eig`, `eigvals` — deferred; not discussed in this round.
+- `schur`, `lstsq` and the 11 matrix functions — stay declared absent in
+  `lib.rs` with their reasons.
+- The batched pointer-array tier (`getrfBatched`, `gesvdjBatched`, …) — the
+  next campaign.
+- `gemv`, `syhemm` — declared gaps, unchanged.
+- The X drivers as a `driver` argument, the cuSOLVER math-mode/emulation
+  flag, mixed precision, HIP — deferred, reasons recorded (§10).
+
+## 2. Decisions this plan implements
+
+| id | decision | source |
+|---|---|---|
+| D1 | 17 names, one PR, separated commits | grill R1 Q1/Q7 |
+| D2 | per-entry / per-routine twins; no device-generic entry refactor | grill R1 Q2 |
+| D3 | **pivots keep the called library's width** at the device tier (`i32` for the legacy calls, `i64` for the `sytrf`/`sytrs` pair), converted explicitly and only where a call needs it; the public `piv` tensor stays `usize` (CPU parity, interface stability) | grill R3 Q1, R4 Q1 |
+| D4 | **minimal X**: legacy API wherever it exists; the 64-bit generic API only for the `sytrf`/`sytrs` pair (no legacy `sytrs`) | grill R3 Q1 |
+| D5 | `inv` = `getrf` + `getrs(I)` | grill R3 Q2 |
+| D6 | `lu_solve` = the CPU body (`trsm` + permutation kernel), no `getrs` | derived (R3 §Settled) |
+| D7 | `det`/`slogdet` = one fused per-slice kernel over factors + pivots | derived |
+| D8 | `ldl` = split kernel; **fallback: defer `ldl`** if the complex 2×2 blocks disagree with the CPU split | grill R2 Q2 |
+| D9 | `solve_symmetric` = `Xsytrf` + `Xsytrs` | grill R2/R3 |
+| D10 | `svd`: legacy `gesvd`; CUDA default `"gesvd"`, explicit `"gesdd"` refused | grill R2 Q4 |
+| D11 | `InfoRule { AnyNonzero, NegativeOnly }` returns | grill R2 Q5 |
+| D12 | the non-square bridge generalises `pack_r2c`/`unpack_c2r` in place | derived |
+| D13 | statement-parity ratchet as a Rust test, `internal_run` scope | grill R2 Q7 |
+| D14 | the seven false corpus statements repaired first | grill R2 Q8 |
+| D15 | `diagonal_mut(None).fill(..)` replaces the shared diagonal loop | grill R2 Q1 |
+
+## 3. Device additions (C2)
+
+All of these are device-only additions; each gets a row in the
+`driver-translation-parity` substitution table in the commit that needs it.
+
+### 3.1 Pivot kit — `src/kernels/pivots.rs` + `src/linalg/pivots.rs`
+
+The kernels carry the called library's pivot width (`i32` for the legacy
+calls, `i64` for the X pair); the public pivot output is `usize` (D3). Four
+kernels, each one launch for the whole stack where the stack is contiguous:
+
+- `ipiv_to_zero_based` — `ipiv[i] - 1`, in place, in the library's width.
+- `ipiv_to_perm` — the SciPy `p_indices` permutation the CPU builds with
+  `lu_ipiv_to_perm`, written out as `usize` (the public dtype).
+- `apply_row_perm` — the `lu_swap_rows` twin (forward/backward, the same
+  order the CPU uses), reading the library's width.
+- `slogdet_from_factors` — per slice: `sum log|d_ii|` and the sign from the
+  pivot parity, both written into the output slices (D7).
+
+Host-reference unit tests compare every kernel against the CPU helpers on
+both orders, on a stack, and for both pivot widths.
+
+### 3.2 Info rule — `src/linalg/info.rs`
+
+`InfoRule { AnyNonzero, NegativeOnly }` as an argument of
+`InfoSlot::new_f`/`report`; `getrf`/`sytrf`/`getri` pass `NegativeOnly`
+(the CPU's `map_lapack_info` rule), everything else `AnyNonzero`. The stale
+comment at `linalg/info.rs:3` is replaced by the rule.
+
+### 3.3 Rectangular bridge — `src/linalg/layout.rs`
+
+`pack_r2c`/`unpack_c2r` take `[nrow, ncol]` with `ld_t = nrow.max(1)`; the
+square callers (the eigensolver path) are untouched. New test: a
+rectangular round-trip under both orders.
+
+### 3.4 The 64-bit pair plumbing — `src/cusolver_wrap/`
+
+- `Params` RAII (`cusolverDnCreateParams`/`DestroyParams`), one per handle.
+- buffer sizes as a `(device, host)` pair; a host workspace buffer held for
+  the call (`Vec<u8>`, the CuPy shape).
+- the `sytrf`/`sytrs` X calls (`i64` dims, `dataType`/`computeType`,
+  `i64` pivots) — used by `sytrf` (§4) and `sysv` (§4).
+- the workspace cache key gains the mode (today: one entry per routine; the
+  emulation flag is deferred, so the key stays constant).
+
+### 3.5 The `ldl` split kernel — `src/kernels/pivots.rs`
+
+Ports `ref_impl_blas.rs:2402-2452` (`sytrf` factors → unit-L, block-D,
+reversed block-order permutation), reading `i64` pivots. Tested against the
+CPU split on real symmetric (1×1 + 2×2 blocks) and complex Hermitian
+matrices.
+
+### 3.6 The shared diagonal fill
+
+`rstsr-linalg-traits/src/ref_impl_blas.rs:2165-2167` →
+`l.diagonal_mut(None).fill(T::one())` (D15). CPU-side effect: identical;
+the CUDA twin copies the same line. The `permute_l` anti-diagonal scatter
+stays per-element (documented as an m-launch edge).
+
+### 3.7 `svd` driver names
+
+The CUDA `svd` builder accepts `"gesvd"`; `None` → `"gesvd"`; `"gesdd"` and
+anything else → `InvalidValue` (D10). `src/linalg/lapack_svd/gesdd.rs` is
+added to the translation tree's `UNIMPLEMENTED` list with the reason, next to
+the `syev`/`sygv` rows.
+
+## 4. Routine twins (8)
+
+| CPU | CUDA | route |
+|---|---|---|
+| `driver_impl/lapack/solve/gesv.rs` + `src/lapack_solve/gesv.rs` | `driver_impl/cusolver/solve/gesv.rs` + `src/linalg/lapack_solve/gesv.rs` | legacy `cusolverDn?gesv` (one call, no workspace) |
+| `…/solve/getrf.rs` | `…/cusolver/solve/getrf.rs` | legacy `getrf` + workspace; `NegativeOnly`; `i32` pivots |
+| `…/solve/getri.rs` | `…/cusolver/solve/getri.rs` | **no library call**: identity buffer + `getrs`, copied back into `A` (the in-place contract) |
+| `…/solve/sytrf.rs` | `…/cusolver/solve/sytrf.rs` | `Xsytrf` (`i64` pivots) |
+| `…/solve/sysv.rs` | `…/cusolver/solve/sysv.rs` | `Xsytrf` + `Xsytrs` |
+| `…/qr/geqrf.rs` | `…/cusolver/qr/geqrf.rs` | legacy `geqrf` + workspace |
+| `…/qr/orgqr.rs` | `…/cusolver/qr/orgqr.rs` | legacy `orgqr` |
+| `…/svd/gesvd.rs` | `…/cusolver/svd/gesvd.rs` | legacy `gesvd` (`rwork`, `superb`); the entry-level driver check refuses `"gesdd"` |
+
+`getrf`/`getrs` are the only readers and writers of the `i32` pivot buffers;
+the X pair never mixes with them, so no pivot-conversion kernel is needed
+(D3). `gesdd` has no twin (D10).
+
+## 5. Entry twins (17 names)
+
+Each entry file `src/linalg/func_impl/<name>.rs` twins
+`rstsr-linalg-traits/src/blas_impl/<name>.rs`, plus its per-slice body in
+`src/linalg/ref_impl_blas.rs`.
+
+| entry | composition |
+|---|---|
+| `lu`, `lu_factor` | `getrf` → `ipiv_to_zero_based` / `ipiv_to_perm` (output `usize` tensor) |
+| `lu_solve` | `trsm` ×2 + `apply_row_perm` (D6) |
+| `ldl` | `Xsytrf` + split kernel (D8) |
+| `solve_general` | `gesv` |
+| `solve_symmetric` | `sysv` = `Xsytrf` + `Xsytrs` (D9) |
+| `inv` | `getrf` + `getri` = `getrs(I)` (D5) |
+| `det`, `slogdet` | `getrf` + `slogdet_from_factors` (D7) |
+| `matrix_power` | `matmul` chain; `inv` for negative powers |
+| `qr` | `geqrf` + `orgqr` |
+| `svd` | `gesvd` (driver names per §3.7) |
+| `svdvals` | `gesvd` without vectors |
+| `pinv` | `gesvd` + `gemm` |
+| `matrix_rank` | `svdvals` + count |
+| `matrix_norm`, `vector_norm` | reductions; `ord = 2 / -2 / "nuc"` via `svdvals` |
+
+The shared bodies are wired by symlink + the real `func_{f64,c64}/mod.rs`
+(one `mod` line per entry). Expected inventory: ~97 f64 test functions plus
+the complex twins.
+
+## 6. Tests and ratchets
+
+- **Path parity** (`tests/entry_develop/test_path_parity.rs`): add the entry
+  twins (each `src/linalg/func_impl/<name>.rs` must exist for every listed
+  `blas_impl/<name>.rs`, or be listed with a reason), the duplicate detection
+  (C0 dropped §9's promise of it; this commit restores the sentence with the
+  check), and the `gesdd` row. Every removed `UNIMPLEMENTED` row
+  must gain its twin in the same commit.
+- **Statement parity** (new `tests/entry_develop/test_statement_parity.rs`,
+  D13): per routine and per entry, compare the CPU body and the device twin
+  after applying the declared normalization table (the executable §5 rows),
+  failing on an unlisted difference; an opt-out list starts with the rows
+  the table cannot express yet.
+- **Hardware suites**: `entry_develop` (entry-level contracts: poison/NaN,
+  the `linalg_check_info` raise, argument refusals, allocation witness) and
+  `entry_linalg_cuda` (the symlinked conformance bodies, `--test-threads=1`).
+
+## 7. Commits
+
+Each commit compiles and passes its gate before the next; the skill's table
+rows land in the commit that introduces the substitution.
+
+- **C0 — `rstsr-agents (docs): repair the false statements against HEAD`**
+  (D14): the seven items of round-2 Q8. No code. Done: `e2c4589f`.
+- **C1 — `rstsr-cuda: check entry twins and statement parity`**: the two
+  ratchets, seeded with the current six entries / four routines. Gate:
+  `cargo test -p rstsr-cuda --test entry_develop test_path_parity
+  test_statement_parity` (file-based, no GPU).
+- **C2 — `rstsr-cuda: add the pivot kit, info rule and rectangular bridge`**:
+  §3.1–§3.5, §3.6 (the shared `diagonal_mut` change), with their unit tests.
+  Gate: the new unit tests + `cargo test -p rstsr-blas-traits` + one CPU
+  device's linalg suite for the shared edit.
+- **C3 — `rstsr-cuda: translate getrf and land lu, lu_factor, lu_solve`**.
+- **C4 — `rstsr-cuda: land det, slogdet and inv`** (`getrs` + the fused
+  kernel).
+- **C5 — `rstsr-cuda: translate sytrf and sysv and land ldl, solve_symmetric`**
+  (the X pair; the `ldl` fallback decision is recorded here if taken).
+- **C6 — `rstsr-cuda: land solve_general, matrix_power and vector_norm`**.
+- **C7 — `rstsr-cuda: translate geqrf and orgqr and land qr`**.
+- **C8 — `rstsr-cuda: translate gesvd and land svd, svdvals, pinv,
+  matrix_rank`** (plus the `gesdd` refusal and its `UNIMPLEMENTED` row).
+- **C9 — `rstsr-cuda: land matrix_norm and close the linalg surface`**:
+  `matrix_norm` (the `svdvals` order-2 paths), the `lib.rs` absent list, the
+  docs, the full-suite run, the PR body's numbers.
+
+## 8. Verification commands
+
+```sh
+cd rstsr
+cargo fmt --all -- --check
+cargo clippy -p rstsr-cuda --all-targets
+cargo test -p rstsr-cuda --test entry_develop            # hardware
+cargo test -p rstsr-cuda --test entry_linalg_cuda -- --test-threads=1  # hardware
+cargo test -p rstsr-blas-traits                          # shared bodies
+cargo test -p rstsr-openblas --test entry_linalg         # the shared diagonal edit
+```
+
+Benchmarks (in the PR body only): `n = 1024/4096`, f64, fresh input per rep
+(the P8 pitfall), median of 3, one row per entry.
+
+## 9. Risks and fallbacks
+
+| risk | fallback |
+|---|---|
+| the `ldl` split kernel disagrees on complex 2×2 blocks | defer `ldl` (D8's pre-agreed fallback), record the reason; 16 names instead of 17 |
+| `Xsytrs` / `Xsytrf` host-workspace programming error | probe on one matrix before the entry work (C5's first step); if unusable, `solve_symmetric` defers and `ldl` falls back to legacy `sytrf` + conversion |
+| the bridge generalisation perturbs the eigensolver path | the square path is unchanged by construction; the eigh suite runs in C2's gate |
+| the statement-parity table cannot express a twin | add the row (preferred) or list the routine with a reason; the ratchet never lands red |
+| the `getri` in-place contract costs two `n²` copies inside `inv` | accepted; it is the CPU contract |
+
+## 10. Deferred, with reasons
+
+- **X drivers as a `driver` argument** (the owner's direction): the machinery
+  (params, types, host workspace) lands in C2 for the `sytrf`/`sytrs` pair;
+  exposing `driver = "x"` on the LU/SVD builders is a follow-up once the
+  first X calls are proven.
+- **cuSOLVER math-mode/emulation flag**: only X entries engage it (P8), and
+  this campaign is minimal-X; the workspace cache is keyed so the flag is a
+  small addition later.
+- **`eig`/`eigvals`**, the batched tier, the 13 absent entries, `gemv`,
+  `syhemm`.
+
+## 11. G0
+
+Approve §1 (scope), §2 (decisions), and §7 (the ten commits). On approval I
+start at C0; nothing is written into `rstsr` before that word.
+
+Granted on 2026-12-09 (R4 Q2). C0 landed as `e2c4589f`; C1 waits on the
+owner's word.
