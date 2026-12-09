@@ -606,3 +606,31 @@ LAPACKE never materialises this slice: it hands the raw pointer to
 one line per site: `(rows - 1) * lda + cols`, or a shared
 `operand_len(rows, cols, lda)` helper in the same tree. Deferred to its own
 branch (it touches every CPU backend's LAPACK bridge); not applied here.
+
+## 20. The CPU operand slice is settled: `operand_slice`/`operand_slice_mut`
+
+§19's CPU finding is fixed in this branch (owner: "we need to settle
+this"): one utility instead of the 36 (in fact 82) hand-written
+`from_raw_parts*` calls.
+
+- `rstsr_native_impl::cpu_serial::transpose::{operand_slice_mut, operand_slice}`:
+  `(a, rows, cols, lda)` → the slice of the operand's extent,
+  `(rows - 1) * lda + cols` (zero when either dimension is), with the
+  `from_raw_parts` contract in the safety section. They sit beside the
+  `orderchange_out_*_ix2_cpu_serial` bridges they feed, so the shape comes
+  from the layout handed to the same bridge.
+- Converted: 74 mutable sites in `driver_impl/lapack/**` (19 files), 4
+  immutable ones (`trsyl`'s `A`/`B`), and 4 in
+  `driver_impl/lapacke/eig/{geev,ggev}.rs`. The 1-D sites (`w`, `alpha`,
+  `beta` of the real-eigenvalue packing) keep `from_raw_parts_mut(.., n)`:
+  their length is exact.
+- The `m.max(1) * lda` spelling in `gelsd` became `m` — the helper's zero
+  guard covers the empty operand, which the `MAX(1, ·)` was standing in for.
+- Two unit tests pin the extent (a `[2, 3]` operand through `lda = 4` at the
+  tail of a 3x4 buffer is 7 elements) and the empty cases.
+- Rule recorded in the `lapacke-translation` skill §2b, so a new routine
+  takes the slice from the helper.
+
+Verified: OpenBLAS full suite (17/504/1/132/10/405/29/1/2/1 cells, 0
+failed), `--features lapacke` typecheck, clippy and fmt clean, CUDA
+untouched.
