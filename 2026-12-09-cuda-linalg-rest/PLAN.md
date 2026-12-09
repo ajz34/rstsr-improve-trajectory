@@ -565,3 +565,44 @@ shims over `DeviceToCpuAPI` until `DeviceChangeAPI<'a, DeviceCpuSerial, ..>
 for DeviceCuda` (and its reverse) lands, at which point `host` becomes
 `change_device(&cpu)` and the `entry_develop` `host_nd` twin can shrink to
 it. That conversion is the head of the deferred C10.
+
+## 19. Workspace-query audit (after the getrf bug)
+
+Asked whether the CPU has the same problem, and whether the translation is
+missing something. Audit of every cuSOLVER workspace query in the crate:
+
+| routine | query site | ld of the paired call | query ld | verdict |
+|---|---|---|---|---|
+| `syevd` | `driver_syevd` | packed `n.max(1)` | `n.max(1)` (row-major) | correct — the settled pattern |
+| `sygvd` | `driver_sygvd` | packed `n.max(1)` | `n.max(1)` (both operands) | correct |
+| `getrf` | `driver_getrf` | packed `m.max(1)` | the caller's `lda` | **wrong**, `CUSOLVER_STATUS_INVALID_VALUE` for tall row-major; fixed |
+| `potrf` | `driver_potrf` | packed `n.max(1)` | the caller's `lda` | same omission; benign (square: the query's ld is never the smaller one), fixed for the rule |
+| `sytrf`/`hetrf` | `factorize_indefinite` | same function | same value | query and call in one statement group |
+| `sytrs`/`hetrs` | `*rs_solve` | same function | same value | safe |
+| `getrs` | `getrs_solve` | same function | same value | safe |
+| `getri` | — (no query) | — | — | uses `getrs` |
+| `sygvd`/`sytrf` legacy `*_bufferSize` | — | — | `n` only | no ld argument |
+
+So the answer to "is the translation missing something": yes — the
+**query-ld guard** that `syevd` and `sygvd` already carried was missing in
+the two solve routines. That is an omission against a settled convention,
+not a design gap. Both are fixed; the rule is now a row of the parity
+skill's table (Q) and step 3 of the translation skill's walk-through.
+
+The CPU has no analogous bug: it has **no workspace tier at all** (LAPACK's
+`?getrf`/`?potrf` size their own, the `lapacke` tier delegates to LAPACKE),
+and its row-major arm passes `lda_t = m.max(1)`/`n.max(1)` to the routine —
+the same value the query would have had to use.
+
+Found on the way, a *different* CPU-side issue (not this branch's):
+`driver_impl/lapack/**`'s row-major arms fabricate the operand slice
+`from_raw_parts_mut(a, rows * lda)` (36 sites). The operand's extent is
+`(rows - 1) * lda + cols`, so for a padded row-major sub-view with a column
+offset the fabricated slice is longer than the allocation — UB by the
+`from_raw_parts` contract, though the layout-driven read stays in bounds
+(today's cells all use a zero column offset, so nothing has failed).
+LAPACKE never materialises this slice: it hands the raw pointer to
+`LAPACKE_dge_trans` (`LAPACKE/src/lapacke_dgetrf_work.c:61`). Candidate fix,
+one line per site: `(rows - 1) * lda + cols`, or a shared
+`operand_len(rows, cols, lda)` helper in the same tree. Deferred to its own
+branch (it touches every CPU backend's LAPACK bridge); not applied here.
