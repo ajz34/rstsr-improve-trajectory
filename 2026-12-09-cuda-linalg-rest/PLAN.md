@@ -556,3 +556,9 @@ assert the device contracts the shared body cannot (the poison policy,
 `f32`/`c32`, the stacking and aliasing details).
 
 Next (C5): `ldl` and `solve_symmetric`.
+
+`host`/`raw_vec` are the read side the shared body now goes through; both are
+shims over `DeviceToCpuAPI` until `DeviceChangeAPI<'a, DeviceCpuSerial, ..>
+for DeviceCuda` (and its reverse) lands, at which point `host` becomes
+`change_device(&cpu)` and the `entry_develop` `host_nd` twin can shrink to
+it. That conversion is the head of the deferred C10.
