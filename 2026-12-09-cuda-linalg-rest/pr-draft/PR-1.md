@@ -87,7 +87,9 @@ Title: `rstsr-cuda: serve the linalg surface on cuSOLVER`
 
   The SVD-based family gains most (4-8x at n = 2048); the launch-bound calls
   (`lu_solve`, `vector_norm`, `matrix_power`) stay CPU-side or near it, which is where
-  the workspace and the follow-up work would go.
+  the workspace and the follow-up work would go. The small-n CPU rows carry the OpenBLAS
+  thread-pool wake-up (visible in the sub-cubic scaling from 1024 to 2048), so they read
+  pessimistic; the CUDA rows are library-bound (a debug build measured within noise).
 
 PR summarized by
 - Agent: Deepseek Harness
