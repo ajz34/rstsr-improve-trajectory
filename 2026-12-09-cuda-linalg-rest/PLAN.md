@@ -888,9 +888,22 @@ C7–C9 deviations + the new builders' launch structure.
    `[3,4]` with strides `[8,1]` passes, so the guard never fired and the
    reduce plan still refused. The NumPy-style `c_contig()`/`f_contig()`
    (what `to_contig_f` itself tests) is the right predicate.
-2. **One flake, unreproduced.** One corpus run reported 195/1 failed; the
-   output was not captured and three later full runs (196 each) passed. No
-   test name, so it stays open — watch it, do not dismiss it.
+2. **One flake, unreproduced — with a measured sweep behind it.** One corpus
+   run reported 195/1 failed; that run was piped through `tail -3`, which cut
+   the harness's `failures:` block, so the failing test's name and panic text
+   are unknown. Reproduction attempts: ten consecutive full runs (196/196
+   each, 21.6-24.2 s), one under `CUDA_LAUNCH_BLOCKING=1` with
+   `RUST_BACKTRACE=1` (196/196, 23.7 s), plus the three gate runs — fourteen
+   clean runs, no recurrence. Per-test timings (`-Z unstable-options
+   --report-time`) put the slowest cell at 1.66 s (c64 `ldl`) and everything
+   else under 1 s, so the failing run's ~4 s of extra wall time was cold-start
+   noise (a clean first run measured 24.2 s against 21.9 s steady state); the
+   "heavy SVD cell" reading is retracted. Since the corpus is deterministic
+   and sequential in one process, a deterministic assertion failure would have
+   recurred; what remains possible is an environment effect (a transient
+   cuSOLVER status or pool allocation) or a latent race needing a specific
+   interleaving. Open, not dismissed: the gate now keeps full logs so a
+   recurrence is diagnosable.
 3. **`norm.rs` for c64 is unwired.** The whole body fails to compile for
    complex (the entries are `Real = T`), so `func_c64/mod.rs` excludes
    `norm` with a comment; complex norms have no device coverage until the
