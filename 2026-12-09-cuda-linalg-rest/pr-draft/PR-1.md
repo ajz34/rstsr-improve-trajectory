@@ -1,5 +1,5 @@
 <!-- Draft; opened only on the owner's word. Base: main at 9d01ef62; head:
-261209/cuda-linalg-rest at d585ea40 (27 commits). Bench table below is ad-hoc: one box,
+261209/cuda-linalg-rest at 6a37562d (28 commits). Bench table below is ad-hoc: one box,
 median of 3, the same operand reused across reps. -->
 
 Title: `rstsr-cuda: serve the linalg surface on cuSOLVER`
@@ -16,6 +16,9 @@ Title: `rstsr-cuda: serve the linalg surface on cuSOLVER`
   of its CPU entry: the same argument forms and overloads, the same device-order matrix
   axes and stack batch, the same results, and the same failure policy (a failed slice
   NaN-filled and reported, with no host wait).
+- `c32`/`c64` are served by the whole surface: the norms took a complex operand once
+  the L2 fold learned `|x|²`, and the reduction kernel gained complex `sum`, `prod`
+  and `mean` rows along with it.
 - The routines are also reachable as builders at the CPU paths (`linalg/lapack_lu`,
   `lapack_qr`, `lapack_svd`, ...), each with its seam trait, so a caller can drive
   `getrf`/`geqrf`/`gesvd` on its own tensors without the n-dim entry; `qr` keeps the
@@ -28,6 +31,9 @@ Title: `rstsr-cuda: serve the linalg surface on cuSOLVER`
   cudarc declares them (`potrf`, `getrf`, `geqrf`, `gesvd`, ...), and fall back to the
   typed legacy entry only where no `X` exists (`orgqr`), so one build serves the
   supported toolkit range.
+- The reduction kernel accumulates a complex operand in a struct accumulator: the tree is
+  unchanged, but the shuffle, the identities and `mean`'s divisor are chosen by the
+  accumulator, so one generated source serves both kinds.
 - The device entries are ratcheted against the CPU ones: a file-for-file path check, a
   statement-for-statement check with a closed substitution table plus declared
   exceptions, and a duplicate-runner check, so a new translation cannot drift from its
@@ -55,10 +61,13 @@ Title: `rstsr-cuda: serve the linalg surface on cuSOLVER`
   transpose and relays both factors back).
 - Device limits with declared workarounds: `matrix_rank` folds the singular-value mask
   on the host (the device has no `bool` reduce); `pinv` keeps the CPU's `take_while`
-  rank rule; the norms are real-typed (the L2 fold is real) and materialize a strided
-  operand first, because the reduce kernel contracts one contiguous block.
+  rank rule; the norms materialize a strided operand first, because the reduce kernel
+  contracts one contiguous block. The complex folds are `sum`/`prod`/`mean`/`l2_norm`:
+  the ordered rows, `all`/`any`/`count_nonzero` and the arg rows stay real or integer,
+  `var`/`std` keep their real-only pair fold, and `matrix_power` stays real because the
+  inverse it builds on does.
 - Tests: the shared `rstsr-blas-traits` linalg bodies run for both dtypes on hardware
-  (196 cells, up from 159), and the builders and entries get their own tests over both
+  (202 cells, up from 159), and the builders and entries get their own tests over both
   device and storage orders.
 - Timings (f64, row-major operands on both sides, median of 3, the same operand reused
   across reps, CUDA release against OpenBLAS release on the same laptop — an RTX 5070
