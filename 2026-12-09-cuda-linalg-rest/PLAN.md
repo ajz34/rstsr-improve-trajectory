@@ -510,3 +510,49 @@ pre-existing private-item links.
 
 Next (C5): `ldl` and `solve_symmetric` — the kit's `ldl_split`/`ldl_sanitize`
 launches are already written and unit-tested, the entries are the twin work.
+
+## 18. The LU conformance bodies are device neutral (gap closed)
+
+Owner ruling on 17's correction: bespoke `entry_develop` coverage is not an
+acceptable substitute for the shared body ("Some contents can be adapted").
+The six LU bodies (`func_{f64,c64}/{lu,lu_factor,lu_solve}.rs`) were
+converted; every host-only construct became one of these forms:
+
+| CPU text | converted form | where |
+|---|---|---|
+| `t.raw().to_vec()` | `raw_vec(&t)`: `DeviceToCpuAPI::to_cpu_vec`, one D2H | the new shared helper |
+| `t.raw().iter()` / `t.raw()[i]` | `raw_vec(&t).iter()`, or an indexed `Vec` bound once | the pivots, the padding |
+| `t[[i, j]]` | `host(&t)[[i, j]]`, one row-major copy per tensor per loop | the structure and factor checks |
+| `asarray((&v[..], .., &device))` | `asarray((v[..].to_vec(), .., &device))` | inputs (a slice view needs `Raw = Vec<T>`) |
+| `t.raw().as_ptr()` | `t.storage().as_ptr()` | the aliasing checks |
+| `p.map(\|&v\| v as f64)` | `p.astype::<f64>()` | the pivot fingerprints |
+| `rt::linalg::solve_general(..)` | `general_solve_oracle(..)`, plus a residual | the `lu_solve` parity checks |
+
+`raw_vec` copies the whole backend buffer, so on a host device it is the
+storage clone `raw().to_vec()` gave; it lives in the shared
+`linalg_func/mod.rs` and each device crate's `func_*/mod.rs` re-exports it
+(two shared files reach all seven devices through their symlinks).
+`solve_general` was the only cross-entry oracle in these files; the hook
+`general_solve_oracle` already existed for `cho_solve` and answers `None` on
+CUDA, where the residual is the check (the shape `cho_solve` uses).
+
+**The restored body found a real bug.** `getrf`'s workspace query in
+`driver_impl/cusolver/solve/xgetrf.rs` sized the workspace with the caller's
+leading dimension, while the row-major arm factors the tight packed scratch
+(`lda_t = m`): a tall row-major matrix (`m > n`) failed
+`CUSOLVER_STATUS_INVALID_VALUE` in the query itself. The square and wide
+cells of the entry tests had hidden it. The query now uses `m.max(1)` on
+that arm, and the shapes `(6, 4)` and `(4, 1)` pass.
+
+Six symlinks are back in `tests/linalg_func/func_{f64,c64}/` and
+`entry_linalg_cuda` went 59 -> 104 tests. Suite: lib 207, `entry_develop`
+241, `entry_linalg_cuda` 104, `entry_row_cuda` 249, issues 1, doc-tests 15;
+clippy `-D warnings` clean, fmt clean, rustdoc unchanged. The CPU side is
+verified by running the same shared body on OpenBLAS
+(`cargo test -p rstsr-openblas --test tests_linalg_func --features linalg`):
+405 tests, 0 failed. `tests/README.md` and the two `func_*/mod.rs` gap
+comments are updated; the LU cells of `entry_develop` stay, since they
+assert the device contracts the shared body cannot (the poison policy,
+`f32`/`c32`, the stacking and aliasing details).
+
+Next (C5): `ldl` and `solve_symmetric`.
