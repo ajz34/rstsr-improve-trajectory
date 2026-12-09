@@ -1,5 +1,5 @@
 <!-- Draft; opened only on the owner's word. Base: main at 9d01ef62; head:
-261209/cuda-linalg-rest at 6a37562d (28 commits). Bench table below is ad-hoc: one box,
+261209/cuda-linalg-rest at c173480d (29 commits). Bench table below is ad-hoc: one box,
 median of 3, the same operand reused across reps. -->
 
 Title: `rstsr-cuda: serve the linalg surface on cuSOLVER`
@@ -17,8 +17,8 @@ Title: `rstsr-cuda: serve the linalg surface on cuSOLVER`
   axes and stack batch, the same results, and the same failure policy (a failed slice
   NaN-filled and reported, with no host wait).
 - `c32`/`c64` are served by the whole surface: the norms took a complex operand once
-  the L2 fold learned `|x|²`, and the reduction kernel gained complex `sum`, `prod`
-  and `mean` rows along with it.
+  the L2 fold learned `|x|²`, and the reduction kernel gained complex `sum`, `prod`,
+  `mean`, `var` and `std` rows along with it.
 - The routines are also reachable as builders at the CPU paths (`linalg/lapack_lu`,
   `lapack_qr`, `lapack_svd`, ...), each with its seam trait, so a caller can drive
   `getrf`/`geqrf`/`gesvd` on its own tensors without the n-dim entry; `qr` keeps the
@@ -64,8 +64,9 @@ Title: `rstsr-cuda: serve the linalg surface on cuSOLVER`
   rank rule; the norms materialize a strided operand first, because the reduce kernel
   contracts one contiguous block. The complex folds are `sum`/`prod`/`mean`/`l2_norm`:
   the ordered rows, `all`/`any`/`count_nonzero` and the arg rows stay real or integer,
-  `var`/`std` keep their real-only pair fold, and `matrix_power` stays real because the
-  inverse it builds on does.
+  and `var`/`std` are a real-valued pair fold that takes a complex operand, its second slot
+  holding `|x|²` with a zero imaginary part; `matrix_power` stays real because the inverse
+  it builds on does.
 - Tests: the shared `rstsr-blas-traits` linalg bodies run for both dtypes on hardware
   (202 cells, up from 159), and the builders and entries get their own tests over both
   device and storage orders.

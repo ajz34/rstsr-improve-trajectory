@@ -824,7 +824,8 @@ different — also valid — permutation). Both docstrings updated.
 **Declared gaps, carried forward.** `matrix_power` and `vector_norm` are
 real-typed only; complex `vector_norm` needs a complex L2 fold in
 `ReduceAcc`/the reduce table, `matrix_norm` needs `svdvals` (C9), and
-`matrix_power` on `c32`/`c64` needs a complex inverse.
+`matrix_power` on `c32`/`c64` needs a complex inverse. (The norm half of
+this closed in §24, `var`/`std` in §25; `matrix_power` still stands.)
 
 **Smells recorded.** (1) CUDA's `tests/linalg_func/func_{f64,c64}/mod.rs`
 are hand-written while the other six device crates symlink the shared
@@ -870,7 +871,7 @@ tests, one entry test, two alloc_trace cells (QR writes nothing back).
 **C9 `d585ea40`.** `matrix_norm` (the `norm.rs` twin completed): `'nuc'`/`±2`
 ask the device's `svdvals`; `'fro'` the fused L2; `±1`/`±inf` abs->sum->
 max/min. Two declared deviations: real-typed only (`Real = T`, the vector
-half's reason) and a strided operand is materialized first — the reduce
+half's reason; closed in §24) and a strided operand is materialized first — the reduce
 kernel contracts one contiguous block (`reduce_plan::classify_reduce_k`),
 where the CPU reduces in place. Corpus `norm.rs` wired for f64 (11 cells,
 both halves, the NumPy golden fingerprints and the layout cells included).
@@ -1008,3 +1009,41 @@ and `fmt --check` clean.
 Docs moved with it: `lib.rs`'s capability row and gap list, `linalg/doc.md`'s
 norm bullet, and the kernel module docs (the new rows, the three-type note, the
 `abs2` fold).
+
+## 25. `var`/`std` take a complex operand too (`c173480d`)
+
+The owner asked whether the pair fold was now cheap as well; it was. The CPU's
+pair is mixed, `(T, T::Real)`, but the device does not need to be: the second
+slot can hold `(|x|², 0)` in the accumulator's own type, and an exactly zero
+imaginary part survives every fold and combine, so `rstsr_re` drops it at the
+writer. One accumulator type, one template, one partial buffer — and the
+result is still `T::Real`, which is what `OpVarAPI`/`OpStdAPI` promise
+(`Σx²/n − |Σx/n|²`; the CPU writes `acc_2/size_2 − (mean * mean.conj()).re`).
+
+Both slot bodies then name no type: `rstsr_cabs2`, `rstsr_re` and
+`rstsr_cdiv_count` are overloaded by the complex header, and the prelude gained
+their scalar halves (`x*x`, the identity, and a divide in the value's own
+type). That last one removed `AccSpec::mean_post` as well — `mean` and the pair
+post-step now share one spelling.
+
+Two things did need the type, both predicted by the campaign's first round:
+
+- The split path's scratch buffer must be accumulator-typed, so
+  `reduce_pair_launch` takes `TAcc` as a type parameter rather than an
+  `AccSpec` value: `CudaBuffer<TAcc>` instead of `CudaBuffer<TOut>`. For a real
+  operand the two coincide and the generated text is unchanged.
+- The accumulator's shuffle. The pair tree reproduces the unary kernel's first
+  complex failure — `no instance of overloaded function
+  "__shfl_down_sync" matches (unsigned int, rstsr_c64, int)` — so the entry and
+  the warp-combine templates now carry the same `RSTSR_SHFL_SCALAR`/
+  `RSTSR_SHFL_COMPLEX` pair.
+
+`impl_var_std!` is `T: CudaDType + ReduceAcc + ComplexFloat` with `T::Real` as
+the output, the empty-input fill and the correction factor (the correction is a
+real scale on the host, as before); the explicit-dtype rows narrowed to
+`CudaReal` for the same cast reason as `sum_dtype`. Coverage: full, axis,
+transposed, correction and empty-input cases against the CPU in the same
+`entry_develop` module; the f64 path keeps the shared `test_var`/`test_std`
+cells. Gates: corpus 202, `entry_develop` 257 / 264 with `alloc_trace`,
+`entry_row_cuda` 249, `--lib` 209, core 201, linalg-traits 7, OpenBLAS 11
+targets clean, clippy and fmt clean.
