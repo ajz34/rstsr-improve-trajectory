@@ -1,6 +1,6 @@
-<!-- Draft; opened only on the owner's word. Base: main (e2c4589f's parent, e9b1f0d0 base);
-head: 261209/cuda-linalg-rest at d585ea40 (28 commits). Benchmarks not run yet: the plan
-lists them for the body, the owner decides whether to spend the time. -->
+<!-- Draft; opened only on the owner's word. Base: main at 9d01ef62; head:
+261209/cuda-linalg-rest at d585ea40 (27 commits). Benchmarks not run yet: the plan lists
+them for the body, the owner decides whether to spend the time. -->
 
 Title: `rstsr-cuda: serve the linalg surface on cuSOLVER`
 
