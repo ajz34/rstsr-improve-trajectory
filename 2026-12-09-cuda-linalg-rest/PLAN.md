@@ -923,3 +923,23 @@ C7–C9 deviations + the new builders' launch structure.
    more often: the new `svd`/`svdvals`/`pinv`/`matrix_rank`/`norm` lines are
    hand-edited in both dtypes while the shared `mod` file is symlinked by
    the other six device crates. Still worth symlinking after the campaign.
+
+**Follow-up identified: complex reductions.** The norms are real-typed because
+the device's fold table has only `f32`/`f64` accumulator rows
+(`kernels/reduce_unary.rs`: `@TACC@` is a scalar in the generated source, and a
+complex accumulator would need a struct), so `sum_f` on `Complex<f64>` fails to
+compile as well — the norms are one visible consumer, not the whole gap.
+Probed on the branch: `vector_norm` and `matrix_norm` (any order, `'nuc'`
+included) fail at the norm entries' `Real = T` bound (`E0271` ×3), `sum_f`
+fails at `ReduceAcc` (`E0277` ×2). What already works for complex on the
+device: `abs_f` (`TOut = T::AbsOut`, `OpAbsAPI` is bounded on `ExtNum`),
+`svdvals` (so `'nuc'`/±2 need only a bound relaxation), and every other linalg
+entry. Two ways out: (A) a complex-reduction campaign — complex rows in the
+fold table plus a real-accumulator L2 fold (`TOut = T::Real`, which
+`reduce_axes_impl<TIn, TOut>` already supports structurally), then relax the
+norm bounds and wire `func_c64/norm.rs` (the CPU body already exists and passes
+on OpenBLAS); (B) a norms-only shim inside `OpL2NormAPI` for complex
+(abs -> square -> sum -> sqrt, three launches, no new kernel) — cheaper but
+leaves `sum`/`mean` complex-dead and adds a departure to a twin body.
+Recommendation: (A), as its own campaign. Nothing changes in this PR, where the
+gap is declared in `lib.rs`, `doc.md`, `func_c64/mod.rs` and the entry's doc.
