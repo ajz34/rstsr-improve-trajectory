@@ -12,7 +12,7 @@ Measured on the 13.2 box, 2026-12-09 (`RSTSR_DEV=1` probe test, reverted):
 | `cudarc::driver::sys::CUDA_VERSION` | `13020` |
 | `cuDriverGetVersion` | `13020` (driver 595.99.02) |
 | `cusolverGetVersion`, `libcusolver.so.12.2.0.1` | `12200`, `cusolverGetProperty(MAJOR_VERSION)` = 12 |
-| version `cfg`s in `cudarc/src/cusolver/sys/mod.rs` | 0 (501 `pub unsafe fn`, all unconditional, `culib().get(..)` per call, panics on a missing symbol) |
+| version `cfg`s in `cudarc/src/cusolver/sys/mod.rs` | **504** (corrected 2026-12-09 — the earlier "0, all unconditional" was wrong): every 13.x-gated entry is `#[cfg(any(feature = "cuda-13040"))] pub unsafe fn cusolverDnXsytrf(…)`, so the declaration itself is version-dependent |
 | `culib().get("cusolverDnX…")` on 13.2 | present: potrf, potrs, getrf, getrs, geqrf, larft, syevd, syevdx, gesvd, sytrs, trtri, geev, polar, stedc, sygvd, sygvdx; absent: **sytrf, hetrf, hetrs** |
 
 Measured again after the owner installed 13.4 as `/usr/local/cuda`
@@ -33,16 +33,25 @@ Precedence: `CUDARC_CUDA_VERSION` > explicit version feature > nvcc probe
 
 Consequences for gating a routine whose X entry has a CUDA floor:
 
-- **the const is not a ceiling.** The bindings are version-independent: a
-  binary built for 13.2 called a 13.4 entry and got the right answer. A
-  `min <= CUDA_VERSION` test would therefore refuse working calls, so it is
-  only correct where the loader resolves the symbols (`dynamic-linking`).
-  Under the default `dynamic-loading` the gate must ask the loaded library:
-  `cusolver::sys::is_culib_present()` + `cusolver::sys::culib().get(symbol)`,
-  cached per symbol. rstsr-cuda implements this as
-  `cusolver_wrap::version::generic_entry_available(min, symbol)`;
-  `RSTSR_CUDA_GATE=x|legacy` pins an arm for tests and diagnostics (a
-  `#[cfg(test)]` thread-local pin exists for the device suite).
+- **the declaration is the first gate.** cudarc declares an entry only when
+  *its* build resolved a new-enough toolkit, so
+  `cudarc::cusolver::sys::cusolverDnXsytrf` is a compile error under
+  `--features docs` (12.6) or any 13.2 pin — and CI builds with
+  `CUDARC_CUDA_VERSION=12060`. Gating on rstsr's own mirrored features cannot
+  fix it: the default `cuda-version-from-build-system` enables none of them
+  while cudarc may still have declared the symbol.
+- **the const is not a ceiling.** A binary built for 13.2 called a 13.4 entry
+  and got the right answer, so a `min <= CUDA_VERSION` test would refuse
+  working calls.
+- **what rstsr-cuda does**: `cusolver_wrap/x_symbol.rs` declares the six
+  affected prototypes itself (`IndefiniteBufferSize`, `IndefiniteFactorize`,
+  `HermitianSolveBufferSize`, `HermitianSolve`), resolves them from the loaded
+  library (`culib().get::<fn …>`, one `OnceLock` per entry) and calls through
+  the pointers; `dynamic-linking` links the same prototypes instead (an old
+  library is then a link error, which is that mode's contract). The pin
+  `RSTSR_CUDA_GATE=x|legacy` lives in `cusolver_wrap/route.rs`, with a
+  `#[cfg(test)]` thread-local override (`forced_gate`) for the device suite.
+  No version number is compared anywhere in the default mode.
 - **never branch on a mirrored version feature** in code: the const also
   reflects `CUDARC_CUDA_VERSION`, which no feature can see. Features are for
   pinning (`rstsr-cuda` mirrors all 19, `cuda-version-from-build-system` by
