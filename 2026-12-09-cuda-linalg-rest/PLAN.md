@@ -634,3 +634,110 @@ this"): one utility instead of the 36 (in fact 82) hand-written
 Verified: OpenBLAS full suite (17/504/1/132/10/405/29/1/2/1 cells, 0
 failed), `--features lapacke` typecheck, clippy and fmt clean, CUDA
 untouched.
+
+## 21. C10 head: the host read in the shared bodies (owner corrections)
+
+The C10 head is the host-read path between `DeviceCuda` and
+`DeviceCpuSerial` inside `rstsr-blas-traits`' shared conformance bodies,
+so that `lu`, `lu_factor` and `lu_solve` run on CUDA through the real
+suite. Three owner corrections shaped the final form.
+
+- **The order is the operand's own device order, never `RowMajor`.** A
+  first cut did `to_contig(tensor, RowMajor)`, forcing every device into
+  the row-major convention; the owner rejected it: a tensor pairs with
+  its own device's default contiguity. The read therefore asks the
+  operand's device, and under the `row_major` feature (all current
+  devices) nothing changes.
+- **The mechanism stays `DeviceChangeAPI`.** Asked directly ("does
+  `DeviceChangeAPI` apply to `DeviceCuda`?"), the answer is yes: the
+  CUDA pair landed with the transfers, and both directions plus the
+  pinned device exist. A device-generic body calls
+  `DeviceChangeAPI::to_device(&DeviceCpuSerial::default())` and gathers
+  on the host.
+- **No new trait method.** An intermediate version added
+  `DeviceToCpuAPI::to_cpu_tensor` as a default method (the generic body
+  could not name the impl's requirements); the owner asked for its
+  removal, and it is gone. `DeviceToCpuAPI` keeps `to_cpu_vec` /
+  `into_cpu_vec` as the flat-buffer form; the host read is the transfer
+  API, with the bound restated where the read happens.
+
+### 21a. The bound wall and the projection form
+
+`host()` is device-generic, so its bound is
+`DeviceBLAS: DeviceChangeAPI<'a, DeviceCpuSerial, R, T, D>` with
+`R: DataCloneAPI<Data = <DeviceBLAS as DeviceRawAPI<T>>::Raw>`. Against
+an impl whose where-clause names the concrete buffer (`Data = Vec<T>`,
+`Data = CudaBuffer<T>`) this is `E0271` — rustc does not normalize the
+device's `Raw` projection to unify `found associated type`. Stating the
+impl's bound in the same projection form
+(`Data = <Self as DeviceRawAPI<T>>::Raw`) makes the two match
+syntactically, and the call site compiles with no extra bounds.
+
+Every `DeviceChangeAPI` impl in the workspace now uses that form (14
+sites, semantically identical): `DeviceCpuSerial` identity, the
+`DeviceFaer` triple, the shared vendor macro (six CPU crates), the five
+CUDA pairs and the six pinned pairs. A mixed convention is exactly what
+made the hook fail, so the convention is uniform; the trait doc in
+`rstsr-core/src/storage/conversion.rs` records why.
+
+`host()` also needs `DeviceBLAS: DeviceStorageAPI<T>`: the order comes
+from `t.storage().device()`, and `DeviceChangeAPI` alone does not imply
+the storage bounds a device-generic body needs to ask for it. The
+resulting body is four lines:
+
+```rust
+let mut cpu = DeviceCpuSerial::default();
+cpu.set_default_order(t.storage().device().default_order());
+let host = DeviceChangeAPI::to_device(t, &cpu).rstsr_unwrap();
+host.into_contig(cpu.default_order())
+```
+
+### 21b. The destination device carries the order
+
+Owner suggestion: set the CPU device's default order from the operand's
+instead of passing an order beside the device. That only works if the
+transfers honour the device they are given — and they did not: the
+CUDA and pinned CPU transfers built `cpu_tensor(vec, layout)` on a fresh
+`DeviceCpuSerial::default()`, discarding the `_device` argument. Both
+now pass it through (`cpu_tensor(vec, layout, device)`), so the host
+tensor's device carries the operand's order. `set_default_order` is
+otherwise a no-op for a default row-major build, which is why the
+omission had gone unnoticed.
+
+### 21c. The column-major caution (owner)
+
+The dangerous direction is a column-major GPU operand on a row-major
+device read to a row-major CPU device: the transfer keeps the operand's
+layout, so only the host-side gather makes the values row-major. New
+developer test `entry_develop/test_host_read.rs` pins three cases:
+a column-major-contiguous 2x3 operand read into a row-major host
+(stride `[3, 1]`, raw `1 2 3 4 5 6`), the same operand into a
+column-major host (stride `[1, 2]`, raw `1 4 2 5 3 6`, same logical
+matrix), and a padded 3x4 storage sliced to 2x3 (only the visible six
+elements are read). The index assertions use elements whose flat
+position differs between the two orders (`h[[1, 0]]`, `c[[0, 1]]`); the
+last flat element (`[[1, 2]]`) reads 6.0 in both orders and cannot catch
+a buffer read that ignores the layout.
+
+Recorded smell, not fixed: the shared body's flat-value helpers
+(`leading_block`, `other_triangle`'s "row-major host values") assume
+row-major host data, which holds because every device's default order is
+row-major today; a col-major build of a device crate would have to
+thread the order through those helpers. The corpus's operand creation
+already asks the device (`stack_tensor(.., order, stored, device)`).
+
+### 21d. Verification
+
+- CUDA: `entry_linalg_cuda` 104, `entry_develop` 243 (2 new), lib 208.
+- `rstsr-blas-traits` 29; `rstsr-core` lib 201.
+- OpenBLAS full suite with `-- --test-threads=1` (the device rule): 17 /
+  504 / 1 / 132 / 10 / 405 / 29 / 1 / 2 / 1 cells, 0 failed. Two earlier
+  runs without the flag also passed but took 1660 s on the 405-cell
+  binary (parallel tests each driving a threaded OpenBLAS); with the flag
+  the whole workspace run takes 1m14s.
+- clippy (`rstsr-core`, `rstsr-cuda`, `rstsr-openblas`, all targets) and
+  `cargo fmt --all --check` clean.
+- Docs updated: the `cuda-linalg-translation` skill's host-read
+  paragraph, `crates-device/rstsr-cuda/tests/README.md`, and the
+  `DeviceChangeAPI` trait doc.
+
