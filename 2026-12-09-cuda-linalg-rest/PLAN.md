@@ -461,3 +461,43 @@ A test-helper bug surfaced on the way: `tests/entry_develop/main.rs`'s
 `host_nd` dropped the window of a contiguous *view* (it copied the whole
 storage), so a sliced `piv` slot read back six values instead of three. It
 now slices by the layout's offset and size.
+
+## 17. det, slogdet and inv landed (C4)
+
+Three entries, four reference impls, no driver work: `getrf` (C2) and
+`getri` (`90d940eb`) already existed, and the `slogdet_from_factors` kernel
+(the `ldl` wave's kit) turned out to be exactly what these entries need.
+
+| entry | device shape |
+|---|---|
+| `det` | per slice `?getrf` + the kernel's `det` bucket (`sign * exp(logabsdet)`, the CPU's arithmetic in one launch); the entry stages the values flat in the batch's C order and shapes them, since a host `raw_mut()[offset]` write has no twin |
+| `slogdet` | the CPU body verbatim: `ref_impl_slogdet_nd_f` loops the slices and writes each slice's two device scalars into the flat staging tensors; **no statement-parity exception** |
+| `inv` | `?getrf` + `?getri` on the same factor, the CPU's `overwritable_convert` and in-place/off-order policy |
+
+Deviations recorded in the code: `ref_impl_slogdet_f` returns device
+scalars (`Tensor<_, Ix0>`) where the CPU returns the host tuple
+`(T, T::Real)` — the device has no reason to sync, and the stacking entry
+consumes them; `det`'s per-slice value is the kernel's fused bucket.
+`det`/`slogdet` factor with `GETRF::run()` (`AnyNonzero`), so a singular
+slice is a failure as on the CPU — but under the default policy that
+failure lands in the poison slot (`Lapack GETRF`, `info = 2`), not in a
+returned error; only `linalg_check_info` reads it back. The test asserts
+the record, not an `Err`.
+
+Edge case handled: a 0x0 slice is `det = 1`, `slogdet = (1, 0)` (the CPU's
+empty product) — the kernel returns early, so the sign scalar is filled with
+one on the host-side call (`fill`, one kernel; no read-back).
+
+Tests: `det`/`slogdet`/`inv` of the reference matrix, the complex sign and
+determinant, `A A^-1 = I`, the in-place and read-only `inv` overloads, the
+singular factor through the poison slot, the non-square refusal, and a
+stacked pair against its 2-D slices in both orders. Ratchet rows: three
+`UNIMPLEMENTED` removed, three pairs added (five exceptions: two per
+`det`/`inv` for the thread pool, three for `det`'s host offset write and
+the fused bucket). Suite after: lib 207, `entry_develop` 241,
+`entry_linalg_cuda` 47, clippy `-D warnings` clean, `docs`/
+`dynamic-linking`/`cuda-13020` compile, rustdoc back to the five
+pre-existing private-item links.
+
+Next (C5): `ldl` and `solve_symmetric` — the kit's `ldl_split`/`ldl_sanitize`
+launches are already written and unit-tested, the entries are the twin work.
