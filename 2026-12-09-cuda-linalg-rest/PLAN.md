@@ -542,7 +542,10 @@ leading dimension, while the row-major arm factors the tight packed scratch
 (`lda_t = m`): a tall row-major matrix (`m > n`) failed
 `CUSOLVER_STATUS_INVALID_VALUE` in the query itself. The square and wide
 cells of the entry tests had hidden it. The query now uses `m.max(1)` on
-that arm, and the shapes `(6, 4)` and `(4, 1)` pass.
+that arm, and the shapes `(6, 4)` and `(4, 1)` pass. The builder tier pins
+it (`tall_row_major_operand_sizes_the_workspace_for_the_packed_scratch` in
+the translation's test module): reverting the query to `lda` makes that test
+fail with the status above.
 
 Six symlinks are back in `tests/linalg_func/func_{f64,c64}/` and
 `entry_linalg_cuda` went 59 -> 104 tests. Suite: lib 207, `entry_develop`
