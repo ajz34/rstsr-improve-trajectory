@@ -270,3 +270,23 @@ the bodies-only statement scope stands as built (no mechanical layer on the
 translations), and the test's normalization const becomes the canonical
 executable copy of §5's vocabulary (skill `driver-translation-parity` §5
 points at it).
+
+## 12. C2 part one landed; Xsyevd shape probe next
+
+- `5c5d56bb` (rstsr branch `261209/cuda-linalg-rest`): `InfoRule`, the
+  rectangular bridge, the pivot kit and the shared diagonal fill — i.e. C2
+  §3.1–§3.3 + §3.6. Gates: statement parity, the kit's host-reference test,
+  the bridge test, clippy/fmt clean; `--lib` and `entry_row_cuda` dtype
+  suites green. **Not** covered: a CPU device suite for the §3.6 edit (the
+  OpenBLAS test binaries need `REST_EXT_DIR`/`LD_LIBRARY_PATH`, unset in the
+  shell that made the commit); the CUDA `ldl` conformance test at C3 covers
+  that path.
+- C2 §3.4 (`Xsytrs` plumbing) and §3.5 (`ldl` split) are held for the R6
+  ruling; the owner leans (a).
+- Paused the entry campaign at the owner's request: the next commit is the
+  `Xsyevd` shape probe (generic `Params` + `(device, host)` byte
+  workspaces + `cudaDataType`/`computeType` mapping + one Xspelling of the
+  syevd call), re-routing the existing `syevd` translation with its seam and
+  builder untouched. CUDA 13.2 gotcha: `CUSOLVERDN_SYEVD` is gated to 13.4,
+  so `SetAdvOptions` cannot name the syevd function here; the probe uses a
+  fresh default `Params`.
