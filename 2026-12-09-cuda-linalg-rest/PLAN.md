@@ -741,3 +741,40 @@ already asks the device (`stack_tensor(.., order, stored, device)`).
   paragraph, `crates-device/rstsr-cuda/tests/README.md`, and the
   `DeviceChangeAPI` trait doc.
 
+### 21e. The flat-value order rule (owner: "you are going to fix it")
+
+The C10 head's remaining hazard was that the shared body's flat helpers
+hand out host values in the device order while some consumers read them
+as row-major. Audited all of them:
+
+- `other_triangle` was the only helper whose doc promised row-major
+  ("as row-major host values") without providing it. All twelve call
+  sites compare either zeros or another `other_triangle` from the same
+  device, so no test was wrong, but the contract was unusable. It now
+  relayouts (`host_row_major` plus `into_contig(RowMajor)` after the
+  triangle op), so the doc holds for every device order.
+- `cholesky`'s sub-matrix-in-place body indexed `host(&l)` flat as
+  `l[i * 3 + j]` and compared `host(&a).raw()` against a row-major
+  fixture. It is correct today only because the test pins
+  `set_default_order(RowMajor)` at its start — the requirement was
+  invisible. It now uses `host_row_major(&l)` with `l[[i, j]]` and
+  `host_row_major(&a)`.
+- Everything else is order-free: two-host comparisons (`cho_solve`),
+  zeros, `[[i, j]]` indexing (`lu`, `lu_factor`, `cho_factor` paddings),
+  or `leading_block`, which is only ever fed `get_vec` fixture data.
+- New `host_row_major` in the shared `mod.rs` states the convention in
+  its signature; the other dtypes import it where used.
+
+Coverage, which also answers the CI question: the linalg bodies exercise
+both device orders *at runtime* — 95 `set_default_order` sites, with
+`for order in [RowMajor, ColMajor]` loops in `cho_factor`, `lu_solve`,
+`schur` and others — and column-major tensors through 222 `ColMajor`
+stored-operand cells. What no CI job does is build a device crate with
+the `col_major` feature: that job exists only for `rstsr-core --lib`
+(tier1-core) and `rstsr-cpu-dlpack`, and the device crates do not even
+expose the feature today.
+
+`entry_develop/test_host_read.rs` gains a third case: a CUDA device set
+to col-major (operand created in that order), read to a col-major host,
+then relayouted to row-major for fixture comparison.
+
