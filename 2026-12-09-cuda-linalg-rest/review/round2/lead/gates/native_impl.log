@@ -1,0 +1,10 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/build/rstsr-native-impl/0c0d35db69a44466/out/rstsr_native_impl-0c0d35db69a44466)
+
+running 3 tests
+test cpu_serial::transpose::tests::operand_slice_of_an_empty_operand_is_empty ... ok
+test cpu_serial::transpose::tests::operand_slice_stops_inside_the_last_row ... ok
+test cpu_serial::tensordot::tests::test_gemm_trigger_fires_and_declines ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

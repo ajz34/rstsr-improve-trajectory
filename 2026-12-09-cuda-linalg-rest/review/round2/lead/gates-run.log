@@ -1,0 +1,41 @@
+=== [15:08:21] BEGIN fmt :: cargo fmt --all -- --check
+=== [15:08:23] END   fmt rc=0
+=== [15:08:23] BEGIN core_lib :: cargo test -p rstsr-core --lib
+=== [15:08:30] END   core_lib rc=0
+=== [15:08:30] BEGIN linalg_traits :: cargo test -p rstsr-linalg-traits --lib
+=== [15:08:30] END   linalg_traits rc=0
+=== [15:08:30] BEGIN native_impl :: cargo test -p rstsr-native-impl --lib
+=== [15:08:30] END   native_impl rc=0
+=== [15:08:30] BEGIN blas_traits :: cargo test -p rstsr-blas-traits --lib
+=== [15:08:30] END   blas_traits rc=0
+=== [15:08:30] BEGIN cuda_lib :: cargo test -p rstsr-cuda --lib
+=== [15:08:37] END   cuda_lib rc=0
+=== [15:08:37] BEGIN cuda_entry_develop :: cargo test -p rstsr-cuda --test entry_develop -- --test-threads=1
+=== [15:09:06] END   cuda_entry_develop rc=0
+=== [15:09:06] BEGIN cuda_entry_linalg :: cargo test -p rstsr-cuda --test entry_linalg_cuda -- --test-threads=1
+=== [15:09:32] END   cuda_entry_linalg rc=0
+=== [15:09:32] BEGIN cuda_entry_row :: cargo test -p rstsr-cuda --test entry_row_cuda -- --test-threads=1
+=== [15:09:34] END   cuda_entry_row rc=0
+=== [15:09:34] BEGIN openblas_linalg_dyn :: cargo test -p rstsr-openblas --test tests_linalg_func --features dynamic_loading -- --test-threads=1
+=== [15:10:37] END   openblas_linalg_dyn rc=0
+=== [15:10:37] BEGIN openblas_driver_dyn :: cargo test -p rstsr-openblas --test tests_driver_impl --features dynamic_loading -- --test-threads=1
+=== [15:11:13] END   openblas_driver_dyn rc=0
+=== [15:11:13] BEGIN openblas_zero_dyn :: cargo test -p rstsr-openblas --test tests_zero_size --features dynamic_loading -- --test-threads=1
+=== [15:11:14] END   openblas_zero_dyn rc=0
+=== [15:11:14] BEGIN ci_clippy_others :: cargo clippy --workspace --all-targets --all-features --exclude rstsr --exclude rstsr-cuda -- -D warnings
+=== [15:11:14] END   ci_clippy_others rc=0
+=== [15:11:14] BEGIN ci_clippy_facade :: cargo clippy -p rstsr --all-targets --features cuda,cutensor,linalg,sci,faer,dlpack -- -D warnings
+=== [15:11:18] END   ci_clippy_facade rc=0
+=== [15:11:18] BEGIN ci_clippy_cuda :: cargo clippy -p rstsr-cuda --all-targets --features alloc_trace,cutensor,docs,faer,launch_trace -- -D warnings
+=== [15:11:21] END   ci_clippy_cuda rc=0
+=== [15:11:21] BEGIN check_cuda_12060 :: cargo check -p rstsr-cuda --features cuda-12060
+=== [15:11:23] END   check_cuda_12060 rc=0
+=== [15:11:23] BEGIN check_cuda_dyn13040 :: cargo check -p rstsr-cuda --features dynamic-linking,cuda-13040
+=== [15:11:24] END   check_cuda_dyn13040 rc=0
+=== [15:11:24] BEGIN check_facade_noenv :: cargo check -p rstsr --features cuda,cutensor,linalg,sci,faer,dlpack
+=== [15:11:33] END   check_facade_noenv rc=0
+=== [15:11:33] BEGIN check_facade_nodefault :: cargo check -p rstsr --no-default-features --features cuda
+=== [15:11:33] END   check_facade_nodefault rc=101
+=== [15:11:33] BEGIN check_matmul_nofp :: env CUDARC_CUDA_VERSION=12060 cargo check -p rstsr-cuda --features launch_trace
+=== [15:11:35] END   check_matmul_nofp rc=0
+=== [15:11:35] ALL STEPS DONE

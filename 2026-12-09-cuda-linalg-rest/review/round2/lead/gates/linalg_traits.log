@@ -1,0 +1,16 @@
+   Compiling rstsr v0.10.4 (/scratch/rstsr_pack/rstsr/rstsr)
+   Compiling rstsr-linalg-traits v0.10.4 (/scratch/rstsr_pack/rstsr/rstsr-linalg-traits)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.28s
+     Running unittests src/lib.rs (target/debug/build/rstsr-linalg-traits/782b6875b18ca07f/out/rstsr_linalg_traits-782b6875b18ca07f)
+
+running 7 tests
+test ref_impl_blas::tests::ldl_sanitize_ipiv_matches_scipy ... ok
+test ref_impl_blas::tests::lu_pivot_helpers_are_inverse ... ok
+test stack::tests::no_inner_axes_is_all_batch ... ok
+test stack::tests::col_major_stack_offsets ... ok
+test stack::tests::mutable_slices_write_through ... ok
+test stack::tests::non_contiguous_parent ... ok
+test stack::tests::row_major_stack_offsets ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

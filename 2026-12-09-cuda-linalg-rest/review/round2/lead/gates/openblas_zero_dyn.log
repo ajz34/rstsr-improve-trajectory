@@ -1,0 +1,37 @@
+   Compiling rstsr-openblas v0.10.4 (/scratch/rstsr_pack/rstsr/crates-device/rstsr-openblas)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.35s
+     Running tests/tests_zero_size.rs (target/debug/build/rstsr-openblas/fd7ece8d5acf3a20/out/tests_zero_size-fd7ece8d5acf3a20)
+
+running 29 tests
+test zero_size::blas3::gemm_empty_m ... ok
+test zero_size::blas3::gemm_empty_n ... ok
+test zero_size::blas3::gemm_k_zero_scales_c_by_beta ... ok
+test zero_size::blas3::syhemm_empty_b_side_left ... ok
+test zero_size::blas3::syhemm_empty_b_side_right ... ok
+test zero_size::blas3::trsm_issue_161_dynamic_row_major_empty ... ok
+test zero_size::blas3::trsm_issue_161_empty_view ... ok
+test zero_size::blas3::trsm_issue_161_static_f_reversed ... ok
+test zero_size::blas3::trsm_zero_rows ... ok
+test zero_size::lapack::gees_empty ... ok
+test zero_size::lapack::gesdd_empty_degenerate_strides ... ok
+test zero_size::lapack::gesv_empty_n ... ok
+test zero_size::lapack::gesv_empty_n_nonempty_rhs ... ok
+test zero_size::lapack::gesv_zero_rhs_singular_a_errors ... ok
+test zero_size::lapack::gesv_zero_rhs_still_factors_a ... ok
+test zero_size::lapack::gesvd_empty_degenerate_strides ... ok
+test zero_size::lapack::getrf_empty_cols ... ok
+test zero_size::lapack::getrf_empty_rows ... ok
+test zero_size::lapack::getri_empty ... ok
+test zero_size::lapack::potrf_empty ... ok
+test zero_size::lapack::syev_empty ... ok
+test zero_size::lapack::syevd_empty ... ok
+test zero_size::lapack::sygv_empty ... ok
+test zero_size::lapack::sygvd_empty ... ok
+test zero_size::lapack::sysv_empty_n ... ok
+test zero_size::lapack::sysv_zero_rhs_singular_a_errors ... ok
+test zero_size::lapack::sysv_zero_rhs_still_factors_a ... ok
+test zero_size::lapack::sytrf_empty ... ok
+test zero_size::lapack::trsyl_empty ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

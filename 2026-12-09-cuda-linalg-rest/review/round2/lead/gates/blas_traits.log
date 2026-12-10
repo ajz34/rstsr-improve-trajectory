@@ -1,0 +1,36 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/build/rstsr-blas-traits/1d039a65d534f524/out/rstsr_blas_traits-1d039a65d534f524)
+
+running 29 tests
+test matfun::expm::test::test_apply_refresh ... ok
+test matfun::expm::test::test_bandwidth_scan ... ok
+test matfun::expm::test::test_usize_ceil_log2 ... ok
+test matfun::expm::test::test_pow2_neg ... ok
+test matfun::funm::test::test_maybe_real ... ok
+test matfun::expm::test::test_sinch_div ... ok
+test matfun::funm::test::test_parlett_recurrence_x_squared ... ok
+test matfun::fracpow::test::test_fractional_power_pade_constant ... ok
+test matfun::fracpow::test::test_fractional_power_superdiag_entry ... ok
+test matfun::expm::test::test_norm1 ... ok
+test matfun::funm::test::test_parlett_recurrence_matches_expm_4x4 ... ok
+test matfun::funm::test::test_parlett_recurrence_defective_diagonal ... ok
+test matfun::gauss_legendre::test::test_gauss_legendre_nodes_16 ... ok
+test matfun::rsf2csf::test::test_rsf2csf_strictly_triangular_untouched ... ok
+test matfun::inv_ssq::test::test_briggs_helper ... ok
+test matfun::gauss_legendre::test::test_gauss_legendre_small_degrees ... ok
+test matfun::sqrtm::test::test_sqrtm_2x2_complex_triangular ... ok
+test matfun::triangular::test::test_triangular_predicates ... ok
+test util::util_eig::tests::pack_and_unpack_col_major ... ok
+test matfun::sqrtm::test::test_sqrtm_2x2_real_triangular ... ok
+test matfun::logm::test::test_logm_superdiag_entry ... ok
+test matfun::logm::test::test_unwindk ... ok
+test matfun::rsf2csf::test::test_rsf2csf_diagonalizes_the_block ... ok
+test matfun::sqrtm::test::test_sqrtm_2x2_real_complex_pair ... ok
+test util::util_eig::tests::unpack_padded_ld ... ok
+test matfun::sqrtm::test::test_real_schur_to_complex_diagonalizes_the_block ... ok
+test matfun::triangular::test::test_spectrum_of_real_quasi_triangular ... ok
+test matfun::rsf2csf::test::test_rsf2csf_scipy_docstring_3x3 ... ok
+test util::util_eig::tests::unpack_row_major ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

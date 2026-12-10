@@ -1,0 +1,3 @@
+   Compiling rstsr-cuda v0.10.4 (/scratch/rstsr_pack/rstsr/crates-device/rstsr-cuda)
+   Compiling cudarc v0.19.10
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.70s
