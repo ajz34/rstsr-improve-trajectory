@@ -26,14 +26,16 @@ findings below are mostly silent-path, policy and coverage items.
 ## Status after the fix commit
 
 Review head `c173480d`; fix head `f45a94ee` (rstsr, not pushed). The two build failures in the
-review-head gate list are resolved; the findings below stay as the review record.
+review-head gate list are resolved; the findings below stay as the review record. The F-1
+fixed-point follow-up is implemented in the working tree, uncommitted (the user asked for the
+implementation without a commit).
 
 | ID | Status | Evidence |
 |---|---|---|
 | R-1 | **fixed** | `det`/`slogdet` write each per-slice value into the batch-shaped output through `StackLayout` + `stack_slice_at_mut`; shared f64/c64 `[2,3]` cells in both orders; `entry_linalg_cuda` 206, `entry_develop` 257, OpenBLAS linalg-func 409, all with `--test-threads=1`. |
 | R-2 | **resolved (docs/UX)** | `rstsr`'s `default` carries the weak `rstsr-cuda?/cuda-version-from-build-system`; `cuda` is back to `dep:rstsr-cuda`; `cargo check -p rstsr --features cuda` without `CUDARC_CUDA_VERSION` passes; explicit pins still win; `--no-default-features` requires an explicit version by design. |
 | R-3 | **fixed** | `build.rs` reads `CARGO_FEATURE_CUDA_<major>0<minor>0` after `CUDARC_CUDA_VERSION` and before the `nvcc` fallback, matching cudarc; `--features cuda-12060` with nvcc 13.4 checks clean; the direct-cudarc-feature caveat is documented. |
-| F-1 | **closed, no code change** | `EmulatedFixedPoint` through `cublasGemmEx`/cuBLASLt accepts the 13.x compute type but does not emulate on the measured GeForce (B4 probe: exact native FP64 at 0.34 TF/s; classic math mode 2.55 TF/s at 3.8e-15). `gemm_ex = None` and the classic-only cuBLAS chain are a measured capability pin, not a missing version gate; the comments are clarified. |
+| F-1 | **fixed in the working tree** | `cublasGemmEx` emulates the 13.x compute type on the measured GeForce (7.5–7.6 ms at 2048³, about 2.3 TF/s; classic math mode the same), while cuBLASLt accepts it but does not emulate (B4: exact native FP64 at 0.34 TF/s). `gemm_ex` is `Some` under `cfg(cublas_fixedpoint_math)`, the chain is `[cublas, cublasEx]`, cuBLASLt is excluded and declines, the mantissa check is common to every driver, and Tiled/Naive are not a fallback; pre-13.0 returns `None` and errors. `entry_develop` 257, `entry_linalg_cuda` 206, and the `cuda-12060` path, all with `--test-threads=1`. |
 | R-4..R-33 | **open** | unchanged by this fix; the review-head severity and confidence stand. |
 
 ## Priority table — critical / high / medium
@@ -484,24 +486,34 @@ plan-declared), and the second `DeviceChangeAPI` "reachability" claim (no-op).
 ## Post-review follow-up: `EmulatedFixedPoint` through `cublasGemmEx`/cuBLASLt
 
 The 13.x `cublasComputeType_t` carries `CUBLAS_COMPUTE_64F_EMULATED_FIXEDPOINT`, and both
-`cublasGemmEx` and `cublasLtMatmul` accept it; this is not a missing binding. But the B4 probe
-(`../2026-11-25-cuda-matmul-impl/B4-REPORT.md`) measured it on this GeForce: cuBLASLt accepted the
-compute type under every emulation descriptor/strategy, then returned exact native FP64 at
-0.34 TF/s, while the classic math mode gave 2.55 TF/s at 3.8e-15. A temporary correctness probe
-at the fix head (forced Ex/Lt, reverted) returned 4.342e-16, the same as the classic path —
-correct values, but no evidence of emulation. So `ComputeType64F::gemm_ex = None` and the
-classic-only cuBLAS chain are a **measured capability pin**, not a CUDA-version gate. Enabling
-Ex/Lt under `cfg(cublas_fixedpoint_math)` would silently turn the mode into "native FP64, no
-speed-up" on this GPU. A future GPU that emulates through Ex/Lt needs a runtime capability probe
-or an explicit opt-in, not a version feature; the code comments now say "accepts but does not
-emulate" instead of "cannot express", and the classic-only chain stays.
+`cublasGemmEx` and `cublasLtMatmul` accept it; this is not a missing binding. The B4 probe
+(`../2026-11-25-cuda-matmul-impl/B4-REPORT.md`) measured the **cuBLASLt** route on this GeForce:
+it accepted the compute type under every emulation descriptor/strategy, then returned exact native
+FP64 at 0.34 TF/s, while the classic math mode gave 2.55 TF/s at 3.8e-15. B4 did not time
+`cublasGemmEx`. A later timing probe at the fix head (2048³ f64, three warmed rounds, forced
+driver, `--test-threads=1`, temporary and removed) measured **classic 7.53–7.60 ms and
+`cublasGemmEx` 7.57–7.87 ms** (about 2.3 TF/s), against about 50 ms for native FP64: Ex does
+emulate. The earlier correctness-only probe (4.342e-16 on both) could not distinguish acceptance
+from emulation.
+
+The first recording of F-1 overgeneralized the Lt result to Ex. The fix: `ComputeType64F::gemm_ex`
+returns `CUBLAS_COMPUTE_64F_EMULATED_FIXEDPOINT` under `cfg(cublas_fixedpoint_math)` (13.0+), the
+candidate chain is `[cublas, cublasEx]`, cuBLASLt is excluded and guarded with an explicit
+decline, the mantissa-width check runs before dispatch for every driver, and Tiled/Naive are not a
+fallback (they compute native FP64, a different arithmetic). Pre-13.0 bindings return `None`, so
+the mode errors instead of silently running native FP64. Enabling cuBLASLt would need a new
+measurement on a GPU where it emulates; a CUDA-version feature is not enough. The same caveat
+applies to Ex on a future GPU whose Ex route does not emulate: the cfg gate is the binding, not a
+per-GPU guarantee.
 
 ## Suggested order of work
 
 1. R-1 (silent wrong results) + a `[2,3]`-batch test in both orders. **Done** (`f45a94ee`).
 2. R-2/R-3 (build blockers) with a CI job that does not set `CUDARC_CUDA_VERSION` for one line.
    **Done** (`f45a94ee`).
-3. R-5/R-6 (output policy) — they are the user-visible part of the failure policy; add the
+3. F-1 (fixed-point route): serve `cublasGemmEx`, exclude cuBLASLt, no reference fallback.
+   **Done in the working tree** (not committed).
+4. R-5/R-6 (output policy) — they are the user-visible part of the failure policy; add the
    stacked-failure and singular-solution tests.
-4. R-4, R-10, R-11 (correctness/edge/build), then the test ratchets R-7/R-8/R-9.
-5. The low docs/standards sweep (R-12..R-33), which is mechanical once the behavior is fixed.
+5. R-4, R-10, R-11 (correctness/edge/build), then the test ratchets R-7/R-8/R-9.
+6. The low docs/standards sweep (R-12..R-33), which is mechanical once the behavior is fixed.

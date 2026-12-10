@@ -1,7 +1,8 @@
 # Review: branch `261209/cuda-linalg-rest`
 
 Fixed point: `main` at `9d01ef62` (merge-base). Review head: `c173480d` (29 commits).
-Fix head: `f45a94ee` (review fixes, not pushed).
+Fix head: `f45a94ee` (review fixes, not pushed); the F-1 fixed-point follow-up is in the
+working tree, uncommitted.
 Repo: `/scratch/rstsr_pack/rstsr`. Diff command:
 
 ```

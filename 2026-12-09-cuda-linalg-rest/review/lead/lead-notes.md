@@ -4,6 +4,13 @@
 > (`rstsr-cuda?/cuda-version-from-build-system`) and L-2 is fixed by `build.rs` reading the
 > crate's own `cuda-XXXXX` features. The gate table below is the review-head snapshot.
 
+> **F-1 correction (working tree, not committed):** `cublasGemmEx` *does* emulate the 13.x
+> compute type on this GPU (7.5–7.6 ms at 2048³, about 2.3 TF/s, against about 50 ms native);
+> cuBLASLt does not (B4: 0.34 TF/s, exact). The first F-1 record overgeneralized the Lt result
+> to Ex. The code now returns the Ex compute type under `cfg(cublas_fixedpoint_math)`, keeps
+> cuBLASLt out with a decline guard, checks the mantissa width before dispatch, and has no
+> Tiled/Naive fallback.
+
 Scope taken by the lead: ratchets (`test_statement_parity.rs`, `test_path_parity.rs`),
 `rstsr-agents/**` docs, build/CI (`Cargo.toml`s, `build.rs`, workflows), commit hygiene,
 `lib.rs`/`doc.md`/`tests/README.md` claims, spec overview, and the test gates.
