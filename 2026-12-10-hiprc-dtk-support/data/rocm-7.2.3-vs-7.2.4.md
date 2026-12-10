@@ -7,9 +7,13 @@ headers hiprc consumes.
 ## Provenance and scope
 
 No additional DTK package was downloaded. The already-extracted DTK 26.10 tree
-identifies its HIP branch as `dtk-26.04.2`; the public Hygon mirror exposes
-`DTK-26.04/` (base 26.04) but no `DTK-26.04.2/` directory, so a package-level
-26.04.2 comparison is not available without a login-gated artifact.
+identifies its HIP branch as `dtk-26.04.2`. The public Hygon mirror lists
+`DTK-26.04/` (base 26.04) and `DTK-26.04.1/` (the current public 26.04 patch),
+but no `DTK-26.04.2/`: requesting
+`https://download.sourcefind.cn:65024/file/1/DTK-26.04.2/` returns
+`stat .../DTK-26.04.2: no such file or directory`. The branch name in the
+header is therefore not evidence of a downloadable 26.04.2 toolkit; an exact
+26.04.2 package would require a vendor/gated artifact.
 
 The ROCm side was fetched with the project script:
 

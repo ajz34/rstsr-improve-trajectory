@@ -38,6 +38,11 @@ Measured identity of the local package
 | `hipconfig --path` | `<DTK>/hip` |
 | `hipconfig --rocmpath` | `<DTK>` |
 
+The public download mirror (checked 2026-12-10) lists `DTK-26.04/` and
+`DTK-26.04.1/`, but not `DTK-26.04.2/`; a direct request for the latter
+returns `no such file or directory`. The `dtk-26.04.2` string is a source
+branch, not a public toolkit release.
+
 The HIP runtime is a fork: the package version is 26.10, the HIP branch says
 26.04.2, and the HIP patch number is 26365 (ROCm 7.2.4's own HIP is 7.2.53211).
 The githash `0599bcb4` does not resolve in public ROCm repositories, while
