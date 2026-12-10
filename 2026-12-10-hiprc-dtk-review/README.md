@@ -8,15 +8,15 @@ findings are in [REVIEW.md](REVIEW.md); the numbered status table is in
 
 | repo | branch | base | reviewed | fixes |
 | --- | --- | --- | --- | --- |
-| `hiprc` (`RESTGroup/hiprc`) | `261210/dtk-hip-headers` | `ddd08c2` | `d54ecd8` | none |
+| `hiprc` (`RESTGroup/hiprc`) | `261210/dtk-hip-headers` | `ddd08c2` | `d54ecd8` | uncommitted working tree |
 
 Reviewed commits:
 
 - `726bd70` — add the DTK header fetch
 - `d54ecd8` — bind the full DTK module surface
 
-The review was read-only. The `hiprc` working tree was clean at `d54ecd8`;
-no review changes were applied.
+The review itself was read-only at `d54ecd8`; the fixes were applied
+afterward and remain uncommitted in `hiprc`.
 
 ## Scope
 
@@ -29,8 +29,9 @@ no review changes were applied.
 
 ## Outcome
 
-**8 tracked review points:** 1 P1, 4 P2, 3 P3; 1 S2, 6 S3, 1 S4. All are
-open. Nine prior claims were dropped and four were merged as over-review; see
+**8 tracked review points:** 1 P1, 4 P2, 3 P3; 1 S2, 6 S3, 1 S4. All eight
+were fixed locally in `hiprc` on 2026-12-10 and are uncommitted. Nine prior
+claims were dropped and four were merged as over-review; see
 [TRIAGE.md](TRIAGE.md).
 
 The implementation itself satisfies the main request: all 13 DTK-supported
@@ -52,3 +53,22 @@ The recheck used source inspection, the three DTK `SOURCE` files, the
 top-level header trees, and `nm -D` on each release's
 `libgalaxyhip.so.5.2.*` for the mangled surface symbols. The detailed
 disposition is in [TRIAGE.md](TRIAGE.md).
+
+## Fix pass
+
+The fixes are in the `hiprc` working tree at `d54ecd8` (uncommitted):
+
+- `build.rs`: auto-detected DTK roots are accepted only when the major/minor
+  release matches the selected node; `HIP_PATH`/`ROCM_PATH` are filtered too.
+- `src/lib.rs`, `AGENTS.md`: DTK feature/detection/library-path docs.
+- `docs/decisions/2026-12-10-dtk-family-followups.md` plus links in the stale
+  records; `abi-node` test description corrected in place.
+- `README.md`, `CHANGELOG.md`, `docs/decisions/2026-12-10-dtk-abi-family.md`,
+  and `scripts/fetch-rocm-headers.sh`: extraction, floor, mangled-symbol,
+  install, and comparison wording.
+
+Verification: `cargo fmt --all -- --check`, generator tests 15/15,
+`cargo check` for all three DTK nodes, `cargo test --features dtk-26100
+--no-run`, clippy with `-D warnings`, and `cargo doc` with
+`RUSTDOCFLAGS=-D warnings` all pass. A fake `HIP_PATH` at 25.04 was ignored
+for an explicit 26.10 build, while a matching 26.10 root was recorded.

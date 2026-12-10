@@ -23,4 +23,7 @@ Read-only recheck of `hiprc` branch `261210/dtk-hip-headers` at `d54ecd8`
   exported by all three DTK releases, not just 26.10; verified with `nm -D`
   on each `libgalaxyhip.so.5.2.*`.
 - Nine prior claims were dropped and four merged as over-review; the log is
-  in `TRIAGE.md`. No `hiprc` fixes or commits were made.
+  in `TRIAGE.md`. All eight were fixed locally in `hiprc` on 2026-12-10
+  (uncommitted): root/version filtering, docs/ADR updates, and new follow-up
+  record. Tests: fmt, generator 15/15, all three DTK `cargo check`s, test
+  compile, clippy, and rustdoc pass.

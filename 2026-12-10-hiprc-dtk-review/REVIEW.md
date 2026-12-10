@@ -1,7 +1,8 @@
 # hiprc DTK branch — rechecked review
 
 Read-only review of `261210/dtk-hip-headers` at `d54ecd8`, base `ddd08c2`.
-The numbered status table is [STATUS.md](STATUS.md); the over-review log is
+The findings were fixed locally on 2026-12-10; see [STATUS.md](STATUS.md)
+and the fix pass in [README.md](README.md). The over-review log is
 [TRIAGE.md](TRIAGE.md).
 
 ## What passes
