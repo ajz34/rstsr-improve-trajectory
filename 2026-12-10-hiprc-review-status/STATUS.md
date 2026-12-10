@@ -39,4 +39,4 @@ Source: [REVIEW.md](REVIEW.md). Status as of 2026-12-10; P0 fixes are in hiprc `
 | 33 | Standards | S3 | P2 | fixed in `c092a01` (descriptions/mapping/version/roctx/alias fixed; rocSOLVER prefix names the actual rocblas_status enum and HipTypeName is a public helper, both non-defects) | Error-surface inconsistencies across hand-written tiers. |
 | 34 | Standards | S4 | P3 | fixed in `c092a01` (banner/docs/dead code/manifest/atomic writes) | Generator hygiene/marker gaps. |
 | 35 | Spec | S4 | P3 | fixed in `c092a01` (example required-features/docs, hipRAND normal test) | Small examples/tests gaps. |
-| 36 | Standards | S4 | P3 | open (Low confidence; left for decision after `c092a01`) | `hipLaunchKernelExC` is called with an opaque `hipKernel_t` as `fPtr` |
+| 36 | Standards | S4 | P3 | fixed in `0096cd7` (uses `hipDrvLaunchKernelEx` with `hipFunction_t`; GPU launch tests pass) | `hipLaunchKernelExC` is called with an opaque `hipKernel_t` as `fPtr` |

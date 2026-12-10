@@ -8,7 +8,7 @@ delivered is kept in [REVIEW.md](REVIEW.md); the per-finding disposition is in
 
 | repo | branch | reviewed | fix commit | pushed |
 | --- | --- | --- | --- | --- |
-| `hiprc` (`RESTGroup/hiprc`) | `main` | `2790211` | `dcf8c8c`, `a2ae3be`, `c092a01` | no |
+| `hiprc` (`RESTGroup/hiprc`) | `main` | `2790211` | `dcf8c8c`, `a2ae3be`, `c092a01`, `0096cd7` | no |
 
 The review was read-only at `2790211`. Commit `dcf8c8c` contains the six P0
 fixes, the arithmetic ABI-feature rename (`rocm-07020`, `rocm-10010`,
@@ -23,14 +23,14 @@ behind and GitHub Actions has not run on them.
 | P0 | 6 | 6 | 0 | 0 |
 | P1 | 10 | 10 | 0 | 0 |
 | P2 | 17 | 15 | 2 | 0 |
-| P3 | 3 | 2 | 0 | 1 |
-| **Total** | **36** | **33** | **2** | **1** |
+| P3 | 3 | 3 | 0 | 0 |
+| **Total** | **36** | **34** | **2** | **0** |
 
-P0 is in `dcf8c8c`, P1 in `a2ae3be`, and P2/P3 in `c092a01`. Partial rows are
-#19 (host-NUMA prefetch has no HIP equivalent) and #20 (remaining query/legacy
-hipSPARSELt wrappers). #30 and #33 were re-evaluated after the batch; their
-remaining review claims are non-defects. #36 stays open pending a decision on
-the `hipKernel_t` cast.
+P0 is in `dcf8c8c`, P1 in `a2ae3be`, P2/P3 in `c092a01`, and the final launch
+fix in `0096cd7`. Partial rows are #19 (host-NUMA prefetch has no HIP
+equivalent) and #20 (remaining query/legacy hipSPARSELt wrappers). #30 and #33
+were re-evaluated after the batch; their remaining review claims are
+non-defects. #36 is fixed by launching through `hipDrvLaunchKernelEx`.
 
 Severity: 2 S1, 17 S2, 14 S3, 3 S4. Axis: 23 Spec, 13 Standards.
 
@@ -47,7 +47,7 @@ The six P0s in `dcf8c8c`:
 
 ## Verification
 
-Local results at `dcf8c8c` (2026-12-10), updated through `c092a01`:
+Local results at `dcf8c8c` (2026-12-10), updated through `0096cd7`:
 
 | Check | Result |
 | --- | --- |
@@ -76,10 +76,8 @@ path was also exercised with a real example link.
 
 ## Next
 
-1. Decide #36 (`hipKernel_t` vs `hipFunction_t` as `hipLaunchKernelExC`'s
-   `fPtr`); the current code passes the GPU launch tests on ROCm 10.2.
-2. Decide the partial rows #19 (host prefetch) and #20 (remaining wrappers).
-3. Push the fix commits and record the first live CI run; CI is still the
+1. Decide the partial rows #19 (host prefetch) and #20 (remaining wrappers).
+2. Push the fix commits and record the first live CI run; CI is still the
    only unverified gate.
 
 ## Environment
