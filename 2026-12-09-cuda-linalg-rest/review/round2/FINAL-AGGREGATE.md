@@ -279,3 +279,27 @@ list are in `FIX-ROUND.md`. Its 2026-12-10 follow-up probe for the deferred `R2-
 X-routine host workspace is 0 for potrf/getrf/sytrf/syevd/geqrf (only gesvd has one) and that a
 NULL host pointer is accepted there, which makes the cheap half of `R2-06` a straightforward
 follow-up.
+
+## Follow-up pass (2026-12-10) — the deferred medium items, minus the matrix modes
+
+The owner deferred `R2-04` and `R2-19` to a next, matrix-mode task and asked for the rest.
+
+- `R2-06` stage 1 **fixed** in the working tree: the pinned host workspace is skipped when the
+  query asks for none (device buffer stays per-call). Measured 5x5 per call: `det` 628 -> ~50 us,
+  `slogdet` 633 -> ~55, `inv` 723 -> ~80, `cholesky` 637 -> ~25, stacked `det` 624 -> ~45 us/slice.
+  SVD is unchanged (its ~380 us pin is under 10% of a 3.5-8 ms call), so stage 2 is backlog by
+  measurement.
+- `R2-21` **fixed**: the query test now compares null-vs-live U/VT pointers for the `'S'`/`'A'`
+  gesvd jobs and the doc sentence names what is covered.
+- `R2-20(a)` **fixed**: complex element + real accumulator is rejected before NVRTC with
+  `UnImplemented` in all five `_dtype` rows, with a regression test; `R2-20(b)` (real element into
+  a complex accumulator) is declared a CUDA narrowing in the module docs.
+- Gates: `--lib` 216 (host, device 13040, 12060 pin), `entry_develop` 265, `entry_linalg_cuda`
+  206, `entry_row_cuda` 249, fmt/clippy/feature-check all green; details in `FIX-ROUND.md`.
+- `R2-22`/`R2-23` remain record-only / PR-time. The follow-up work is uncommitted pending the
+  owner's commit instruction.
+
+The matrix-mode pair is the next task: `R2-04` needs a contract ruling (probe: both routes already
+emulate under DEFAULT/PERFORMANT on this GPU; EAGER is free and makes the promise testable) and
+`R2-19`'s guard rework should follow it (two-sided accuracy band + batched/transposed cells +
+12.6 test run).

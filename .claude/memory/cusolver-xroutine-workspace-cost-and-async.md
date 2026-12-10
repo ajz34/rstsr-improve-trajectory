@@ -45,3 +45,13 @@ metadata:
   argument order and printed 0 for every routine until fixed.
 - **Measured before:** `RSTSR_CUDA_GATE=legacy`, `CUDARC_CUDA_VERSION=13040`;
   `tests --test-threads=1`, `RSTSR_DEV=1`.
+
+- **Fix landed (2026-12-10, working tree):** `XWorkspace::new_f` skips the pin at
+  `host_bytes == 0` and `host_ptr_mut()` returns null; the device buffer stays
+  per-call. Measured with `probe-entry/src/bin/probe_percall.rs` at 5x5:
+  `det_f` 628 -> ~50 us, `slogdet` 633 -> ~55, `inv` 723 -> ~80, `cholesky`
+  637 -> ~25, stacked `det` 624 -> ~45 us/slice, `sum_f` unchanged at ~12 us.
+  SVD unchanged (7.8 ms at 128x128, ~3.5 ms wide; its ~380 us pin is under 10%
+  of the call), so the per-handle grow-only pinned scratch (stage 2) is backlog
+  by measurement. The entry suites (265 + 206 + 249 tests) cover the null-host
+  path for the X routines.

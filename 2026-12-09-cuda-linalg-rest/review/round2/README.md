@@ -81,7 +81,7 @@ rewrites severities in `FINAL-AGGREGATE.md`; do not edit other reviewers' files.
 | file | content |
 |---|---|
 | `FINAL-AGGREGATE.md` | the merged, de-duplicated result: prior-finding status table, new findings `R2-01`..`R2-23` by priority/severity/fix-confidence, rejected/over-review list, lead reproductions, gate summary, hand-off order |
-| `FIX-ROUND.md` | fix pass for the 16 high fix-confidence findings (committed as `a8692a25` on `rstsr` branch `261210/cuda-linalg-rest-review2`): per-finding change + verification, review corrections (`R2-18` withdrawn, `R2-14`/`R2-08` sub-claims), deferred list, final gate table, `R2-06` follow-up measurement |
+| `FIX-ROUND.md` | fix pass for the 16 high fix-confidence findings (committed as `a8692a25` on `rstsr` branch `261210/cuda-linalg-rest-review2`): per-finding change + verification, review corrections (`R2-18` withdrawn, `R2-14`/`R2-08` sub-claims), deferred list, final gate table, `R2-06` follow-up measurement; then the 2026-12-10 follow-up pass (`R2-06` stage 1, `R2-21`, `R2-20(a)` in the working tree; `R2-04`/`R2-19` deferred to the matrix-mode task) |
 | `a-driver-tier.md` | driver/FFI tier review (A1-A4, prior R-status) |
 | `b-entry-layer.md` | entry/linalg layer review (B1/B2, prior R-status) |
 | `c-kernels-shared.md` | kernels / shared tier review (C1/C2, prior R-status) |

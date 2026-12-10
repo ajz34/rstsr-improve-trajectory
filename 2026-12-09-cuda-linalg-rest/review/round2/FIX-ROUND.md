@@ -150,6 +150,75 @@ then the `R2-19` guard can assert "not native" with a two-sided accuracy band on
 fixed shape. The remaining part is the owner's ruling on the mode's contract
 (guarantee emulation vs. request it) and on documenting the changed arithmetic.
 
+## Follow-up pass (2026-12-10): the deferred medium items
+
+The owner deferred the two matrix-mode findings (`R2-04`, `R2-19`) to a next task and asked for
+the rest. This pass implements `R2-06` stage 1, `R2-21` and `R2-20(a)` in the working tree
+(uncommitted at writing).
+
+### `R2-06` stage 1 — zero-byte host workspace skips the pin
+
+`XWorkspace::new_f` now allocates the pinned host buffer only when the query asks for one;
+`host_ptr_mut()` returns null at `host_bytes == 0`, and the device buffer stays per-call (the
+library may still use it after return). Unit test `host_workspace_is_skipped_at_zero_bytes`; every
+X entry path is exercised by the suites below. The `sizes_gesvd` host workspace is the only
+nonzero one among the measured routines, so a pin remains there.
+
+Measured with `review/probe-entry/src/bin/probe_percall.rs` (5x5 fixtures, release, 300 runs;
+"before" from the round-2 review, "after" from this working tree):
+
+| cell | before | after |
+|---|---|---|
+| `det_f` | 628 us | ~50 us |
+| `slogdet_f` | 633 us | ~55 us |
+| `inv_f` | 723 us | ~80 us |
+| `cholesky_f` | 637 us | ~25 us |
+| stacked `det` (200 slices) | 624 us/slice | ~45 us/slice |
+| `sum_f` (no workspace) | 17 us | 12 us |
+| `svd_f` 128x128 | 7.8 ms | 7.9 ms |
+| `svd_f` 96x128 (wide) | 3.5 ms | 3.5 ms |
+
+SVD is unchanged because its ~380 us pin is under 10% of the call: `R2-06` stage 2 (grow-only
+pinned scratch for the Xgesvd path) stays backlog by measurement, not by omission.
+
+### `R2-21` — gesvd query test covers U/VT-bearing jobs
+
+`sizes_gesvd` now takes `jobu`/`jobvt` and U/VT pointers/lds; the test compares null-vs-live
+operand pointers for `'S','S'` and `'A','A'` on the 6x4 fixture and asserts the device workspace is
+nonzero. `cusolver_wrap/doc.md` names the covered jobs.
+
+### `R2-20(a)` — complex element into a real accumulator is rejected up front
+
+`reduce_ops.rs::check_dtype_accumulator` rejects the pair in `sum`/`prod`/`mean`/`var`/`std` with
+`UnImplemented` before kernel compilation (the CPU has no `DTypeCastAPI` for it either, so the same
+call is a compile error there). Regression test `reduce_dtype_accumulator_mixing_is_diagnosed`
+covers all five rows plus a real-to-real control. `R2-20(b)` (real element into a complex
+accumulator) is declared a CUDA narrowing in the `reduce_ops.rs` module docs: the fold emits a
+C-style cast and `rstsr_complex` has no scalar constructor, so lifting `TOut: CudaReal` alone would
+not compile a kernel.
+
+### Gates (working tree, 2026-12-10)
+
+| gate | result |
+|---|---|
+| `cargo fmt --all -- --check` | clean |
+| `cargo test -p rstsr-cuda --lib` (host) | 216 passed |
+| `RSTSR_DEV=1 CUDARC_CUDA_VERSION=13040 cargo test -p rstsr-cuda --lib -- --test-threads=1` | 216 passed |
+| `RSTSR_DEV=1 CUDARC_CUDA_VERSION=12060 ... --lib` | 216 passed |
+| `RSTSR_DEV=1 CUDARC_CUDA_VERSION=13040 ... --test entry_develop` | 265 passed |
+| `... --test entry_linalg_cuda` | 206 passed |
+| `... --test entry_row_cuda` | 249 passed |
+| `cargo check -p rstsr-cuda --features cuda-12060` / `dynamic-linking,cuda-13040` / `dynamic-linking,cuda-12060` | rc=0 |
+| `CUDARC_CUDA_VERSION=12060 cargo clippy -p rstsr-cuda --all-targets --features "alloc_trace,cutensor,docs,faer,launch_trace" -- -D warnings` | rc=0 |
+
+### Deferred / unchanged
+
+- `R2-04`, `R2-19`: deferred by the owner to the matrix-mode task (the `R2-04` probe and
+  recommendation above are the starting point).
+- `R2-06` stage 2 (SVD pinned scratch): backlog, see the measurement.
+- `R2-20(b)`: documented narrowing, no code.
+- `R2-22`, `R2-23`: record-only / PR-time, unchanged.
+
 ## Follow-ups for the owner
 
 1. The pass is commit `a8692a25` on `261210/cuda-linalg-rest-review2` (unpushed);
