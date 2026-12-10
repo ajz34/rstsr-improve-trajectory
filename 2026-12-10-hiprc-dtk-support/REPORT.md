@@ -39,9 +39,13 @@ Measured identity of the local package
 | `hipconfig --rocmpath` | `<DTK>` |
 
 The public download mirror (checked 2026-12-10) lists `DTK-26.04/` and
-`DTK-26.04.1/`, but not `DTK-26.04.2/`; a direct request for the latter
-returns `no such file or directory`. The `dtk-26.04.2` string is a source
-branch, not a public toolkit release.
+`DTK-26.04.1/`, but not `DTK-26.04.2/` in the DTK tree; a direct request for
+that directory returns `no such file or directory`. The `dtk-26.04.2` string
+is a source branch, not a public full-toolkit release. The separate
+`compiler/` tree does publish packages labelled
+`DTK-26.04.2-DCC_26.04` and `DTK-26.04.2-DCC_26.06`; those are DCC compiler
+packages, and a 130 MiB prefix of the DCC 26.06 tarball shows HIP
+`6.3.26332` (githash `9b6a210c`), not the `7.2.26365` HIP of DTK 26.10.
 
 The HIP runtime is a fork: the package version is 26.10, the HIP branch says
 26.04.2, and the HIP patch number is 26365 (ROCm 7.2.4's own HIP is 7.2.53211).
@@ -298,6 +302,25 @@ is [data/rocm-7.2.3-7.2.4-header.diff](data/rocm-7.2.3-7.2.4-header.diff).
 The generator at `ddd08c2` currently rejects both snapshots on an imported
 hipSOLVER reuse type; the comparison used a throwaway validation relaxation
 that does not affect emitted declarations.
+
+### 3.6 Header-only download
+
+There is no official header-only DTK package. Two workarounds were verified:
+
+- **HIP headers from a partial download.** The HIP directory is early in the
+  monolithic tarball. A 130 MiB range request of DTK 26.10 yields all 105
+  `hip/include/hip` files, byte-identical to the full extraction. This gets
+  HIP/HIPRTC only, not the math headers.
+- **A 5.2 MB header bundle from the existing extraction.** For hiprc work the
+  merged `include/` tree plus `roctracer/include/` is enough; it is at
+  `/home/a/dtk/dtk-26.10-hiprc-headers.tar.gz` (see the note for checksum and
+  contents).
+
+The merged `include/` tree sits at the very end of the 3.65 GB gzip stream
+(offset 3,649,306,634), and a tail-only range cannot be inflated on its own.
+There is no directory zip/tar-on-demand and no per-file endpoint. The full
+recipe, offsets, and the 26.04.2 DCC caveat are in
+[data/header-only-download.md](data/header-only-download.md).
 
 ## 4. Generator and compile results
 
