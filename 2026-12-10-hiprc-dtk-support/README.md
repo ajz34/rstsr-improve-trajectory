@@ -39,7 +39,9 @@ a proposed design.
 
 1. **DTK is not ROCm 26.10.** DTK 26.10 is a Hygon repackaging of a ROCm 7.2
    stack (the release notes say "ROCm 7.2 + CUDA 12.9 adaptation") with a
-   forked HIP runtime and older math libraries. Its feature name should be
+   forked HIP runtime and older math libraries. Its HIP is `7.2.26365`,
+   githash `0599bcb4` (not a public ROCm commit), branch `dtk-26.04.2`; this
+   is a Hygon fork, not an official 7.2.3 build. Its feature name should be
    `dtk-26100` if the package version is used (`26 * 1000 + 10 * 10`), or
    `dtk-26040` for the 26.04 line. It must not be fed to `node_for_rocm`.
 2. **Bindgen and compilation work.** Generated bindings for all 13 DTK-present
@@ -64,7 +66,12 @@ a proposed design.
    call a symbol DTK does not export, and the ROCm 7.2.4 header contract
    would be a lie for the older math libraries. It is useful only as a
    smoke-test spike.
-5. **Recommended shape: a separate toolkit/binding variant**, not a new
+5. **ROCm 7.2.3 vs 7.2.4 is a non-event in the headers.** The official
+   snapshots have 307 files each; only three differ (`hip_version.h` git
+   hash, MIOpen compiler paths, ROCTracer union order), and all 13 raw
+   binding files are byte-identical. `rocm-07020` covers both patch
+   releases; do not add `rocm-07023`.
+6. **Recommended shape: a separate toolkit/binding variant**, not a new
    `ABI_NODES` entry. Estimated 2–3 weeks for a credible experimental path
    (header snapshot, generation, feature/detection, normalized device
    properties, compile-only CI), plus hardware validation on gfx906/928
@@ -111,6 +118,10 @@ list and do not ship `dtk-*` without DCU hardware validation.
 - [REPORT.md](REPORT.md) — full findings, design options, effort, risks.
 - [data/modules.tsv](data/modules.tsv) — per-module compatibility matrix.
 - [data/api-diff.md](data/api-diff.md) — function-set differences per module.
+- [data/rocm-7.2.3-vs-7.2.4.md](data/rocm-7.2.3-vs-7.2.4.md) — follow-up:
+  official ROCm 7.2.3 vs 7.2.4 header and binding comparison.
+- [data/rocm-7.2.3-7.2.4-header.diff](data/rocm-7.2.3-7.2.4-header.diff) —
+  the three-file header diff.
 - [data/commands.md](data/commands.md) — exact reproduction commands and
   observed outputs.
 - [patches/](patches/) — the evaluation-only generator and sys changes.
@@ -122,3 +133,6 @@ list and do not ship `dtk-*` without DCU hardware validation.
 - 2026-12-10: directory created; DTK 26.10 unpacked, headers ingested,
   bindings generated, library/examples compiled, symbol and runtime probes
   run. No hiprc edits.
+- 2026-12-10 (follow-up): fetched official ROCm 7.2.3 headers with
+  `scripts/fetch-rocm-headers.sh`; compared 7.2.3 vs 7.2.4 headers and
+  generated bindings. No DTK package downloaded.

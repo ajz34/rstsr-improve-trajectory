@@ -242,3 +242,57 @@ Struct comparison used bindgen output and a field-list diff; the key result
 is `hipDeviceProp_t_v2` 108 fields vs `hipDeviceProp_tR0600` 107, with
 `gcnArch` appended, and `hipXtDesc_t` gaining `outsize[64]` before
 `hipXtState`.
+
+## 9. ROCm 7.2.3 headers (follow-up)
+
+No additional DTK package was downloaded. Official ROCm 7.2.3 headers were
+fetched with the project script:
+
+```sh
+cd /home/a/rstsr_pack/hiprc
+HIPRC_HEADERS_DIR=/home/a/rocm/downloads/hiprc-rocm-headers \
+  bash scripts/fetch-rocm-headers.sh 7.2.3
+```
+
+Observed:
+
+```text
+downloading hip-dev7.2.3_7.2.53211.70203-90~24.04_amd64.deb
+...
+prepared ROCm 7.2.3 headers from packages in
+  /home/a/rocm/downloads/hiprc-rocm-headers/rocm-7.2.3/include
+```
+
+The script keeps one snapshot per minor in `manifest.tsv`; the 7.2.4
+directory remains but its manifest entry is replaced. For the comparison,
+two temporary manifests were used:
+
+```sh
+mkdir -p /home/a/rocm/headers-7.2.3 /home/a/rocm/headers-7.2.4
+printf '7.2.3\t%s\n' /home/a/rocm/downloads/hiprc-rocm-headers/rocm-7.2.3/include \
+  > /home/a/rocm/headers-7.2.3/manifest.tsv
+printf '7.2.4\t%s\n' /home/a/rocm/downloads/hiprc-rocm-headers/rocm-7.2.4/include \
+  > /home/a/rocm/headers-7.2.4/manifest.tsv
+```
+
+Header comparison: 307 files each, three differing
+(`hip/hip_version.h`, `miopen/config.h`, `roctracer/hsa_prof_str.h`); the
+full diff is `../data/rocm-7.2.3-7.2.4-header.diff`.
+
+Raw bindings were generated in a throwaway copy of hiprc with the same
+generator for both snapshots:
+
+```sh
+cd /home/a/rocm/hiprc-rocm-723-eval
+for m in hip hiprtc hipblas hipblaslt hipfft hiprand hipsolver hipsparse \
+         rocblas rocsolver miopen rccl roctx; do
+  cargo run -q -p bindings_generator -- \
+    --headers-dir /home/a/rocm/headers-7.2.3 --only "$m"
+done
+```
+
+All 13 generated `*-7.2.3.rs` files are byte-identical to the corresponding
+`*-7.2.4.rs` files; no function-set difference. The current generator rejects
+both snapshots on `hipsolver: reuse table lists 'hipblasDiagType_t' ...`;
+the throwaway copy relaxed only that validation, which does not affect the
+emitted declarations. See `../data/rocm-7.2.3-vs-7.2.4.md` for details.

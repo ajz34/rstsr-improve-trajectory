@@ -32,7 +32,7 @@ Measured identity of the local package
 | `.dtk_version` | `DTK-26.10-release` |
 | `.info/rocm_version` | `26.10` |
 | `.info/version-dev`, `version-libs`, `version-utils` | `26.10` |
-| `include/hip/hip_version.h` | HIP `7.2.26365`, git branch `dtk-26.04.2` |
+| `include/hip/hip_version.h` | HIP `7.2.26365`, githash `0599bcb4`, git branch `dtk-26.04.2` |
 | `include/rocm-core/rocm_version.h` | ROCm `7.2.3` |
 | `hipconfig --version` | `7.2.26365` (no trailing newline) |
 | `hipconfig --path` | `<DTK>/hip` |
@@ -40,8 +40,12 @@ Measured identity of the local package
 
 The HIP runtime is a fork: the package version is 26.10, the HIP branch says
 26.04.2, and the HIP patch number is 26365 (ROCm 7.2.4's own HIP is 7.2.53211).
-The API additions, including the `_spt` and green-context functions, are a
-Hygon/backport surface not present in ROCm 7.2.4.
+The githash `0599bcb4` does not resolve in public ROCm repositories, while
+the official 7.2.3/7.2.4 hashes `c2d9476115`/`97f5574fe2` resolve in
+`ROCm/rocm-systems`. The rocm-core build hash `18d184d` is also non-public.
+This is a Hygon-built fork, not an official 7.2.3 build; the API additions,
+including the `_spt` and green-context functions, are a Hygon/backport
+surface not present in ROCm 7.2.4.
 
 ### 1.1 Library versions are mixed
 
@@ -260,6 +264,35 @@ DTK's HIP is a near-superset of ROCm 7.2.4, with two different ABI shapes:
 
 A DTK build therefore has to reject those four features with a clear error,
 or omit them from the DTK feature closure.
+
+### 3.5 ROCm 7.2.3 vs 7.2.4 header delta (follow-up)
+
+DTK's HIP fork calls its base `dtk-26.04.2`, so the natural question is how
+much of the DTK delta is just ROCm 7.2.3 → 7.2.4. The official ROCm 7.2.3
+headers were fetched with the project script (`scripts/fetch-rocm-headers.sh
+7.2.3`) and compared with the 7.2.4 snapshot. No additional DTK package was
+downloaded.
+
+- Both snapshots contain 307 header files. Only three differ:
+  `hip/hip_version.h` (git hash only; `HIP_VERSION_PATCH` is `53211` in both),
+  `miopen/config.h` (installed compiler paths), and
+  `roctracer/hsa_prof_str.h` (union member order, same layout).
+- Raw bindgen output for all 13 hiprc modules is **byte-for-byte identical**
+  between 7.2.3 and 7.2.4; every module has 0 functions only in one side.
+- Therefore there is **no 7.2.3 → 7.2.4 API/ABI delta** for hiprc. The
+  existing `rocm-07020` gate covers both patch releases; do not add
+  `rocm-07023`.
+- DTK's HIP is not vanilla 7.2.3: its version is `7.2.26365` vs official
+  `7.2.53211`, its githash `0599bcb4` is not a public ROCm commit, and its
+  branch is `dtk-26.04.2`. The deltas recorded in this report are therefore
+  Hygon-specific, not an upstream patch delta.
+
+The detailed comparison is in
+[data/rocm-7.2.3-vs-7.2.4.md](data/rocm-7.2.3-vs-7.2.4.md); the header diff
+is [data/rocm-7.2.3-7.2.4-header.diff](data/rocm-7.2.3-7.2.4-header.diff).
+The generator at `ddd08c2` currently rejects both snapshots on an imported
+hipSOLVER reuse type; the comparison used a throwaway validation relaxation
+that does not affect emitted declarations.
 
 ## 4. Generator and compile results
 
@@ -597,7 +630,10 @@ library and examples compile against them after small, well-understood
 adjustments, and almost every symbol hiprc uses is exported. It is not a
 drop-in ROCm release: the device-properties ABI, the older math libraries,
 the missing modules, the version/detection scheme, and the lack of
-`hip_*` ELF nodes all need explicit handling.
+`hip_*` ELF nodes all need explicit handling. The follow-up ROCm 7.2.3 vs
+7.2.4 comparison shows that patch level is not the source of those deltas:
+the official headers are effectively identical, while DTK's HIP fork is
+`7.2.26365` on branch `dtk-26.04.2`.
 
 The recommended next step is a **separate experimental DTK binding variant**
 behind `dtk-26100`, with a DTK-aware header import and build detection, and

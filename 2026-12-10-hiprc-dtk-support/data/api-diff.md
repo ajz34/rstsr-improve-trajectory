@@ -1,6 +1,6 @@
 # API function differences: DTK 26.10 vs ROCm 7.2.4
 
-Extracted from the raw bindgen output of each toolkit (`pub fn` items, filtered by the module API prefix). `only DTK` = declared by DTK headers and not by ROCm 7.2.4; `only ROCm` = the reverse. ABI-equivalent parameter-name differences are not listed. Declaration does not imply export: the three `rocblas_*_gemm_kernel_name` entries below are declared by DTK's rocBLAS header but are not exported by the DTK library (see ../REPORT.md).
+Extracted from the raw bindgen output of each toolkit (`pub fn` items, filtered by the module API prefix). `only DTK` = declared by DTK headers and not by ROCm 7.2.4; `only ROCm` = the reverse. ABI-equivalent parameter-name differences are not listed. Declaration does not imply export: the three `rocblas_*_gemm_kernel_name` entries below are declared by DTK's rocBLAS header but are not exported by the DTK library (see ../REPORT.md). The ROCm side is 7.2.4; official 7.2.3 bindings are byte-identical, so the same counts apply to 7.2.3 (see rocm-7.2.3-vs-7.2.4.md).
 
 | module | only DTK | only ROCm |
 | --- | ---: | ---: |

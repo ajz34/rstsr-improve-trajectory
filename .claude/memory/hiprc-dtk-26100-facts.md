@@ -1,6 +1,6 @@
 ---
 name: hiprc-dtk-26100-facts
-description: DTK 26.10 evaluation for hiprc on 2026-12-10 — HIP 7.2 fork, mixed math libraries, no DCU on this host, alias vs separate binding variant
+description: DTK 26.10 evaluation for hiprc on 2026-12-10 — HIP 7.2 fork, mixed math libraries, no DCU on this host, alias vs separate binding variant; official ROCm 7.2.3 and 7.2.4 headers are effectively identical
 metadata:
   type: reference
 ---
@@ -9,10 +9,19 @@ Measured 2026-12-10 from `DTK-26.10-Ubuntu24.04-x86_64.tar.gz` (extracted
 under `/home/a/dtk/dtk-26.10/dtk-26.10`); report:
 `rstsr-improve-trajectory/2026-12-10-hiprc-dtk-support/`.
 
-- DTK 26.10 is Hygon's ROCm 7.2 adaptation (HIP `7.2.26365`, branch
-  `dtk-26.04.2`, rocm-core 7.2.3), not ROCm 26.10. Feature spelling is
-  `dtk-26100` for 26.10 (`dtk-26040` for 26.04). Never feed `26.10` to
-  `node_for_rocm`: it selects `rocm-10020`.
+- DTK 26.10 is Hygon's ROCm 7.2 adaptation (HIP `7.2.26365`, githash
+  `0599bcb4`, branch `dtk-26.04.2`, rocm-core 7.2.3), not ROCm 26.10. The
+  githash does not resolve in public ROCm; official 7.2.3/7.2.4 hashes
+  `c2d9476115`/`97f5574fe2` resolve in `ROCm/rocm-systems`. DTK HIP is a
+  Hygon fork, not an official 7.2.3 build. Feature spelling is `dtk-26100`
+  for 26.10 (`dtk-26040` for 26.04). Never feed `26.10` to `node_for_rocm`:
+  it selects `rocm-10020`.
+- Official ROCm 7.2.3 and 7.2.4 headers are effectively identical: 307 files
+  each, only `hip_version.h` (git hash), `miopen/config.h` (compiler paths),
+  and `roctracer/hsa_prof_str.h` (union order) differ; all 13 generated
+  binding files are byte-identical. `rocm-07020` covers both patch levels;
+  do not add `rocm-07023`. DTK's `7.2.26365` is a Hygon fork, not vanilla
+  7.2.3, so its deltas are not explained by the patch bump.
 - No DCU on this host: DTK libs load, but `hipInit`/`hipGetDeviceCount`
   return 100 (`hipErrorNoDevice`); all evidence is compile/ABI/symbol only.
 - DTK has 13 hiprc modules (`roctx` included) but lacks hiptensor, hipfile,

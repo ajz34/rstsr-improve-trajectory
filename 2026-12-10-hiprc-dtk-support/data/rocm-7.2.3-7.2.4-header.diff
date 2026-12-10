@@ -1,0 +1,42 @@
+## hip/hip_version.h
+--- 7.2.3/hip/hip_version.h
++++ 7.2.4/hip/hip_version.h
+@@ -7,5 +7,5 @@
+ #define HIP_VERSION_MINOR 2
+ #define HIP_VERSION_PATCH 53211
+-#define HIP_VERSION_GITHASH "c2d9476115"
++#define HIP_VERSION_GITHASH "97f5574fe2"
+ #define HIP_VERSION_BUILD_ID 0
+ #define HIP_VERSION_BUILD_NAME ""
+
+## miopen/config.h
+--- 7.2.3/miopen/config.h
++++ 7.2.4/miopen/config.h
+@@ -100,8 +100,8 @@
+ #define MIOPEN_OFFLOADBUNDLER_BIN getOffloadBundlerBinPath()
+ #else
+-#define MIOPEN_AMDGCN_ASSEMBLER "/opt/rocm-7.2.3/llvm/bin/clang"
+-#define HIP_OC_COMPILER "/opt/rocm-7.2.3/bin/clang-ocl"
+-#define MIOPEN_HIP_COMPILER "/opt/rocm-7.2.3/lib/llvm/bin/clang++"
+-#define MIOPEN_OFFLOADBUNDLER_BIN "/opt/rocm-7.2.3/llvm/bin/clang-offload-bundler"
++#define MIOPEN_AMDGCN_ASSEMBLER "/opt/rocm-7.2.4/llvm/bin/clang"
++#define HIP_OC_COMPILER "/opt/rocm-7.2.4/bin/clang-ocl"
++#define MIOPEN_HIP_COMPILER "/opt/rocm-7.2.4/lib/llvm/bin/clang++"
++#define MIOPEN_OFFLOADBUNDLER_BIN "/opt/rocm-7.2.4/llvm/bin/clang-offload-bundler"
+ #endif // MIOPEN_OFFLINE_COMPILER_PATHS_V2
+ 
+
+## roctracer/hsa_prof_str.h
+--- 7.2.3/roctracer/hsa_prof_str.h
++++ 7.2.4/roctracer/hsa_prof_str.h
+@@ -270,8 +270,8 @@
+   uint32_t phase;
+   union {
+-    hsa_signal_value_t hsa_signal_value_t_retval;
+     hsa_status_t hsa_status_t_retval;
+     uint64_t uint64_t_retval;
+     uint32_t uint32_t_retval;
++    hsa_signal_value_t hsa_signal_value_t_retval;
+   };
+   union {
+
