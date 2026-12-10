@@ -296,8 +296,8 @@ The owner deferred `R2-04` and `R2-19` to a next, matrix-mode task and asked for
   a complex accumulator) is declared a CUDA narrowing in the module docs.
 - Gates: `--lib` 216 (host, device 13040, 12060 pin), `entry_develop` 265, `entry_linalg_cuda`
   206, `entry_row_cuda` 249, fmt/clippy/feature-check all green; details in `FIX-ROUND.md`.
-- `R2-22`/`R2-23` remain record-only / PR-time. The follow-up work is uncommitted pending the
-  owner's commit instruction.
+- `R2-22`/`R2-23` remain record-only / PR-time. The follow-up work is committed as `e117a855`
+  on `261210/cuda-linalg-rest-review2`; PR readiness is assessed in `PR-READINESS.md`.
 
 The matrix-mode pair is the next task: `R2-04` needs a contract ruling (probe: both routes already
 emulate under DEFAULT/PERFORMANT on this GPU; EAGER is free and makes the promise testable) and

@@ -153,8 +153,8 @@ fixed shape. The remaining part is the owner's ruling on the mode's contract
 ## Follow-up pass (2026-12-10): the deferred medium items
 
 The owner deferred the two matrix-mode findings (`R2-04`, `R2-19`) to a next task and asked for
-the rest. This pass implements `R2-06` stage 1, `R2-21` and `R2-20(a)` in the working tree
-(uncommitted at writing).
+the rest. This pass implements `R2-06` stage 1, `R2-21` and `R2-20(a)`, committed as `e117a855`
+on `261210/cuda-linalg-rest-review2` (on top of the fix-pass `a8692a25`).
 
 ### `R2-06` stage 1 — zero-byte host workspace skips the pin
 
