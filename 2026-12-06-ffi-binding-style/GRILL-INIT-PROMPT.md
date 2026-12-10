@@ -33,7 +33,7 @@ already level with their upstreams. Repository states are in `FACTS.md`.
   (`../2026-11-28-blas-matrix-functions/schur-family/GRILL-R1-QUESTIONS.md`).
 - Owner-owned precedent: `hiprc` (`RESTGroup/hiprc`, the HIP/ROCm
   counterpart of cudarc) already uses the current cudarc style; its design
-  grill is `hiprc/.agents/logs/261019-grill-init/hiprc-design-decisions.md`.
+  grill is `hiprc/docs/decisions/2026-10-19-initial-design.md`.
 - dlpack-ffi's style was settled by an earlier grill
   (`../2026-10-03-dlpack-ffi/PLAN.md`): raw-only, newtype enums, a 72-line
   `scripts/bindgen.py`, committed output, no `build.rs`.

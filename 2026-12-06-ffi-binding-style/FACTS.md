@@ -13,7 +13,7 @@ estimates (±10 %). Unverified items are marked **[unverified]**.
 | rstsr-ffi | `rstsr_pack/rstsr-ffi` | `ee7175b` (2026-12-02) |
 | rstsr | `rstsr_pack/rstsr` | `5231fe66` (2026-12-04) |
 | rstsr-agents | `rstsr_pack/rstsr-agents` | `2f8207c` (2026-12-04) |
-| hiprc | `~/Git-Repo/hiprc` | `ef28fc6` (2026-10-20), v0.1.0 |
+| hiprc | `rstsr_pack/hiprc` | `ef28fc6` (2026-10-20), v0.1.0 |
 | dlpack-ffi | `~/Git-Repo/dlpack-ffi` | `dcbc744` (2026-10-03), v1.3.0 |
 | libcint-rs | `~/Git-Repo/libcint-rs` | `5233b0e` (2026-11-05), v0.6.1 |
 
