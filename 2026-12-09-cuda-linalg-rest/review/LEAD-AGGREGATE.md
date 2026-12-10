@@ -506,6 +506,59 @@ measurement on a GPU where it emulates; a CUDA-version feature is not enough. Th
 applies to Ex on a future GPU whose Ex route does not emulate: the cfg gate is the binding, not a
 per-GPU guarantee.
 
+## Fix pass: R-4..R-33 (working tree, uncommitted)
+
+All open findings are addressed except the two the user deferred to the next commit
+(R-25 aligned pinned host memory, R-26 associated query/copy policy). The worktree is dirty
+on `261209/cuda-linalg-rest`; nothing was committed.
+
+| IDs | Status | What changed |
+|---|---|---|
+| R-4 | fixed | `unpack_real_eigvecs` uses the compact extent `(n-1)*ldv+n` and asserts `n == 0 || ldv >= n`; the compact fixture uses the 11-element extent for `n=3, ldv=4`. |
+| R-5 | fixed | `gesvd` reports the info slot on `s`, `u` and `vt` (not the caller's `a`). |
+| R-6 | fixed | every per-slice path that can report a failure is wrapped in `with_slice_index` (`det`, `slogdet`, LU family, `solve_general`, `solve_symmetric`), so stacked diagnostics name the slice. |
+| R-7 | fixed | statement-parity test: duplicate `slogdet` removed, `ref_impl_blas` covered as a declared name-only ratchet, `slogdet` declared `MACRO_ONLY`, the absent-function list kept (currently empty), `gesv`/`gesvd`/`ldl` exceptions updated. |
+| R-8 | fixed | CUDA test hooks use `Some(solve_general)` / `Some(solve_symmetric)` oracles; the shared `cho_solve`/`lu_solve` tests now exercise the device entries. |
+| R-9 | fixed | reduction harness asserts equal lengths before `zip`; large-shape complex test covers 64 stage-2, 4096 split/U4 and 8-output warp combine. |
+| R-10 | fixed | `cusolver_wrap/doc.md` documents the X-entry resolution, route gate, host-blocking workspace and the exact set of locally declared symbols. |
+| R-11 | fixed | `getri` builds the identity with `eye_f` on the device instead of an `h2d_full` upload. |
+| R-12 | fixed | `sum_dtype`/`prod_dtype`/`mean_dtype` take any `CudaDType` operand. |
+| R-13 | fixed | test README (206 tests / 23 entries, hooks), both skills and ADR-0013 brought to the settled surface and counts. |
+| R-14 | fixed | complex `var`/`std` and complex `matrix_power` documented and covered; the stale real-only notes removed. |
+| R-15 | fixed | zero-filled col-major helpers documented as row-major storage; tests avoid `.c()` where it means the wrong thing. |
+| R-16 | fixed | X-symbol probes cache in `OnceLock` and short-circuit on the route gate before the cache. |
+| R-17 | fixed | signed-pivot/odd-`n` comments corrected in the pivot copies. |
+| R-18 | fixed | stale plan IDs (`D19`, `C3`) removed from `xgetrf`/kernels. |
+| R-19 | fixed | facade clippy features include `dlpack`; `col_major` coverage is documented as the tier1-core/tier2-cpu-dlpack lines (it is mutually exclusive with the default `row_major`). |
+| R-20 | fixed | duplicated `SAFETY:` block removed from `x_routine`. |
+| R-21 | fixed | `xgesvd` pointer selection collapsed to one expression; the wide arm's skipping of the caller-`a` check is documented. |
+| R-22 | fixed | `gesv` checks `lda` for both orders and `ldb` before anything runs; the row-major branch writes `A` back even when `nrhs == 0` (found by the zero-RHS lib test), and `sysv` got the same fix plus a test. |
+| R-23 | fixed | `ipiv` narrowing goes through `assign_f` into the caller's tensor. |
+| R-24 | fixed | unknown `RSTSR_CUDA_GATE` values warn and mean `auto`; the legacy Hermitian refusal test skips loudly when X entries are unavailable. |
+| R-25, R-26 | **deferred by user** | aligned pinned host memory and the query/copy policy are for the next commit; not implemented. |
+| R-27 | fixed | shared bodies carry `DESTRUCTIVE_FAIL_IS_NAN` (CUDA true, CPU false); the CPU-only `matrix_power` and complex `ldl` references are restored under the guard. |
+| R-28 | fixed | `DeviceChangeAPI` projection doc matches the `R: DataAPI<Data = Self::Raw>` bound. |
+| R-29 | fixed | faer batch uses the shared `stack_split_layout` wrapper; the row-major batch shape is unified. |
+| R-30 | fixed | pivot-kit unit test covers one-based -> zero-based shift, i64 zero-based/permutation forms, `perm_to_ipiv`, `lu_pl_into` and i64 `slogdet`. |
+| R-31 | fixed | `ldl` documents why a malformed `ipiv` is clamped: the CPU check would be a host read-back, and conforming `?sytrf`/`?hetrf` never emits one. |
+| R-32 | fixed | the real `slogdet` sign kernel maps NaN to NaN (`d - d`) instead of treating it as zero; unit test covers serial and stack paths. |
+| R-33 | fixed | `entry_develop` covers empty 0x0 det/slogdet/inv/ldl/solve, empty batches and the no-poison invariant. |
+
+Gates at this worktree (all `--test-threads=1` where applicable):
+
+- `rstsr-cuda --lib`: 212 passed.
+- `entry_develop`: 263 passed.
+- `entry_linalg_cuda`: 206 passed (one transient `cho_solve` relation failure during the first
+  full run; three full reruns and 20 exact reruns passed).
+- `rstsr-blas-traits --lib`: 29 passed.
+- `rstsr-openblas --test tests_linalg_func`: 409 passed.
+- `cargo clippy --workspace --all-targets --all-features --exclude rstsr --exclude rstsr-cuda -- -D warnings`: clean.
+- `cargo clippy -p rstsr --all-targets --features "cuda,cutensor,linalg,sci,faer,dlpack" -- -D warnings`: clean.
+- `cargo clippy -p rstsr-cuda --all-targets -- -D warnings`: clean.
+- `cargo check -p rstsr-cuda` with `dynamic-linking` + `cuda-13040` and with `cuda-12060`: clean;
+  `--features cutensor`: clean.
+- `cargo fmt --all -- --check`: clean.
+
 ## Suggested order of work
 
 1. R-1 (silent wrong results) + a `[2,3]`-batch test in both orders. **Done** (`f45a94ee`).
