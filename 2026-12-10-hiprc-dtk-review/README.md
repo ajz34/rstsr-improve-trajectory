@@ -8,15 +8,16 @@ findings are in [REVIEW.md](REVIEW.md); the numbered status table is in
 
 | repo | branch | base | reviewed | fixes |
 | --- | --- | --- | --- | --- |
-| `hiprc` (`RESTGroup/hiprc`) | `261210/dtk-hip-headers` | `ddd08c2` | `d54ecd8` | uncommitted working tree |
+| `hiprc` (`RESTGroup/hiprc`) | `261210/dtk-hip-headers` | `ddd08c2` | `d54ecd8` | `1470ec6` |
 
 Reviewed commits:
 
 - `726bd70` — add the DTK header fetch
 - `d54ecd8` — bind the full DTK module surface
+- `1470ec6` — finish DTK family detection and docs
 
 The review itself was read-only at `d54ecd8`; the fixes were applied
-afterward and remain uncommitted in `hiprc`.
+afterward in `hiprc` commit `1470ec6`.
 
 ## Scope
 
@@ -30,7 +31,7 @@ afterward and remain uncommitted in `hiprc`.
 ## Outcome
 
 **8 tracked review points:** 1 P1, 4 P2, 3 P3; 1 S2, 6 S3, 1 S4. All eight
-were fixed locally in `hiprc` on 2026-12-10 and are uncommitted. Nine prior
+were fixed in `hiprc` commit `1470ec6` on 2026-12-10. Nine prior
 claims were dropped and four were merged as over-review; see
 [TRIAGE.md](TRIAGE.md).
 
@@ -56,7 +57,7 @@ disposition is in [TRIAGE.md](TRIAGE.md).
 
 ## Fix pass
 
-The fixes are in the `hiprc` working tree at `d54ecd8` (uncommitted):
+The fixes are in `hiprc` commit `1470ec6`, based on `d54ecd8`:
 
 - `build.rs`: auto-detected DTK roots are accepted only when the major/minor
   release matches the selected node; `HIP_PATH`/`ROCM_PATH` are filtered too.
