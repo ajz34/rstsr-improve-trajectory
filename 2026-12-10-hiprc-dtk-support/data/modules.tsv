@@ -1,0 +1,19 @@
+module	dtk_version	rocm_7_2_4_version	dtk_headers	generated	compile	dtk_library	dtk_soname	hiprc_sonames	used_fns	missing_used	notes
+hip	7.2.26365 (dtk-26.04.2)	7.2.53211	yes	yes	yes*	hip/lib/libamdhip64.so -> libgalaxyhip.so.5	libgalaxyhip.so.5	libamdhip64.so.7, libamdhip64.so.6, libamdhip64.so	101	1	Missing hipGetDevicePropertiesR0600; DTK has _v2
+hiprtc	7.2.26365 (dtk-26.04.2)	7.2.53211	yes	yes	yes*	hip/lib/libhiprtc.so -> libgalaxyhip.so	libgalaxyhip.so.5	libhiprtc.so.7, libhiprtc.so.6, libhiprtc.so	13	0	libhiprtc is a symlink to the HIP runtime
+hipblas	3.2.0	3.2.0	yes	yes	yes*	lib/libhipblas.so.3	libhipblas.so.3	libhipblas.so.3, libhipblas.so.2, libhipblas.so	32	0	60 extra functions
+hipblaslt	0.10.0	1.2.2	yes	yes	yes*	lib/libhipblaslt.so.0	libhipblaslt.so.0	libhipblaslt.so.1, libhipblaslt.so.0, libhipblaslt.so	13	0	12 extra functions; FP8 wrapper field is data
+hipfft	1.0.22	1.0.22	yes	yes	yes*	lib/libhipfft.so.0	libhipfft.so.0	libhipfft.so.0, libhipfft.so	52	0	hipXtDesc_t has an extra outsize field
+hiprand	3.1.0	3.1.0	yes	yes	yes*	lib/libhiprand.so.1	libhiprand.so.1	libhiprand.so.1, libhiprand.so	26	0	Byte-identical headers
+hipsolver	1.6.0	3.2.0	yes	yes	yes*	lib/libhipsolver.so.0	libhipsolver.so.0	libhipsolver.so.1, libhipsolver.so.0, libhipsolver.so	802	0	274 extra functions; DTK-owned handle/status types
+hipsparse	4.2.0	4.2.0	yes	yes	yes*	lib/libhipsparse.so.1	libhipsparse.so.1	libhipsparse.so.4, libhipsparse.so.3, libhipsparse.so	563	0	17 extra functions; soname falls through to .so
+rocblas	5.2.0	5.2.0	yes	yes	yes*	lib/librocblas.so.5	librocblas.so.5	librocblas.so.5, librocblas.so.4, librocblas.so.0, librocblas.so	1243	3	Missing rocblas_{s,d,h}gemm_kernel_name exports
+rocsolver	3.20.0	3.32.0	yes	yes	yes*	lib/librocsolver.so.0	librocsolver.so.0	librocsolver.so.0, librocsolver.so	927	0	14 extra functions
+miopen	2.19.0	3.5.1	yes	yes	yes*	lib/libMIOpen.so.1	libMIOpen.so.1	libMIOpen.so.1, libMIOpen.so	228	0	12 ROCm-only functions missing; shared struct layouts match
+rccl	2.27.7	2.27.7	yes	yes	yes*	lib/librccl.so.1	librccl.so.1	librccl.so.1, librccl.so	22	0	Byte-identical headers
+roctx	—	—	yes	yes	yes*	lib/libroctx64.so.1	libroctx64.so.1	libroctx64.so.4, libroctx64.so	5	0	Header lives under roctracer/include; .so fallback only
+hiptensor	absent	present	no	no	n/a	—	—	libhiptensor.so.0, libhiptensor.so	—	—	Feature must be rejected for DTK
+hipfile	absent	present	no	no	n/a	—	—	libhipfile.so.0, libhipfile.so	—	—	Feature must be rejected for DTK
+hipsparselt	absent	present	no	no	n/a	—	—	libhipsparselt.so.0, libhipsparselt.so	—	—	Feature must be rejected for DTK
+rocprofiler	absent	present (SDK)	no	no	n/a	—	—	rocprofiler-sdk sonames	—	—	Feature must be rejected for DTK
+hipblas_common	absent	—	no	n/a	yes*	—	—	—	—	—	Types are inline in DTK hipBLAS/hipBLASLt; scratch reused ROCm module
