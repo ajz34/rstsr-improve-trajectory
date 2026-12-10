@@ -27,13 +27,13 @@ wide-RHS `ldb`), one **fix-induced config regression** (`R2-02`, X-symbol cfg fl
 emulation strategy), a **per-call performance defect** in the new entries (`R2-06`, ~630 µs of
 host setup per call), and a tail of docs/tests/record items.
 
-Round-1's "fixed" claims mostly hold; six are **incomplete** (`R-7`, `R-9`, `R-10`, `R-13`,
+Round-1's "fixed" claims mostly hold; seven are **incomplete** (`R-7`, `R-9`, `R-10`, `R-13`,
 `R-14`, `R-22`, `R-33`) with residuals that are new findings here. Four reviewer points were
 re-evaluated and **not** re-reported (see "Rejected / not findings"): `U1`'s host-workspace
 use-after-free premise (measured: no effect on 4 Xgesvd shapes), `D5`'s `bool` claim (bool is
-`CudaDType` and works at HEAD), the two `R-2`/`R-3` "already fixed" items (fixed; only the
-inert test is a finding, `R2-18`), and the `check_facade_nodefault` rc=101 (documented
-design).
+`CudaDType` and works at HEAD), the two `R-2`/`R-3` "already fixed" items (fixed; their guard test does run — `R2-18` was
+withdrawn in the fix pass, see `FIX-ROUND.md`), and the `check_facade_nodefault` rc=101
+(documented design).
 
 Recommendation: fix `R2-01`, `R2-02`, `R2-03`, `R2-04` and the cheap half of `R2-06` before
 merge; the rest are follow-ups (most are docs/tests).
@@ -46,8 +46,8 @@ marked "repro". Residual findings are linked.
 | prior | verdict at HEAD | evidence / where the residual is |
 |---|---|---|
 | R-1 `det`/`slogdet` batch order | **FIXED_CORRECT** | Shared `test_det_nd_batch_axes` / `test_slogdet_nd_batch_axes` (f64+c64) use a 2-D batch `[2,3]`, both device orders, view and owned, per-slot values `1+10k`; entry stack tests compare per slot (`entry_develop/test_linalg_entries.rs:1143-1172`). Green in `cuda_entry_develop`/`entry_linalg_cuda`. |
-| R-2 CUDA version sources / facade default | **FIXED_CORRECT** | Weak facade default and precedence are in place (`rstsr/Cargo.toml:38,63,64-70`, `build.rs:57-120`); `check_facade_noenv` rc=0, facade clippy rc=0. Only the guard test is inert → `R2-18`. |
-| R-3 version-source docs | **FIXED_CORRECT** | `build.rs`/readme/feature comments agree with the resolver; parser correct for all 19 cudarc spellings. Guard gap → `R2-18`. |
+| R-2 CUDA version sources / facade default | **FIXED_CORRECT** | Weak facade default and precedence are in place (`rstsr/Cargo.toml:38,63,64-70`, `build.rs:57-120`); `check_facade_noenv` rc=0, facade clippy rc=0. The guard test does run (`rstsr/crates-device/rstsr-cuda/src/lib.rs:263-267` compiles `build.rs` as a test module; 3 tests pass) → `R2-18` withdrawn in the fix pass. |
+| R-3 version-source docs | **FIXED_CORRECT** | `build.rs`/readme/feature comments agree with the resolver; parser correct for all 19 cudarc spellings. Guard gap claim wrong → `R2-18` withdrawn (`lib.rs:263-267`). |
 | R-4 padded `ldvl` literal | **FIXED_CORRECT** | `util/util_eig.rs:113-135` uses the compact 11-element extent for `n=3, ldv=4` (the old `n*ldv` read would panic); no CUDA reachability for the helper. |
 | R-5 per-output info reports | **FIXED_CORRECT** | `lapack_svd/gesvd.rs:173-179` reports on `s`, `u`, `vt`; `gesv` is covered by its test. The gesvd `info > 0` path is not forceable through the public API — read-only verification. |
 | R-6 missing `with_slice_index` | **FIXED_CORRECT** | 15 `func_impl` files wrap; the four failure-reporting families assert the slice index in entry tests (potrf, getrf, gesv, sysv). |
@@ -108,7 +108,7 @@ fix is correct and complete.
 | 15 | `R2-15` | P3 | docs / spec | low | high | ADR-0013 §5 records the X gate mechanics but not the owner's three-tier route order, and its "build-time version as the ceiling under `dynamic-linking`" sentence is the wrong contract for that mode (no name resolution there; the six symbols are direct-linked). Fold the sentence fix into R2-02's scope. | `rstsr-agents/adr/adr-0013-cuda-linalg-tier.md:164-169`; `cusolver_wrap/doc.md:18` | E2 (with A4) |
 | 16 | `R2-16` | P3 | docs / CI | low | high | Stale enumerations: `tier3-cuda.yml:7` says "180 tests" (214 at HEAD, 185 on main), `testing.md:103-109` omits `entry_row_cuda`/`tests_issues`, the path-parity table's `gesdd` rows say "general-class gap notice" where cuSOLVER has no `gesdd`, and the parity §7 heading "eigensolvers" now also covers the `svd` refusal. | `.github/workflows/tier3-cuda.yml:7`; `rstsr-agents/rules/testing.md:103-109`; parity skill §7 | E4 / LEAD-4 |
 | 17 | `R2-17` | P3 | docs | low | high | The `candidates()` doc table still lists `tiled`/`naive` for `EmulatedFixedPoint`; HEAD's match arm returns `[Cublas, CublasEx]` and `matmul/doc.md:405` says the opposite. | `matmul/drivers/mod.rs:391` (table) vs `:406-410` (match) | F2 |
-| 18 | `R2-18` | P3 | tests / build | low | high | `build.rs`'s `#[cfg(test)] mod tests` (the only regression test for the CUDA-version-source precedence/parser behind R-2/R-3) is never compiled or run by cargo; the parser itself is correct, so this is a guard gap, not a wrong test. Move the parser/precedence into a module included by both `build.rs` and a lib test. | `crates-device/rstsr-cuda/build.rs:185-236` | F3 |
+| 18 | `R2-18` | — | tests / build | — | — | **WITHDRAWN (review error)**: the `build.rs` tests *are* compiled and run — `lib.rs:263-267` has `#[cfg(test)] #[path = "../build.rs"] mod build_script`, and `cargo test -p rstsr-cuda --lib build_script` runs 3 tests (all pass). No change needed. | `crates-device/rstsr-cuda/build.rs:185-236`; `src/lib.rs:263-267` | F3 |
 | 19 | `R2-19` | P3 | tests | low | medium | The fixed-point regression guard cannot see the bug class it guards: every route is compared **to the CPU** at 1e-9, so a silent native-FP64 fallback (exact, ~1e-16) passes — including the pre-fix Lt behaviour and R2-04's failure mode. No fixed-point cell forces the Ex batched/transposed branch; the pre-13 `else` arm is never run because the 12.6 gate only `cargo check`s. Add a classic-vs-Ex relative check (≤1e-12), batched/transposed cells, and a 12.6 *test* run. | `tests/entry_develop/test_matmul_modes.rs:172-233` | C2 / D4 |
 | 20 | `R2-20` | P3 | spec / API | low | medium | The `_dtype` reduce bounds do not encode the element→accumulator cast, in both directions: (a) complex operand + real accumulator compiles and then fails in NVRTC ("no suitable conversion from `rstsr_c64` to `double`") where the CPU is a Rust compile error; (b) a CPU-supported complex accumulator for a real operand (`sum_with_dtype::<c64>`, valid at the review's fixed point) is rejected by `TOut: CudaReal` although the kernel supports a complex accumulator. Direction (b) is a capability narrowing the fix left in place. Fix: a sealed cast marker for (a), relax `sum`/`prod` `TOut` (keep `mean`/`var`/`std` real) for (b), or declare both in docs. | `reduce_ops.rs:365-367,374-375,394-395,414-415,655-659`; kernel cast `kernels/reduce_unary.rs:238` | F1 (+ lead probe; `D5`'s bool case rejected, see below) |
 | 21 | `R2-21` | P3 | tests | low | medium | The pointer-independence test cannot see the `gesvd` query policy it is cited for: `sizes_gesvd` is always called with `jobu='N'`, `jobvt='N'`, null `U`/`VT`, so the row-major null-query policy for U/VT-bearing jobs is untested; `doc.md:65-67` overstates what the test establishes. | `cusolver_wrap/x_routine.rs:283-318,327-381`; `cusolver_wrap/doc.md:65-67` | A3 |
@@ -213,9 +213,9 @@ prevents an over-review in the next round.
 | `U1` (F) — pinned host workspace may be freed while the library still reads it (potential use-after-free) | **rejected as a defect; recorded as a risk note in `R2-12`** | The licence-to-free rests on an unverified claim, but the claim does not need to be true for the free to be safe: the host phase is a *host* computation (the library cannot keep reading caller pageable/pinned memory across an async boundary without a documented staging contract). Lead experiment: 4 Xgesvd shapes — after the call returns (`cudaStreamQuery` = NotReady, i.e. device work pending), overwriting the whole host workspace with `0xFF` before the stream sync leaves S/U/VT bit-identical to a clean reference run (determinism baseline verified); so no host read happens after return on these paths. The actionable part is the false "blocks the host" wording (`R2-12`), plus the option of a cheap event-in-`Drop` guard. |
 | `D5` (D) — R-12's `bool` case still does not compile because `bool` is not `CudaDType` | **rejected (false premise)** | `bool` **is** in `CudaDType` at HEAD (`dtype.rs:29-44`: `[bool] ["bool"]`); `CudaArith` (the arithmetic list) has no bool, which is what `D5` read. Lead probe: `sum_with_dtype::<f64>` on a `Tensor<bool, DeviceCuda>` compiles and returns the correct sum (3 for `[true,false,true,true]`). R-12 is FIXED_CORRECT; the remaining dtype-bound issue is F1's complex case (`R2-20`). |
 | `f-fresh-eyes`' R-14 = FIXED_CORRECT | **overstated** | It checked the capability tables (fixed); the failure-policy prose is still wrong at four sites — see `R-10`. Verified by the lead's own read. |
-| `f-fresh-eyes`' "`build.rs` parser proven correct" | **accepted** — the parser is correct for all 19 cudarc spellings; only the guard never runs (`R2-18`) | — |
+| `f-fresh-eyes`' "`build.rs` parser proven correct" | **accepted** — the parser is correct for all 19 cudarc spellings; the guard runs (via `lib.rs:263-267`); `R2-18` withdrawn | — |
 | `check_facade_nodefault` rc=101 | **not a defect** | Documented design: `--no-default-features` requires an explicit CUDA version; the gate is expected to fail this way and is recorded in `lead/gates-run.log`. |
-| R-2/R-3 "already fixed" re-checks | **fixed; no finding** | The code and gates show the fix; only the inert test (`R2-18`) and the stale PR text (`R2-23`) remain. |
+| R-2/R-3 "already fixed" re-checks | **fixed; no finding** | The code and gates show the fix; the guard test runs (`R2-18` withdrawn); the stale PR text (`R2-23`) remains. |
 | Reviewer points on `XWorkspace` lifetime, `PinnedBuffer` API/soundness, `stack_split_layout`, LDL kit equivalence, `relayout2d` cap, reduce plan/geometry, cuBLAS mode plumbing, `flags.rs` docs (zgemm fixed-point is policy, documented), `fixedpoint_mantissa_bits` wording, `InfoRule`, transpose `operand_slice` | **checked, no finding** | Covered by `c-kernels-shared.md` "Checked, no finding" and `a-driver-tier.md`; the lead found no additional reachable path. |
 
 ## Lead reproductions and probes (round 2)
@@ -256,3 +256,22 @@ OpenBLAS `dynamic_loading` `tests_linalg_func` 409 / `tests_driver_impl` 132 / `
    correct merge).
 4. Regenerate `pr-draft/PR-1.md` from HEAD (`b5680199`) plus the round-2 fixes before opening
    the PR (`R2-23`).
+
+## Fix pass (2026-12-10) — the high fix-confidence set
+
+The owner ruled: fix **all findings with fix-confidence high** (16 of 23). That set —
+`R2-01`, `R2-02`, `R2-03`, `R2-05`, `R2-07`, `R2-08`, `R2-09`, `R2-10`, `R2-11`, `R2-12`,
+`R2-13`, `R2-14`, `R2-15`, `R2-16`, `R2-17`, `R2-18` — is fixed in an uncommitted worktree on
+`rstsr` branch `261210/cuda-linalg-rest-review2` (off `b5680199`). Deferred, unchanged:
+`R2-04` (fix-confidence medium, spec decision), `R2-06` (medium, perf design), `R2-19`,
+`R2-20`, `R2-21` (medium), and the record-only `R2-22`/`R2-23`.
+
+The pass found one review error and two sub-claims to correct: **`R2-18` is withdrawn** (the
+`build.rs` tests do run through `lib.rs`'s `#[path]` module; `cargo test -p rstsr-cuda --lib
+build_script` = 3 passed), **`R2-14`'s `potrf` sub-claims** (the legacy typed file does not
+exist at HEAD; cudarc does declare the typed entries; no typed route is wired), and **`R2-08`'s
+combine-template labels** (warp is `[131072,8]`, thread is `[1024,2048]`). The worktree counts
+are 215 `--lib` (214 + the `R2-01` regression test), 264 `entry_develop`, 206
+`entry_linalg_cuda`, 249 `entry_row_cuda`; the 12060-pin `--lib` run that reproduced `R2-02`
+is now 215 / 0 (HEAD: 212 / 2). Every gate is green; details, per-finding changes and the file
+list are in `FIX-ROUND.md`.

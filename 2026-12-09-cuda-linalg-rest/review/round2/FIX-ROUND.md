@@ -1,0 +1,95 @@
+# Round-2 fix pass — the high fix-confidence findings
+
+Owner ruling: fix **all findings whose fix-confidence is high** in `FINAL-AGGREGATE.md`
+(16 of 23); the medium-confidence items and the two record-only notes stay deferred.
+
+| item | value |
+|---|---|
+| repo / tree | `/scratch/rstsr_pack/rstsr`, branch `261210/cuda-linalg-rest-review2` off `b5680199` |
+| state | **uncommitted working tree** (22 files, +545 / −129); a commit needs an explicit owner instruction |
+| verification | every gate below green on the review environment (RTX 5070, toolkit 13.4, loaded cuSOLVER 13.2, nightly, `RSTSR_DEV=1`, device tests `--test-threads=1`) |
+| record | this file; `FINAL-AGGREGATE.md` corrected where the pass found a review error (R2-18 withdrawn) |
+
+## Status
+
+| ID | status | change | verification |
+|---|---|---|---|
+| `R2-01` | fixed | `gesv_work`'s `ldb` minimum is now LAPACK's rule per storage order (`ColMajor => n`, `RowMajor => nrhs`), replacing the hoisted `ldb >= nrhs`; comment states why. Regression test `a_wide_right_hand_side_solves_in_both_storage_orders` (f-order `2x3` `b`, `nrhs = 3 > n = 2`, both orders). | test passes in `--lib`; statement-parity row green |
+| `R2-02` | fixed | `x_symbol::{indefinite,hermitian_solve}_available` no longer short-circuits on `cfg!(cusolver_x_symbols)`: default mode asks the loaded library; `dynamic-linking` direct-links and the build feature decides (the `cfg`-off + direct-link arm resolves to `Err(())`). Module docs state the contract. | `CUDARC_CUDA_VERSION=12060 ... --lib`: **215 passed / 0 failed** (HEAD: 212 / **2 failed**: `sysv::tests::the_symmetric_and_hermitian_forms_are_solved_apart`, `sytrf::tests::hermitian_complex_is_factored_through_the_generic_entry`); `dynamic-linking,cuda-12060` check rc=0 |
+| `R2-03` | fixed | the `Params` guard is held for the call (`let params = Params::new_f().unwrap(); let params = params.cu();`) instead of dropping `DnParams` behind the raw pointer; fixes the use-after-free in `workspace_query_is_pointer_independent`. | test green in `--lib` |
+| `R2-05` | fixed | the `NAME_ONLY` row is a real function-set ratchet: `REF_IMPL_FNS` is the exact device public set (20 functions), each must have a CPU namesake unless declared in `NAME_ONLY_DEVICE_ONLY` (3 rows, with reasons), and any function outside the list fails; `ABSENT_FUNCTIONS`' comment corrected. | statement-parity test green; deleting/renaming a twin now fails |
+| `R2-07` | fixed | the `sysv` builder validates `b` with `testify_ld` when `nrhs > 0`, before `driver_sysv` (CPU-builder parity: an illegal `b` cannot destroy `a` first); the driver comment now says the builder did it; parity exception rows updated. | statement-parity + `entry_linalg_cuda` green |
+| `R2-08` | fixed | new `reduce_complex_split_covers_both_combine_templates`: `[1024,2048]` axis 1 = 32 lanes, split 4 (thread combine) and `[131072,8]` axis 0 = 1 lane, split 512 (warp combine), c64 `sum`/`l2_norm`/`var` plus c32 `sum` against CPU; the two stale comments and the docstring corrected (the old shapes never pass `choose_split`'s gate). | `entry_develop`: 264 passed (was 263) |
+| `R2-09` | fixed | `empty_systems_take_the_early_returns` extended across the entries under both device orders: empty `[2,0]` batch, `[2,3]` batch of `0x0` slices, `[3,3,0]`-style empty RHS for the solve entries, 2-D zero shapes; shapes, `det`/`slogdet` identities, `matrix_rank` zeros and a clean poison record; docstring rewritten. | `entry_develop` green (module: 26 / 26) |
+| `R2-10` | fixed | stale "a singular slice fails / is refused" prose in `matrix_power`, `det`, `slogdet` and `linalg/doc.md` replaced by the tier's policy: NaN-filled slice + first failure in the stream's poison slot by default, `linalg_check_info` raises; the in-place caveat is scoped to the raising path. | doc read-through; `check` + clippy green |
+| `R2-11` | fixed | "uploaded identity" corrected everywhere: `getri` builds the `n x n` identity on the device with `eye_f` (`solve/getri.rs:29-34`, no upload) and writes back with `relayout2d`; three `linalg/doc.md` sites. | code read (`eye_f`/`relayout2d` at the cited lines) |
+| `R2-12` | fixed (docs only) | `Xgesvd`'s host workspace: used during the host phase before the return, so it may be freed afterwards; the call does **not** wait for the device work (it returns with `cudaErrorNotReady`), so a nonzero queried host size is not a host wait. `cusolver_wrap/doc.md`, `svd/xgesvd.rs`, cuda-linalg SKILL updated. No stream-sync guard added (the measured premise does not need one). | measured in the review (`probe-entry/xgesvd_host_ws.cu`) |
+| `R2-13` | fixed | cuda-linalg SKILL §5: the `InfoSlot` sample passes `InfoRule::AnyNonzero`, both rules and the `?getrf`/`?sytrf` data case, the selection sites (`getrf`'s `run_with_rule` / `run_with_info`, `sytrf`'s slot), the report-entry set and the no-info list (with `lu_solve`). | read against `info.rs`, `poison.rs`, `lu_solve` (`trsm`, no info) |
+| `R2-14` | fixed | `xpotrf` prose: the generic `cusolverDnXpotrf` is the preferred route, the typed `cusolverDn<t>potrf` entries exist but no typed route is wired (the entry is ungated); parity SKILL §4 uses the live `xsytrf`/`sytrf` generic-vs-legacy pair. Extra: the cuda-linalg SKILL §2 `potrf` substitution row named a nonexistent file; rewritten to `xpotrf.rs`/`cusolverDnXpotrf`. See the corrections below. | code read (`xpotrf.rs`, `xsytrf.rs`, `sytrf.rs`) |
+| `R2-15` | fixed | ADR-0013 §5: route order stated, and the contract corrected — default (non-`dynamic-linking`) mode decides availability at run time from the loaded library's symbols (the build feature only selects the cudarc bindings; neither a ceiling nor a floor), `dynamic-linking` direct-links and the build decides. Extra: `cusolver_wrap/doc.md`'s `x_symbol` row still said "only a ceiling"; aligned. | read against `x_symbol.rs`/`route.rs`; `12060` run |
+| `R2-16` | fixed | tier3 workflow count "215 tests at this revision (a snapshot; the count grows)"; `rules/testing.md` entry set `entry_row_cuda`, `entry_linalg_cuda`, `entry_develop`, `tests_issues` at both sites (:104 and :153); parity SKILL §7 heading + `"gesdd"` story; `test_path_parity.rs` reasons. Extra: ADR §4 said `"gesdd"` raises `InvalidValue`; the code raises `UnImplemented` (`ref_impl_blas.rs:706`), corrected. | read against code; lib count matches the workflow line |
+| `R2-17` | fixed | matmul candidate table: `f64 -> f64 / EmulatedFixedPoint` is `cuBLAS, cublasEx` (match arm `Chain::new(&[Cublas, CublasEx])`), prose "that row has neither the tiled nor the naive kernel". | read against `plan`/match arm |
+| `R2-18` | **withdrawn** | no change: the `build.rs` tests *do* run — `lib.rs:263-267` has `#[cfg(test)] #[path = "../build.rs"] mod build_script`, so `cargo test -p rstsr-cuda --lib build_script` runs `cudarc_spelling_parses`, `other_spellings_are_refused`, `cutensor_bindings_track_the_cudarc_pin` (3 passed). `F3` missed the include. |
+
+## Review-record corrections found by the fix pass
+
+- **`R2-18` withdrawn** (review error): the guard is not inert. Evidence above; the
+  `FINAL-AGGREGATE.md` rows that call it inert are annotated.
+- **`R2-14` sub-claims wrong**: `driver_impl/cusolver/solve/potrf.rs` does not exist at HEAD
+  (removed in `e69235ee`; the route file was renamed `xpotrf.rs` in `2771b0ba`), cudarc *does*
+  declare `cusolverDnD/S/C/Zpotrf`, and no typed route is wired. The fix describes the live
+  generic route instead of claiming a typed fallback or "no typed twin exists".
+- **`R2-08` labels swapped**: the real `combine_geometry` gives the **warp** combine to
+  `[131072,8]` (`n_out <= 8 && split > 32`) and the **thread** combine to `[1024,2048]`
+  (`n_out = 1024 > 8`); the review report had them the other way round. The added test and
+  comments use the code's mapping.
+- **`R2-16` count and site**: the worktree count is **215** (`214` at HEAD + the new `R2-01`
+  regression test), not `214`; the same entry-set omission also sits in the `testing.md` tier
+  matrix (:153-154) and was fixed there too.
+- Other stale claims found while editing and fixed as part of the same class (not separate
+  findings): the cuda-linalg SKILL §2 `potrf` substitution row (`potrf.rs`/typed `T::potrf`);
+  `cusolver_wrap/doc.md`'s "build version is only a ceiling" row; ADR §4's `"gesdd"` error kind.
+- The `R2-12` measurement stands: no host-wait guard is warranted, doc-only fix.
+
+## Deferred (untouched, as ruled)
+
+| ID | why deferred |
+|---|---|
+| `R2-04` | fix-confidence medium — cuBLAS emulation strategy is a spec decision (which driver/chain serves `EmulatedFixedPoint`); needs an owner ruling |
+| `R2-06` | fix-confidence medium — ~384 µs pinned-workspace allocation per X call at the new entries' per-call setup (~630 µs total); a pool/cache change needs a perf design (measured; memory note `cusolver-xroutine-workspace-cost-and-async`) |
+| `R2-19` | fix-confidence medium — fixed-point guard test currently asserts the wrong layer |
+| `R2-20` | fix-confidence medium — dtype bounds / complex-accumulator UX hole |
+| `R2-21` | fix-confidence medium — `gesvd` query test tolerance is shape-dependent |
+| `R2-22` | record-only — PR text should name the `cublasEx` emulation row |
+| `R2-23` | record-only — PR body still says 180 tests / misses the new entries |
+
+## Gates (this worktree)
+
+| check | command | result |
+|---|---|---|
+| format | `cargo fmt --all -- --check` | clean |
+| host `--lib` | `cargo test -p rstsr-cuda --lib` | **215 passed / 0 failed** (the workflow's "no device required" line now matches) |
+| device `--lib` | `CUDARC_CUDA_VERSION=13040 RSTSR_DEV=1 cargo test -p rstsr-cuda --lib -- --test-threads=1` | **215 / 0** |
+| version-floor evidence | `CUDARC_CUDA_VERSION=12060 RSTSR_DEV=1 cargo test -p rstsr-cuda --lib -- --test-threads=1` | **215 / 0** (HEAD: 212 / 2) |
+| entry_develop | `... --test entry_develop -- --test-threads=1` | **264 / 0** (HEAD: 263) |
+| entry_linalg_cuda | `... --test entry_linalg_cuda -- --test-threads=1` | **206 / 0** |
+| entry_row_cuda | `... --test entry_row_cuda -- --test-threads=1` | **249 / 0** |
+| version-feature probe | `cargo check -p rstsr-cuda --features cuda-12060` | rc=0 |
+| direct-link arm | `cargo check -p rstsr-cuda --features dynamic-linking,cuda-13040` | rc=0 |
+| `cfg`-off + direct-link arm | `cargo check -p rstsr-cuda --features dynamic-linking,cuda-12060` | rc=0 |
+| CI clippy line | `CUDARC_CUDA_VERSION=12060 cargo clippy -p rstsr-cuda --all-targets --features "alloc_trace,cutensor,docs,faer,launch_trace" -- -D warnings` | rc=0 |
+
+## Files changed (rstsr worktree)
+
+Code: `cusolver_wrap/{x_symbol,x_routine}.rs`, `driver_impl/cusolver/solve/{gesv,sysv,xpotrf}.rs`,
+`driver_impl/cusolver/svd/xgesvd.rs`, `linalg/lapack_solve/sysv.rs`,
+`linalg/func_impl/{det,slogdet,matrix_power}.rs`, `matmul/drivers/mod.rs`.
+Tests: `tests/entry_develop/{test_statement_parity,test_reduce_complex,test_linalg_entries,test_path_parity}.rs`.
+Docs/corpus: `linalg/doc.md`, `cusolver_wrap/doc.md`, cuda-linalg and driver-parity SKILLs,
+ADR-0013, `rules/testing.md`, `.github/workflows/tier3-cuda.yml`.
+
+## Follow-ups for the owner
+
+1. Review and commit the worktree (the rstsr checkout is not committed from this session).
+2. `R2-06` (per-call pinned workspace) is the only open performance item; `R2-04` needs a
+   product ruling; `R2-22`/`R2-23` are PR-text updates once the commit set is final.
