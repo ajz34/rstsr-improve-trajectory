@@ -1,0 +1,14 @@
+[package]
+name = "entry_probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# the facade without default features; the `cuda` feature needs CUDARC_CUDA_VERSION here
+rstsr = { path = "/scratch/rstsr_pack/rstsr/rstsr", default-features = false, features = ["cuda", "linalg"] }
+num = "0.4"
+rstsr-cuda = { path = "/scratch/rstsr_pack/rstsr/crates-device/rstsr-cuda" }
+rstsr-linalg-traits = { path = "/scratch/rstsr_pack/rstsr/rstsr-linalg-traits" }
+
+[workspace]

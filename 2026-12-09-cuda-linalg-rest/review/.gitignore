@@ -1,0 +1,3 @@
+# Transient outputs of the review; the report keeps the commands, not the logs.
+lead/gates/*.log
+probe-entry/target/
