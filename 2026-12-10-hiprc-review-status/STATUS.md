@@ -1,6 +1,6 @@
 # Finding status
 
-Source: [REVIEW.md](REVIEW.md). Status as of 2026-12-10; fixes are in hiprc `dcf8c8c`.
+Source: [REVIEW.md](REVIEW.md). Status as of 2026-12-10; P0 fixes are in hiprc `dcf8c8c`, P1 fixes in `a2ae3be`.
 
 | # | Axis | Sev | Pri | Status | Finding |
 |---|---|---|---|---|---|
@@ -10,16 +10,16 @@ Source: [REVIEW.md](REVIEW.md). Status as of 2026-12-10; fixes are in hiprc `dcf
 | 4 | Spec | S2 | P0 | fixed in `dcf8c8c` | The opt-in module feature contract is broken for three modules. |
 | 5 | Spec | S2 | P0 | fixed in `dcf8c8c` | Auto-detection silently selects the wrong ABI node on ROCm 10.x. |
 | 6 | Spec | S2 | P0 | fixed in `dcf8c8c` | The advertised `rocm-07200` node cannot load or launch a kernel. |
-| 7 | Standards | S2 | P1 | open | hipSOLVER handle is destroyed twice on the error path. |
-| 8 | Spec | S2 | P1 | open | `dynamic-linking` + `hipfft` cannot link. |
-| 9 | Spec | S2 | P1 | open | RCCL `broadcast` diverges from the cudarc oracle and from NCCL's contract. |
-| 10 | Spec | S2 | P1 | open | The HEAD commit's "transitive reuse ownership / convergent regeneration" is not implemented (latent). |
-| 11 | Standards | S2 | P1 | open | Canonical regeneration is not reproducible from the documented steps. |
-| 12 | Standards | S2 | P1 | open | Safe `set_stream` APIs drop a cudarc `unsafe` contract. |
-| 13 | Spec | S2 | P1 | open | CI departs from the accepted CI plan in ways that hide real failure classes. |
-| 14 | Spec | S2 | P1 | open | `scripts/fetch-rocm-headers.sh` does not provide the promised reproducibility/input integrity. |
-| 15 | Spec | S2 | P1 | open | Test suite masks failures and CI never runs it. |
-| 16 | Spec | S2 | P1 | open | The publish/default-feature path is untested and needs a ROCm install despite the README. |
+| 7 | Standards | S2 | P1 | fixed in `a2ae3be` (hiprc-specific) | hipSOLVER handle is destroyed twice on the error path. |
+| 8 | Spec | S2 | P1 | fixed in `a2ae3be` (cudarc-inherited) | `dynamic-linking` + `hipfft` cannot link. |
+| 9 | Spec | S2 | P1 | fixed in `a2ae3be` (hiprc↔cudarc parity failure) | RCCL `broadcast` diverges from the cudarc oracle and from NCCL's contract. |
+| 10 | Spec | S2 | P1 | fixed in `a2ae3be` (hiprc-specific) | The HEAD commit's "transitive reuse ownership / convergent regeneration" is not implemented (latent). |
+| 11 | Standards | S2 | P1 | fixed in `a2ae3be` (hiprc-specific) | Canonical regeneration is not reproducible from the documented steps. |
+| 12 | Standards | S2 | P1 | fixed in `a2ae3be` (hiprc↔cudarc parity failure) | Safe `set_stream` APIs drop a cudarc `unsafe` contract. |
+| 13 | Spec | S2 | P1 | fixed in `a2ae3be` (hiprc-specific) | CI departs from the accepted CI plan in ways that hide real failure classes. |
+| 14 | Spec | S2 | P1 | fixed in `a2ae3be` (hiprc-specific) | `scripts/fetch-rocm-headers.sh` does not provide the promised reproducibility/input integrity. |
+| 15 | Spec | S2 | P1 | fixed in `a2ae3be` (hiprc-specific) | Test suite masks failures and CI never runs it. |
+| 16 | Spec | S2 | P1 | fixed in `a2ae3be` (hiprc↔cudarc parity/documentation failure) | The publish/default-feature path is untested and needs a ROCm install despite the README. |
 | 17 | Spec | S2 | P2 | open | hipRTC `Program` does not retain the source/name/header `CString`s. |
 | 18 | Standards | S2 | P2 | open | hipBLASLt f64 matmul scales are truncated through an `f32` config. |
 | 19 | Spec | S2 | P2 | open | Unified-memory attach modes deviate from HIP/cudarc despite the parity decision. |
@@ -31,7 +31,7 @@ Source: [REVIEW.md](REVIEW.md). Status as of 2026-12-10; fixes are in hiprc `dcf
 | 25 | Standards | S3 | P2 | open | `HipContext::load_module_from_src` discards the hipRTC diagnostics. |
 | 26 | Standards | S3 | P2 | open | Safe `as_slice`/`as_mut_slice` form references over uninitialized memory. |
 | 27 | Spec | S3 | P2 | open | Loader sonames omit HIP 6.x major suffixes. |
-| 28 | Spec | S3 | P2 | open | MSRV claim is false. |
+| 28 | Spec | S3 | P2 | fixed in `a2ae3be` (hiprc-specific) | MSRV claim is false. |
 | 29 | Spec | S3 | P2 | open | ABI-node and linking-mode validation gaps. |
 | 30 | Standards | S3 | P2 | open | RCCL safe-layer parity is overstated relative to cudarc. |
 | 31 | Spec | S3 | P2 | open (only the "The All" typo was fixed) | README/lib.rs make claims the code contradicts. |
