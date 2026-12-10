@@ -6,7 +6,7 @@ Owner ruling: fix **all findings whose fix-confidence is high** in `FINAL-AGGREG
 | item | value |
 |---|---|
 | repo / tree | `/scratch/rstsr_pack/rstsr`, branch `261210/cuda-linalg-rest-review2` off `b5680199` |
-| state | **uncommitted working tree** (22 files, +545 / −129); a commit needs an explicit owner instruction |
+| state | **committed as `a8692a25`** on the branch (22 files, +545 / −129); owner review and push remain |
 | verification | every gate below green on the review environment (RTX 5070, toolkit 13.4, loaded cuSOLVER 13.2, nightly, `RSTSR_DEV=1`, device tests `--test-threads=1`) |
 | record | this file; `FINAL-AGGREGATE.md` corrected where the pass found a review error (R2-18 withdrawn) |
 
@@ -56,7 +56,7 @@ Owner ruling: fix **all findings whose fix-confidence is high** in `FINAL-AGGREG
 | ID | why deferred |
 |---|---|
 | `R2-04` | fix-confidence medium — cuBLAS emulation strategy is a spec decision (which driver/chain serves `EmulatedFixedPoint`); needs an owner ruling |
-| `R2-06` | fix-confidence medium — ~384 µs pinned-workspace allocation per X call at the new entries' per-call setup (~630 µs total); a pool/cache change needs a perf design (measured; memory note `cusolver-xroutine-workspace-cost-and-async`) |
+| `R2-06` | fix-confidence medium — ~384 µs pinned-workspace allocation per X call at the new entries' per-call setup (~630 µs total); a pool/cache change needs a perf design (measured; memory note `cusolver-xroutine-workspace-cost-and-async`). The 2026-12-10 follow-up probe (below) makes the cheap half trivial: the host size is 0 for every non-SVD routine |
 | `R2-19` | fix-confidence medium — fixed-point guard test currently asserts the wrong layer |
 | `R2-20` | fix-confidence medium — dtype bounds / complex-accumulator UX hole |
 | `R2-21` | fix-confidence medium — `gesvd` query test tolerance is shape-dependent |
@@ -88,8 +88,39 @@ Tests: `tests/entry_develop/{test_statement_parity,test_reduce_complex,test_lina
 Docs/corpus: `linalg/doc.md`, `cusolver_wrap/doc.md`, cuda-linalg and driver-parity SKILLs,
 ADR-0013, `rules/testing.md`, `.github/workflows/tier3-cuda.yml`.
 
+## `R2-06` follow-up measurement (2026-12-10)
+
+Probe `review/probe-entry/xws_host_size.cu` (CUDA 13.4 `nvcc`, libcusolver
+12.3.4.7, RTX 5070; build `nvcc -O2 -ccbin /usr/bin/g++ xws_host_size.cu -o
+xws_host_size -lcusolver -lcudart`):
+
+| queried workspace | n=5 | n=300 | n=1000 |
+|---|---|---|---|
+| `Xpotrf` | dev 160 / host **0** | dev 544 / host **0** | dev 4224 / host **0** |
+| `Xgetrf` | dev 672 / host **0** | dev 6816 / host **0** | dev 12448 / host **0** |
+| `Xsyevd` | dev 1200 / host **0** | dev 2.18 MB / host **0** | dev 24 MB / host **0** |
+| `Xgeqrf` | dev 31 KB / host **0** | dev 1.57 MB / host **0** | dev 4.10 MB / host **0** |
+| `Xsytrf` | dev 724 / host **0** | dev 155 KB / host **0** | — |
+| `Xgesvd` | dev 17 KB / host **4 KB** (5x2) | dev 1.59 MB / host **610 KB** (300x150) | — |
+
+A `NULL` host pointer with host size 0 is accepted for `Xpotrf`, `Xgetrf`,
+`Xsyevd` and `Xgeqrf` (the device workspace passed at the queried size,
+`status=0`/`info=0`); `Xsytrf`'s host size is 0 too but the NULL-host call was
+not exercised. So the pinned host allocation is pure waste for every X routine
+except `Xgesvd`. Cost split (same probe, warm): `cudaHostAlloc(8)` 276-667 µs
+vs `cudaMalloc(1 KiB)` 1.3-3.0 µs — the 384 µs `XWorkspace` figure is almost
+entirely the pin.
+
+Cheap half for a follow-up commit: in `XWorkspace::new_f`, when `host_bytes ==
+0` pass a null host pointer and skip the pin (the device buffer stays
+per-call — the library may still be using it after return, unlike the host
+one). That should remove most of the ~630 µs from `det`/`slogdet`/`inv`/
+`cholesky`/`eigh`/`qr`; only `Xgesvd` needs the grow-only pinned scratch
+design. Do not pass `NULL` for a nonzero host size.
+
 ## Follow-ups for the owner
 
-1. Review and commit the worktree (the rstsr checkout is not committed from this session).
+1. The pass is commit `a8692a25` on `261210/cuda-linalg-rest-review2` (unpushed);
+   owner review, then the PR route.
 2. `R2-06` (per-call pinned workspace) is the only open performance item; `R2-04` needs a
    product ruling; `R2-22`/`R2-23` are PR-text updates once the commit set is final.

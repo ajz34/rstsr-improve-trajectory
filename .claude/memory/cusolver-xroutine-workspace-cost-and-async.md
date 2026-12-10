@@ -1,6 +1,6 @@
 ---
 name: cusolver-xroutine-workspace-cost-and-async
-description: Measured 2026-12-10 (RTX 5070 sm_120, loaded cuSOLVER 13.2 product via toolkit 13.4, cudarc 0.19.10): cusolverDnXgesvd returns with pending device work (cudaStreamQuery NotReady) while its host workspace is dead before return (poison test, 4 shapes); the rstsr-cuda XWorkspace pinned alloc/free costs ~384 us per X call and makes the new linalg entries ~630 us/call; "X calls block the host" is false
+description: Measured 2026-12-10 (RTX 5070 sm_120, toolkit 13.4 with libcusolver.so.12.3.4.7, cudarc 0.19.10): cusolverDnXgesvd returns with pending device work (cudaStreamQuery NotReady) while its host workspace is dead before return (poison test, 4 shapes); the rstsr-cuda XWorkspace pinned alloc/free costs ~384 us per X call and makes the new linalg entries ~630 us/call; "X calls block the host" is false
 metadata:
   type: reference
 ---
@@ -30,5 +30,18 @@ metadata:
   624 us/slice (124.9 ms), 500 slices 314 ms. Fix direction: pass NULL/skip the
   pin when the queried host size is 0, and reuse one grow-only pinned scratch per
   handle (the query and the compute call each build their own).
+- **Host sizes (follow-up, `review/probe-entry/xws_host_size.cu`):** on the same
+  setup, `Xpotrf`, `Xgetrf`, `Xsytrf`, `Xsyevd`, `Xgeqrf` query **host = 0** at
+  n = 5 / 300 / 1000 (device nonzero: potrf 160 B at n=5, syevd 24 MB at n=1000),
+  while `Xgesvd` queries a real host workspace (4 KB at 5x2, 610 KB at 300x150).
+  A NULL host pointer is accepted for potrf/getrf/syevd/geqrf at host size 0 when
+  the device workspace is the queried size; the pin is thus pure waste for the
+  non-SVD entries (`cudaHostAlloc(8)` 275-667 us warm vs `cudaMalloc(1 KiB)` 1-3 us
+  — the 384 us XWorkspace cost is almost entirely the pin). Skipping the pin at
+  host size 0 removes most of it; `Xgesvd` still needs a grow-only pinned scratch
+  per handle/stream (or keep the per-call pin).
+- Probe pitfall: read the two bufferSize out-params in separate statements.
+  `printf(..., X_bufferSize(..., &d, &h), d, h)` reads `d`/`h` in unspecified
+  argument order and printed 0 for every routine until fixed.
 - **Measured before:** `RSTSR_CUDA_GATE=legacy`, `CUDARC_CUDA_VERSION=13040`;
   `tests --test-threads=1`, `RSTSR_DEV=1`.

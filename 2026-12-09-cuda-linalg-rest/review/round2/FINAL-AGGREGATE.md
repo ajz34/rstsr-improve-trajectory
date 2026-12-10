@@ -261,8 +261,9 @@ OpenBLAS `dynamic_loading` `tests_linalg_func` 409 / `tests_driver_impl` 132 / `
 
 The owner ruled: fix **all findings with fix-confidence high** (16 of 23). That set —
 `R2-01`, `R2-02`, `R2-03`, `R2-05`, `R2-07`, `R2-08`, `R2-09`, `R2-10`, `R2-11`, `R2-12`,
-`R2-13`, `R2-14`, `R2-15`, `R2-16`, `R2-17`, `R2-18` — is fixed in an uncommitted worktree on
-`rstsr` branch `261210/cuda-linalg-rest-review2` (off `b5680199`). Deferred, unchanged:
+`R2-13`, `R2-14`, `R2-15`, `R2-16`, `R2-17`, `R2-18` — is fixed and committed as `a8692a25`
+on `rstsr` branch `261210/cuda-linalg-rest-review2` (off `b5680199`; branch unpushed).
+Deferred, unchanged:
 `R2-04` (fix-confidence medium, spec decision), `R2-06` (medium, perf design), `R2-19`,
 `R2-20`, `R2-21` (medium), and the record-only `R2-22`/`R2-23`.
 
@@ -274,4 +275,7 @@ combine-template labels** (warp is `[131072,8]`, thread is `[1024,2048]`). The w
 are 215 `--lib` (214 + the `R2-01` regression test), 264 `entry_develop`, 206
 `entry_linalg_cuda`, 249 `entry_row_cuda`; the 12060-pin `--lib` run that reproduced `R2-02`
 is now 215 / 0 (HEAD: 212 / 2). Every gate is green; details, per-finding changes and the file
-list are in `FIX-ROUND.md`.
+list are in `FIX-ROUND.md`. Its 2026-12-10 follow-up probe for the deferred `R2-06` shows the
+X-routine host workspace is 0 for potrf/getrf/sytrf/syevd/geqrf (only gesvd has one) and that a
+NULL host pointer is accepted there, which makes the cheap half of `R2-06` a straightforward
+follow-up.
