@@ -118,6 +118,38 @@ one). That should remove most of the ~630 µs from `det`/`slogdet`/`inv`/
 `cholesky`/`eigh`/`qr`; only `Xgesvd` needs the grow-only pinned scratch
 design. Do not pass `NULL` for a nonzero host size.
 
+## `R2-04` follow-up measurement (2026-12-10)
+
+Probe `review/probe-entry/probe_emu_strategy.cu` (512x512 host-FP64 reference for
+accuracy, 2048^3 for speed; RTX 5070, CUDA 13.4, libcublas 13.x; build
+`nvcc -O2 -ccbin /usr/bin/g++ probe_emu_strategy.cu -o probe_emu_strategy
+-lcublas -lcudart`):
+
+| route | strategy | max rel error vs exact | 2048^3 speed |
+|---|---|---|---|
+| classic math mode | DEFAULT (handle default) | 4.53e-12 | 5.04 ms / 3.41 TF/s |
+| classic math mode | PERFORMANT | 4.53e-12 | 5.06 ms / 3.40 TF/s |
+| classic math mode | EAGER | 1.50e-11 | 5.21 ms / 3.30 TF/s |
+| `cublasGemmEx` compute type | DEFAULT | 4.53e-12 | 5.55 ms / 3.10 TF/s |
+| `cublasGemmEx` compute type | PERFORMANT | 4.53e-12 | 5.83 ms / 2.95 TF/s |
+| `cublasGemmEx` compute type | EAGER | 1.50e-11 | 5.54 ms / 3.10 TF/s |
+
+A fresh handle reports strategy DEFAULT (0). On this GPU **both routes emulate
+under every strategy** (native FP64 GEMM measured ~0.34 TF/s in the review; these
+are ~3 TF/s, and the >1e-12 error is not FP64 rounding), so `R2-04`'s silent
+native fallback is not reproducible here — but nothing in the crate enforces the
+promise on another GPU or under a different `performance` hint. EAGER costs no
+measurable speed (differences are within run-to-run noise) and changes the
+arithmetic to the always-emulate path (1.5e-11); the 1e-9 acceptance tolerance
+still passes.
+
+Recommendation: pin EAGER around the emulated call on both routes (save
+`cublasGetEmulationStrategy`, set EAGER, call, restore, next to the math-mode
+handling and under the same handle lock, `cfg`-gated like `cublas_fixedpoint_math`),
+then the `R2-19` guard can assert "not native" with a two-sided accuracy band on a
+fixed shape. The remaining part is the owner's ruling on the mode's contract
+(guarantee emulation vs. request it) and on documenting the changed arithmetic.
+
 ## Follow-ups for the owner
 
 1. The pass is commit `a8692a25` on `261210/cuda-linalg-rest-review2` (unpushed);
