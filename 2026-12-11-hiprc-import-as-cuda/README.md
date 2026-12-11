@@ -44,7 +44,7 @@ part that needs judgement and testing, per consumer.
 
 | | |
 | --- | --- |
-| hiprc | `main` @ `14e5284`, ABI node `rocm-10020` (one node; see limitations) |
+| hiprc | `main` @ `14e5284` (the 0.1.1 release commit `b6711af` on top only bumps version/changelog/README), ABI node `rocm-10020` (one node; see limitations) |
 | cudarc | 0.19.10, features `cuda-13040` (the full binding set; cudarc gates every item by CUDA version) |
 | rstsr | `main` @ `03c3af30` (`rstsr-cuda`, `cuda-12060` and `cuda-13040` configurations) |
 | machine | AMD Radeon RX 9070 (`gfx1201`), ROCm 7.17 at `/opt/rocm` (HIP runtime 7.17.26434, hipRTC 9.0), stable Rust for hiprc, nightly for rstsr |

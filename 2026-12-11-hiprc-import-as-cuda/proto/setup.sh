@@ -15,12 +15,15 @@ RSTSR_REV=03c3af30     # rstsr  main when the study was made
 [ -d "$here/hiprc-wt" ] || git -C "$pack/hiprc" worktree add --detach "$here/hiprc-wt" "$HIPRC_REV"
 [ -d "$here/rstsr-wt" ] || git -C "$pack/rstsr" worktree add --detach "$here/rstsr-wt" "$RSTSR_REV"
 
-# rstsr: pin the lockfile of the main checkout, resolve `cudarc` to the shim,
-# and apply the consumer-side port sketch
+# rstsr: pin the lockfile of the main checkout, then apply the consumer-side
+# port sketch (it also adds the `[patch.crates-io]` entry resolving `cudarc` to
+# the shim)
 cp "$pack/rstsr/Cargo.lock" "$here/rstsr-wt/Cargo.lock"
-grep -q '^\[patch.crates-io\]' "$here/rstsr-wt/Cargo.toml" || printf '\n# PROTOTYPE (import_as_cuda study): resolve `cudarc` to the hiprc shim\n[patch.crates-io]\ncudarc = { path = "../shim" }\n' >> "$here/rstsr-wt/Cargo.toml"
-(cd "$here/rstsr-wt" && git apply --check "$here/rstsr-cuda-hip-port-sketch.diff" 2>/dev/null && git apply "$here/rstsr-cuda-hip-port-sketch.diff") \
-    || echo "port sketch already applied (or failed)"
+(cd "$here/rstsr-wt" && git apply --check "$here/rstsr-cuda-hip-port-sketch.diff" 2>/dev/null \
+    && git apply "$here/rstsr-cuda-hip-port-sketch.diff") \
+    || echo "note: port sketch not applied (already applied, or it no longer fits this revision)"
+grep -q 'cudarc = { path = "../shim" }' "$here/rstsr-wt/Cargo.toml" \
+    || printf '\n[patch.crates-io]\ncudarc = { path = "../shim" }\n' >> "$here/rstsr-wt/Cargo.toml"
 
 "$here/apply.sh"
 git -C "$here/hiprc-wt" add -N src/import_as_cuda && git -C "$here/hiprc-wt" diff > "$here/hiprc-import_as_cuda-proto.diff" && git -C "$here/hiprc-wt" reset -q
