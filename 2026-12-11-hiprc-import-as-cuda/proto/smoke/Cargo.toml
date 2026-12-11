@@ -1,0 +1,11 @@
+# Runtime smoke test of the prototype: plain cudarc-named API, resolved to HIP.
+[package]
+name = "hip-import-smoke"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+cudarc = { path = "../shim", default-features = false, features = [
+    "driver", "nvrtc", "cublas", "cublaslt", "cusolver", "cutensor", "fallback-dynamic-loading",
+] }

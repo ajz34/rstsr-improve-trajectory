@@ -1,0 +1,134 @@
+src/cusolver_wrap/flags.rs:17:9: error[E0432]: unresolved import `cudarc::cusolver::sys::cublasOperation_t`
+src/cusolver_wrap/scalar.rs:4:5: error[E0432]: unresolved import `cudarc::cusolver::sys::cudaDataType`
+src/cusolver_wrap/x_symbol.rs:22:29: error[E0432]: unresolved imports `cudarc::cusolver::sys::cublasFillMode_t`, `cudarc::cusolver::sys::cudaDataType`: no `cublasFillMode_t` in `import_as_cuda::cusolver::sys`, no `cudaDataType` in `import_as_cuda::cusolver::sys`
+src/driver_impl/cublas/blas3/trsm.rs:12:27: error[E0432]: unresolved imports `cudarc::cublas::sys::cublasCtrsm_v2`, `cudarc::cublas::sys::cublasDtrsm_v2`, `cudarc::cublas::sys::cublasStrsm_v2`, `cudarc::cublas::sys::cublasZtrsm_v2`: no `cublasCtrsm_v2` in `import_as_cuda::cublas::sys`, no `cublasDtrsm_v2` in `import_as_cuda::cublas::sys`, no `cublasStrsm_v2` in `import_as_cuda::cublas::sys`, no `cublasZtrsm_v2` in `import_as_cuda::cublas::sys`
+src/driver_impl/cusolver/eigh/xsyevd.rs:33:29: error[E0432]: unresolved imports `cudarc::cusolver::sys::cusolverDnXsyevd`, `cudarc::cusolver::sys::cusolverDnXsyevd_bufferSize`: no `cusolverDnXsyevd` in `import_as_cuda::cusolver::sys`, no `cusolverDnXsyevd_bufferSize` in `import_as_cuda::cusolver::sys`
+src/driver_impl/cusolver/qr/xgeqrf.rs:23:29: error[E0432]: unresolved imports `cudarc::cusolver::sys::cusolverDnXgeqrf`, `cudarc::cusolver::sys::cusolverDnXgeqrf_bufferSize`: no `cusolverDnXgeqrf` in `import_as_cuda::cusolver::sys`, no `cusolverDnXgeqrf_bufferSize` in `import_as_cuda::cusolver::sys`
+src/driver_impl/cusolver/solve/xgetrf.rs:24:29: error[E0432]: unresolved imports `cudarc::cusolver::sys::cusolverDnXgetrf`, `cudarc::cusolver::sys::cusolverDnXgetrf_bufferSize`: no `cusolverDnXgetrf` in `import_as_cuda::cusolver::sys`, no `cusolverDnXgetrf_bufferSize` in `import_as_cuda::cusolver::sys`
+src/driver_impl/cusolver/solve/xgetrs.rs:20:5: error[E0432]: unresolved import `cudarc::cusolver::sys::cusolverDnXgetrs`
+src/driver_impl/cusolver/solve/xpotrf.rs:29:29: error[E0432]: unresolved imports `cudarc::cusolver::sys::cusolverDnXpotrf`, `cudarc::cusolver::sys::cusolverDnXpotrf_bufferSize`: no `cusolverDnXpotrf` in `import_as_cuda::cusolver::sys`, no `cusolverDnXpotrf_bufferSize` in `import_as_cuda::cusolver::sys`
+src/driver_impl/cusolver/solve/xsytrs.rs:28:29: error[E0432]: unresolved imports `cudarc::cusolver::sys::cusolverDnXsytrs`, `cudarc::cusolver::sys::cusolverDnXsytrs_bufferSize`: no `cusolverDnXsytrs` in `import_as_cuda::cusolver::sys`, no `cusolverDnXsytrs_bufferSize` in `import_as_cuda::cusolver::sys`
+src/driver_impl/cusolver/svd/xgesvd.rs:33:29: error[E0432]: unresolved imports `cudarc::cusolver::sys::cusolverDnXgesvd`, `cudarc::cusolver::sys::cusolverDnXgesvd_bufferSize`: no `cusolverDnXgesvd` in `import_as_cuda::cusolver::sys`, no `cusolverDnXgesvd_bufferSize` in `import_as_cuda::cusolver::sys`
+src/matmul/drivers/mod.rs:249:13: error[E0432]: unresolved import `sys::cudaDataType_t`
+src/cutensor_wrap/dtype.rs:21:49: error[E0433]: cannot find `cudaDataType_t` in `sys`: could not find `cudaDataType_t` in `sys`
+src/cutensor_wrap/dtype.rs:25:49: error[E0433]: cannot find `cudaDataType_t` in `sys`: could not find `cudaDataType_t` in `sys`
+src/cutensor_wrap/dtype.rs:29:49: error[E0433]: cannot find `cudaDataType_t` in `sys`: could not find `cudaDataType_t` in `sys`
+src/cutensor_wrap/dtype.rs:33:49: error[E0433]: cannot find `cudaDataType_t` in `sys`: could not find `cudaDataType_t` in `sys`
+src/cutensor_wrap/dtype.rs:51:49: error[E0433]: cannot find `cudaDataType_t` in `sys`: could not find `cudaDataType_t` in `sys`
+src/cutensor_wrap/dtype.rs:56:49: error[E0433]: cannot find `cudaDataType_t` in `sys`: could not find `cudaDataType_t` in `sys`
+src/cutensor_wrap/dtype.rs:61:49: error[E0433]: cannot find `cudaDataType_t` in `sys`: could not find `cudaDataType_t` in `sys`
+src/cutensor_wrap/dtype.rs:66:49: error[E0433]: cannot find `cudaDataType_t` in `sys`: could not find `cudaDataType_t` in `sys`
+src/cutensor_wrap/dtype.rs:71:49: error[E0433]: cannot find `cudaDataType_t` in `sys`: could not find `cudaDataType_t` in `sys`
+src/cutensor_wrap/dtype.rs:76:49: error[E0433]: cannot find `cudaDataType_t` in `sys`: could not find `cudaDataType_t` in `sys`
+src/cutensor_wrap/operation.rs:766:27: error[E0433]: cannot find `cudaDataType_t` in `sys`: could not find `cudaDataType_t` in `sys`
+src/matmul/drivers/cublas_ex.rs:119:53: error[E0433]: cannot find `cudaDataType_t` in `sys`: could not find `cudaDataType_t` in `sys`
+src/cusolver_wrap/flags.rs:8:62: error[E0425]: cannot find type `cublasFillMode_t` in module `cudarc::cusolver::sys`: not found in `cudarc::cusolver::sys`
+src/cusolver_wrap/flags.rs:10:47: error[E0433]: cannot find `cublasFillMode_t` in `sys`: could not find `cublasFillMode_t` in `sys`
+src/cusolver_wrap/flags.rs:11:47: error[E0433]: cannot find `cublasFillMode_t` in `sys`: could not find `cublasFillMode_t` in `sys`
+src/cusolver_wrap/flags.rs:16:71: error[E0425]: cannot find type `cublasOperation_t` in module `cudarc::cusolver::sys`: not found in `cudarc::cusolver::sys`
+src/cusolver_wrap/x_symbol.rs:313:32: error[E0425]: cannot find function `culib` in module `cudarc::cusolver::sys`: not found in `cudarc::cusolver::sys`
+src/cutensor_wrap/compute_desc.rs:21:39: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/compute_desc.rs:31:29: error[E0425]: cannot find function `culib` in module `sys`: not found in `sys`
+src/cutensor_wrap/compute_desc.rs:37:58: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/compute_desc.rs:74:18: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/compute_desc.rs:82:46: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/descriptor.rs:71:17: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/descriptor.rs:130:18: error[E0425]: cannot find function `cutensorCreateTensorDescriptor` in module `sys`: not found in `sys`
+src/cutensor_wrap/dtype.rs:17:27: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/dtype.rs:21:27: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/dtype.rs:25:27: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/dtype.rs:29:27: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/dtype.rs:33:27: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/dtype.rs:46:27: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/dtype.rs:51:27: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/dtype.rs:56:27: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/dtype.rs:61:27: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/dtype.rs:66:27: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/dtype.rs:71:27: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/dtype.rs:76:27: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/handle.rs:109:27: error[E0425]: cannot find function `culib` in module `sys`: not found in `sys`
+src/cutensor_wrap/handle.rs:121:23: error[E0425]: cannot find function `cutensorGetCudartVersion` in module `sys`: not found in `sys`
+src/cutensor_wrap/one_shot.rs:86:19: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/one_shot.rs:137:19: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/one_shot.rs:172:19: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/one_shot.rs:211:19: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/one_shot.rs:257:19: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/one_shot.rs:306:19: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/operation.rs:22:21: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/operation.rs:30:21: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/operation.rs:360:23: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/operation.rs:391:23: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/operation.rs:460:23: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/operation.rs:564:23: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/operation.rs:611:23: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/operation.rs:654:23: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/operation.rs:708:23: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/operation.rs:755:46: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/operation.rs:765:102: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/cutensor_wrap/operation.rs:774:39: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/einsum/cache.rs:34:17: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/einsum/cache.rs:92:19: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/engine.rs:202:19: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/engine.rs:220:16: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/engine.rs:221:23: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:51:45: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:54:33: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:80:49: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:96:52: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:120:44: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:141:61: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:145:41: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:155:61: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:159:41: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:171:61: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:175:41: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:187:61: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:191:41: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:203:61: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:207:41: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:217:59: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:222:41: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:232:59: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/einsum/flags.rs:236:41: error[E0425]: cannot find type `cutensorComputeDescriptor_t` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas.rs:218:31: error[E0425]: cannot find function `cublasSgemm_v2` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas.rs:218:74: error[E0425]: cannot find function `cublasSsyrk_v2` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas.rs:219:31: error[E0425]: cannot find function `cublasDgemm_v2` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas.rs:219:74: error[E0425]: cannot find function `cublasDsyrk_v2` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas.rs:220:40: error[E0425]: cannot find function `cublasCgemm_v2` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas.rs:220:83: error[E0425]: cannot find function `cublasCsyrk_v2` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas.rs:221:40: error[E0425]: cannot find function `cublasZgemm_v2` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas.rs:221:83: error[E0425]: cannot find function `cublasZsyrk_v2` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas_ex.rs:24:23: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas_ex.rs:65:18: error[E0425]: cannot find function `cublasGemmStridedBatchedEx` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas_ex.rs:91:18: error[E0425]: cannot find function `cublasGemmEx` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas_ex.rs:119:31: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas_lt.rs:131:20: error[E0425]: cannot find type `cudaDataType_t` in module `lt`: not found in `lt`
+src/matmul/drivers/cublas_lt.rs:156:15: error[E0425]: cannot find type `cublasLtMatmulAlgo_t` in module `lt`: not found in `lt`
+src/matmul/drivers/cublas_lt.rs:249:20: error[E0425]: cannot find type `cudaDataType_t` in module `lt`: not found in `lt`
+src/matmul/drivers/cublas_lt.rs:251:20: error[E0425]: cannot find type `cudaDataType_t` in module `lt`: not found in `lt`
+src/matmul/drivers/cublas_lt.rs:282:47: error[E0425]: cannot find function `cublasLtMatrixLayoutCreate` in module `lt`: not found in `lt`
+src/matmul/drivers/cublas_lt.rs:345:22: error[E0425]: cannot find function `cublasLtMatmulAlgoCheck` in module `lt`: not found in `lt`
+src/matmul/drivers/mod.rs:213:17: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/matmul/drivers/mod.rs:214:17: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/matmul/drivers/mod.rs:215:17: error[E0425]: cannot find type `cudaDataType_t` in module `sys`: not found in `sys`
+src/transfer.rs:40:27: error[E0369]: cannot add `u64` to `*mut c_void`
+src/transfer.rs:62:57: error[E0369]: cannot add `u64` to `*mut c_void`
+src/transfer.rs:161:21: error[E0369]: cannot add `u64` to `*mut c_void`
+src/stream.rs:35:5: error[E0277]: `OnceLock<Option<Arc<DnHandle>>>` doesn't implement `std::fmt::Debug`: within `OnceLock<Option<Arc<DnHandle>>>`, the trait `std::fmt::Debug` is not implemented for `OnceLock<Option<Arc<DnHandle>>>`
+src/assignment.rs:30:75: error[E0308]: mismatched types: expected `*mut c_void`, found `u64`
+src/kernels_ops.rs:636:69: error[E0308]: mismatched types: expected `*mut c_void`, found `u64`
+src/kernels_ops.rs:681:77: error[E0308]: mismatched types: expected `*mut c_void`, found `u64`
+src/cutensor_wrap/error.rs:102:32: error[E0599]: no variant, associated function, or constant named `CUTENSOR_STATUS_CUDA_ERROR` found for enum `cutensorStatus_t` in the current scope: variant, associated function, or constant not found in `cutensorStatus_t`
+src/cutensor_wrap/error.rs:103:34: error[E0599]: no variant, associated function, or constant named `CUTENSOR_STATUS_CUBLAS_ERROR` found for enum `cutensorStatus_t` in the current scope: variant, associated function, or constant not found in `cutensorStatus_t`
+src/pinned/buffer.rs:72:40: error[E0308]: mismatched types: expected `u32`, found `CUevent_flags`
+src/matmul/drivers/cublas_ex.rs:62:39: error[E0599]: no variant, associated function, or constant named `CUBLAS_GEMM_DEFAULT` found for enum `cublasGemmAlgo_t` in the current scope: variant, associated function, or constant not found in `cublasGemmAlgo_t`
+src/event.rs:31:29: error[E0308]: mismatched types: expected `u32`, found `CUevent_flags`
+src/kernel/compile.rs:17:68: error[E0599]: no method named `result` found for enum `hiprtcResult` in the current scope: method not found in `hiprtcResult`
+src/kernel/compile.rs:31:67: error[E0599]: no method named `result` found for enum `hiprtcResult` in the current scope: method not found in `hiprtcResult`
+src/kernel/compile.rs:36:70: error[E0599]: no method named `result` found for enum `hiprtcResult` in the current scope: method not found in `hiprtcResult`
+src/kernel/compile.rs:68:10: error[E0599]: no method named `result` found for enum `hiprtcResult` in the current scope: method not found in `hiprtcResult`
+src/kernel/compile.rs:76:10: error[E0599]: no method named `result` found for enum `hiprtcResult` in the current scope: method not found in `hiprtcResult`
+src/kernel.rs:514:33: error[E0599]: no variant, associated function, or constant named `CUDA_ERROR_UNSUPPORTED_PTX_VERSION` found for enum `CUresult` in the current scope: variant, associated function, or constant not found in `CUresult`
+src/kernel.rs:572:33: error[E0599]: no method named `to_src` found for enum `CodeObject` in the current scope: method not found in `CodeObject`
+error: could not compile `rstsr-cuda` (lib) due to 148 previous errors
+exit 101

@@ -1,0 +1,1006 @@
+pair	kind	name	hip_name	status	notes	loc
+driver/runtime/	struct	CudaContext	HipContext	identical	struct CudaContext {..}	src/driver/safe/core.rs:16
+driver/runtime/	enum	CudaDeviceFlags	HipDeviceFlags	missing		src/runtime/result.rs:92
+driver/runtime/	struct	CudaEvent	HipEvent	identical	struct CudaEvent {..}	src/driver/safe/core.rs:521
+driver/runtime/	struct	CudaFunction	HipFunction	identical	struct CudaFunction {..}	src/driver/safe/core.rs:2295
+driver/runtime/	struct	CudaGraph	HipGraph	identical	struct CudaGraph {..}	src/driver/safe/graph.rs:7
+driver/runtime/	struct	CudaModule	HipModule	identical	struct CudaModule {..}	src/driver/safe/core.rs:2241
+driver/runtime/	struct	CudaSlice	HipSlice	identical	struct CudaSlice<T> {..}	src/driver/safe/core.rs:839
+driver/runtime/	struct	CudaStream	HipStream	identical	struct CudaStream {..}	src/driver/safe/core.rs:634
+driver/runtime/	struct	CudaView	HipView	identical	struct CudaView<'a, T> {..}	src/driver/safe/core.rs:929
+driver/runtime/	struct	CudaViewMut	HipViewMut	identical	struct CudaViewMut<'a, T> {..}	src/driver/safe/core.rs:976
+driver/runtime/	trait	DevicePtr	DevicePtr	identical		src/driver/safe/core.rs:1218
+driver/runtime/	trait	DevicePtrMut	DevicePtrMut	identical		src/driver/safe/core.rs:1299
+driver/runtime/	trait	DeviceRepr	DeviceRepr	missing		src/driver/safe/core.rs:1080
+driver/runtime/	trait	DeviceSlice	DeviceSlice	identical		src/driver/safe/core.rs:1136
+driver/runtime/	struct	DriverError	HipError	identical	struct DriverError(..)	src/driver/result.rs:18
+driver/runtime/	struct	ExternalMemory	ExternalMemory	identical	struct ExternalMemory {..}	src/driver/safe/external_memory.rs:9
+driver/runtime/	trait	HostSlice	HostSlice	identical		src/driver/safe/core.rs:1374
+driver/runtime/	struct	LaunchArgs	LaunchArgs	identical	struct LaunchArgs<'a> {..}	src/driver/safe/launch.rs:42
+driver/runtime/	struct	LaunchConfig	LaunchConfig	identical	struct LaunchConfig {..}	src/driver/safe/launch.rs:10
+driver/runtime/	struct	MappedBuffer	MappedBuffer	identical	struct MappedBuffer {..}	src/driver/safe/external_memory.rs:119
+driver/runtime/	struct	PinnedHostSlice	PinnedHostSlice	identical	struct PinnedHostSlice<T> {..}	src/driver/safe/core.rs:1452
+driver/runtime/	struct	Profiler	Profiler	identical	struct Profiler	src/driver/safe/profile.rs:3
+driver/runtime/	trait	PushKernelArg	PushKernelArg	identical		src/driver/safe/launch.rs:75
+driver/runtime/	struct	RuntimeError	HipError	identical	struct RuntimeError(..)	src/runtime/result.rs:20
+driver/runtime/	enum	StreamKind	StreamKind	missing		src/driver/result.rs:640
+driver/runtime/	enum	SyncOnDrop	SyncOnDrop	identical	enum SyncOnDrop	src/driver/safe/core.rs:1177
+driver/runtime/	struct	UnifiedSlice	UnifiedSlice	identical	struct UnifiedSlice<T> {..}	src/driver/safe/unified_memory.rs:12
+driver/runtime/	struct	UnifiedView	UnifiedView	identical	struct UnifiedView<'a, T> {..}	src/driver/safe/unified_memory.rs:55
+driver/runtime/	struct	UnifiedViewMut	UnifiedViewMut	identical	struct UnifiedViewMut<'a, T> {..}	src/driver/safe/unified_memory.rs:67
+driver/runtime/	trait	ValidAsZeroBits	ValidAsZeroBits	identical		src/driver/safe/core.rs:1034
+driver/runtime/	fn	alloc_async	alloc_async	missing		src/driver/result.rs:1620
+driver/runtime/	fn	attach_mem_async	attach_mem_async	missing		src/driver/result.rs:759
+driver/runtime/	fn	available_dynamic_shared_mem_per_block	available_dynamic_shared_mem_per_block	missing		src/driver/result.rs:301
+driver/runtime/	fn	begin_capture	begin_capture	identical		src/driver/result.rs:787
+driver/runtime/	fn	create	create	identical		src/driver/result.rs:672
+driver/runtime/	fn	create_with_priority	create_with_priority	differs	param cu[StreamKind] hip[u32]	src/driver/result.rs:683
+driver/runtime/	fn	destroy	destroy	identical		src/driver/result.rs:733
+driver/runtime/	fn	destroy_external_memory	destroy_external_memory	missing		src/driver/result.rs:1449
+driver/runtime/	fn	elapsed	elapsed	missing		src/driver/result.rs:1244
+driver/runtime/	fn	end_capture	end_capture	identical		src/driver/result.rs:797
+driver/runtime/	fn	exec_destroy	exec_destroy	identical		src/driver/result.rs:1511
+driver/runtime/	fn	free	free	identical		src/runtime/result.rs:177
+driver/runtime/	fn	free_async	free_async	differs	param cu[sys :: hipDeviceptr_t] hip[* mut c_void]	src/driver/result.rs:928
+driver/runtime/	fn	free_host	free_host	identical		src/driver/result.rs:871
+driver/runtime/	fn	free_mem	free_mem	missing		src/runtime/result.rs:252
+driver/runtime/	fn	free_sync	free_sync	missing		src/driver/result.rs:940
+driver/runtime/	fn	get	get	differs	ret cu[Result < sys :: hipDevice_t , HipError >] hip[Result < i32 , HipError >]	src/driver/result.rs:107
+driver/runtime/	fn	get_attribute	get_attribute	differs	flags 'unsafe' vs ''; param cu[sys :: hipDevice_t] hip[i32]	src/driver/result.rs:139
+driver/runtime/	fn	get_cache_config	get_cache_config	identical		src/driver/result.rs:610
+driver/runtime/	fn	get_count	get_count	identical		src/driver/result.rs:117
+driver/runtime/	fn	get_current	get_current	missing		src/driver/result.rs:558
+driver/runtime/	fn	get_default_mem_pool	get_default_mem_pool	missing		src/driver/result.rs:192
+driver/runtime/	fn	get_device_prop	get_device_prop	missing		src/runtime/result.rs:191
+driver/runtime/	fn	get_driver_version	get_driver_version	missing		src/runtime/result.rs:135
+driver/runtime/	fn	get_function	get_function	identical		src/driver/result.rs:1171
+driver/runtime/	fn	get_function_attribute	get_function_attribute	missing		src/driver/result.rs:236
+driver/runtime/	fn	get_function_attributes	get_function_attributes	missing		src/runtime/result.rs:310
+driver/runtime/	fn	get_function_by_symbol	get_function_by_symbol	missing		src/runtime/result.rs:326
+driver/runtime/	fn	get_global	get_global	identical		src/driver/result.rs:1187
+driver/runtime/	fn	get_lib_name_candidates	get_lib_name_candidates	differs	argc cu=0 hip=1	src/lib.rs:203
+driver/runtime/	fn	get_limit	get_limit	identical		src/driver/result.rs:592
+driver/runtime/	fn	get_mapped_buffer	get_mapped_buffer	differs	ret cu[Result < sys :: hipDeviceptr_t , HipError >] hip[Result < * mut c_void , HipError >]; argc cu=2 hip=1	src/driver/result.rs:1462
+driver/runtime/	fn	get_mem_info	get_mem_info	missing		src/runtime/result.rs:604
+driver/runtime/	fn	get_mem_pool	get_mem_pool	missing		src/driver/result.rs:206
+driver/runtime/	fn	get_name	get_name	identical		src/driver/result.rs:154
+driver/runtime/	fn	get_priority_range	get_priority_range	missing		src/driver/result.rs:701
+driver/runtime/	fn	get_runtime_version	get_runtime_version	missing		src/runtime/result.rs:131
+driver/runtime/	fn	get_uuid	get_uuid	identical		src/driver/result.rs:167
+driver/runtime/	fn	import_external_memory_opaque_fd	import_external_memory_opaque_fd	missing		src/driver/result.rs:1394
+driver/runtime/	fn	init	init	identical		src/driver/result.rs:84
+driver/runtime/	fn	instantiate	instantiate	differs	argc cu=1 hip=0	src/driver/result.rs:1495
+driver/runtime/	fn	is_capturing	is_capturing	identical		src/driver/result.rs:806
+driver/runtime/	fn	launch	launch	identical		src/driver/result.rs:1525
+driver/runtime/	fn	launch_cooperative_kernel	launch_cooperative_kernel	identical		src/driver/result.rs:1349
+driver/runtime/	fn	launch_host_function	launch_host_function	missing		src/driver/result.rs:775
+driver/runtime/	fn	launch_kernel	launch_kernel	identical		src/driver/result.rs:1311
+driver/runtime/	fn	load	load	identical		src/driver/result.rs:1142
+driver/runtime/	fn	load_data	load_data	identical		src/driver/result.rs:1154
+driver/runtime/	fn	malloc_async	malloc_async	differs	ret cu[Result < sys :: hipDeviceptr_t , HipError >] hip[Result < * mut c_void , HipError >]	src/driver/result.rs:818
+driver/runtime/	fn	malloc_host	malloc_host	identical		src/driver/result.rs:862
+driver/runtime/	fn	malloc_managed	malloc_managed	differs	ret cu[Result < sys :: hipDeviceptr_t , HipError >] hip[Result < * mut c_void , HipError >]	src/driver/result.rs:847
+driver/runtime/	fn	malloc_sync	malloc_sync	missing		src/driver/result.rs:835
+driver/runtime/	fn	max_active_block_per_multiprocessor	max_active_block_per_multiprocessor	missing		src/driver/result.rs:325
+driver/runtime/	fn	max_active_block_per_multiprocessor_with_flags	max_active_block_per_multiprocessor_with_flags	missing		src/driver/result.rs:349
+driver/runtime/	fn	max_potential_block_size	max_potential_block_size	missing		src/driver/result.rs:375
+driver/runtime/	fn	max_potential_block_size_with_flags	max_potential_block_size_with_flags	missing		src/driver/result.rs:405
+driver/runtime/	fn	mem_advise	mem_advise	differs	param cu[sys :: hipDeviceptr_t] hip[* const c_void]	src/driver/result.rs:879
+driver/runtime/	fn	mem_get_info	mem_get_info	identical		src/driver/result.rs:1119
+driver/runtime/	fn	mem_prefetch_async	mem_prefetch_async	differs	param cu[sys :: hipDeviceptr_t] hip[* const c_void]; param cu[sys :: hipMemLocation] hip[i32]	src/driver/result.rs:905
+driver/runtime/	fn	memcpy_dtod_async	memcpy_dtod_async	differs	param cu[sys :: hipDeviceptr_t] hip[* mut c_void]; param cu[sys :: hipDeviceptr_t] hip[* const c_void]	src/driver/result.rs:1070
+driver/runtime/	fn	memcpy_dtod_sync	memcpy_dtod_sync	missing		src/driver/result.rs:1087
+driver/runtime/	fn	memcpy_dtoh_async	memcpy_dtoh_async	differs	argc cu=2 hip=3; param cu[& mut [ T ]] hip[* mut c_void]; param cu[sys :: hipDeviceptr_t] hip[* const c_void]	src/driver/result.rs:1032
+driver/runtime/	fn	memcpy_dtoh_sync	memcpy_dtoh_sync	missing		src/driver/result.rs:1057
+driver/runtime/	fn	memcpy_htod_async	memcpy_htod_async	differs	argc cu=2 hip=3; param cu[sys :: hipDeviceptr_t] hip[* mut c_void]; param cu[& [ T ]] hip[* const c_void]	src/driver/result.rs:993
+driver/runtime/	fn	memcpy_htod_sync	memcpy_htod_sync	missing		src/driver/result.rs:1019
+driver/runtime/	fn	memcpy_peer_async	memcpy_peer_async	missing		src/driver/result.rs:1102
+driver/runtime/	fn	memory_free	memory_free	missing		src/driver/result.rs:950
+driver/runtime/	fn	memset_d8_async	memset_d8_async	missing		src/driver/result.rs:961
+driver/runtime/	fn	memset_d8_sync	memset_d8_sync	missing		src/driver/result.rs:978
+driver/runtime/	fn	null	null	missing		src/driver/result.rs:665
+driver/runtime/	fn	profiler_start	profiler_start	identical		src/driver/safe/profile.rs:40
+driver/runtime/	fn	profiler_stop	profiler_stop	identical		src/driver/safe/profile.rs:62
+driver/runtime/	fn	query	query	identical		src/driver/result.rs:1274
+driver/runtime/	fn	record	record	identical		src/driver/result.rs:1234
+driver/runtime/	fn	release	release	missing		src/driver/result.rs:463
+driver/runtime/	fn	reset	reset	differs	flags 'unsafe' vs ''	src/runtime/result.rs:281
+driver/runtime/	fn	retain	retain	missing		src/driver/result.rs:449
+driver/runtime/	fn	set	set	identical		src/runtime/result.rs:156
+driver/runtime/	fn	set_attribute	set_attribute	differs	param cu[sys :: hipMemPool_t] hip[sys :: hipFunction_t]; param cu[sys :: hipMemPoolAttr] hip[sys :: hipFuncAttribute]	src/driver/result.rs:1605
+driver/runtime/	fn	set_cache_config	set_cache_config	identical		src/driver/result.rs:621
+driver/runtime/	fn	set_current	set_current	missing		src/driver/result.rs:545
+driver/runtime/	fn	set_flags	set_flags	identical		src/driver/result.rs:574
+driver/runtime/	fn	set_function_attribute	set_function_attribute	missing		src/driver/result.rs:253
+driver/runtime/	fn	set_function_cache_config	set_function_cache_config	missing		src/driver/result.rs:271
+driver/runtime/	fn	set_limit	set_limit	identical		src/driver/result.rs:603
+driver/runtime/	fn	set_mem_pool	set_mem_pool	missing		src/driver/result.rs:218
+driver/runtime/	fn	synchronize	synchronize	identical		src/driver/result.rs:587
+driver/runtime/	fn	total_mem	total_mem	missing		src/driver/result.rs:127
+driver/runtime/	fn	trim_to	trim_to	missing		src/driver/result.rs:1577
+driver/runtime/	fn	unload	unload	identical		src/driver/result.rs:1205
+driver/runtime/	fn	upload	upload	identical		src/driver/result.rs:1535
+driver/runtime/	fn	wait_event	wait_event	identical		src/driver/result.rs:745
+driver/runtime/	method	CudaContext::alloc_pinned	HipContext::alloc_pinned	identical		
+driver/runtime/	method	CudaContext::alloc_pinned_with_flags	HipContext::alloc_pinned_with_flags	identical		
+driver/runtime/	method	CudaContext::alloc_unified	HipContext::alloc_unified	identical		
+driver/runtime/	method	CudaContext::attribute	HipContext::attribute	identical		
+driver/runtime/	method	CudaContext::bind_to_thread	HipContext::bind_to_thread	identical		
+driver/runtime/	method	CudaContext::check_err	HipContext::check_err	identical		
+driver/runtime/	method	CudaContext::compute_capability	HipContext::compute_capability	identical		
+driver/runtime/	method	CudaContext::cu_ctx	HipContext::cu_ctx	missing		
+driver/runtime/	method	CudaContext::cu_device	HipContext::cu_device	missing		
+driver/runtime/	method	CudaContext::default_stream	HipContext::default_stream	identical		
+driver/runtime/	method	CudaContext::device_count	HipContext::device_count	identical		
+driver/runtime/	method	CudaContext::disable_event_tracking	HipContext::disable_event_tracking	identical		
+driver/runtime/	method	CudaContext::enable_event_tracking	HipContext::enable_event_tracking	identical		
+driver/runtime/	method	CudaContext::from_raw_context	HipContext::from_raw_context	missing		
+driver/runtime/	method	CudaContext::get_cache_config	HipContext::get_cache_config	identical		
+driver/runtime/	method	CudaContext::get_limit	HipContext::get_limit	identical		
+driver/runtime/	method	CudaContext::has_async_alloc	HipContext::has_async_alloc	identical		
+driver/runtime/	method	CudaContext::import_external_memory	HipContext::import_external_memory	identical		
+driver/runtime/	method	CudaContext::is_event_tracking	HipContext::is_event_tracking	identical		
+driver/runtime/	method	CudaContext::is_in_multi_stream_mode	HipContext::is_in_multi_stream_mode	identical		
+driver/runtime/	method	CudaContext::is_managing_stream_synchronization	HipContext::is_managing_stream_synchronization	identical		
+driver/runtime/	method	CudaContext::is_primary	HipContext::is_primary	missing		
+driver/runtime/	method	CudaContext::load_module	HipContext::load_module	identical		
+driver/runtime/	method	CudaContext::mem_get_info	HipContext::mem_get_info	identical		
+driver/runtime/	method	CudaContext::name	HipContext::name	identical		
+driver/runtime/	method	CudaContext::new	HipContext::new	identical		
+driver/runtime/	method	CudaContext::new_cig	HipContext::new_cig	missing		
+driver/runtime/	method	CudaContext::new_event	HipContext::new_event	identical		
+driver/runtime/	method	CudaContext::new_non_primary	HipContext::new_non_primary	missing		
+driver/runtime/	method	CudaContext::new_stream	HipContext::new_stream	identical		
+driver/runtime/	method	CudaContext::new_stream_with_priority	HipContext::new_stream_with_priority	differs	argc cu=1 hip=2	
+driver/runtime/	method	CudaContext::ordinal	HipContext::ordinal	identical		
+driver/runtime/	method	CudaContext::per_thread_stream	HipContext::per_thread_stream	identical		
+driver/runtime/	method	CudaContext::record_err	HipContext::record_err	identical		
+driver/runtime/	method	CudaContext::set_blocking_synchronize	HipContext::set_blocking_synchronize	identical		
+driver/runtime/	method	CudaContext::set_cache_config	HipContext::set_cache_config	identical		
+driver/runtime/	method	CudaContext::set_flags	HipContext::set_flags	identical		
+driver/runtime/	method	CudaContext::set_limit	HipContext::set_limit	identical		
+driver/runtime/	method	CudaContext::synchronize	HipContext::synchronize	identical		
+driver/runtime/	method	CudaContext::total_mem	HipContext::total_mem	identical		
+driver/runtime/	method	CudaContext::uuid	HipContext::uuid	identical		
+driver/runtime/	method	CudaContext::wrap_borrowed_stream	HipContext::wrap_borrowed_stream	identical		
+driver/runtime/	hip-only-method	HipContext::device_name		hip-only	device_name, device_properties, new_stream_with_flags, runtime_version, take_last_compile_log	
+driver/runtime/	method	CudaEvent::context	HipEvent::context	identical		
+driver/runtime/	method	CudaEvent::cu_event	HipEvent::cu_event	missing		
+driver/runtime/	method	CudaEvent::elapsed_ms	HipEvent::elapsed_ms	identical		
+driver/runtime/	method	CudaEvent::is_complete	HipEvent::is_complete	identical		
+driver/runtime/	method	CudaEvent::record	HipEvent::record	identical		
+driver/runtime/	method	CudaEvent::synchronize	HipEvent::synchronize	identical		
+driver/runtime/	method	CudaEvent::try_is_complete	HipEvent::try_is_complete	identical		
+driver/runtime/	hip-only-method	HipEvent::hip_event		hip-only	hip_event	
+driver/runtime/	method	CudaFunction::binary_version	HipFunction::binary_version	identical		
+driver/runtime/	method	CudaFunction::const_size_bytes	HipFunction::const_size_bytes	identical		
+driver/runtime/	method	CudaFunction::cu_function	HipFunction::cu_function	missing		
+driver/runtime/	method	CudaFunction::get_attribute	HipFunction::get_attribute	identical		
+driver/runtime/	method	CudaFunction::local_size_bytes	HipFunction::local_size_bytes	identical		
+driver/runtime/	method	CudaFunction::max_threads_per_block	HipFunction::max_threads_per_block	identical		
+driver/runtime/	method	CudaFunction::num_regs	HipFunction::num_regs	identical		
+driver/runtime/	method	CudaFunction::occupancy_available_dynamic_smem_per_block	HipFunction::occupancy_available_dynamic_smem_per_block	missing		
+driver/runtime/	method	CudaFunction::occupancy_max_active_blocks_per_multiprocessor	HipFunction::occupancy_max_active_blocks_per_multiprocessor	identical		
+driver/runtime/	method	CudaFunction::occupancy_max_active_clusters	HipFunction::occupancy_max_active_clusters	missing		
+driver/runtime/	method	CudaFunction::occupancy_max_potential_block_size	HipFunction::occupancy_max_potential_block_size	differs	argc cu=4 hip=2; param cu[extern "C" fn ( block_size : i32 ) -> usize] hip[usize]	
+driver/runtime/	method	CudaFunction::occupancy_max_potential_cluster_size	HipFunction::occupancy_max_potential_cluster_size	missing		
+driver/runtime/	method	CudaFunction::ptx_version	HipFunction::ptx_version	identical		
+driver/runtime/	method	CudaFunction::set_attribute	HipFunction::set_attribute	differs	param cu[hipFunction_attribute] hip[sys :: hipFuncAttribute]	
+driver/runtime/	method	CudaFunction::set_function_cache_config	HipFunction::set_function_cache_config	identical		
+driver/runtime/	method	CudaFunction::shared_size_bytes	HipFunction::shared_size_bytes	identical		
+driver/runtime/	hip-only-method	HipFunction::context		hip-only	context, get_attributes, hip_function, hip_kernel, module, name, set_cache_config, set_shared_mem_config	
+driver/runtime/	method	CudaGraph::cu_graph	HipGraph::cu_graph	missing		
+driver/runtime/	method	CudaGraph::cu_graph_exec	HipGraph::cu_graph_exec	missing		
+driver/runtime/	method	CudaGraph::launch	HipGraph::launch	identical		
+driver/runtime/	method	CudaGraph::upload	HipGraph::upload	identical		
+driver/runtime/	hip-only-method	HipGraph::exec		hip-only	exec, graph	
+driver/runtime/	method	CudaModule::get_global	HipModule::get_global	identical		
+driver/runtime/	method	CudaModule::load_function	HipModule::load_function	identical		
+driver/runtime/	hip-only-method	HipModule::context		hip-only	context, image	
+driver/runtime/	method	CudaSlice::as_view	HipSlice < T >::as_view	identical		
+driver/runtime/	method	CudaSlice::as_view_mut	HipSlice < T >::as_view_mut	identical		
+driver/runtime/	method	CudaSlice::context	HipSlice < T >::context	identical		
+driver/runtime/	method	CudaSlice::is_empty	HipSlice < T >::is_empty	identical		
+driver/runtime/	method	CudaSlice::leak	HipSlice < T >::leak	differs	ret cu[sys :: hipDeviceptr_t] hip[* mut c_void]	
+driver/runtime/	method	CudaSlice::len	HipSlice < T >::len	identical		
+driver/runtime/	method	CudaSlice::num_bytes	HipSlice < T >::num_bytes	identical		
+driver/runtime/	method	CudaSlice::ordinal	HipSlice < T >::ordinal	identical		
+driver/runtime/	method	CudaSlice::slice	HipSlice < T >::slice	identical		
+driver/runtime/	method	CudaSlice::slice_mut	HipSlice < T >::slice_mut	identical		
+driver/runtime/	method	CudaSlice::split_at	HipSlice < T >::split_at	identical		
+driver/runtime/	method	CudaSlice::split_at_mut	HipSlice < T >::split_at_mut	identical		
+driver/runtime/	method	CudaSlice::stream	HipSlice < T >::stream	identical		
+driver/runtime/	method	CudaSlice::transmute	HipSlice < T >::transmute	identical		
+driver/runtime/	method	CudaSlice::transmute_mut	HipSlice < T >::transmute_mut	identical		
+driver/runtime/	method	CudaSlice::try_clone	HipSlice < T >::try_clone	identical		
+driver/runtime/	method	CudaSlice::try_slice	HipSlice < T >::try_slice	identical		
+driver/runtime/	method	CudaSlice::try_slice_mut	HipSlice < T >::try_slice_mut	identical		
+driver/runtime/	method	CudaSlice::try_split_at	HipSlice < T >::try_split_at	identical		
+driver/runtime/	method	CudaSlice::try_split_at_mut	HipSlice < T >::try_split_at_mut	identical		
+driver/runtime/	hip-only-method	HipSlice < T >::device_ptr_raw		hip-only	device_ptr_raw	
+driver/runtime/	method	CudaStream::alloc	HipStream::alloc	identical		
+driver/runtime/	method	CudaStream::alloc_zeros	HipStream::alloc_zeros	identical		
+driver/runtime/	method	CudaStream::begin_capture	HipStream::begin_capture	identical		
+driver/runtime/	method	CudaStream::capture_status	HipStream::capture_status	identical		
+driver/runtime/	method	CudaStream::clone_dtod	HipStream::clone_dtod	identical		
+driver/runtime/	method	CudaStream::clone_dtoh	HipStream::clone_dtoh	identical		
+driver/runtime/	method	CudaStream::clone_htod	HipStream::clone_htod	identical		
+driver/runtime/	method	CudaStream::context	HipStream::context	identical		
+driver/runtime/	method	CudaStream::cu_stream	HipStream::cu_stream	missing		
+driver/runtime/	method	CudaStream::end_capture	HipStream::end_capture	differs	argc cu=1 hip=0	
+driver/runtime/	method	CudaStream::fork	HipStream::fork	identical		
+driver/runtime/	method	CudaStream::join	HipStream::join	identical		
+driver/runtime/	method	CudaStream::launch_builder	HipStream::launch_builder	identical		
+driver/runtime/	method	CudaStream::memcpy_dtod	HipStream::memcpy_dtod	identical		
+driver/runtime/	method	CudaStream::memcpy_dtoh	HipStream::memcpy_dtoh	identical		
+driver/runtime/	method	CudaStream::memcpy_dtov	HipStream::memcpy_dtov	identical		
+driver/runtime/	method	CudaStream::memcpy_htod	HipStream::memcpy_htod	identical		
+driver/runtime/	method	CudaStream::memcpy_stod	HipStream::memcpy_stod	identical		
+driver/runtime/	method	CudaStream::memset_zeros	HipStream::memset_zeros	identical		
+driver/runtime/	method	CudaStream::null	HipStream::null	identical		
+driver/runtime/	method	CudaStream::record_event	HipStream::record_event	identical		
+driver/runtime/	method	CudaStream::synchronize	HipStream::synchronize	identical		
+driver/runtime/	method	CudaStream::upgrade_device_ptr	HipStream::upgrade_device_ptr	differs	param cu[sys :: hipDeviceptr_t] hip[* mut c_void]	
+driver/runtime/	method	CudaStream::wait	HipStream::wait	identical		
+driver/runtime/	hip-only-method	HipStream::end_capture_with_flags		hip-only	end_capture_with_flags, hip_stream, ordinal, query	
+driver/runtime/	method	CudaView::is_empty	HipView < '_ , T >::is_empty	identical		
+driver/runtime/	method	CudaView::len	HipView < '_ , T >::len	identical		
+driver/runtime/	hip-only-method	HipView < '_ , T >::chunks_exact		hip-only	chunks_exact, slice, split_at, transmute, try_slice, try_split_at, view_ptr	
+driver/runtime/	method	CudaView::chunks_exact	HipView < '_ , T >::chunks_exact	identical		
+driver/runtime/	method	CudaView::slice	HipView < '_ , T >::slice	identical		
+driver/runtime/	method	CudaView::split_at	HipView < '_ , T >::split_at	identical		
+driver/runtime/	method	CudaView::transmute	HipView < '_ , T >::transmute	identical		
+driver/runtime/	method	CudaView::try_slice	HipView < '_ , T >::try_slice	differs	ret cu[Option < HipView >] hip[Option < HipView <T > >]	
+driver/runtime/	method	CudaView::try_split_at	HipView < '_ , T >::try_split_at	identical		
+driver/runtime/	method	CudaView::view_ptr	HipView < '_ , T >::view_ptr	differs	ret cu[( sys :: hipDeviceptr_t , SyncOnDrop  )] hip[( * mut c_void , SyncOnDrop  )]	
+driver/runtime/	hip-only-method	HipView < '_ , T >::is_empty		hip-only	is_empty, len	
+driver/runtime/	method	CudaViewMut::as_view	HipViewMut < '_ , T >::as_view	identical		
+driver/runtime/	method	CudaViewMut::chunks_exact_mut	HipViewMut < '_ , T >::chunks_exact_mut	identical		
+driver/runtime/	method	CudaViewMut::into_view	HipViewMut < '_ , T >::into_view	identical		
+driver/runtime/	method	CudaViewMut::is_empty	HipViewMut < '_ , T >::is_empty	identical		
+driver/runtime/	method	CudaViewMut::len	HipViewMut < '_ , T >::len	identical		
+driver/runtime/	method	CudaViewMut::slice	HipViewMut < '_ , T >::slice	identical		
+driver/runtime/	method	CudaViewMut::slice_mut	HipViewMut < '_ , T >::slice_mut	identical		
+driver/runtime/	method	CudaViewMut::split_at_mut	HipViewMut < '_ , T >::split_at_mut	identical		
+driver/runtime/	method	CudaViewMut::transmute	HipViewMut < '_ , T >::transmute	identical		
+driver/runtime/	method	CudaViewMut::transmute_mut	HipViewMut < '_ , T >::transmute_mut	identical		
+driver/runtime/	method	CudaViewMut::try_slice	HipViewMut < '_ , T >::try_slice	identical		
+driver/runtime/	method	CudaViewMut::try_slice_mut	HipViewMut < '_ , T >::try_slice_mut	identical		
+driver/runtime/	method	CudaViewMut::try_split_at_mut	HipViewMut < '_ , T >::try_split_at_mut	identical		
+driver/runtime/	method	CudaViewMut::view_ptr	HipViewMut < '_ , T >::view_ptr	differs	ret cu[( sys :: hipDeviceptr_t , SyncOnDrop  )] hip[( * mut c_void , SyncOnDrop  )]	
+driver/runtime/	method	CudaViewMut::view_ptr_mut	HipViewMut < '_ , T >::view_ptr_mut	differs	ret cu[( sys :: hipDeviceptr_t , SyncOnDrop  )] hip[( * mut c_void , SyncOnDrop  )]	
+driver/runtime/	method	DriverError::error_name	HipError::error_name	missing		
+driver/runtime/	method	DriverError::error_string	HipError::error_string	missing		
+driver/runtime/	hip-only-method	HipError::code		hip-only	code, description, name, result	
+driver/runtime/	method	ExternalMemory::map_all	ExternalMemory::map_all	identical		
+driver/runtime/	method	ExternalMemory::map_range	ExternalMemory::map_range	identical		
+driver/runtime/	method	LaunchArgs::launch	LaunchArgs < '_ >::launch	identical		
+driver/runtime/	method	LaunchArgs::launch_cooperative	LaunchArgs < '_ >::launch_cooperative	identical		
+driver/runtime/	method	LaunchArgs::record_kernel_launch	LaunchArgs < '_ >::record_kernel_launch	identical		
+driver/runtime/	method	LaunchConfig::for_num_elems	LaunchConfig::for_num_elems	identical		
+driver/runtime/	method	PinnedHostSlice::as_mut_ptr	PinnedHostSlice < T >::as_mut_ptr	identical		
+driver/runtime/	method	PinnedHostSlice::as_mut_slice	PinnedHostSlice < T >::as_mut_slice	differs	flags '' vs 'unsafe'	
+driver/runtime/	method	PinnedHostSlice::as_ptr	PinnedHostSlice < T >::as_ptr	identical		
+driver/runtime/	method	PinnedHostSlice::as_slice	PinnedHostSlice < T >::as_slice	differs	flags '' vs 'unsafe'	
+driver/runtime/	method	PinnedHostSlice::context	PinnedHostSlice < T >::context	identical		
+driver/runtime/	method	PinnedHostSlice::is_empty	PinnedHostSlice < T >::is_empty	identical		
+driver/runtime/	method	PinnedHostSlice::len	PinnedHostSlice < T >::len	identical		
+driver/runtime/	method	PinnedHostSlice::num_bytes	PinnedHostSlice < T >::num_bytes	identical		
+driver/runtime/	hip-only-method	PinnedHostSlice < T >::byte_len		hip-only	byte_len, event, raw_ptr, record, synchronize, uninit_bytes, uninit_bytes_mut, wait	
+driver/runtime/	method	Profiler::new	Profiler::new	identical		
+driver/runtime/	method	RuntimeError::error_name	HipError::error_name	missing		
+driver/runtime/	method	RuntimeError::error_string	HipError::error_string	missing		
+driver/runtime/	hip-only-method	HipError::code		hip-only	code, description, name, result	
+driver/runtime/	method	SyncOnDrop::record_event	SyncOnDrop < '_ >::record_event	identical		
+driver/runtime/	method	SyncOnDrop::sync_stream	SyncOnDrop < '_ >::sync_stream	identical		
+driver/runtime/	method	UnifiedSlice::as_mut_slice	UnifiedSlice < T >::as_mut_slice	identical		
+driver/runtime/	method	UnifiedSlice::as_slice	UnifiedSlice < T >::as_slice	identical		
+driver/runtime/	method	UnifiedSlice::as_view	UnifiedSlice < T >::as_view	identical		
+driver/runtime/	method	UnifiedSlice::as_view_mut	UnifiedSlice < T >::as_view_mut	identical		
+driver/runtime/	method	UnifiedSlice::attach	UnifiedSlice < T >::attach	identical		
+driver/runtime/	method	UnifiedSlice::attach_mode	UnifiedSlice < T >::attach_mode	differs	ret cu[sys :: CUmemAttach_flags] hip[u32]	
+driver/runtime/	method	UnifiedSlice::check_device_access	UnifiedSlice < T >::check_device_access	identical		
+driver/runtime/	method	UnifiedSlice::check_host_access	UnifiedSlice < T >::check_host_access	identical		
+driver/runtime/	method	UnifiedSlice::is_empty	UnifiedSlice < T >::is_empty	identical		
+driver/runtime/	method	UnifiedSlice::len	UnifiedSlice < T >::len	identical		
+driver/runtime/	method	UnifiedSlice::num_bytes	UnifiedSlice < T >::num_bytes	identical		
+driver/runtime/	method	UnifiedSlice::prefetch	UnifiedSlice < T >::prefetch	identical		
+driver/runtime/	method	UnifiedSlice::slice	UnifiedSlice < T >::slice	identical		
+driver/runtime/	method	UnifiedSlice::slice_mut	UnifiedSlice < T >::slice_mut	identical		
+driver/runtime/	method	UnifiedSlice::split_at	UnifiedSlice < T >::split_at	identical		
+driver/runtime/	method	UnifiedSlice::split_at_mut	UnifiedSlice < T >::split_at_mut	identical		
+driver/runtime/	method	UnifiedSlice::try_slice	UnifiedSlice < T >::try_slice	identical		
+driver/runtime/	method	UnifiedSlice::try_slice_mut	UnifiedSlice < T >::try_slice_mut	identical		
+driver/runtime/	method	UnifiedSlice::try_split_at	UnifiedSlice < T >::try_split_at	identical		
+driver/runtime/	method	UnifiedSlice::try_split_at_mut	UnifiedSlice < T >::try_split_at_mut	identical		
+driver/runtime/	hip-only-method	UnifiedSlice < T >::advise		hip-only	advise, attribute, context, ptr	
+driver/runtime/	method	UnifiedView::is_empty	UnifiedView < '_ , T >::is_empty	identical		
+driver/runtime/	method	UnifiedView::len	UnifiedView < '_ , T >::len	identical		
+driver/runtime/	method	UnifiedView::slice	UnifiedView < '_ , T >::slice	identical		
+driver/runtime/	method	UnifiedView::split_at	UnifiedView < '_ , T >::split_at	identical		
+driver/runtime/	method	UnifiedView::try_slice	UnifiedView < '_ , T >::try_slice	identical		
+driver/runtime/	method	UnifiedView::try_split_at	UnifiedView < '_ , T >::try_split_at	identical		
+driver/runtime/	hip-only-method	UnifiedView < '_ , T >::check_device_access		hip-only	check_device_access, ptr	
+driver/runtime/	method	UnifiedViewMut::as_view	UnifiedViewMut < '_ , T >::as_view	identical		
+driver/runtime/	method	UnifiedViewMut::is_empty	UnifiedViewMut < '_ , T >::is_empty	identical		
+driver/runtime/	method	UnifiedViewMut::len	UnifiedViewMut < '_ , T >::len	identical		
+driver/runtime/	method	UnifiedViewMut::slice	UnifiedViewMut < '_ , T >::slice	identical		
+driver/runtime/	method	UnifiedViewMut::slice_mut	UnifiedViewMut < '_ , T >::slice_mut	identical		
+driver/runtime/	method	UnifiedViewMut::split_at_mut	UnifiedViewMut < '_ , T >::split_at_mut	identical		
+driver/runtime/	method	UnifiedViewMut::try_slice	UnifiedViewMut < '_ , T >::try_slice	identical		
+driver/runtime/	method	UnifiedViewMut::try_slice_mut	UnifiedViewMut < '_ , T >::try_slice_mut	identical		
+driver/runtime/	method	UnifiedViewMut::try_split_at_mut	UnifiedViewMut < '_ , T >::try_split_at_mut	identical		
+driver/runtime/	hip-only-method	UnifiedViewMut < '_ , T >::check_device_access		hip-only	check_device_access, into_view, ptr	
+driver/runtime/	method	sys::result	sys :: hipError_t::result	missing		
+driver/runtime/	method	sys::result	sys :: hipError_t::result	missing		
+driver/runtime/	impl	Clone for CudaSlice<T><T: DeviceRepr>	Clone for HipSlice<T><T: DeviceRepr>	identical		src/driver/safe/core.rs:916
+driver/runtime/	impl	DevicePtr <T> for CudaSlice<T><T>	DevicePtr <T> for HipSlice<T><T>	identical		src/driver/safe/core.rs:1237
+driver/runtime/	impl	DevicePtr <T> for CudaView<'_, T><T>	DevicePtr <T> for HipView<'_, T><T>	identical		src/driver/safe/core.rs:1251
+driver/runtime/	impl	DevicePtr <T> for CudaViewMut<'_, T><T>	DevicePtr <T> for HipViewMut<'_, T><T>	identical		src/driver/safe/core.rs:1275
+driver/runtime/	impl	DevicePtr <T> for UnifiedSlice<T><T>	DevicePtr <T> for UnifiedSlice<T><T>	identical		src/driver/safe/unified_memory.rs:433
+driver/runtime/	impl	DevicePtr <T> for UnifiedView<'_, T><T>	DevicePtr <T> for UnifiedView<'_, T><T>	identical		src/driver/safe/unified_memory.rs:554
+driver/runtime/	impl	DevicePtr <T> for UnifiedViewMut<'_, T><T>	DevicePtr <T> for UnifiedViewMut<'_, T><T>	identical		src/driver/safe/unified_memory.rs:573
+driver/runtime/	impl	DevicePtr <u8> for MappedBuffer	DevicePtr <u8> for MappedBuffer	identical		src/driver/safe/external_memory.rs:150
+driver/runtime/	impl	DevicePtrMut <T> for CudaSlice<T><T>	DevicePtrMut <T> for HipSlice<T><T>	identical		src/driver/safe/core.rs:1321
+driver/runtime/	impl	DevicePtrMut <T> for CudaViewMut<'_, T><T>	DevicePtrMut <T> for HipViewMut<'_, T><T>	identical		src/driver/safe/core.rs:1341
+driver/runtime/	impl	DevicePtrMut <T> for UnifiedSlice<T><T>	DevicePtrMut <T> for UnifiedSlice<T><T>	identical		src/driver/safe/unified_memory.rs:447
+driver/runtime/	impl	DevicePtrMut <T> for UnifiedViewMut<'_, T><T>	DevicePtrMut <T> for UnifiedViewMut<'_, T><T>	identical		src/driver/safe/unified_memory.rs:592
+driver/runtime/	impl	DeviceRepr for [T; N]<const N: usize, T> where T: DeviceRepr		missing		src/driver/safe/core.rs:1134
+driver/runtime/	impl	DeviceRepr for bool		missing		src/driver/safe/core.rs:1089
+driver/runtime/	impl	DeviceRepr for f32		missing		src/driver/safe/core.rs:1102
+driver/runtime/	impl	DeviceRepr for f64		missing		src/driver/safe/core.rs:1103
+driver/runtime/	impl	DeviceRepr for half::bf16		missing		src/driver/safe/core.rs:1106
+driver/runtime/	impl	DeviceRepr for half::f16		missing		src/driver/safe/core.rs:1104
+driver/runtime/	impl	DeviceRepr for i128		missing		src/driver/safe/core.rs:1094
+driver/runtime/	impl	DeviceRepr for i16		missing		src/driver/safe/core.rs:1091
+driver/runtime/	impl	DeviceRepr for i32		missing		src/driver/safe/core.rs:1092
+driver/runtime/	impl	DeviceRepr for i64		missing		src/driver/safe/core.rs:1093
+driver/runtime/	impl	DeviceRepr for i8		missing		src/driver/safe/core.rs:1090
+driver/runtime/	impl	DeviceRepr for isize		missing		src/driver/safe/core.rs:1095
+driver/runtime/	impl	DeviceRepr for u128		missing		src/driver/safe/core.rs:1100
+driver/runtime/	impl	DeviceRepr for u16		missing		src/driver/safe/core.rs:1097
+driver/runtime/	impl	DeviceRepr for u32		missing		src/driver/safe/core.rs:1098
+driver/runtime/	impl	DeviceRepr for u64		missing		src/driver/safe/core.rs:1099
+driver/runtime/	impl	DeviceRepr for u8		missing		src/driver/safe/core.rs:1096
+driver/runtime/	impl	DeviceRepr for usize		missing		src/driver/safe/core.rs:1101
+driver/runtime/	impl	DeviceSlice <T> for CudaSlice<T><T>	DeviceSlice <T> for HipSlice<T><T>	identical		src/driver/safe/core.rs:1150
+driver/runtime/	impl	DeviceSlice <T> for CudaView<'_, T><T>	DeviceSlice <T> for HipView<'_, T><T>	identical		src/driver/safe/core.rs:1159
+driver/runtime/	impl	DeviceSlice <T> for CudaViewMut<'_, T><T>	DeviceSlice <T> for HipViewMut<'_, T><T>	identical		src/driver/safe/core.rs:1168
+driver/runtime/	impl	DeviceSlice <T> for UnifiedSlice<T><T>	DeviceSlice <T> for UnifiedSlice<T><T>	identical		src/driver/safe/unified_memory.rs:424
+driver/runtime/	impl	DeviceSlice <T> for UnifiedView<'_, T><T>	DeviceSlice <T> for UnifiedView<'_, T><T>	identical		src/driver/safe/unified_memory.rs:536
+driver/runtime/	impl	DeviceSlice <T> for UnifiedViewMut<'_, T><T>	DeviceSlice <T> for UnifiedViewMut<'_, T><T>	identical		src/driver/safe/unified_memory.rs:545
+driver/runtime/	impl	DeviceSlice <u8> for MappedBuffer	DeviceSlice <u8> for MappedBuffer	identical		src/driver/safe/external_memory.rs:141
+driver/runtime/	impl	Drop for CudaContext		missing		src/driver/safe/core.rs:48
+driver/runtime/	impl	Drop for CudaEvent	Drop for HipEvent	identical		src/driver/safe/core.rs:540
+driver/runtime/	impl	Drop for CudaGraph	Drop for HipGraph	identical		src/driver/safe/graph.rs:28
+driver/runtime/	impl	Drop for CudaModule	Drop for HipModule	identical		src/driver/safe/core.rs:2253
+driver/runtime/	impl	Drop for CudaSlice<T><T>	Drop for HipSlice<T><T>	identical		src/driver/safe/core.rs:855
+driver/runtime/	impl	Drop for CudaStream	Drop for HipStream	identical		src/driver/safe/core.rs:664
+driver/runtime/	impl	Drop for ExternalMemory	Drop for ExternalMemory	identical		src/driver/safe/external_memory.rs:21
+driver/runtime/	impl	Drop for MappedBuffer	Drop for MappedBuffer	identical		src/driver/safe/external_memory.rs:132
+driver/runtime/	impl	Drop for PinnedHostSlice<T><T>	Drop for PinnedHostSlice<T><T>	identical		src/driver/safe/core.rs:1468
+driver/runtime/	impl	Drop for Profiler	Drop for Profiler	identical		src/driver/safe/profile.rs:33
+driver/runtime/	impl	Drop for SyncOnDrop<'_>	Drop for SyncOnDrop<'_>	identical		src/driver/safe/core.rs:1199
+driver/runtime/	impl	Drop for UnifiedSlice<T><T>	Drop for UnifiedSlice<T><T>	identical		src/driver/safe/unified_memory.rs:46
+driver/runtime/	impl	Eq for CudaContext	Eq for HipContext	identical		src/driver/safe/core.rs:70
+driver/runtime/	impl	Eq for CudaStream	Eq for HipStream	identical		src/driver/safe/core.rs:662
+driver/runtime/	impl	From <cudaError_enum> for RuntimeError		missing		src/runtime/result.rs:35
+driver/runtime/	impl	HostSlice <T> for PinnedHostSlice<T><T>	HostSlice <T> for PinnedHostSlice<T><T>	identical		src/driver/safe/core.rs:1574
+driver/runtime/	impl	HostSlice <T> for UnifiedSlice<T><T>	HostSlice <T> for UnifiedSlice<T><T>	identical		src/driver/safe/unified_memory.rs:479
+driver/runtime/	impl	HostSlice <T> for UnifiedView<'_, T><T>	HostSlice <T> for UnifiedView<'_, T><T>	identical		src/driver/safe/unified_memory.rs:611
+driver/runtime/	impl	HostSlice <T> for UnifiedViewMut<'_, T><T>	HostSlice <T> for UnifiedViewMut<'_, T><T>	identical		src/driver/safe/unified_memory.rs:650
+driver/runtime/	impl	HostSlice <T> for Vec<T><T>	HostSlice <T> for Vec<T><T>	identical		src/driver/safe/core.rs:1434
+driver/runtime/	impl	HostSlice <T> for [T; N]<T, const N: usize>	HostSlice <T> for [T; N]<T, const N: usize>	identical		src/driver/safe/core.rs:1398
+driver/runtime/	impl	HostSlice <T> for [T]<T>	HostSlice <T> for [T]<T>	identical		src/driver/safe/core.rs:1416
+driver/runtime/	impl	PartialEq for CudaContext	PartialEq for HipContext	identical		src/driver/safe/core.rs:63
+driver/runtime/	impl	PartialEq for CudaStream	PartialEq for HipStream	identical		src/driver/safe/core.rs:656
+driver/runtime/	impl	PushKernelArg <&'b CudaSlice <T>> for LaunchArgs<'a><'a, 'b: 'a, T>	PushKernelArg <&'b HipSlice <T>> for LaunchArgs<'a><'a, 'b: 'a, T>	identical		src/driver/safe/launch.rs:100
+driver/runtime/	impl	PushKernelArg <&'b CudaView <'c, T>> for LaunchArgs<'a><'a, 'b: 'a, 'c: 'b, T>	PushKernelArg <&'b HipView <'c, T>> for LaunchArgs<'a><'a, 'b: 'a, 'c: 'b, T>	identical		src/driver/safe/launch.rs:135
+driver/runtime/	impl	PushKernelArg <&'b T> for LaunchArgs<'a><'a, 'b: 'a, T: DeviceRepr>	PushKernelArg <&'b T> for LaunchArgs<'a><'a, 'b: 'a, T: DeviceRepr>	identical		src/driver/safe/launch.rs:92
+driver/runtime/	impl	PushKernelArg <&'b UnifiedSlice <T>> for LaunchArgs<'a><'a, 'b: 'a, T>	PushKernelArg <&'b UnifiedSlice <T>> for LaunchArgs<'a><'a, 'b: 'a, T>	identical		src/driver/safe/unified_memory.rs:508
+driver/runtime/	impl	PushKernelArg <&'b UnifiedView <'c, T>> for LaunchArgs<'a><'a, 'b: 'a, 'c: 'b, T>	PushKernelArg <&'b UnifiedView <'c, T>> for LaunchArgs<'a><'a, 'b: 'a, 'c: 'b, T>	identical		src/driver/safe/unified_memory.rs:689
+driver/runtime/	impl	PushKernelArg <&'b UnifiedViewMut <'c, T>> for LaunchArgs<'a><'a, 'b: 'a, 'c: 'b, T>	PushKernelArg <&'b UnifiedViewMut <'c, T>> for LaunchArgs<'a><'a, 'b: 'a, 'c: 'b, T>	identical		src/driver/safe/unified_memory.rs:705
+driver/runtime/	impl	PushKernelArg <&'b mut CudaSlice <T>> for LaunchArgs<'a><'a, 'b: 'a, T>	PushKernelArg <&'b mut HipSlice <T>> for LaunchArgs<'a><'a, 'b: 'a, T>	identical		src/driver/safe/launch.rs:117
+driver/runtime/	impl	PushKernelArg <&'b mut CudaViewMut <'c, T>> for LaunchArgs<'a><'a, 'b: 'a, 'c: 'b, T>	PushKernelArg <&'b mut HipViewMut <'c, T>> for LaunchArgs<'a><'a, 'b: 'a, 'c: 'b, T>	identical		src/driver/safe/launch.rs:151
+driver/runtime/	impl	PushKernelArg <&'b mut UnifiedSlice <T>> for LaunchArgs<'a><'a, 'b: 'a, T>	PushKernelArg <&'b mut UnifiedSlice <T>> for LaunchArgs<'a><'a, 'b: 'a, T>	identical		src/driver/safe/unified_memory.rs:522
+driver/runtime/	impl	PushKernelArg <&'b mut UnifiedViewMut <'c, T>> for LaunchArgs<'a><'a, 'b: 'a, 'c: 'b, T>	PushKernelArg <&'b mut UnifiedViewMut <'c, T>> for LaunchArgs<'a><'a, 'b: 'a, 'c: 'b, T>	identical		src/driver/safe/unified_memory.rs:721
+driver/runtime/	impl	Send for CudaContext	Send for HipContext	identical		src/driver/safe/core.rs:45
+driver/runtime/	impl	Send for CudaEvent	Send for HipEvent	identical		src/driver/safe/core.rs:537
+driver/runtime/	impl	Send for CudaFunction	Send for HipFunction	identical		src/driver/safe/core.rs:2303
+driver/runtime/	impl	Send for CudaModule	Send for HipModule	identical		src/driver/safe/core.rs:2250
+driver/runtime/	impl	Send for CudaSlice<T><T>	Send for HipSlice<T><T>	identical		src/driver/safe/core.rs:852
+driver/runtime/	impl	Send for CudaStream	Send for HipStream	identical		src/driver/safe/core.rs:653
+driver/runtime/	impl	Send for PinnedHostSlice<T><T>	Send for PinnedHostSlice<T><T>	identical		src/driver/safe/core.rs:1465
+driver/runtime/	impl	Send for UnifiedSlice<T><T>	Send for UnifiedSlice<T><T>	identical		src/driver/safe/unified_memory.rs:43
+driver/runtime/	impl	Sync for CudaContext	Sync for HipContext	identical		src/driver/safe/core.rs:46
+driver/runtime/	impl	Sync for CudaEvent	Sync for HipEvent	identical		src/driver/safe/core.rs:538
+driver/runtime/	impl	Sync for CudaFunction	Sync for HipFunction	identical		src/driver/safe/core.rs:2304
+driver/runtime/	impl	Sync for CudaModule	Sync for HipModule	identical		src/driver/safe/core.rs:2251
+driver/runtime/	impl	Sync for CudaSlice<T><T>	Sync for HipSlice<T><T>	identical		src/driver/safe/core.rs:853
+driver/runtime/	impl	Sync for CudaStream	Sync for HipStream	identical		src/driver/safe/core.rs:654
+driver/runtime/	impl	Sync for PinnedHostSlice<T><T>	Sync for PinnedHostSlice<T><T>	identical		src/driver/safe/core.rs:1466
+driver/runtime/	impl	Sync for UnifiedSlice<T><T>	Sync for UnifiedSlice<T><T>	identical		src/driver/safe/unified_memory.rs:44
+driver/runtime/	impl	TryFrom <CudaSlice <T>> for Vec<T><T: Clone + Default + DeviceRepr>	TryFrom <HipSlice <T>> for Vec<T><T: Clone + Default + DeviceRepr>	identical		src/driver/safe/core.rs:922
+driver/runtime/	impl	ValidAsZeroBits for [T; M]<T: ValidAsZeroBits, const M: usize>		missing		src/driver/safe/core.rs:1060
+driver/runtime/	impl	ValidAsZeroBits for bool		missing		src/driver/safe/core.rs:1041
+driver/runtime/	impl	ValidAsZeroBits for f32		missing		src/driver/safe/core.rs:1054
+driver/runtime/	impl	ValidAsZeroBits for f64		missing		src/driver/safe/core.rs:1055
+driver/runtime/	impl	ValidAsZeroBits for half::bf16		missing		src/driver/safe/core.rs:1058
+driver/runtime/	impl	ValidAsZeroBits for half::f16		missing		src/driver/safe/core.rs:1056
+driver/runtime/	impl	ValidAsZeroBits for i128		missing		src/driver/safe/core.rs:1046
+driver/runtime/	impl	ValidAsZeroBits for i16		missing		src/driver/safe/core.rs:1043
+driver/runtime/	impl	ValidAsZeroBits for i32		missing		src/driver/safe/core.rs:1044
+driver/runtime/	impl	ValidAsZeroBits for i64		missing		src/driver/safe/core.rs:1045
+driver/runtime/	impl	ValidAsZeroBits for i8		missing		src/driver/safe/core.rs:1042
+driver/runtime/	impl	ValidAsZeroBits for isize		missing		src/driver/safe/core.rs:1047
+driver/runtime/	impl	ValidAsZeroBits for u128		missing		src/driver/safe/core.rs:1052
+driver/runtime/	impl	ValidAsZeroBits for u16		missing		src/driver/safe/core.rs:1049
+driver/runtime/	impl	ValidAsZeroBits for u32		missing		src/driver/safe/core.rs:1050
+driver/runtime/	impl	ValidAsZeroBits for u64		missing		src/driver/safe/core.rs:1051
+driver/runtime/	impl	ValidAsZeroBits for u8		missing		src/driver/safe/core.rs:1048
+driver/runtime/	impl	ValidAsZeroBits for usize		missing		src/driver/safe/core.rs:1053
+driver/runtime/	impl	std::error::Error for DriverError	std::error::Error for HipError	identical		src/driver/result.rs:81
+driver/runtime/	impl	std::error::Error for RuntimeError	std::error::Error for HipError	identical		src/runtime/result.rs:89
+driver/runtime/	impl	std::fmt::Debug for DriverError	std::fmt::Debug for HipError	identical		src/driver/result.rs:57
+driver/runtime/	impl	std::fmt::Debug for RuntimeError	std::fmt::Debug for HipError	identical		src/runtime/result.rs:72
+driver/runtime/	impl	std::fmt::Display for DriverError	std::fmt::Display for HipError	identical		src/driver/result.rs:74
+driver/runtime/	impl	std::fmt::Display for RuntimeError	std::fmt::Display for HipError	identical		src/runtime/result.rs:82
+cublas	trait	Asum	Asum	identical		src/cublas/safe/asum.rs:13
+cublas	struct	AsumConfig	AsumConfig	identical	struct AsumConfig {..}	src/cublas/safe/asum.rs:6
+cublas	struct	CublasError	HipblasError	identical	struct CublasError(..)	src/cublas/result.rs:5
+cublas	struct	CudaBlas	HipBlas	identical	struct CudaBlas {..}	src/cublas/safe/mod.rs:18
+cublas	trait	Gemm	Gemm	identical		src/cublas/safe/gemm.rs:31
+cublas	struct	GemmConfig	GemmConfig	identical	struct GemmConfig<T> {..}	src/cublas/safe/gemm.rs:6
+cublas	trait	Gemv	Gemv	identical		src/cublas/safe/gemv.rs:19
+cublas	struct	GemvConfig	GemvConfig	identical	struct GemvConfig<T> {..}	src/cublas/safe/gemv.rs:6
+cublas	trait	GroupedGemm	GroupedGemm	identical		src/cublas/safe/grouped_gemm.rs:102
+cublas	struct	GroupedGemmConfig	GroupedGemmConfig	identical	struct GroupedGemmConfig<T: GroupedGemmDtype> {..}	src/cublas/safe/grouped_gemm.rs:45
+cublas	trait	GroupedGemmDtype	GroupedGemmDtype	identical		src/cublas/safe/grouped_gemm.rs:12
+cublas	struct	StridedBatchedConfig	StridedBatchedConfig	identical	struct StridedBatchedConfig<T> {..}	src/cublas/safe/gemm.rs:21
+cublas	fn	create_handle	create_handle	differs	ret cu[Result < sys :: hipblasHandle_t , HipblasError >] hip[HipblasResult < sys :: hipblasHandle_t >]	src/cublas/result.rs:27
+cublas	fn	dasum	dasum	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]	src/cublas/result.rs:500
+cublas	fn	destroy_handle	destroy_handle	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]	src/cublas/result.rs:37
+cublas	fn	dgemm	dgemm	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]	src/cublas/result.rs:197
+cublas	fn	dgemm_strided_batched	dgemm_strided_batched	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]; param cu[i64] hip[sys :: hipblasStride]; param cu[i64] hip[sys :: hipblasStride]; param cu[i64] hip[sys :: hipblasStride]	src/cublas/result.rs:330
+cublas	fn	dgemv	dgemv	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]	src/cublas/result.rs:86
+cublas	fn	gemm_ex	gemm_ex	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]	src/cublas/result.rs:366
+cublas	fn	gemm_strided_batched_ex	gemm_strided_batched_ex	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]; param cu[i64] hip[sys :: hipblasStride]; param cu[i64] hip[sys :: hipblasStride]; param cu[i64] hip[sys :: hipblasStride]	src/cublas/result.rs:420
+cublas	fn	hgemm	hgemm	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]; param cu[* const half :: f16] hip[* const sys :: hipblasHalf]; param cu[* const half :: f16] hip[* const sys :: hipblasHalf]; param cu[* const half :: f16] hip[* const sys :: hipblasHalf]; param cu[* const half :: f16] hip[* const sys :: hipblasHalf]; param cu[* mut half :: f16] hip[* mut sys :: hipblasHalf]	src/cublas/result.rs:112
+cublas	fn	hgemm_strided_batched	hgemm_strided_batched	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]; param cu[* const half :: f16] hip[* const sys :: hipblasHalf]; param cu[* const half :: f16] hip[* const sys :: hipblasHalf]; param cu[i64] hip[sys :: hipblasStride]; param cu[* const half :: f16] hip[* const sys :: hipblasHalf]; param cu[i64] hip[sys :: hipblasStride]; param cu[* const half :: f16] hip[* const sys :: hipblasHalf]; param cu[* mut half :: f16] hip[* mut sys :: hipblasHalf]; param cu[i64] hip[sys :: hipblasStride]	src/cublas/result.rs:228
+cublas	fn	sasum	sasum	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]	src/cublas/result.rs:482
+cublas	fn	set_stream	set_stream	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]	src/cublas/result.rs:47
+cublas	fn	sgemm	sgemm	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]	src/cublas/result.rs:166
+cublas	fn	sgemm_strided_batched	sgemm_strided_batched	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]; param cu[i64] hip[sys :: hipblasStride]; param cu[i64] hip[sys :: hipblasStride]; param cu[i64] hip[sys :: hipblasStride]	src/cublas/result.rs:294
+cublas	fn	sgemv	sgemv	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasResult < ( ) >]	src/cublas/result.rs:60
+cublas	method	CudaBlas::get_pointer_mode	HipBlas::get_pointer_mode	identical		
+cublas	method	CudaBlas::handle	HipBlas::handle	identical		
+cublas	method	CudaBlas::new	HipBlas::new	identical		
+cublas	method	CudaBlas::set_pointer_mode	HipBlas::set_pointer_mode	identical		
+cublas	method	CudaBlas::set_stream	HipBlas::set_stream	identical		
+cublas	hip-only-method	HipBlas::get_atomics_mode		hip-only	get_atomics_mode, set_atomics_mode, stream	
+cublas	method	GroupedGemmConfig::group_count	GroupedGemmConfig < T >::group_count	identical		
+cublas	method	GroupedGemmConfig::problem_count	GroupedGemmConfig < T >::problem_count	identical		
+cublas	method	GroupedGemmConfig::validate	GroupedGemmConfig < T >::validate	identical		
+cublas	method	sys::result	sys :: hipblasStatus_t::result	missing		
+cublas	impl	Asum <f32> for CudaBlas	Asum <f32> for HipBlas	identical		src/cublas/safe/asum.rs:29
+cublas	impl	Asum <f64> for CudaBlas	Asum <f64> for HipBlas	identical		src/cublas/safe/asum.rs:47
+cublas	impl	Drop for CudaBlas	Drop for HipBlas	identical		src/cublas/safe/mod.rs:90
+cublas	impl	Gemm <f32> for CudaBlas	Gemm <f32> for HipBlas	identical		src/cublas/safe/gemm.rs:226
+cublas	impl	Gemm <f64> for CudaBlas	Gemm <f64> for HipBlas	identical		src/cublas/safe/gemm.rs:288
+cublas	impl	Gemm <half::bf16> for CudaBlas	Gemm <half::bf16> for HipBlas	identical		src/cublas/safe/gemm.rs:142
+cublas	impl	Gemm <half::f16> for CudaBlas	Gemm <half::f16> for HipBlas	identical		src/cublas/safe/gemm.rs:62
+cublas	impl	Gemv <f32> for CudaBlas	Gemv <f32> for HipBlas	identical		src/cublas/safe/gemv.rs:35
+cublas	impl	Gemv <f64> for CudaBlas	Gemv <f64> for HipBlas	identical		src/cublas/safe/gemv.rs:63
+cublas	impl	GroupedGemm <T> for CudaBlas<T: GroupedGemmDtype>	GroupedGemm <T> for HipBlas<T: GroupedGemmDtype>	identical		src/cublas/safe/grouped_gemm.rs:124
+cublas	impl	GroupedGemmDtype for half::bf16	GroupedGemmDtype for half::bf16	identical		src/cublas/safe/grouped_gemm.rs:32
+cublas	impl	GroupedGemmDtype for half::f16	GroupedGemmDtype for half::f16	identical		src/cublas/safe/grouped_gemm.rs:19
+cublas	impl	Send for CudaBlas	Send for HipBlas	identical		src/cublas/safe/mod.rs:32
+cublas	impl	Sync for CudaBlas	Sync for HipBlas	identical		src/cublas/safe/mod.rs:33
+cublas	impl	std::error::Error for CublasError	std::error::Error for HipblasError	identical		src/cublas/result.rs:24
+cublas	impl	std::fmt::Display for CublasError		missing		src/cublas/result.rs:17
+cublaslt	enum	Activation	Activation	identical	enum Activation	src/cublaslt/safe.rs:80
+cublaslt	struct	CublasError	HipblasError	missing		src/cublaslt/result.rs:6
+cublaslt	struct	CudaBlasLT	HipBlasLT	missing		src/cublaslt/safe.rs:11
+cublaslt	trait	Matmul	Matmul	identical		src/cublaslt/safe.rs:308
+cublaslt	struct	MatmulConfig	MatmulConfig	identical	struct MatmulConfig {..}	src/cublaslt/safe.rs:287
+cublaslt	trait	MatmulShared	MatmulShared	identical		src/cublaslt/safe.rs:275
+cublaslt	struct	Workspace	Workspace	identical	struct Workspace {..}	src/cublaslt/safe.rs:51
+cublaslt	fn	create_handle	create_handle	differs	ret cu[Result < sys :: hipblasLtHandle_t , HipblasError >] hip[HipblasLtResult < sys :: hipblasLtHandle_t >]	src/cublaslt/result.rs:28
+cublaslt	fn	create_matmul_desc	create_matmul_desc	differs	ret cu[Result < sys :: hipblasLtMatmulDesc_t , HipblasError >] hip[HipblasLtResult < sys :: hipblasLtMatmulDesc_t >]	src/cublaslt/result.rs:91
+cublaslt	fn	create_matmul_pref	create_matmul_pref	differs	ret cu[Result < sys :: hipblasLtMatmulPreference_t , HipblasError >] hip[HipblasLtResult < sys :: hipblasLtMatmulPreference_t >]	src/cublaslt/result.rs:132
+cublaslt	fn	create_matrix_layout	create_matrix_layout	differs	ret cu[Result < sys :: hipblasLtMatrixLayout_t , HipblasError >] hip[HipblasLtResult < sys :: hipblasLtMatrixLayout_t >]	src/cublaslt/result.rs:48
+cublaslt	fn	destroy_handle	destroy_handle	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasLtResult < ( ) >]	src/cublaslt/result.rs:38
+cublaslt	fn	destroy_matmul_desc	destroy_matmul_desc	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasLtResult < ( ) >]	src/cublaslt/result.rs:120
+cublaslt	fn	destroy_matmul_pref	destroy_matmul_pref	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasLtResult < ( ) >]	src/cublaslt/result.rs:157
+cublaslt	fn	destroy_matrix_layout	destroy_matrix_layout	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasLtResult < ( ) >]	src/cublaslt/result.rs:79
+cublaslt	fn	get_matmul_algo_heuristic	get_matmul_algo_heuristic	differs	ret cu[Result < sys :: hipblasLtMatmulHeuristicResult_t , HipblasError >] hip[HipblasLtResult < sys :: hipblasLtMatmulHeuristicResult_t >]	src/cublaslt/result.rs:170
+cublaslt	fn	matmul	matmul	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasLtResult < ( ) >]; param cu[* const c_void] hip[sys :: hipblasLtMatrixLayout_t]; param cu[sys :: hipblasLtMatrixLayout_t] hip[* const c_void]; param cu[* const c_void] hip[sys :: hipblasLtMatrixLayout_t]; param cu[sys :: hipblasLtMatrixLayout_t] hip[* const c_void]; param cu[* const hipblasLtMatmulAlgo_t] hip[* const sys :: hipblasLtMatmulAlgo_t]	src/cublaslt/result.rs:214
+cublaslt	fn	set_matmul_desc_attribute	set_matmul_desc_attribute	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasLtResult < ( ) >]	src/cublaslt/result.rs:105
+cublaslt	fn	set_matmul_pref_attribute	set_matmul_pref_attribute	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasLtResult < ( ) >]	src/cublaslt/result.rs:142
+cublaslt	fn	set_matrix_layout_attribute	set_matrix_layout_attribute	differs	ret cu[Result < ( ) , HipblasError >] hip[HipblasLtResult < ( ) >]	src/cublaslt/result.rs:64
+cublaslt	method	CudaBlasLT::new	HipBlasLT::new	missing		
+cublaslt	method	Workspace::new	Workspace::new	differs	ret cu[Result < Workspace , HipError >] hip[Result < Workspace , crate :: hip :: HipError >]	
+cublaslt	hip-only-method	Workspace::buffer		hip-only	buffer, new_with_size, size	
+cublaslt	method	sys::result	sys :: hipblasStatus_t::result	missing		
+cublaslt	impl	Drop for CudaBlasLT		missing		src/cublaslt/safe.rs:42
+cublaslt	impl	Drop for MatmulDesc	Drop for MatmulDesc	identical		src/cublaslt/safe.rs:238
+cublaslt	impl	Drop for MatmulPref	Drop for MatmulPref	identical		src/cublaslt/safe.rs:269
+cublaslt	impl	Drop for MatrixLayout	Drop for MatrixLayout	identical		src/cublaslt/safe.rs:124
+cublaslt	impl	Matmul <f32> for CudaBlasLT		missing		src/cublaslt/safe.rs:432
+cublaslt	impl	Matmul <half::bf16> for CudaBlasLT		missing		src/cublaslt/safe.rs:453
+cublaslt	impl	Matmul <half::f16> for CudaBlasLT		missing		src/cublaslt/safe.rs:442
+cublaslt	impl	MatmulShared for CudaBlasLT		missing		src/cublaslt/safe.rs:418
+cublaslt	impl	Send for CudaBlasLT		missing		src/cublaslt/safe.rs:26
+cublaslt	impl	Sync for CudaBlasLT		missing		src/cublaslt/safe.rs:27
+cublaslt	impl	std::error::Error for CublasError		missing		src/cublaslt/result.rs:25
+cublaslt	impl	std::fmt::Display for CublasError		missing		src/cublaslt/result.rs:18
+cusolver	struct	CusolverError	HipsolverError	identical	struct CusolverError(..)	src/cusolver/result.rs:5
+cusolver	struct	DnHandle	DnHandle	missing		src/cusolver/safe.rs:9
+cusolver	struct	DnParams	DnParams	missing		src/cusolver/safe.rs:87
+cusolver	struct	RfHandle	RfHandle	missing		src/cusolver/safe.rs:160
+cusolver	struct	SpHandle	SpHandle	missing		src/cusolver/safe.rs:116
+cusolver	fn	dn_create	dn_create	missing		src/cusolver/result.rs:28
+cusolver	fn	dn_create_params	dn_create_params	missing		src/cusolver/result.rs:97
+cusolver	fn	dn_destroy	dn_destroy	missing		src/cusolver/result.rs:35
+cusolver	fn	dn_destroy_params	dn_destroy_params	missing		src/cusolver/result.rs:116
+cusolver	fn	dn_set_adv_options	dn_set_adv_options	missing		src/cusolver/result.rs:104
+cusolver	fn	dn_set_stream	dn_set_stream	missing		src/cusolver/result.rs:43
+cusolver	fn	rf_create	rf_create	missing		src/cusolver/result.rs:150
+cusolver	fn	rf_destroy	rf_destroy	missing		src/cusolver/result.rs:157
+cusolver	fn	rf_set_algs	rf_set_algs	missing		src/cusolver/result.rs:191
+cusolver	fn	rf_set_matrix_format	rf_set_matrix_format	missing		src/cusolver/result.rs:165
+cusolver	fn	rf_set_numeric_properties	rf_set_numeric_properties	missing		src/cusolver/result.rs:174
+cusolver	fn	rf_set_reset_values_fast_mode	rf_set_reset_values_fast_mode	missing		src/cusolver/result.rs:183
+cusolver	fn	sp_create	sp_create	missing		src/cusolver/result.rs:124
+cusolver	fn	sp_destroy	sp_destroy	missing		src/cusolver/result.rs:131
+cusolver	fn	sp_set_stream	sp_set_stream	missing		src/cusolver/result.rs:139
+cusolver	method	DnHandle::cu	DnHandle::cu	missing		
+cusolver	method	DnHandle::get_deterministic_mode	DnHandle::get_deterministic_mode	missing		
+cusolver	method	DnHandle::new	DnHandle::new	missing		
+cusolver	method	DnHandle::set_deterministic_mode	DnHandle::set_deterministic_mode	missing		
+cusolver	method	DnHandle::set_stream	DnHandle::set_stream	missing		
+cusolver	method	DnHandle::stream	DnHandle::stream	missing		
+cusolver	method	DnParams::cu	DnParams::cu	missing		
+cusolver	method	DnParams::new	DnParams::new	missing		
+cusolver	method	RfHandle::cu	RfHandle::cu	missing		
+cusolver	method	RfHandle::new	RfHandle::new	missing		
+cusolver	method	RfHandle::set_algs	RfHandle::set_algs	missing		
+cusolver	method	RfHandle::set_matrix_format	RfHandle::set_matrix_format	missing		
+cusolver	method	RfHandle::set_numeric_properties	RfHandle::set_numeric_properties	missing		
+cusolver	method	RfHandle::set_reset_values_fast_mode	RfHandle::set_reset_values_fast_mode	missing		
+cusolver	method	SpHandle::cu	SpHandle::cu	missing		
+cusolver	method	SpHandle::new	SpHandle::new	missing		
+cusolver	method	SpHandle::set_stream	SpHandle::set_stream	missing		
+cusolver	method	SpHandle::stream	SpHandle::stream	missing		
+cusolver	method	sys::result	sys :: hipsolverStatus_t::result	missing		
+cusolver	impl	Drop for DnHandle		missing		src/cusolver/safe.rs:23
+cusolver	impl	Drop for DnParams		missing		src/cusolver/safe.rs:92
+cusolver	impl	Drop for RfHandle		missing		src/cusolver/safe.rs:173
+cusolver	impl	Drop for SpHandle		missing		src/cusolver/safe.rs:130
+cusolver	impl	Send for DnHandle		missing		src/cusolver/safe.rs:20
+cusolver	impl	Send for RfHandle		missing		src/cusolver/safe.rs:170
+cusolver	impl	Send for SpHandle		missing		src/cusolver/safe.rs:127
+cusolver	impl	Sync for DnHandle		missing		src/cusolver/safe.rs:21
+cusolver	impl	Sync for RfHandle		missing		src/cusolver/safe.rs:171
+cusolver	impl	Sync for SpHandle		missing		src/cusolver/safe.rs:128
+cusolver	impl	std::error::Error for CusolverError	std::error::Error for HipsolverError	identical		src/cusolver/result.rs:25
+cusolver	impl	std::fmt::Display for CusolverError	std::fmt::Display for HipsolverError	identical		src/cusolver/result.rs:18
+cusparse	struct	CusparseError	HipsparseError	identical	struct CusparseError(..)	src/cusparse/result.rs:5
+cusparse	fn	create	create	missing		src/cusparse/result.rs:20
+cusparse	fn	destroy	destroy	missing		src/cusparse/result.rs:29
+cusparse	method	sys::result	sys :: hipsparseStatus_t::result	missing		
+curand	struct	CudaRng	HipRng	missing		src/curand/safe.rs:7
+curand	struct	CurandError	HiprandError	identical	struct CurandError(..)	src/curand/result.rs:10
+curand	trait	LogNormalFill	LogNormalFill	identical		src/curand/result.rs:310
+curand	trait	NormalFill	NormalFill	identical		src/curand/result.rs:291
+curand	trait	UniformFill	UniformFill	identical		src/curand/result.rs:260
+curand	fn	create_generator	create_generator	differs	ret cu[Result < sys :: hiprandGenerator_t , HiprandError >] hip[HiprandResult < sys :: hiprandGenerator_t >]	src/curand/result.rs:35
+curand	fn	create_generator_kind	create_generator_kind	missing		src/curand/result.rs:42
+curand	fn	destroy_generator	destroy_generator	differs	ret cu[Result < ( ) , HiprandError >] hip[HiprandResult < ( ) >]	src/curand/result.rs:92
+curand	fn	log_normal_f32	log_normal_f32	identical		src/curand/result.rs:206
+curand	fn	log_normal_f64	log_normal_f64	identical		src/curand/result.rs:224
+curand	fn	normal_f32	normal_f32	identical		src/curand/result.rs:170
+curand	fn	normal_f64	normal_f64	identical		src/curand/result.rs:188
+curand	fn	poisson_u32	poisson_u32	identical		src/curand/result.rs:242
+curand	fn	set_offset	set_offset	differs	ret cu[Result < ( ) , HiprandError >] hip[HiprandResult < ( ) >]	src/curand/result.rs:65
+curand	fn	set_seed	set_seed	differs	ret cu[Result < ( ) , HiprandError >] hip[HiprandResult < ( ) >]	src/curand/result.rs:55
+curand	fn	set_stream	set_stream	differs	ret cu[Result < ( ) , HiprandError >] hip[HiprandResult < ( ) >]	src/curand/result.rs:78
+curand	fn	uniform_f32	uniform_f32	identical		src/curand/result.rs:110
+curand	fn	uniform_f64	uniform_f64	identical		src/curand/result.rs:125
+curand	fn	uniform_u32	uniform_u32	identical		src/curand/result.rs:140
+curand	fn	uniform_u64	uniform_u64	identical		src/curand/result.rs:155
+curand	method	CudaRng::fill_with_log_normal	HipRng::fill_with_log_normal	missing		
+curand	method	CudaRng::fill_with_normal	HipRng::fill_with_normal	missing		
+curand	method	CudaRng::fill_with_uniform	HipRng::fill_with_uniform	missing		
+curand	method	CudaRng::new	HipRng::new	missing		
+curand	method	CudaRng::set_offset	HipRng::set_offset	missing		
+curand	method	CudaRng::set_seed	HipRng::set_seed	missing		
+curand	method	CudaRng::set_stream	HipRng::set_stream	missing		
+curand	method	sys::result	sys :: hiprandStatus_t::result	missing		
+curand	impl	Drop for CudaRng		missing		src/curand/safe.rs:110
+curand	impl	LogNormalFill <f32> for sys::curandGenerator_t	LogNormalFill <f32> for sys::hiprandGenerator_t	identical		src/curand/result.rs:317
+curand	impl	LogNormalFill <f64> for sys::curandGenerator_t	LogNormalFill <f64> for sys::hiprandGenerator_t	identical		src/curand/result.rs:323
+curand	impl	NormalFill <f32> for sys::curandGenerator_t	NormalFill <f32> for sys::hiprandGenerator_t	identical		src/curand/result.rs:298
+curand	impl	NormalFill <f64> for sys::curandGenerator_t	NormalFill <f64> for sys::hiprandGenerator_t	identical		src/curand/result.rs:304
+curand	impl	UniformFill <f32> for sys::curandGenerator_t	UniformFill <f32> for sys::hiprandGenerator_t	identical		src/curand/result.rs:267
+curand	impl	UniformFill <f64> for sys::curandGenerator_t	UniformFill <f64> for sys::hiprandGenerator_t	identical		src/curand/result.rs:273
+curand	impl	UniformFill <u32> for sys::curandGenerator_t	UniformFill <u32> for sys::hiprandGenerator_t	identical		src/curand/result.rs:279
+curand	impl	UniformFill <u64> for sys::curandGenerator_t	UniformFill <u64> for sys::hiprandGenerator_t	identical		src/curand/result.rs:285
+curand	impl	std::error::Error for CurandError	std::error::Error for HiprandError	identical		src/curand/result.rs:32
+curand	impl	std::fmt::Display for CurandError	std::fmt::Display for HiprandError	identical		src/curand/result.rs:25
+cufft	struct	CudaFft	HipFft	identical	struct CudaFft {..}	src/cufft/safe.rs:22
+cufft	struct	CufftError	HipfftError	identical	struct CufftError(..)	src/cufft/result.rs:6
+cufft	enum	FftDirection	FftDirection	identical	enum FftDirection	src/cufft/safe.rs:13
+cufft	fn	create	create	differs	ret cu[Result < sys :: hipfftHandle , HipfftError >] hip[HipfftResult < sys :: hipfftHandle >]	src/cufft/result.rs:29
+cufft	fn	destroy	destroy	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	src/cufft/result.rs:38
+cufft	fn	estimate_1d	estimate_1d	differs	ret cu[Result < usize , HipfftError >] hip[HipfftResult < usize >]	src/cufft/result.rs:46
+cufft	fn	estimate_2d	estimate_2d	differs	ret cu[Result < usize , HipfftError >] hip[HipfftResult < usize >]	src/cufft/result.rs:55
+cufft	fn	estimate_3d	estimate_3d	differs	ret cu[Result < usize , HipfftError >] hip[HipfftResult < usize >]	src/cufft/result.rs:64
+cufft	fn	estimate_many	estimate_many	differs	ret cu[Result < usize , HipfftError >] hip[HipfftResult < usize >]	src/cufft/result.rs:78
+cufft	fn	exec_c2c	exec_c2c	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	src/cufft/result.rs:113
+cufft	fn	exec_c2r	exec_c2r	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	src/cufft/result.rs:126
+cufft	fn	exec_d2z	exec_d2z	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	src/cufft/result.rs:150
+cufft	fn	exec_r2c	exec_r2c	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	src/cufft/result.rs:138
+cufft	fn	exec_z2d	exec_z2d	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	src/cufft/result.rs:162
+cufft	fn	exec_z2z	exec_z2z	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	src/cufft/result.rs:174
+cufft	fn	get_property	get_property	differs	ret cu[Result < i32 , HipfftError >] hip[HipfftResult < i32 >]	src/cufft/result.rs:187
+cufft	fn	get_size	get_size	differs	ret cu[Result < usize , HipfftError >] hip[HipfftResult < usize >]	src/cufft/result.rs:205
+cufft	fn	get_size_1d	get_size_1d	differs	ret cu[Result < usize , HipfftError >] hip[HipfftResult < usize >]	src/cufft/result.rs:215
+cufft	fn	get_size_2d	get_size_2d	differs	ret cu[Result < usize , HipfftError >] hip[HipfftResult < usize >]	src/cufft/result.rs:230
+cufft	fn	get_size_3d	get_size_3d	differs	ret cu[Result < usize , HipfftError >] hip[HipfftResult < usize >]	src/cufft/result.rs:245
+cufft	fn	get_size_many	get_size_many	differs	ret cu[Result < usize , HipfftError >] hip[HipfftResult < usize >]	src/cufft/result.rs:261
+cufft	fn	get_size_many64	get_size_many64	missing		src/cufft/result.rs:298
+cufft	fn	get_version	get_version	differs	ret cu[Result < i32 , HipfftError >] hip[HipfftResult < i32 >]	src/cufft/result.rs:196
+cufft	fn	make_plan_1d	make_plan_1d	differs	ret cu[Result < usize , HipfftError >] hip[HipfftResult < usize >]	src/cufft/result.rs:335
+cufft	fn	make_plan_2d	make_plan_2d	differs	ret cu[Result < usize , HipfftError >] hip[HipfftResult < usize >]	src/cufft/result.rs:350
+cufft	fn	make_plan_3d	make_plan_3d	differs	ret cu[Result < usize , HipfftError >] hip[HipfftResult < usize >]	src/cufft/result.rs:365
+cufft	fn	make_plan_many	make_plan_many	differs	ret cu[Result < usize , HipfftError >] hip[HipfftResult < usize >]	src/cufft/result.rs:381
+cufft	fn	make_plan_many64	make_plan_many64	missing		src/cufft/result.rs:418
+cufft	fn	plan_1d	plan_1d	differs	ret cu[Result < sys :: hipfftHandle , HipfftError >] hip[HipfftResult < sys :: hipfftHandle >]	src/cufft/result.rs:455
+cufft	fn	plan_2d	plan_2d	differs	ret cu[Result < sys :: hipfftHandle , HipfftError >] hip[HipfftResult < sys :: hipfftHandle >]	src/cufft/result.rs:468
+cufft	fn	plan_3d	plan_3d	differs	ret cu[Result < sys :: hipfftHandle , HipfftError >] hip[HipfftResult < sys :: hipfftHandle >]	src/cufft/result.rs:481
+cufft	fn	plan_many	plan_many	differs	ret cu[Result < sys :: hipfftHandle , HipfftError >] hip[HipfftResult < sys :: hipfftHandle >]	src/cufft/result.rs:495
+cufft	fn	set_auto_allocation	set_auto_allocation	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	src/cufft/result.rs:590
+cufft	fn	set_stream	set_stream	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	src/cufft/result.rs:601
+cufft	fn	set_work_area	set_work_area	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	src/cufft/result.rs:612
+cufft	method	CudaFft::exec_c2c	HipFft::exec_c2c	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	
+cufft	method	CudaFft::exec_c2r	HipFft::exec_c2r	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	
+cufft	method	CudaFft::exec_d2z	HipFft::exec_d2z	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	
+cufft	method	CudaFft::exec_r2c	HipFft::exec_r2c	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	
+cufft	method	CudaFft::exec_z2d	HipFft::exec_z2d	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	
+cufft	method	CudaFft::exec_z2z	HipFft::exec_z2z	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	
+cufft	method	CudaFft::handle	HipFft::handle	identical		
+cufft	method	CudaFft::plan_1d	HipFft::plan_1d	differs	ret cu[Result < HipFft , HipfftError >] hip[HipfftResult < HipFft >]; param cu[sys :: hipfftType] hip[hipfftType]	
+cufft	method	CudaFft::plan_2d	HipFft::plan_2d	differs	ret cu[Result < HipFft , HipfftError >] hip[HipfftResult < HipFft >]; param cu[sys :: hipfftType] hip[hipfftType]	
+cufft	method	CudaFft::plan_3d	HipFft::plan_3d	differs	ret cu[Result < HipFft , HipfftError >] hip[HipfftResult < HipFft >]; param cu[sys :: hipfftType] hip[hipfftType]	
+cufft	method	CudaFft::plan_many	HipFft::plan_many	differs	ret cu[Result < HipFft , HipfftError >] hip[HipfftResult < HipFft >]; param cu[sys :: hipfftType] hip[hipfftType]	
+cufft	method	CudaFft::set_stream	HipFft::set_stream	differs	ret cu[Result < ( ) , HipfftError >] hip[HipfftResult < ( ) >]	
+cufft	hip-only-method	HipFft::stream		hip-only	stream	
+cufft	method	sys::result	sys :: hipfftResult::result	missing		
+cufft	impl	DeviceRepr for sys::double2		missing		src/cufft/safe.rs:10
+cufft	impl	DeviceRepr for sys::float2		missing		src/cufft/safe.rs:8
+cufft	impl	Drop for CudaFft	Drop for HipFft	identical		src/cufft/safe.rs:301
+cufft	impl	Send for CudaFft	Send for HipFft	identical		src/cufft/safe.rs:55
+cufft	impl	Sync for CudaFft	Sync for HipFft	identical		src/cufft/safe.rs:56
+cufft	impl	ValidAsZeroBits for sys::double2		missing		src/cufft/safe.rs:11
+cufft	impl	ValidAsZeroBits for sys::float2		missing		src/cufft/safe.rs:9
+cufft	impl	std::error::Error for CufftError	std::error::Error for HipfftError	identical		src/cufft/result.rs:26
+cufft	impl	std::fmt::Display for CufftError	std::fmt::Display for HipfftError	identical		src/cufft/result.rs:19
+cutensor	struct	CutensorError	CutensorError	missing		src/cutensor/result.rs:4
+cutensor	fn	contract	contract	differs	ret cu[Result < ( ) , CutensorError >] hip[HiptensorResult < ( ) >]	src/cutensor/result.rs:274
+cutensor	fn	create_contraction	create_contraction	differs	ret cu[Result < sys :: hiptensorOperationDescriptor_t , CutensorError >] hip[HiptensorResult < sys :: hiptensorOperationDescriptor_t >]; param cu[* const i32] hip[& [ i32 ]]; param cu[* const i32] hip[& [ i32 ]]; param cu[* const i32] hip[& [ i32 ]]; param cu[* const i32] hip[& [ i32 ]]	src/cutensor/result.rs:101
+cutensor	fn	create_handle	create_handle	missing		src/cutensor/result.rs:26
+cutensor	fn	create_plan	create_plan	differs	ret cu[Result < sys :: hiptensorPlan_t , CutensorError >] hip[HiptensorResult < sys :: hiptensorPlan_t >]	src/cutensor/result.rs:247
+cutensor	fn	create_plan_preference	create_plan_preference	differs	ret cu[Result < sys :: hiptensorPlanPreference_t , CutensorError >] hip[HiptensorResult < sys :: hiptensorPlanPreference_t >]	src/cutensor/result.rs:195
+cutensor	fn	create_reduction	create_reduction	differs	ret cu[Result < sys :: hiptensorOperationDescriptor_t , CutensorError >] hip[HiptensorResult < sys :: hiptensorOperationDescriptor_t >]; param cu[* const i32] hip[& [ i32 ]]; param cu[* const i32] hip[& [ i32 ]]; param cu[* const i32] hip[& [ i32 ]]	src/cutensor/result.rs:144
+cutensor	fn	create_tensor_descriptor	create_tensor_descriptor	differs	ret cu[Result < sys :: hiptensorTensorDescriptor_t , CutensorError >] hip[HiptensorResult < sys :: hiptensorTensorDescriptor_t >]; param cu[* const i64] hip[& [ i64 ]]; param cu[* const i64] hip[& [ i64 ]]; param cu[sys :: hipDataType] hip[sys :: hiptensorDataType_t]	src/cutensor/result.rs:59
+cutensor	fn	destroy_handle	destroy_handle	missing		src/cutensor/result.rs:36
+cutensor	fn	destroy_operation_descriptor	destroy_operation_descriptor	differs	ret cu[Result < ( ) , CutensorError >] hip[HiptensorResult < ( ) >]	src/cutensor/result.rs:183
+cutensor	fn	destroy_plan	destroy_plan	differs	ret cu[Result < ( ) , CutensorError >] hip[HiptensorResult < ( ) >]	src/cutensor/result.rs:264
+cutensor	fn	destroy_plan_preference	destroy_plan_preference	differs	ret cu[Result < ( ) , CutensorError >] hip[HiptensorResult < ( ) >]	src/cutensor/result.rs:211
+cutensor	fn	destroy_tensor_descriptor	destroy_tensor_descriptor	differs	ret cu[Result < ( ) , CutensorError >] hip[HiptensorResult < ( ) >]	src/cutensor/result.rs:89
+cutensor	fn	estimate_workspace_size	estimate_workspace_size	differs	ret cu[Result < u64 , CutensorError >] hip[HiptensorResult < u64 >]	src/cutensor/result.rs:223
+cutensor	fn	get_version	get_version	missing		src/cutensor/result.rs:46
+cutensor	fn	reduce	reduce	differs	ret cu[Result < ( ) , CutensorError >] hip[HiptensorResult < ( ) >]	src/cutensor/result.rs:311
+cutensor	impl	std::error::Error for CutensorError		missing		src/cutensor/result.rs:23
+cutensor	impl	std::fmt::Display for CutensorError		missing		src/cutensor/result.rs:16
+nvrtc	enum	CompileError	CompileError	differs	cu enum vs hip struct	src/nvrtc/safe.rs:177
+nvrtc	struct	CompileOptions	CompileOptions	identical	struct CompileOptions {..}	src/nvrtc/safe.rs:210
+nvrtc	struct	NvrtcError	HiprtcError	missing		src/nvrtc/result.rs:10
+nvrtc	struct	Ptx	CodeObject	missing		src/nvrtc/safe.rs:11
+nvrtc	fn	compile_program	compile_program	missing		src/nvrtc/result.rs:64
+nvrtc	fn	compile_ptx	compile_ptx	missing		src/nvrtc/safe.rs:92
+nvrtc	fn	compile_ptx_with_opts	compile_ptx_with_opts	missing		src/nvrtc/safe.rs:104
+nvrtc	fn	create_program	create_program	missing		src/nvrtc/result.rs:35
+nvrtc	fn	destroy_program	destroy_program	missing		src/nvrtc/result.rs:94
+nvrtc	fn	get_program_log	get_program_log	missing		src/nvrtc/result.rs:124
+nvrtc	fn	get_ptx	get_ptx	missing		src/nvrtc/result.rs:105
+nvrtc	method	Ptx::as_bytes	CodeObject::as_bytes	missing		
+nvrtc	method	Ptx::from_binary	CodeObject::from_binary	missing		
+nvrtc	method	Ptx::from_file	CodeObject::from_file	missing		
+nvrtc	method	Ptx::from_src	CodeObject::from_src	missing		
+nvrtc	method	Ptx::to_src	CodeObject::to_src	missing		
+nvrtc	method	sys::result	sys :: hiprtcResult::result	missing		
+nvrtc	impl	Drop for Program	Drop for Program	identical		src/nvrtc/safe.rs:168
+nvrtc	impl	From <S> for Ptx<S: Into<String>>		missing		src/nvrtc/safe.rs:71
+nvrtc	impl	std::error::Error for CompileError	std::error::Error for CompileError	identical		src/nvrtc/safe.rs:207
+nvrtc	impl	std::error::Error for NvrtcError		missing		src/nvrtc/result.rs:32
+nvrtc	impl	std::fmt::Display for CompileError		missing		src/nvrtc/safe.rs:200
+nvrtc	impl	std::fmt::Display for NvrtcError		missing		src/nvrtc/result.rs:25
+nccl	struct	Comm	Comm	identical	struct Comm {..}	src/nccl/safe.rs:9
+nccl	struct	Group	Group	identical	struct Group<'a> {..}	src/nccl/safe.rs:450
+nccl	struct	Id	Id	identical	struct Id {..}	src/nccl/safe.rs:17
+nccl	struct	NcclError	NcclError	identical	struct NcclError(..)	src/nccl/result.rs:6
+nccl	enum	NcclStatus	NcclStatus	missing		src/nccl/result.rs:17
+nccl	trait	NcclType	NcclType	identical		src/nccl/safe.rs:65
+nccl	enum	ReduceOp	ReduceOp	identical	enum ReduceOp	src/nccl/safe.rs:38
+nccl	fn	all_gather	all_gather	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]; param cu[* const :: c_void] hip[* const c_void]; param cu[* mut :: c_void] hip[* mut c_void]	src/nccl/result.rs:261
+nccl	fn	all_reduce	all_reduce	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]; param cu[* const :: c_void] hip[* const c_void]; param cu[* mut :: c_void] hip[* mut c_void]	src/nccl/result.rs:231
+nccl	fn	broadcast	broadcast	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]; param cu[* const :: c_void] hip[* const c_void]; param cu[* mut :: c_void] hip[* mut c_void]; param cu[:: i32] hip[i32]	src/nccl/result.rs:216
+nccl	fn	comm_abort	comm_abort	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]	src/nccl/result.rs:62
+nccl	fn	comm_count	comm_count	differs	ret cu[Result < :: i32 , NcclError >] hip[NcclResult < i32 >]	src/nccl/result.rs:149
+nccl	fn	comm_cu_device	comm_cu_device	differs	ret cu[Result < :: i32 , NcclError >] hip[NcclResult < i32 >]	src/nccl/result.rs:158
+nccl	fn	comm_destroy	comm_destroy	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]	src/nccl/result.rs:55
+nccl	fn	comm_finalize	comm_finalize	missing		src/nccl/result.rs:42
+nccl	fn	comm_init_all	comm_init_all	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]; argc cu=2 hip=1	src/nccl/result.rs:118
+nccl	fn	comm_init_rank	comm_init_rank	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < sys :: ncclComm_t >]; argc cu=3 hip=2; param cu[* mut sys :: ncclComm_t] hip[i32]; param cu[:: i32] hip[sys :: ncclUniqueId]	src/nccl/result.rs:106
+nccl	fn	comm_init_rank_config	comm_init_rank_config	missing		src/nccl/result.rs:87
+nccl	fn	comm_user_rank	comm_user_rank	differs	ret cu[Result < :: i32 , NcclError >] hip[NcclResult < i32 >]	src/nccl/result.rs:167
+nccl	fn	get_nccl_version	get_nccl_version	missing		src/nccl/result.rs:69
+nccl	fn	get_uniqueid	get_uniqueid	missing		src/nccl/result.rs:78
+nccl	fn	group_end	group_end	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]	src/nccl/result.rs:303
+nccl	fn	group_start	group_start	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]	src/nccl/result.rs:308
+nccl	fn	recv	recv	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]; param cu[* mut :: c_void] hip[* mut c_void]; param cu[:: i32] hip[i32]	src/nccl/result.rs:289
+nccl	fn	reduce	reduce	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]; param cu[* const :: c_void] hip[* const c_void]; param cu[* mut :: c_void] hip[* mut c_void]; param cu[:: i32] hip[i32]	src/nccl/result.rs:199
+nccl	fn	reduce_op_create_pre_mul_sum	reduce_op_create_pre_mul_sum	missing		src/nccl/result.rs:176
+nccl	fn	reduce_op_destroy	reduce_op_destroy	missing		src/nccl/result.rs:189
+nccl	fn	reduce_scatter	reduce_scatter	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]; param cu[* const :: c_void] hip[* const c_void]; param cu[* mut :: c_void] hip[* mut c_void]	src/nccl/result.rs:246
+nccl	fn	send	send	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]; param cu[* const :: c_void] hip[* const c_void]; param cu[:: i32] hip[i32]	src/nccl/result.rs:275
+nccl	method	Comm::all_gather	Comm::all_gather	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]	
+nccl	method	Comm::all_reduce	Comm::all_reduce	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]	
+nccl	method	Comm::all_reduce_in_place	Comm::all_reduce_in_place	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]	
+nccl	method	Comm::broadcast	Comm::broadcast	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]	
+nccl	method	Comm::broadcast_in_place	Comm::broadcast_in_place	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]	
+nccl	method	Comm::context	Comm::context	missing		
+nccl	method	Comm::from_devices	Comm::from_devices	differs	ret cu[Result < Vec < Comm > , NcclError >] hip[NcclResult < Vec < Comm > >]	
+nccl	method	Comm::from_rank	Comm::from_rank	differs	ret cu[Result < Comm , NcclError >] hip[NcclResult < Comm >]	
+nccl	method	Comm::group	Comm::group	differs	ret cu[Group ] hip[NcclResult < Group >]	
+nccl	method	Comm::ordinal	Comm::ordinal	missing		
+nccl	method	Comm::rank	Comm::rank	identical		
+nccl	method	Comm::recv	Comm::recv	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]	
+nccl	method	Comm::reduce	Comm::reduce	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]	
+nccl	method	Comm::reduce_in_place	Comm::reduce_in_place	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]	
+nccl	method	Comm::reduce_scatter	Comm::reduce_scatter	differs	ret cu[Result < NcclStatus , NcclError >] hip[NcclResult < ( ) >]	
+nccl	method	Comm::send	Comm::send	differs	ret cu[Result < ( ) , NcclError >] hip[NcclResult < ( ) >]	
+nccl	method	Comm::stream	Comm::stream	differs	ret cu[Arc < HipStream >] hip[& Arc < HipStream >]	
+nccl	method	Comm::world_size	Comm::world_size	identical		
+nccl	hip-only-method	Comm::hip_comm		hip-only	hip_comm, last_error	
+nccl	method	Group::all_gather	Group < '_ >::all_gather	missing		
+nccl	method	Group::all_reduce	Group < '_ >::all_reduce	missing		
+nccl	method	Group::all_reduce_in_place	Group < '_ >::all_reduce_in_place	missing		
+nccl	method	Group::broadcast	Group < '_ >::broadcast	missing		
+nccl	method	Group::broadcast_in_place	Group < '_ >::broadcast_in_place	missing		
+nccl	method	Group::comm	Group < '_ >::comm	missing		
+nccl	method	Group::recv	Group < '_ >::recv	missing		
+nccl	method	Group::reduce	Group < '_ >::reduce	missing		
+nccl	method	Group::reduce_in_place	Group < '_ >::reduce_in_place	missing		
+nccl	method	Group::reduce_scatter	Group < '_ >::reduce_scatter	missing		
+nccl	method	Group::send	Group < '_ >::send	missing		
+nccl	method	Id::internal	Id::internal	differs	ret cu[& [ :: i8 ; 128 usize ]] hip[& [ i8 ; 128 ]]	
+nccl	method	Id::new	Id::new	differs	ret cu[Result < Id , NcclError >] hip[NcclResult < Id >]	
+nccl	method	Id::uninit	Id::uninit	missing		
+nccl	hip-only-method	Id::from_raw		hip-only	from_raw	
+nccl	method	sys::result	sys :: ncclResult_t::result	missing		
+nccl	impl	Drop for Comm	Drop for Comm	identical		src/nccl/safe.rs:56
+nccl	impl	Drop for Group<'a><'a>		missing		src/nccl/safe.rs:480
+nccl	impl	std::fmt::Debug for NcclError	std::fmt::Debug for NcclError	identical		src/nccl/result.rs:11
+nvtx	struct	Event	Event	missing		src/nvtx/safe.rs:17
+nvtx	enum	Payload	Payload	missing		src/nvtx/safe.rs:88
+nvtx	struct	Range	Range	identical	struct Range {..}	src/nvtx/safe.rs:200
+nvtx	fn	domain_create	domain_create	missing		src/nvtx/result.rs:5
+nvtx	fn	domain_destroy	domain_destroy	missing		src/nvtx/result.rs:13
+nvtx	fn	domain_mark	domain_mark	missing		src/nvtx/result.rs:20
+nvtx	fn	domain_name_category	domain_name_category	missing		src/nvtx/result.rs:59
+nvtx	fn	domain_range_end	domain_range_end	missing		src/nvtx/result.rs:38
+nvtx	fn	domain_range_pop	domain_range_pop	missing		src/nvtx/result.rs:53
+nvtx	fn	domain_range_push	domain_range_push	missing		src/nvtx/result.rs:44
+nvtx	fn	domain_range_start	domain_range_start	missing		src/nvtx/result.rs:29
+nvtx	fn	mark	mark	identical		src/nvtx/result.rs:72
+nvtx	fn	mark_ex	mark_ex	missing		src/nvtx/result.rs:79
+nvtx	fn	name_category	name_category	missing		src/nvtx/result.rs:90
+nvtx	fn	name_os_thread	name_os_thread	missing		src/nvtx/result.rs:83
+nvtx	fn	range_end	range_end	missing		src/nvtx/result.rs:108
+nvtx	fn	range_pop	range_pop	identical		src/nvtx/result.rs:125
+nvtx	fn	range_push	range_push	identical		src/nvtx/result.rs:114
+nvtx	fn	range_push_ex	range_push_ex	missing		src/nvtx/result.rs:121
+nvtx	fn	range_start	range_start	differs	ret cu[u64] hip[sys :: roctx_range_id_t]	src/nvtx/result.rs:97
+nvtx	fn	range_start_ex	range_start_ex	missing		src/nvtx/result.rs:104
+nvtx	fn	scoped_range	scoped_range	identical		src/nvtx/safe.rs:5
+nvtx	method	Event::argb	Event::argb	missing		
+nvtx	method	Event::category	Event::category	missing		
+nvtx	method	Event::cu_category	Event::cu_category	missing		
+nvtx	method	Event::cu_color_type	Event::cu_color_type	missing		
+nvtx	method	Event::cu_color_value	Event::cu_color_value	missing		
+nvtx	method	Event::cu_payload_type	Event::cu_payload_type	missing		
+nvtx	method	Event::cu_payload_value	Event::cu_payload_value	missing		
+nvtx	method	Event::cu_size	Event::cu_size	missing		
+nvtx	method	Event::cu_version	Event::cu_version	missing		
+nvtx	method	Event::mark	Event::mark	missing		
+nvtx	method	Event::message	Event::message	missing		
+nvtx	method	Event::payload	Event::payload	missing		
+nvtx	method	Event::range	Event::range	missing		
+nvtx	impl	Drop for Range	Drop for Range	identical		src/nvtx/safe.rs:206
+cufile	struct	AsyncFileRead	AsyncFileRead	missing		src/cufile/safe.rs:255
+cufile	struct	AsyncFileWrite	AsyncFileWrite	missing		src/cufile/safe.rs:235
+cufile	struct	Cufile	Hipfile	missing		src/cufile/safe.rs:9
+cufile	enum	CufileError	HipfileError	differs	cu enum vs hip struct	src/cufile/result.rs:5
+cufile	struct	FileHandle	FileHandle	missing		src/cufile/safe.rs:101
+cufile	fn	batch_io_cancel	batch_io_cancel	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]	src/cufile/result.rs:322
+cufile	fn	batch_io_destroy	batch_io_destroy	differs	ret cu[Result < ( ) , HipfileError >] hip[]	src/cufile/result.rs:330
+cufile	fn	batch_io_get_status	batch_io_get_status	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]; param cu[& mut u32] hip[* mut u32]; param cu[& mut [ sys :: hipFileIOEvents_t ]] hip[* mut sys :: hipFileIOEvents_t]	src/cufile/result.rs:301
+cufile	fn	batch_io_setup	batch_io_setup	missing		src/cufile/result.rs:283
+cufile	fn	batch_io_submit	batch_io_submit	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]; argc cu=2 hip=3; param cu[& [ sys :: hipFileIOParams_t ]] hip[u32]	src/cufile/result.rs:290
+cufile	fn	buf_deregister	buf_deregister	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]	src/cufile/result.rs:165
+cufile	fn	buf_register	buf_register	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]; param cu[* const :: c_void] hip[* const c_void]	src/cufile/result.rs:153
+cufile	fn	driver_close	driver_close	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]	src/cufile/result.rs:45
+cufile	fn	driver_get_properties	driver_get_properties	differs	flags '' vs 'unsafe'; ret cu[Result < sys :: hipFileDriverProps , HipfileError >] hip[HipfileResult < ( ) >]	src/cufile/result.rs:50
+cufile	fn	driver_open	driver_open	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]	src/cufile/result.rs:40
+cufile	fn	driver_set_max_cache_size	driver_set_max_cache_size	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]	src/cufile/result.rs:67
+cufile	fn	driver_set_max_direct_io_size	driver_set_max_direct_io_size	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]	src/cufile/result.rs:62
+cufile	fn	driver_set_max_pinned_mem_size	driver_set_max_pinned_mem_size	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]	src/cufile/result.rs:72
+cufile	fn	driver_set_poll_mode	driver_set_poll_mode	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]	src/cufile/result.rs:57
+cufile	fn	handle_deregister	handle_deregister	differs	ret cu[Result < ( ) , HipfileError >] hip[]	src/cufile/result.rs:84
+cufile	fn	handle_register	handle_register	differs	flags '' vs 'unsafe'; ret cu[Result < sys :: hipFileHandle_t , HipfileError >] hip[HipfileResult < sys :: hipFileHandle_t >]	src/cufile/result.rs:77
+cufile	fn	read	read	differs	ret cu[Result < isize , HipfileError >] hip[isize]; param cu[* mut :: c_void] hip[* mut c_void]; param cu[i64] hip[sys :: hoff_t]	src/cufile/result.rs:93
+cufile	fn	read_async	read_async	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]; param cu[* mut :: c_void] hip[* mut c_void]; param cu[& usize] hip[& mut usize]; param cu[& i64] hip[& mut sys :: hoff_t]; param cu[& i64] hip[& mut sys :: hoff_t]	src/cufile/result.rs:207
+cufile	fn	stream_deregister	stream_deregister	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]	src/cufile/result.rs:190
+cufile	fn	stream_register	stream_register	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]	src/cufile/result.rs:173
+cufile	fn	write	write	differs	ret cu[Result < isize , HipfileError >] hip[isize]; param cu[* mut :: c_void] hip[* const c_void]; param cu[i64] hip[sys :: hoff_t]	src/cufile/result.rs:123
+cufile	fn	write_async	write_async	differs	ret cu[Result < ( ) , HipfileError >] hip[HipfileResult < ( ) >]; param cu[* mut :: c_void] hip[* mut c_void]; param cu[& usize] hip[& mut usize]; param cu[& i64] hip[& mut sys :: hoff_t]; param cu[& i64] hip[& mut sys :: hoff_t]	src/cufile/result.rs:242
+cufile	method	AsyncFileRead::synchronize	AsyncFileRead < '_ >::synchronize	missing		
+cufile	method	AsyncFileWrite::synchronize	AsyncFileWrite < '_ >::synchronize	missing		
+cufile	method	CudaStream::memcpy_dtof	HipStream::memcpy_dtof	missing		
+cufile	method	CudaStream::memcpy_ftod	HipStream::memcpy_ftod	missing		
+cufile	method	Cufile::buf_deregister	Hipfile::buf_deregister	missing		
+cufile	method	Cufile::buf_register	Hipfile::buf_register	missing		
+cufile	method	Cufile::get_properties	Hipfile::get_properties	missing		
+cufile	method	Cufile::new	Hipfile::new	missing		
+cufile	method	Cufile::register	Hipfile::register	missing		
+cufile	method	Cufile::set_max_cache_size	Hipfile::set_max_cache_size	missing		
+cufile	method	Cufile::set_max_direct_io_size	Hipfile::set_max_direct_io_size	missing		
+cufile	method	Cufile::set_max_pinned_mem_size	Hipfile::set_max_pinned_mem_size	missing		
+cufile	method	Cufile::set_poll_mode	Hipfile::set_poll_mode	missing		
+cufile	method	Cufile::stream_deregister	Hipfile::stream_deregister	missing		
+cufile	method	Cufile::stream_register	Hipfile::stream_register	missing		
+cufile	method	FileHandle::cu	FileHandle::cu	missing		
+cufile	method	FileHandle::file	FileHandle::file	missing		
+cufile	method	FileHandle::file_mut	FileHandle::file_mut	missing		
+cufile	method	FileHandle::sync_read	FileHandle::sync_read	missing		
+cufile	method	FileHandle::sync_write	FileHandle::sync_write	missing		
+cufile	method	sys::result	sys :: hipFileError::result	missing		
+cufile	method	sys::result	sys :: hipFileOpError_t::result	missing		
+cufile	impl	Drop for Cufile		missing		src/cufile/safe.rs:18
+cufile	impl	Drop for FileHandle		missing		src/cufile/safe.rs:115
+cufile	impl	Send for Cufile		missing		src/cufile/safe.rs:15
+cufile	impl	Send for FileHandle		missing		src/cufile/safe.rs:112
+cufile	impl	Sync for Cufile		missing		src/cufile/safe.rs:16
+cufile	impl	Sync for FileHandle		missing		src/cufile/safe.rs:113
+cufile	impl	std::error::Error for CufileError	std::error::Error for HipfileError	identical		src/cufile/result.rs:37
+cufile	impl	std::fmt::Display for CufileError	std::fmt::Display for HipfileError	identical		src/cufile/result.rs:30
+cudnn	struct	ActivationDescriptor	ActivationDescriptor	missing		src/cudnn/safe/activation.rs:6
+cudnn	struct	ActivationForward	ActivationForward	missing		src/cudnn/safe/activation.rs:33
+cudnn	type	Conv2dBackwardData	Conv2dBackwardData	missing		src/cudnn/safe/conv.rs:321
+cudnn	type	Conv2dBackwardFilter	Conv2dBackwardFilter	missing		src/cudnn/safe/conv.rs:434
+cudnn	type	Conv2dDescriptor	Conv2dDescriptor	missing		src/cudnn/safe/conv.rs:95
+cudnn	type	Conv2dForward	Conv2dForward	missing		src/cudnn/safe/conv.rs:208
+cudnn	struct	ConvBackwardData	ConvBackwardData	missing		src/cudnn/safe/conv.rs:305
+cudnn	struct	ConvBackwardFilter	ConvBackwardFilter	missing		src/cudnn/safe/conv.rs:418
+cudnn	struct	ConvBiasActivationForward	ConvBiasActivationForward	missing		src/cudnn/safe/conv.rs:531
+cudnn	struct	ConvDescriptor	ConvDescriptor	missing		src/cudnn/safe/conv.rs:88
+cudnn	struct	ConvForward	ConvForward	missing		src/cudnn/safe/conv.rs:192
+cudnn	struct	Cudnn	Miopen	missing		src/cudnn/safe/core.rs:8
+cudnn	trait	CudnnDataType	MiopenDataType	missing		src/cudnn/safe/core.rs:48
+cudnn	struct	CudnnError	MiopenError	identical	struct CudnnError(..)	src/cudnn/result.rs:9
+cudnn	type	CudnnResult	MiopenResult	identical	type CudnnResult<T> = Result<T, CudnnError>	src/cudnn/result.rs:7
+cudnn	struct	FilterDescriptor	FilterDescriptor	missing		src/cudnn/safe/conv.rs:10
+cudnn	struct	FlatIndices	FlatIndices	missing		src/cudnn/safe/reduce.rs:9
+cudnn	struct	NoIndices	NoIndices	missing		src/cudnn/safe/reduce.rs:15
+cudnn	struct	PoolingDescriptor	PoolingDescriptor	missing		src/cudnn/safe/pooling.rs:9
+cudnn	struct	PoolingForward	PoolingForward	missing		src/cudnn/safe/pooling.rs:50
+cudnn	struct	ReduceTensor	ReduceTensor	missing		src/cudnn/safe/reduce.rs:96
+cudnn	struct	ReductionDescriptor	ReductionDescriptor	missing		src/cudnn/safe/reduce.rs:21
+cudnn	struct	Softmax	Softmax	missing		src/cudnn/safe/softmax.rs:6
+cudnn	struct	SoftmaxForward	SoftmaxForward	missing		src/cudnn/safe/softmax.rs:29
+cudnn	struct	TensorDescriptor	TensorDescriptor	missing		src/cudnn/safe/core.rs:99
+cudnn	fn	activation_forward	activation_forward	missing		src/cudnn/result.rs:852
+cudnn	fn	convolution_backward_data	convolution_backward_data	missing		src/cudnn/result.rs:519
+cudnn	fn	convolution_backward_filter	convolution_backward_filter	missing		src/cudnn/result.rs:617
+cudnn	fn	convolution_bias_activation_forward	convolution_bias_activation_forward	missing		src/cudnn/result.rs:417
+cudnn	fn	convolution_forward	convolution_forward	missing		src/cudnn/result.rs:375
+cudnn	fn	create_activation_descriptor	create_activation_descriptor	missing		src/cudnn/result.rs:832
+cudnn	fn	create_convolution_descriptor	create_convolution_descriptor	missing		src/cudnn/result.rs:224
+cudnn	fn	create_filter_descriptor	create_filter_descriptor	missing		src/cudnn/result.rs:176
+cudnn	fn	create_handle	create_handle	missing		src/cudnn/result.rs:68
+cudnn	fn	create_pooling_descriptor	create_pooling_descriptor	missing		src/cudnn/result.rs:783
+cudnn	fn	create_reduce_tensor_descriptor	create_reduce_tensor_descriptor	missing		src/cudnn/result.rs:659
+cudnn	fn	create_tensor_descriptor	create_tensor_descriptor	missing		src/cudnn/result.rs:101
+cudnn	fn	destroy_convolution_descriptor	destroy_convolution_descriptor	missing		src/cudnn/result.rs:311
+cudnn	fn	destroy_filter_descriptor	destroy_filter_descriptor	missing		src/cudnn/result.rs:214
+cudnn	fn	destroy_handle	destroy_handle	missing		src/cudnn/result.rs:78
+cudnn	fn	destroy_reduce_tensor_descriptor	destroy_reduce_tensor_descriptor	missing		src/cudnn/result.rs:691
+cudnn	fn	destroy_tensor_descriptor	destroy_tensor_descriptor	missing		src/cudnn/result.rs:166
+cudnn	fn	get_convolution_backward_data_algorithm	get_convolution_backward_data_algorithm	missing		src/cudnn/result.rs:464
+cudnn	fn	get_convolution_backward_data_workspace_size	get_convolution_backward_data_workspace_size	missing		src/cudnn/result.rs:493
+cudnn	fn	get_convolution_backward_filter_algorithm	get_convolution_backward_filter_algorithm	missing		src/cudnn/result.rs:561
+cudnn	fn	get_convolution_backward_filter_workspace_size	get_convolution_backward_filter_workspace_size	missing		src/cudnn/result.rs:590
+cudnn	fn	get_convolution_forward_algorithm	get_convolution_forward_algorithm	missing		src/cudnn/result.rs:320
+cudnn	fn	get_convolution_forward_workspace_size	get_convolution_forward_workspace_size	missing		src/cudnn/result.rs:349
+cudnn	fn	get_cudart_version	get_cudart_version	missing		src/cudnn/result.rs:39
+cudnn	fn	get_reduction_indices_size	get_reduction_indices_size	missing		src/cudnn/result.rs:701
+cudnn	fn	get_reduction_workspace_size	get_reduction_workspace_size	missing		src/cudnn/result.rs:723
+cudnn	fn	get_version	get_version	missing		src/cudnn/result.rs:32
+cudnn	fn	pooling_forward	pooling_forward	missing		src/cudnn/result.rs:815
+cudnn	fn	reduce_tensor	reduce_tensor	missing		src/cudnn/result.rs:745
+cudnn	fn	set_activation_descriptor	set_activation_descriptor	missing		src/cudnn/result.rs:840
+cudnn	fn	set_convolution2d_descriptor	set_convolution2d_descriptor	missing		src/cudnn/result.rs:233
+cudnn	fn	set_convolution_group_count	set_convolution_group_count	missing		src/cudnn/result.rs:301
+cudnn	fn	set_convolution_math_type	set_convolution_math_type	missing		src/cudnn/result.rs:291
+cudnn	fn	set_convolutionnd_descriptor	set_convolutionnd_descriptor	missing		src/cudnn/result.rs:264
+cudnn	fn	set_filter4d_descriptor	set_filter4d_descriptor	missing		src/cudnn/result.rs:185
+cudnn	fn	set_filternd_descriptor	set_filternd_descriptor	missing		src/cudnn/result.rs:199
+cudnn	fn	set_pooling_descriptor	set_pooling_descriptor	missing		src/cudnn/result.rs:791
+cudnn	fn	set_reduce_tensor_descriptor	set_reduce_tensor_descriptor	missing		src/cudnn/result.rs:668
+cudnn	fn	set_stream	set_stream	missing		src/cudnn/result.rs:88
+cudnn	fn	set_tensor4d_descriptor	set_tensor4d_descriptor	missing		src/cudnn/result.rs:111
+cudnn	fn	set_tensor4d_descriptor_ex	set_tensor4d_descriptor_ex	missing		src/cudnn/result.rs:125
+cudnn	fn	set_tensornd_descriptor	set_tensornd_descriptor	missing		src/cudnn/result.rs:151
+cudnn	fn	softmax_forward	softmax_forward	missing		src/cudnn/result.rs:869
+cudnn	fn	version_check	version_check	missing		src/cudnn/result.rs:47
+cudnn	method	ActivationForward::launch	ActivationForward < '_ , A , X , Y >::launch	missing		
+cudnn	method	ConvBackwardData::get_workspace_size	ConvBackwardData < '_ , X , C , Y >::get_workspace_size	missing		
+cudnn	method	ConvBackwardData::launch	ConvBackwardData < '_ , X , C , Y >::launch	missing		
+cudnn	method	ConvBackwardData::pick_algorithm	ConvBackwardData < '_ , X , C , Y >::pick_algorithm	missing		
+cudnn	method	ConvBackwardFilter::get_workspace_size	ConvBackwardFilter < '_ , X , C , Y >::get_workspace_size	missing		
+cudnn	method	ConvBackwardFilter::launch	ConvBackwardFilter < '_ , X , C , Y >::launch	missing		
+cudnn	method	ConvBackwardFilter::pick_algorithm	ConvBackwardFilter < '_ , X , C , Y >::pick_algorithm	missing		
+cudnn	method	ConvBiasActivationForward::get_workspace_size	ConvBiasActivationForward < '_ , X , C , A , Y >::get_workspace_size	missing		
+cudnn	method	ConvBiasActivationForward::launch	ConvBiasActivationForward < '_ , X , C , A , Y >::launch	missing		
+cudnn	method	ConvBiasActivationForward::pick_algorithm	ConvBiasActivationForward < '_ , X , C , A , Y >::pick_algorithm	missing		
+cudnn	method	ConvDescriptor::set_group_count	ConvDescriptor < T >::set_group_count	missing		
+cudnn	method	ConvDescriptor::set_math_type	ConvDescriptor < T >::set_math_type	missing		
+cudnn	method	ConvForward::get_workspace_size	ConvForward < '_ , X , C , Y >::get_workspace_size	missing		
+cudnn	method	ConvForward::launch	ConvForward < '_ , X , C , Y >::launch	missing		
+cudnn	method	ConvForward::pick_algorithm	ConvForward < '_ , X , C , Y >::pick_algorithm	missing		
+cudnn	method	Cudnn::create_3d_filter	Miopen::create_3d_filter	missing		
+cudnn	method	Cudnn::create_4d_filter	Miopen::create_4d_filter	missing		
+cudnn	method	Cudnn::create_4d_tensor	Miopen::create_4d_tensor	missing		
+cudnn	method	Cudnn::create_4d_tensor_ex	Miopen::create_4d_tensor_ex	missing		
+cudnn	method	Cudnn::create_5d_filter	Miopen::create_5d_filter	missing		
+cudnn	method	Cudnn::create_activation	Miopen::create_activation	missing		
+cudnn	method	Cudnn::create_conv2d	Miopen::create_conv2d	missing		
+cudnn	method	Cudnn::create_convnd	Miopen::create_convnd	missing		
+cudnn	method	Cudnn::create_nd_filter	Miopen::create_nd_filter	missing		
+cudnn	method	Cudnn::create_nd_tensor	Miopen::create_nd_tensor	missing		
+cudnn	method	Cudnn::create_poolingnd	Miopen::create_poolingnd	missing		
+cudnn	method	Cudnn::create_reduction_flat_indices	Miopen::create_reduction_flat_indices	missing		
+cudnn	method	Cudnn::create_reduction_no_indices	Miopen::create_reduction_no_indices	missing		
+cudnn	method	Cudnn::create_softmax	Miopen::create_softmax	missing		
+cudnn	method	Cudnn::new	Miopen::new	missing		
+cudnn	method	Cudnn::set_stream	Miopen::set_stream	missing		
+cudnn	method	PoolingForward::launch	PoolingForward < '_ , P , X , Y >::launch	missing		
+cudnn	method	ReduceTensor::get_indices_size	ReduceTensor < '_ , T , FlatIndices >::get_indices_size	missing		
+cudnn	method	ReduceTensor::launch	ReduceTensor < '_ , T , FlatIndices >::launch	missing		
+cudnn	method	ReduceTensor::get_workspace_size	ReduceTensor < '_ , T , Idx >::get_workspace_size	missing		
+cudnn	method	ReduceTensor::launch	ReduceTensor < '_ , T , NoIndices >::launch	missing		
+cudnn	method	SoftmaxForward::launch	SoftmaxForward < '_ , A , X , Y >::launch	missing		
+cudnn	method	sys::result	sys :: miopenStatus_t::result	missing		
+cudnn	impl	CudnnDataType for half::bf16		missing		src/cudnn/safe/core.rs:90
+cudnn	impl	CudnnDataType for half::f16		missing		src/cudnn/safe/core.rs:82
+cudnn	impl	Drop for ConvDescriptor<T><T>		missing		src/cudnn/safe/conv.rs:183
+cudnn	impl	Drop for Cudnn		missing		src/cudnn/safe/core.rs:39
+cudnn	impl	Drop for FilterDescriptor<T><T>		missing		src/cudnn/safe/conv.rs:79
+cudnn	impl	Drop for ReductionDescriptor<T, Idx><T, Idx>		missing		src/cudnn/safe/reduce.rs:87
+cudnn	impl	Drop for TensorDescriptor<T><T>		missing		src/cudnn/safe/core.rs:171
+cudnn	impl	std::error::Error for CudnnError	std::error::Error for MiopenError	identical		src/cudnn/result.rs:29
+cudnn	impl	std::fmt::Display for CudnnError	std::fmt::Display for MiopenError	identical		src/cudnn/result.rs:22
+types	trait	CudaTypeName	HipTypeName	identical		src/types.rs:7

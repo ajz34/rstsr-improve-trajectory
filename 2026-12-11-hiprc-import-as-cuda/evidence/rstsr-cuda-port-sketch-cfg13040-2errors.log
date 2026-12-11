@@ -1,0 +1,3 @@
+src/cublas_wrap/math.rs:31:48: error[E0599]: no variant, associated function, or constant named `CUBLAS_FP64_EMULATED_FIXEDPOINT_MATH` found for enum `cublasMath_t` in the current scope: variant, associated function, or constant not found in `cublasMath_t`
+src/matmul/mode.rs:129:36: error[E0599]: no variant, associated function, or constant named `CUBLAS_COMPUTE_64F_EMULATED_FIXEDPOINT` found for enum `cublasComputeType_t` in the current scope: variant, associated function, or constant not found in `cublasComputeType_t`
+error: could not compile `rstsr-cuda` (lib) due to 2 previous errors; 1 warning emitted

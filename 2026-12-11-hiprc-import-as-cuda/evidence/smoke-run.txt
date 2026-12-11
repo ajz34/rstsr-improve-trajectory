@@ -1,0 +1,10 @@
+# Output of proto/smoke (cudarc-named API resolved to HIP), AMD Radeon RX 9070 gfx1201, ROCm 7.17 / hipRTC 9.0
+device 0: "AMD Radeon RX 9070", compute capability (12, 0)
+kernel loaded: axpy
+axpy max abs error: 0e0
+cublas handle created: true
+cusolver handle created: true
+culib present: nvrtc=true cusolver=true
+nvrtc version: (9, 0)
+OK
+exit 0

@@ -1,0 +1,25 @@
+src/driver_impl/cusolver/svd/xgesvd.rs:33:29: error[E0432]: unresolved imports `cudarc::cusolver::sys::cusolverDnXgesvd`, `cudarc::cusolver::sys::cusolverDnXgesvd_bufferSize`: no `cusolverDnXgesvd` in `import_as_cuda::cusolver::sys`, no `cusolverDnXgesvd_bufferSize` in `import_as_cuda::cusolver::sys`
+src/cutensor_wrap/descriptor.rs:130:18: error[E0425]: cannot find function `cutensorCreateTensorDescriptor` in module `sys`: not found in `sys`
+src/matmul/drivers/cublas_lt.rs:345:22: error[E0425]: cannot find function `cublasLtMatmulAlgoCheck` in module `lt`: not found in `lt`
+src/transfer.rs:40:27: error[E0369]: cannot add `u64` to `*mut c_void`
+src/transfer.rs:62:57: error[E0369]: cannot add `u64` to `*mut c_void`
+src/transfer.rs:161:21: error[E0369]: cannot add `u64` to `*mut c_void`
+src/stream.rs:35:5: error[E0277]: `OnceLock<Option<Arc<DnHandle>>>` doesn't implement `std::fmt::Debug`: within `OnceLock<Option<Arc<DnHandle>>>`, the trait `std::fmt::Debug` is not implemented for `OnceLock<Option<Arc<DnHandle>>>`
+src/assignment.rs:30:75: error[E0308]: mismatched types: expected `*mut c_void`, found `u64`
+src/cutensor_wrap/error.rs:102:32: error[E0599]: no variant, associated function, or constant named `CUTENSOR_STATUS_CUDA_ERROR` found for enum `cutensorStatus_t` in the current scope: variant, associated function, or constant not found in `cutensorStatus_t`
+src/cutensor_wrap/error.rs:103:34: error[E0599]: no variant, associated function, or constant named `CUTENSOR_STATUS_CUBLAS_ERROR` found for enum `cutensorStatus_t` in the current scope: variant, associated function, or constant not found in `cutensorStatus_t`
+src/kernels_ops.rs:636:69: error[E0308]: mismatched types: expected `*mut c_void`, found `u64`
+src/kernels_ops.rs:681:77: error[E0308]: mismatched types: expected `*mut c_void`, found `u64`
+src/cutensor_wrap/handle.rs:121:18: error[E0308]: mismatched types: expected `usize`, found `i32`
+src/pinned/buffer.rs:72:40: error[E0308]: mismatched types: expected `u32`, found `CUevent_flags`
+src/matmul/drivers/cublas_ex.rs:62:39: error[E0599]: no variant, associated function, or constant named `CUBLAS_GEMM_DEFAULT` found for enum `cublasGemmAlgo_t` in the current scope: variant, associated function, or constant not found in `cublasGemmAlgo_t`
+src/einsum/flags.rs:54:75: error[E0308]: arguments to this function are incorrect
+src/event.rs:31:29: error[E0308]: mismatched types: expected `u32`, found `CUevent_flags`
+src/kernel/compile.rs:17:68: error[E0599]: no method named `result` found for enum `hiprtcResult` in the current scope: method not found in `hiprtcResult`
+src/kernel/compile.rs:31:67: error[E0599]: no method named `result` found for enum `hiprtcResult` in the current scope: method not found in `hiprtcResult`
+src/kernel/compile.rs:36:70: error[E0599]: no method named `result` found for enum `hiprtcResult` in the current scope: method not found in `hiprtcResult`
+src/kernel/compile.rs:68:10: error[E0599]: no method named `result` found for enum `hiprtcResult` in the current scope: method not found in `hiprtcResult`
+src/kernel/compile.rs:76:10: error[E0599]: no method named `result` found for enum `hiprtcResult` in the current scope: method not found in `hiprtcResult`
+src/kernel.rs:514:33: error[E0599]: no variant, associated function, or constant named `CUDA_ERROR_UNSUPPORTED_PTX_VERSION` found for enum `CUresult` in the current scope: variant, associated function, or constant not found in `CUresult`
+error: could not compile `rstsr-cuda` (lib) due to 23 previous errors
+exit 101

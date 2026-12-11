@@ -1,0 +1,11 @@
+# worktree checkouts and build outputs of the prototype (not part of the record)
+proto/hiprc-wt/
+proto/rstsr-wt/
+
+# build output of the prototype crates
+proto/*/target/
+
+# scanned API inventories and machine-readable plans: regenerated (tools/README.md), ~24 MB
+tools/out/*.jsonl
+tools/out/*_plan.json
+tools/api_scan/target/
