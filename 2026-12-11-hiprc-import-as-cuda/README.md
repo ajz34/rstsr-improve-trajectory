@@ -44,7 +44,7 @@ part that needs judgement and testing, per consumer.
 
 | | |
 | --- | --- |
-| hiprc | `main` @ `14e5284` (the 0.1.1 release commit `b6711af` on top only bumps version/changelog/README), ABI node `rocm-10020` (one node; see limitations) |
+| hiprc | `main` @ `6563bde` (0.1.1 plus PRs #3 and #4; the study was first made at `14e5284` and refreshed on 2026-12-12), ABI node `rocm-10020` (one node; see limitations) |
 | cudarc | 0.19.10, features `cuda-13040` (the full binding set; cudarc gates every item by CUDA version) |
 | rstsr | `main` @ `03c3af30` (`rstsr-cuda`, `cuda-12060` and `cuda-13040` configurations) |
 | machine | AMD Radeon RX 9070 (`gfx1201`), ROCm 7.17 at `/opt/rocm` (HIP runtime 7.17.26434, hipRTC 9.0), stable Rust for hiprc, nightly for rstsr |
@@ -282,7 +282,7 @@ use hiprc::import_as_cuda::{driver, cublas, nvrtc};
 | `proto-template/src/import_as_cuda/` | hand-written template the generator completes |
 | `proto/apply.sh`, `proto/setup.sh`, `proto/check.sh` | rebuild the prototype; recreate the worktrees; run the three checks |
 | `proto/shim/`, `proto/smoke/` | the crate named `cudarc`; the runtime smoke test |
-| `proto/hiprc-import_as_cuda-proto.diff` | complete prototype as a patch on hiprc `14e5284` |
+| `proto/hiprc-import_as_cuda-proto.diff` | complete prototype as a patch on hiprc `6563bde` |
 | `proto/rstsr-cuda-hip-port-sketch.diff` | consumer-side port sketch on rstsr `03c3af30` |
 | `evidence/` | error lists of each compile pass, smoke-test output |
 | `notes/*.md` | three subagent reports on HIP vs CUDA semantics (header line references) |
@@ -309,15 +309,16 @@ Recorded in `GRILL-INIT-PROMPT.md`, `GRILL-R1-QUESTIONS.md`,
 `GRILL-R2-QUESTIONS.md`; the round-1 answers arrived on screen and are
 transcribed into round 2. New since the study:
 
-- **hiprc's `double2` is wrong for by-value calls on x86_64** (subagent finding,
+- **hiprc's `double2` was wrong for by-value calls on x86_64** — fixed by
+  hiprc PR #3 (`0e84021`, 2026-12-12) before this feature (subagent finding,
   compiler probes plus disassembly of `librocsparse.so`; not re-run by the
   lead): C++ `double2` travels in `xmm0`/`xmm1` on every ROCm and DTK snapshot,
   while hiprc's `#[repr(transparent)] double2(__m128d)` sends it packed in
   `xmm0`. Affected: 4 hipSPARSE functions and 8 DTK-only hipSOLVER functions;
   the ~1,800 pointer uses are fine. A portable
   `#[repr(C, align(16))] struct double2 { pub x, pub y }` matches on every
-  node and is what cudarc binds. hiprc also does not compile for aarch64
-  (`__m128d`; `i8` where aarch64 has `c_char = u8`). Details:
+  node and is what cudarc binds. hiprc did not compile for aarch64
+  (`__m128d`; `i8` where aarch64 has `c_char = u8`) before the same PR. Details:
   `notes/hiprc-arch-independence-facts.md`.
 - **Device-pointer translation, measured on rstsr-cuda**: plain alias 7
   statements; integer `CUdeviceptr` alone 6; integer plus cudarc-shaped
@@ -327,3 +328,46 @@ transcribed into round 2. New since the study:
 - **`use hiprc::import_as_cuda as cudarc;`** renames the path only inside the
   module where it is written; a cfg-gated alias per importing module keeps
   existing `use cudarc::…` lines unchanged. `evidence/alias-scope-probes.txt`.
+
+## Refresh at hiprc `main` @ `6563bde` (2026-12-12)
+
+Two commits reached hiprc `main` after the study; both were read and the
+prototype was rebuilt on top of them:
+
+- `0e84021` (PR #3): the portable `double2`, bitfield enums
+  (`hipMemAllocationHandleType`, `hipblasGemmFlags_t`), `c_char`, the
+  multiarch library directory in `build.rs`, regenerated bindings. The
+  `double2` prerequisite of the plan is therefore met; the record is
+  `docs/decisions/2026-12-12-ffi-bindgen-fixes.md`.
+- `6563bde` (PR #4): hiprc is a standalone single-package crate and
+  `bindings_generator` is its own workspace, invoked with
+  `--manifest-path bindings_generator/Cargo.toml`. The plan's commands follow
+  that form.
+
+Results on the new baseline: the prototype compiles with every module
+feature on `rocm-10020` (exit 0; one pre-existing warning in
+`hip::safe::profile`); rstsr-cuda shows the same 12 errors for `cuda-12060`
+and 14 for `cuda-13040` as before; the FFI comparison counts moved slightly
+(3441 cudarc `sys` items: 2120 identical, 62 near-identical, 113
+variants-renamed, 143 with a different signature, 870 missing). Evidence:
+`evidence/*hiprc-6563bde*`.
+
+## Plan and drafts (2026-12-12)
+
+The grilling closed with the design agreed. Nothing is implemented; the plan
+and the texts to move into hiprc are in `plan/`:
+
+| file | content |
+| --- | --- |
+| `plan/DECISION-2026-12-12-cudarc-compat-layer.md` | the decision record, in hiprc's record format |
+| `plan/decision-wiring.md` | index row, amendment paragraphs, `AGENTS.md` rule |
+| `plan/README-section.md` | README section for the feature |
+| `plan/lib-and-module-docs.md` | crate-doc section and generated module header |
+| `plan/IMPLEMENTATION-PLAN.md` | steps, files, rules, acceptance checklist, risks |
+
+`GRILL-OUTCOME.md` records the closing answers. Three defaults in the plan go
+beyond the agreed wording and are listed in its section 10.
+
+Both scratch worktrees (`proto/hiprc-wt`, `proto/rstsr-wt`) were removed
+after the refresh, leaving the main repositories untouched; `proto/setup.sh`
+recreates them (hiprc `6563bde`, rstsr `03c3af30`).

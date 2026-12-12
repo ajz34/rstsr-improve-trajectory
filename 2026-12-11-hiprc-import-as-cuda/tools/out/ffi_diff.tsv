@@ -68,7 +68,7 @@ driver::sys	enum	CUlogicalEndpointType	missing	None	CUlogicalEndpointType		src/d
 driver::sys	enum	CUmemAccess_flags	subset	hip::sys	hipMemAccessFlags	absent=1; renamed=3	src/driver/sys/mod.rs:109
 driver::sys	enum	CUmemAllocationCompType	missing	None	CUmemAllocationCompType		src/driver/sys/mod.rs:110
 driver::sys	enum	CUmemAllocationGranularity_flags	variants-renamed	hip::sys	hipMemAllocationGranularity_flags	renamed=2	src/driver/sys/mod.rs:111
-driver::sys	struct	CUmemAllocationHandleType	differs	hip::sys	hipMemAllocationHandleType	cu struct vs hip enum	src/driver/sys/mod.rs:112
+driver::sys	struct	CUmemAllocationHandleType	identical	hip::sys	hipMemAllocationHandleType		src/driver/sys/mod.rs:112
 driver::sys	enum	CUmemAllocationType	variants-renamed	hip::sys	hipMemAllocationType	hip-only=1; renamed=4	src/driver/sys/mod.rs:113
 driver::sys	enum	CUmemAttach_flags	flags-as-consts	hip::sys	CUmemAttach_flags	hiprc spells 3/3 flags as `u32` consts	src/driver/sys/mod.rs:114
 driver::sys	enum	CUmemDecompressAlgorithm	missing	None	CUmemDecompressAlgorithm		src/driver/sys/mod.rs:115
@@ -592,7 +592,7 @@ driver::sys	struct	CUlogicalEndpointProp_struct__bindgen_ty_1__bindgen_ty_1	miss
 driver::sys	struct	CUlogicalEndpointProp_struct__bindgen_ty_1__bindgen_ty_2	missing	None	CUlogicalEndpointProp_struct__bindgen_ty_1__bindgen_ty_2		src/driver/sys/mod.rs:7582
 driver::sys	struct	CUlogsCallbackEntry_st	missing	None	CUlogsCallbackEntry_st		src/driver/sys/mod.rs:7588
 driver::sys	struct	CUmemAccessDesc_st	identical	hip::sys	hipMemAccessDesc		src/driver/sys/mod.rs:7601
-driver::sys	struct	CUmemAllocationHandleType_enum	differs	hip::sys	hipMemAllocationHandleType	cu struct vs hip enum	src/driver/sys/mod.rs:7608
+driver::sys	struct	CUmemAllocationHandleType_enum	identical	hip::sys	hipMemAllocationHandleType		src/driver/sys/mod.rs:7608
 driver::sys	struct	CUmemAllocationProp_st	differs	hip::sys	hipMemAllocationProp	f1 requestedHandleTypes vs __bindgen_anon_1; f4:allocFlags[diff] [CUmemAllocationProp_st__bindgen_ty_1] vs [H:hip::sys::hipMemAllocationProp__bindgen_ty_2]	src/driver/sys/mod.rs:7621
 driver::sys	struct	CUmemAllocationProp_st__bindgen_ty_1	missing	None	CUmemAllocationProp_st__bindgen_ty_1		src/driver/sys/mod.rs:7631
 driver::sys	struct	CUmemDecompressParams_st	missing	None	CUmemDecompressParams_st		src/driver/sys/mod.rs:7639
@@ -1334,7 +1334,7 @@ runtime::sys	enum	cudaLaunchMemSyncDomain	variants-renamed	hip::sys	hipLaunchMem
 runtime::sys	enum	cudaLibraryOption	variants-renamed	hip::sys	hipLibraryOption	renamed=2	src/runtime/sys/mod.rs:4636
 runtime::sys	enum	cudaLimit	subset	hip::sys	hipLimit_t	absent=5; hip-only=4; renamed=3	src/runtime/sys/mod.rs:4655
 runtime::sys	enum	cudaMemAccessFlags	variants-renamed	hip::sys	hipMemAccessFlags	renamed=3	src/runtime/sys/mod.rs:4668
-runtime::sys	enum	cudaMemAllocationHandleType	variants-renamed	hip::sys	hipMemAllocationHandleType	renamed=5	src/runtime/sys/mod.rs:4684
+runtime::sys	enum	cudaMemAllocationHandleType	differs	hip::sys	hipMemAllocationHandleType	cu enum vs hip struct	src/runtime/sys/mod.rs:4684
 runtime::sys	enum	cudaMemAllocationType	variants-renamed	hip::sys	hipMemAllocationType	hip-only=1; renamed=4	src/runtime/sys/mod.rs:4702
 runtime::sys	enum	cudaMemLocationType	subset	hip::sys	hipMemLocationType	absent=2; renamed=5	src/runtime/sys/mod.rs:4739
 runtime::sys	enum	cudaMemPoolAttr	subset	hip::sys	hipMemPoolAttr	absent=7; renamed=8	src/runtime/sys/mod.rs:4783
@@ -1837,7 +1837,7 @@ cublas::sys	enum	cudaEmulationMantissaControl	missing	None	cudaEmulationMantissa
 cublas::sys	enum	cudaEmulationSpecialValuesSupport	missing	None	cudaEmulationSpecialValuesSupport		src/cublas/sys/mod.rs:18
 cublas::sys	enum	libraryPropertyType	subset	hip::sys	hipLibraryPropertyType	absent=3; hip-only=3	src/cublas/sys/mod.rs:20
 cublas::sys	type	cuComplex	identical	hip::sys	hipComplex		src/cublas/sys/mod.rs:21
-cublas::sys	type	cuDoubleComplex	near-identical	hip::sys	hipDoubleComplex	f0 x vs ; fields cu=2 hip=1	src/cublas/sys/mod.rs:22
+cublas::sys	type	cuDoubleComplex	identical	hip::sys	hipDoubleComplex		src/cublas/sys/mod.rs:22
 cublas::sys	type	cuFloatComplex	identical	hip::sys	hipFloatComplex		src/cublas/sys/mod.rs:23
 cublas::sys	type	cublasHandle_t	identical	hipblas::sys	hipblasHandle_t	opaque handle	src/cublas/sys/mod.rs:24
 cublas::sys	type	cublasLogCallback	missing	None	hipblasLogCallback		src/cublas/sys/mod.rs:25
@@ -1859,7 +1859,7 @@ cublas::sys	enum	cudaEmulationSpecialValuesSupport_t	missing	None	cudaEmulationS
 cublas::sys	enum	libraryPropertyType_t	subset	hip::sys	hipLibraryPropertyType	absent=3; hip-only=3	src/cublas/sys/mod.rs:430
 cublas::sys	struct	CUstream_st	identical	hip::sys	ihipStream_t	opaque	src/cublas/sys/mod.rs:437
 cublas::sys	struct	cublasContext	missing	None	hipblasContext		src/cublas/sys/mod.rs:442
-cublas::sys	struct	double2	near-identical	hip::sys	double2	f0 x vs ; fields cu=2 hip=1	src/cublas/sys/mod.rs:447
+cublas::sys	struct	double2	identical	hip::sys	double2		src/cublas/sys/mod.rs:447
 cublas::sys	struct	float2	identical	hip::sys	float2		src/cublas/sys/mod.rs:454
 cublas::sys	impl	[impl cublasGemmAlgo_t]	missing	None	[impl cublasGemmAlgo_t]		src/cublas/sys/mod.rs:461
 cublas::sys	impl	[impl cublasGemmAlgo_t]	missing	None	[impl cublasGemmAlgo_t]		src/cublas/sys/mod.rs:464
@@ -2491,7 +2491,7 @@ cusolver::sys	type	__off64_t	missing	None	__off64_t		src/cusolver/sys/mod.rs:20
 cusolver::sys	type	__off_t	missing	None	__off_t		src/cusolver/sys/mod.rs:22
 cusolver::sys	type	csrqrInfo_t	missing	None	csrqrInfo_t		src/cusolver/sys/mod.rs:24
 cusolver::sys	type	cuComplex	identical	hip::sys	hipComplex		src/cusolver/sys/mod.rs:25
-cusolver::sys	type	cuDoubleComplex	near-identical	hip::sys	hipDoubleComplex	f0 x vs ; fields cu=2 hip=1	src/cusolver/sys/mod.rs:26
+cusolver::sys	type	cuDoubleComplex	identical	hip::sys	hipDoubleComplex		src/cusolver/sys/mod.rs:26
 cusolver::sys	type	cuFloatComplex	identical	hip::sys	hipFloatComplex		src/cusolver/sys/mod.rs:27
 cusolver::sys	type	cudaLibMgGrid_t	missing	None	cudaLibMgGrid_t		src/cusolver/sys/mod.rs:28
 cusolver::sys	type	cudaLibMgMatrixDesc_t	missing	None	cudaLibMgMatrixDesc_t		src/cusolver/sys/mod.rs:29
@@ -2549,7 +2549,7 @@ cusolver::sys	struct	cusolverDnParams	missing	None	hipsolverDnParams		src/cusolv
 cusolver::sys	struct	cusolverRfCommon	missing	None	hipsolverRfCommon		src/cusolver/sys/mod.rs:559
 cusolver::sys	struct	cusolverSpContext	missing	None	hipsolverSpContext		src/cusolver/sys/mod.rs:564
 cusolver::sys	struct	cusparseMatDescr	missing	None	cusparseMatDescr		src/cusolver/sys/mod.rs:569
-cusolver::sys	struct	double2	near-identical	hip::sys	double2	f0 x vs ; fields cu=2 hip=1	src/cusolver/sys/mod.rs:574
+cusolver::sys	struct	double2	identical	hip::sys	double2		src/cusolver/sys/mod.rs:574
 cusolver::sys	struct	float2	identical	hip::sys	float2		src/cusolver/sys/mod.rs:581
 cusolver::sys	struct	gesvdjInfo	missing	None	gesvdjInfo		src/cusolver/sys/mod.rs:588
 cusolver::sys	struct	syevjInfo	missing	None	syevjInfo		src/cusolver/sys/mod.rs:593
@@ -3054,7 +3054,7 @@ cusparse::sys	type	csric02Info_t	identical	hipsparse::sys	csric02Info_t	opaque h
 cusparse::sys	type	csrilu02Info_t	identical	hipsparse::sys	csrilu02Info_t	opaque handle	src/cusparse/sys/mod.rs:31
 cusparse::sys	type	csru2csrInfo_t	identical	hipsparse::sys	csru2csrInfo_t	opaque handle	src/cusparse/sys/mod.rs:36
 cusparse::sys	type	cuComplex	identical	hip::sys	hipComplex		src/cusparse/sys/mod.rs:37
-cusparse::sys	type	cuDoubleComplex	near-identical	hip::sys	hipDoubleComplex	f0 x vs ; fields cu=2 hip=1	src/cusparse/sys/mod.rs:38
+cusparse::sys	type	cuDoubleComplex	identical	hip::sys	hipDoubleComplex		src/cusparse/sys/mod.rs:38
 cusparse::sys	type	cuFloatComplex	identical	hip::sys	hipFloatComplex		src/cusparse/sys/mod.rs:39
 cusparse::sys	type	cudaStream_t	identical	hip::sys	hipStream_t	opaque handle	src/cusparse/sys/mod.rs:40
 cusparse::sys	type	cusparseColorInfo_t	identical	hipsparse::sys	hipsparseColorInfo_t	opaque handle	src/cusparse/sys/mod.rs:41
@@ -3129,7 +3129,7 @@ cusparse::sys	struct	cusparseSpMatDescr	missing	None	hipsparseSpMatDescr		src/cu
 cusparse::sys	struct	cusparseSpSMDescr	identical	hipsparse::sys	hipsparseSpSMDescr	opaque	src/cusparse/sys/mod.rs:688
 cusparse::sys	struct	cusparseSpSVDescr	identical	hipsparse::sys	hipsparseSpSVDescr	opaque	src/cusparse/sys/mod.rs:693
 cusparse::sys	struct	cusparseSpVecDescr	missing	None	hipsparseSpVecDescr		src/cusparse/sys/mod.rs:698
-cusparse::sys	struct	double2	near-identical	hip::sys	double2	f0 x vs ; fields cu=2 hip=1	src/cusparse/sys/mod.rs:703
+cusparse::sys	struct	double2	identical	hip::sys	double2		src/cusparse/sys/mod.rs:703
 cusparse::sys	struct	float2	identical	hip::sys	float2		src/cusparse/sys/mod.rs:710
 cusparse::sys	struct	pruneInfo	identical	hipsparse::sys	pruneInfo	opaque	src/cusparse/sys/mod.rs:717
 cusparse::sys	impl	[impl cudaDataType_t]	missing	None	[impl cudaDataType_t]		src/cusparse/sys/mod.rs:722
@@ -3619,11 +3619,11 @@ cufft::sys	enum	cufftResult	subset	hipfft::sys	hipfftResult	absent=4; hip-only=2
 cufft::sys	enum	cufftType	variants-renamed	hipfft::sys	hipfftType	renamed=6	src/cufft/sys/mod.rs:18
 cufft::sys	enum	libraryPropertyType	subset	hip::sys	hipLibraryPropertyType	absent=3; hip-only=3	src/cufft/sys/mod.rs:19
 cufft::sys	type	cuComplex	identical	hip::sys	hipComplex		src/cufft/sys/mod.rs:20
-cufft::sys	type	cuDoubleComplex	near-identical	hip::sys	hipDoubleComplex	f0 x vs ; fields cu=2 hip=1	src/cufft/sys/mod.rs:21
+cufft::sys	type	cuDoubleComplex	identical	hip::sys	hipDoubleComplex		src/cufft/sys/mod.rs:21
 cufft::sys	type	cuFloatComplex	identical	hip::sys	hipFloatComplex		src/cufft/sys/mod.rs:22
 cufft::sys	type	cudaStream_t	identical	hip::sys	hipStream_t	opaque handle	src/cufft/sys/mod.rs:23
 cufft::sys	type	cufftComplex	identical	hipfft::sys	hipfftComplex		src/cufft/sys/mod.rs:24
-cufft::sys	type	cufftDoubleComplex	near-identical	hipfft::sys	hipfftDoubleComplex	f0 x vs ; fields cu=2 hip=1	src/cufft/sys/mod.rs:25
+cufft::sys	type	cufftDoubleComplex	identical	hipfft::sys	hipfftDoubleComplex		src/cufft/sys/mod.rs:25
 cufft::sys	type	cufftDoubleReal	identical	hipfft::sys	hipfftDoubleReal		src/cufft/sys/mod.rs:26
 cufft::sys	type	cufftHandle	differs	hipfft::sys	hipfftHandle	cu[i32] hip[* mut H:hipfft::sys::hipfftHandle_t]	src/cufft/sys/mod.rs:27
 cufft::sys	type	cufftReal	identical	hipfft::sys	hipfftReal		src/cufft/sys/mod.rs:28
@@ -3633,7 +3633,7 @@ cufft::sys	enum	cufftResult_t	subset	hipfft::sys	hipfftResult_t	absent=4; hip-on
 cufft::sys	enum	cufftType_t	variants-renamed	hipfft::sys	hipfftType_t	renamed=6	src/cufft/sys/mod.rs:101
 cufft::sys	enum	libraryPropertyType_t	subset	hip::sys	hipLibraryPropertyType	absent=3; hip-only=3	src/cufft/sys/mod.rs:111
 cufft::sys	struct	CUstream_st	identical	hip::sys	ihipStream_t	opaque	src/cufft/sys/mod.rs:118
-cufft::sys	struct	double2	near-identical	hip::sys	double2	f0 x vs ; fields cu=2 hip=1	src/cufft/sys/mod.rs:123
+cufft::sys	struct	double2	identical	hip::sys	double2		src/cufft/sys/mod.rs:123
 cufft::sys	struct	float2	identical	hip::sys	float2		src/cufft/sys/mod.rs:130
 cufft::sys	fn	cufftCreate	identical	hipfft::sys	hipfftCreate		src/cufft/sys/mod.rs:137
 cufft::sys	fn	cufftDestroy	identical	hipfft::sys	hipfftDestroy		src/cufft/sys/mod.rs:153

@@ -41,3 +41,9 @@ on demand; per-module cfg-gated `use hiprc::import_as_cuda as cudarc;` recipe;
 libloading 0.9 first; decision record drafted by the agent in the task
 directory (the user moves it). `double2`: the owner dispatched another agent to
 fix it before the feature.
+Round-3 (closing) decisions, 2026-12-12: translation table bound by seven
+rules (type-only entries, closed shape set, all-or-none wrappers, measured
+benefit to admit); implementation defaults (`--compat-cudarc <dir>` flag,
+`scripts/fetch-cudarc-source.sh` with sha256, CI drift job without bindgen);
+non-goals list; the agent only drafts the record and docs (the owner moves
+them); plan written, no implementation.

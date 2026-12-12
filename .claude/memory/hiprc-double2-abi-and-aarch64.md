@@ -1,6 +1,6 @@
 ---
 name: hiprc-double2-abi-and-aarch64
-description: hiprc's double2(__m128d) mis-passes by value on x86_64 (C++ uses xmm0+xmm1) and blocks aarch64 — subagent-verified 2026-12-12, not yet fixed; portable align(16) struct with x,y fields is the fix
+description: hiprc's double2(__m128d) mis-passes by value on x86_64 (C++ uses xmm0+xmm1) and blocks aarch64 — subagent-verified 2026-12-12, fixed by hiprc PR #3; portable align(16) struct with x,y fields is the fix
 metadata:
   type: reference
 ---
@@ -28,3 +28,6 @@ not re-run by the lead, not fixed in hiprc at `b6711af`.
 
 Status 2026-12-12: the owner dispatched another agent to fix it; it lands
 before the `import_as_cuda` feature and is out of that feature's grilling.
+Update 2026-12-12: fixed in hiprc PR #3 (`0e84021`): portable
+`#[repr(C, align(16))] struct double2 { pub x, pub y }` (with `new`/`x()`/`y()`
+kept), `c_char`, multiarch lib dir; record `2026-12-12-ffi-bindgen-fixes.md`.

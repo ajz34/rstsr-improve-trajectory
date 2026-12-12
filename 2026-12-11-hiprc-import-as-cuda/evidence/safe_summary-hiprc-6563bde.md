@@ -1,0 +1,79 @@
+# Safe / result tier: cudarc 0.19.10 vs hiprc
+
+Public items of the non-`sys` modules; signatures compared after `Cuda*` -> `Hip*`
+renaming, argument names ignored. `equivalent` = same types for callers, different
+spelling (explicit lifetime parameter, `impl Trait` argument vs bounded generic).
+
+| pair | kind | items | identical | equivalent | differs | generics-differ | missing | hiprc-only |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `driver/runtime/` | struct | 20 | 20 | 0 | 0 | 0 | 0 | 0 |
+| `driver/runtime/` | enum | 3 | 1 | 0 | 0 | 0 | 2 | 0 |
+| `driver/runtime/` | trait | 7 | 6 | 0 | 0 | 0 | 1 | 0 |
+| `driver/runtime/` | fn | 92 | 35 | 0 | 16 | 0 | 41 | 0 |
+| `driver/runtime/` | method | 197 | 164 | 0 | 13 | 0 | 20 | 0 |
+| `driver/runtime/` | hip-only-method | 0 | 0 | 0 | 0 | 0 | 0 | 15 |
+| `driver/runtime/` | impl | 112 | 74 | 0 | 0 | 0 | 38 | 0 |
+| `cublas` | trait | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| `cublas` | struct | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
+| `cublas` | fn | 15 | 0 | 0 | 15 | 0 | 0 | 0 |
+| `cublas` | method | 9 | 8 | 0 | 0 | 0 | 1 | 0 |
+| `cublas` | hip-only-method | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| `cublas` | impl | 16 | 15 | 0 | 0 | 0 | 1 | 0 |
+| `cublaslt` | enum | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `cublaslt` | struct | 4 | 2 | 0 | 0 | 0 | 2 | 0 |
+| `cublaslt` | trait | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
+| `cublaslt` | fn | 13 | 0 | 0 | 13 | 0 | 0 | 0 |
+| `cublaslt` | method | 3 | 0 | 0 | 1 | 0 | 2 | 0 |
+| `cublaslt` | hip-only-method | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| `cublaslt` | impl | 12 | 3 | 0 | 0 | 0 | 9 | 0 |
+| `cusolver` | struct | 5 | 1 | 0 | 0 | 0 | 4 | 0 |
+| `cusolver` | fn | 15 | 0 | 0 | 0 | 0 | 15 | 0 |
+| `cusolver` | method | 19 | 0 | 0 | 0 | 0 | 19 | 0 |
+| `cusolver` | impl | 12 | 2 | 0 | 0 | 0 | 10 | 0 |
+| `cusparse` | struct | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `cusparse` | fn | 2 | 0 | 0 | 0 | 0 | 2 | 0 |
+| `cusparse` | method | 1 | 0 | 0 | 0 | 0 | 1 | 0 |
+| `curand` | struct | 2 | 1 | 0 | 0 | 0 | 1 | 0 |
+| `curand` | trait | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
+| `curand` | fn | 15 | 9 | 0 | 5 | 0 | 1 | 0 |
+| `curand` | method | 8 | 0 | 0 | 0 | 0 | 8 | 0 |
+| `curand` | impl | 11 | 10 | 0 | 0 | 0 | 1 | 0 |
+| `cufft` | struct | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
+| `cufft` | enum | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `cufft` | fn | 32 | 0 | 0 | 30 | 0 | 2 | 0 |
+| `cufft` | method | 13 | 1 | 0 | 11 | 0 | 1 | 0 |
+| `cufft` | hip-only-method | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| `cufft` | impl | 9 | 5 | 0 | 0 | 0 | 4 | 0 |
+| `cutensor` | struct | 1 | 0 | 0 | 0 | 0 | 1 | 0 |
+| `cutensor` | fn | 15 | 0 | 0 | 12 | 0 | 3 | 0 |
+| `cutensor` | impl | 2 | 0 | 0 | 0 | 0 | 2 | 0 |
+| `nvrtc` | enum | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| `nvrtc` | struct | 3 | 1 | 0 | 0 | 0 | 2 | 0 |
+| `nvrtc` | fn | 7 | 0 | 0 | 0 | 0 | 7 | 0 |
+| `nvrtc` | method | 6 | 0 | 0 | 0 | 0 | 6 | 0 |
+| `nvrtc` | impl | 6 | 2 | 0 | 0 | 0 | 4 | 0 |
+| `nccl` | struct | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
+| `nccl` | enum | 2 | 1 | 0 | 0 | 0 | 1 | 0 |
+| `nccl` | trait | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `nccl` | fn | 22 | 0 | 0 | 16 | 0 | 6 | 0 |
+| `nccl` | method | 33 | 2 | 0 | 16 | 0 | 15 | 0 |
+| `nccl` | hip-only-method | 0 | 0 | 0 | 0 | 0 | 0 | 2 |
+| `nccl` | impl | 3 | 2 | 0 | 0 | 0 | 1 | 0 |
+| `nvtx` | struct | 2 | 1 | 0 | 0 | 0 | 1 | 0 |
+| `nvtx` | enum | 1 | 0 | 0 | 0 | 0 | 1 | 0 |
+| `nvtx` | fn | 19 | 4 | 0 | 1 | 0 | 14 | 0 |
+| `nvtx` | method | 13 | 0 | 0 | 0 | 0 | 13 | 0 |
+| `nvtx` | impl | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `cufile` | struct | 4 | 0 | 0 | 0 | 0 | 4 | 0 |
+| `cufile` | enum | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| `cufile` | fn | 22 | 0 | 0 | 21 | 0 | 1 | 0 |
+| `cufile` | method | 22 | 0 | 0 | 0 | 0 | 22 | 0 |
+| `cufile` | impl | 8 | 2 | 0 | 0 | 0 | 6 | 0 |
+| `cudnn` | struct | 19 | 1 | 0 | 0 | 0 | 18 | 0 |
+| `cudnn` | type | 5 | 1 | 0 | 0 | 0 | 4 | 0 |
+| `cudnn` | trait | 1 | 0 | 0 | 0 | 0 | 1 | 0 |
+| `cudnn` | fn | 44 | 0 | 0 | 0 | 0 | 44 | 0 |
+| `cudnn` | method | 38 | 0 | 0 | 0 | 0 | 38 | 0 |
+| `cudnn` | impl | 9 | 2 | 0 | 0 | 0 | 7 | 0 |
+| `types` | trait | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| **all** | | 985 | 405 | 0 | 172 | 0 | 408 | 20 |

@@ -9,7 +9,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 pack=/home/a/rstsr_pack
-HIPRC_REV=14e5284      # hiprc main when the study was made
+HIPRC_REV=${HIPRC_REV:-6563bde}   # hiprc main when the plan was written (0.1.1 + PRs #3, #4)
 RSTSR_REV=03c3af30     # rstsr  main when the study was made
 
 [ -d "$here/hiprc-wt" ] || git -C "$pack/hiprc" worktree add --detach "$here/hiprc-wt" "$HIPRC_REV"
