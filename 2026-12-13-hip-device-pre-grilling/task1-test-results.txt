@@ -9,7 +9,7 @@ RDNA4), ROCm core-10.2 (HIP runtime 7.17.26434, hipRTC reports version 9.0,
 `librocsolver.so.0.13`, `libhiptensor.so.0.1`). Device 0 per `rocm-smi` is an
 RX 9070 (both visible GPUs are RX 9070 in this machine's current state).
 
-## Suite results (521 tests)
+## Suite results (721 tests)
 
 | binary | passed | failed | ignored | time |
 |---|---:|---:|---:|---:|
@@ -17,7 +17,7 @@ RX 9070 (both visible GPUs are RX 9070 in this machine's current state).
 | `entry_row_cuda` (core_func conformance) | **249** | **0** | 0 | 1.0 s |
 | `entry_develop` | 207 | 58 | 0 | 28.0 s |
 | `entry_linalg_cuda` (linalg conformance) | 190 | 16 | 0 | 89.3 s |
-| **total** | **447** | **74** | 0 | ~120 s |
+| **total** | **647** | **74** | 0 | ~120 s |
 
 The whole core conformance body (creation, elementwise, reductions, indexing,
 manipulation, matmul forms) passes on the RX 9070; linalg passes 190/206.

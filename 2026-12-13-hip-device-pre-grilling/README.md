@@ -52,7 +52,7 @@ pointer-shape sites collapsed to 2.
 
 **Test results on the RX 9070** (`task1-test-results.txt`): core conformance
 `entry_row_cuda` **249/249 PASS**, `tests_issues` 1/1, `entry_develop`
-207/58, `entry_linalg_cuda` 190/16 — **447 passed / 74 failed**, and every
+207/58, `entry_linalg_cuda` 190/16 — **647 passed / 74 failed** (721 total), and every
 failure is attributed:
 
 1. **52 — hipTensor ships no gfx1201 kernels** (`HIPTENSOR_STATUS_ARCH_MISMATCH`
