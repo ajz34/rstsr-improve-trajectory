@@ -1,0 +1,101 @@
+# Scratch edits of the device-pointer translation experiment (2026-12-12), on top of the
+# prototype. L1 = integer CUdeviceptr + converted result adapters; L2 = L1 +
+# cudarc-shaped DevicePtr/DevicePtrMut traits with blanket impls.
+
+--- template/result.rs	2026-12-11 16:05:15.436625056 +0800
++++ worktree/result.rs	2026-12-12 14:26:21.114805924 +0800
+@@ -16,11 +16,16 @@
+ use crate::hip::result::HipErrorCheck;
+ use core::ffi::{c_uchar, c_uint, c_void};
+ 
++#[inline]
++fn dp(p: sys::CUdeviceptr) -> *mut core::ffi::c_void {
++    p as usize as *mut core::ffi::c_void
++}
++
+ pub unsafe fn malloc_async(stream: sys::CUstream, num_bytes: usize) -> Result<sys::CUdeviceptr, DriverError> {
+-    unsafe { crate::hip::result::malloc_async(stream, num_bytes) }
++    unsafe { crate::hip::result::malloc_async(stream, num_bytes) }.map(|p| p as usize as u64)
+ }
+ pub unsafe fn free_async(dptr: sys::CUdeviceptr, stream: sys::CUstream) -> Result<(), DriverError> {
+-    unsafe { crate::hip::result::free_async(dptr, stream) }
++    unsafe { crate::hip::result::free_async(dp(dptr), stream) }
+ }
+ pub use crate::hip::result::{free_host, launch_cooperative_kernel, launch_kernel, malloc_host};
+ 
+@@ -31,16 +36,16 @@
+     stream: sys::CUstream,
+ ) -> Result<(), DriverError> {
+     // cuMemsetD8 takes a byte, hipMemset an int used per byte: equal for 0..=255
+-    unsafe { crate::hip::result::memset_async(dptr, uc as i32, num_bytes, stream) }
++    unsafe { crate::hip::result::memset_async(dp(dptr), uc as i32, num_bytes, stream) }
+ }
+ pub unsafe fn memset_d8_sync(dptr: sys::CUdeviceptr, uc: c_uchar, num_bytes: usize) -> Result<(), DriverError> {
+-    unsafe { crate::hip::result::memset(dptr, uc as i32, num_bytes) }
++    unsafe { crate::hip::result::memset(dp(dptr), uc as i32, num_bytes) }
+ }
+ pub unsafe fn memcpy_htod_async<T>(dst: sys::CUdeviceptr, src: &[T], stream: sys::CUstream) -> Result<(), DriverError> {
+-    unsafe { crate::hip::result::memcpy_htod_async(dst, src.as_ptr().cast(), core::mem::size_of_val(src), stream) }
++    unsafe { crate::hip::result::memcpy_htod_async(dp(dst), src.as_ptr().cast(), core::mem::size_of_val(src), stream) }
+ }
+ pub unsafe fn memcpy_dtoh_async<T>(dst: &mut [T], src: sys::CUdeviceptr, stream: sys::CUstream) -> Result<(), DriverError> {
+-    unsafe { crate::hip::result::memcpy_dtoh_async(dst.as_mut_ptr().cast(), src, core::mem::size_of_val(dst), stream) }
++    unsafe { crate::hip::result::memcpy_dtoh_async(dst.as_mut_ptr().cast(), dp(src), core::mem::size_of_val(dst), stream) }
+ }
+ pub unsafe fn memcpy_dtod_async(
+     dst: sys::CUdeviceptr,
+@@ -48,7 +53,7 @@
+     num_bytes: usize,
+     stream: sys::CUstream,
+ ) -> Result<(), DriverError> {
+-    unsafe { crate::hip::result::memcpy_dtod_async(dst, src, num_bytes, stream) }
++    unsafe { crate::hip::result::memcpy_dtod_async(dp(dst), dp(src), num_bytes, stream) }
+ }
+ 
+ pub mod event {
+--- template/safe.rs	2026-12-11 15:42:34.470950325 +0800
++++ worktree/safe.rs	2026-12-12 14:27:29.661406664 +0800
+@@ -3,7 +3,7 @@
+ 
+ pub use super::result::DriverError;
+ pub use crate::hip::safe::{
+-    DevicePtr, DevicePtrMut, DeviceSlice, ExternalMemory, HostSlice, LaunchArgs, LaunchConfig,
++    DeviceSlice, ExternalMemory, HostSlice, LaunchArgs, LaunchConfig,
+     MappedBuffer, PinnedHostSlice, Profiler, PushKernelArg, SyncOnDrop, UnifiedSlice, UnifiedView,
+     UnifiedViewMut, ValidAsZeroBits, profiler_start, profiler_stop,
+ };
+@@ -31,3 +31,23 @@
+         self.hip_function()
+     }
+ }
++
++// EXPERIMENT L2: cudarc-shaped pointer traits with blanket impls over hiprc's.
++pub trait DevicePtr<T>: DeviceSlice<T> {
++    fn device_ptr<'a>(&'a self, stream: &'a CudaStream) -> (super::sys::CUdeviceptr, SyncOnDrop<'a>);
++}
++impl<Inner: crate::hip::safe::DevicePtr<T>, T> DevicePtr<T> for Inner {
++    fn device_ptr<'a>(&'a self, stream: &'a CudaStream) -> (super::sys::CUdeviceptr, SyncOnDrop<'a>) {
++        let (p, guard) = crate::hip::safe::DevicePtr::device_ptr(self, stream);
++        (p as usize as u64, guard)
++    }
++}
++pub trait DevicePtrMut<T>: DeviceSlice<T> {
++    fn device_ptr_mut<'a>(&'a mut self, stream: &'a CudaStream) -> (super::sys::CUdeviceptr, SyncOnDrop<'a>);
++}
++impl<Inner: crate::hip::safe::DevicePtrMut<T>, T> DevicePtrMut<T> for Inner {
++    fn device_ptr_mut<'a>(&'a mut self, stream: &'a CudaStream) -> (super::sys::CUdeviceptr, SyncOnDrop<'a>) {
++        let (p, guard) = crate::hip::safe::DevicePtrMut::device_ptr_mut(self, stream);
++        (p as usize as u64, guard)
++    }
++}
+--- generated/driver/sys_gen.rs	2026-12-12 14:28:42.041249458 +0800
++++ worktree/sys_gen.rs	2026-12-12 14:26:21.114662643 +0800
+@@ -70,7 +70,7 @@
+ pub use crate::hip::sys::hipDevice_t as CUdevice;
+ pub use crate::hip::sys::hipDeviceP2PAttr as CUdevice_P2PAttribute;
+ pub use crate::hip::sys::hipDeviceAttribute_t as CUdevice_attribute;
+-pub use crate::hip::sys::hipDeviceptr_t as CUdeviceptr;
++pub type CUdeviceptr = core::ffi::c_ulonglong;
+ pub use crate::hip::sys::hipDriverProcAddressQueryResult as CUdriverProcAddressQueryResult;
+ #[repr(u32)]
+ #[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]

@@ -24,6 +24,11 @@ Verified 2026-11/12 while building the hiprc `import_as_cuda` prototype
 - `include!`d files may not contain inner doc comments or inner attributes.
 - Same-named enum constants with different numeric values alias type-safely;
   hard-coded integers do not (hipBLAS `HIPBLAS_OP_N = 111` vs `CUBLAS_OP_N = 0`).
+- A crate-root `use some_crate::module as cudarc;` does **not** reach
+  submodules (E0433, even in expression paths; imports are module-scoped).
+  A cfg-gated `use hiprc::import_as_cuda as cudarc;` declared in each
+  module that imports `cudarc::…` keeps every existing `use cudarc::…`
+  line working unchanged.
 - A cargo `[patch.crates-io]` pointing a crate name at a shim that re-exports
   another crate works for measuring "what if the API were identical" without
   touching the consumer.

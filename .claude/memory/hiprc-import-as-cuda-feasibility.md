@@ -24,3 +24,10 @@ Verdict: cudarc names can be mapped onto hiprc with `use … as …` only in par
   `new_event(Option<u32>)` vs flag enum (2), missing `cusolverDnXgesvd` /
   `cublasLtMatmulAlgoCheck`, descriptors-by-pointer, no PTX-JIT error code,
   `dlsym` by CUDA symbol names (not redirectable by Rust aliases).
+- Device-pointer translation, measured 2026-12-12 (rstsr-cuda, no source
+  change): plain pointer alias 7 sites; integer `CUdeviceptr` alone 6 sites
+  (no gain, the sites move to hiprc's safe-tier boundaries); integer alias plus
+  cudarc-shaped `DevicePtr`/`DevicePtrMut` traits with blanket impls over
+  hiprc's 2 sites (inherent `leak`/`upgrade_device_ptr` stay pointer-typed).
+  Scale of the type: 57 hiprc `hip::sys` functions and 13 structs, 82 cudarc
+  functions and 19 structs; evidence in `evidence/deviceptr-translation-*`.
