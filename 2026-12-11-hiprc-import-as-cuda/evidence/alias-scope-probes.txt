@@ -1,0 +1,36 @@
+Scope of a crate-root `use … as cudarc;` alias — rustc probes (2026-12-12)
+=========================================================================
+
+Stand-in module `import_as_cuda::driver` in the same crate (same shape as
+`hiprc::import_as_cuda`), stable rustc, edition 2021. Files under
+`~/.cache/tmp-cargo/alias-probe/` (scratch).
+
+crate root:            use crate::import_as_cuda as cudarc;
+
+ (a) mod sub { pub fn expr() { cudarc::driver::f(); } }                  FAILS  E0433
+ (b) mod sub { use cudarc::driver::CudaContext; }                        FAILS  E0433
+ (e) mod sub { pub fn t() { cudarc::driver::CudaContext; } }             FAILS  E0433
+ (c) mod sub { use crate::cudarc::driver::CudaContext; }                 compiles
+ (d) mod sub { use crate::cudarc; use cudarc::driver::CudaContext; }     compiles
+
+control:  use std::collections::HashMap; at the crate root, `HashMap::new()`
+          inside `mod sub`                                      FAILS  E0425
+          (imports are module-scoped; nothing is inherited by submodules)
+
+per-module alias (the recipe):
+
+    mod sub {
+        #[cfg(feature = "cuda")]
+        use cudarc;
+        #[cfg(not(feature = "cuda"))]
+        use hiprc::import_as_cuda as cudarc;
+        use cudarc::driver::CudaContext;      // unchanged consumer line
+    }
+                                                                compiles, no warnings
+
+    the same without the `use cudarc;` line and without the extern crate
+    (the HIP build: `cudarc` not a dependency)                   compiles
+
+=> `use hiprc::import_as_cuda as cudarc;` renames the path only within the
+   module where it is written. Declared cfg-gated at the top of every module
+   that imports cudarc, it keeps all existing `use cudarc::…` lines working.

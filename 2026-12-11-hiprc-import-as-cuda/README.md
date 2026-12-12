@@ -302,3 +302,28 @@ Three research subagents (runtime semantics, math libraries, RTC/kernels/other l
 `zai-coding-cn/glm-5.4`; their reports are `notes/*.md`. Their line-referenced claims that matter
 here were spot-checked against the headers/bindings; the compile and runtime experiments above are
 first-hand.
+
+## Follow-up findings (2026-12-12, architecture grilling)
+
+Recorded in `GRILL-INIT-PROMPT.md`, `GRILL-R1-QUESTIONS.md`,
+`GRILL-R2-QUESTIONS.md`; the round-1 answers arrived on screen and are
+transcribed into round 2. New since the study:
+
+- **hiprc's `double2` is wrong for by-value calls on x86_64** (subagent finding,
+  compiler probes plus disassembly of `librocsparse.so`; not re-run by the
+  lead): C++ `double2` travels in `xmm0`/`xmm1` on every ROCm and DTK snapshot,
+  while hiprc's `#[repr(transparent)] double2(__m128d)` sends it packed in
+  `xmm0`. Affected: 4 hipSPARSE functions and 8 DTK-only hipSOLVER functions;
+  the ~1,800 pointer uses are fine. A portable
+  `#[repr(C, align(16))] struct double2 { pub x, pub y }` matches on every
+  node and is what cudarc binds. hiprc also does not compile for aarch64
+  (`__m128d`; `i8` where aarch64 has `c_char = u8`). Details:
+  `notes/hiprc-arch-independence-facts.md`.
+- **Device-pointer translation, measured on rstsr-cuda**: plain alias 7
+  statements; integer `CUdeviceptr` alone 6; integer plus cudarc-shaped
+  `DevicePtr`/`DevicePtrMut` traits 2 (hiprc's inherent `leak()` and
+  `upgrade_device_ptr()` stay pointer-typed). Evidence:
+  `evidence/deviceptr-translation-*`.
+- **`use hiprc::import_as_cuda as cudarc;`** renames the path only inside the
+  module where it is written; a cfg-gated alias per importing module keeps
+  existing `use cudarc::…` lines unchanged. `evidence/alias-scope-probes.txt`.
