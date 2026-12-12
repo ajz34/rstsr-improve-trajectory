@@ -8,8 +8,13 @@ metadata:
 Measured 2026-12-11 (subagent probes + the `hip-import-smoke` run in
 `rstsr-improve-trajectory/2026-12-11-hiprc-import-as-cuda/proto/smoke/`):
 
-- `/dev/kfd` is group `render` rw; `rocm-smi` works; device `AMD Radeon RX 9070`,
-  gfx `gfx1201`, compute capability reported as (12, 0).
+- `/dev/kfd` is group `render` rw; `rocm-smi` works. Two `gfx1201` devices per
+  the owner's note (hiprc `CLAUDE.local.md`): a Ryzen 9950X3D iGPU (32 CUs) and
+  a Radeon RX 9070 (56 CUs); compute capability is reported as (12, 0). The
+  smoke run's `new(0)` came up as the RX 9070 — check the enumeration before
+  relying on "device 0".
+- Owner's testing strategy (hiprc `CLAUDE.local.md`): test locally with real
+  GPUs; no GPU CI expected, compile-only CI is fine.
 - `/opt/rocm` = ROCm 7.17.0 (HIP runtime 7.17.26434; `libhiprtc.so.7`,
   `hiprtcVersion` → 9.0). Build against it: `LD_LIBRARY_PATH=/opt/rocm/lib` at
   run time; hiprc's dynamic loading needs no link flags.

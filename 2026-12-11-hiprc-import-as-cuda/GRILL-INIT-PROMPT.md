@@ -24,3 +24,12 @@ settled; this directory holds the grilling only.
 - Compat wrapper, FFI tier: `use … as …` usual; must be auto-generated.
 - Compat wrapper, safe tier: differences allowed; a parity check, strictness
   preferred but not required.
+
+## Follow-up (user, verbatim)
+
+> You are going to update the grill files if necessary. I only wait on files
+> stabilized then answer them. See also AGENTS.md on workspace and trajectory.
+
+Handling: round 1 was rewritten in place as one stabilized file (numbering
+unchanged, fact base folded in). Answers are expected in
+`GRILL-R1-ANSWERS.md`.
