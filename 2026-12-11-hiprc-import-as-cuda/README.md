@@ -179,8 +179,9 @@ in the program is the architecture string (`gfx1201`).
    constant needs a real `pub const CU_X: E = E::HIP_X;` as well.
 3. **Associated constants belong to the type, crate-wide**: one `impl` per hiprc enum, shared by all
    cudarc modules that re-declare the enum (cudarc duplicates e.g. `cudaDataType_t` per module), and
-   it must not collide with constants hiprc already defines — hiprc's RCCL binding uses exactly this
-   technique for `ncclChar`/`ncclDouble` aliases, which is the precedent for doing it in hiprc.
+   it must not collide with constants hiprc already defines — bindgen itself emits such
+   blocks for duplicate-discriminant C enum aliases (the RCCL binding carries
+   `ncclChar`/`ncclDouble` that way), so they can already exist on a type.
 4. **Inherent methods** can be added only inside the defining crate (→ the module must live in
    hiprc, not in a facade crate) and only under names the type does not have.
 5. `include!`d files may not contain inner doc comments or inner attributes.

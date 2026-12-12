@@ -15,8 +15,9 @@ Verified 2026-11/12 while building the hiprc `import_as_cuda` prototype
   constants of the emulated crate need real `pub const` items in addition.
 - Associated constants belong to the **type, crate-wide**: one `impl` block per
   defining enum, shared by every module that re-declares the enum, and no
-  collision with constants the defining crate already has (hiprc's RCCL binding
-  already aliases `ncclChar`/`ncclDouble` this way).
+  collision with constants the defining crate already has (bindgen emits such
+  blocks for duplicate-discriminant C enum aliases, e.g. `ncclChar`/`ncclDouble`
+  on hiprc's `ncclDataType_t`).
 - **Inherent methods** can be added only in the defining crate, only under names
   the type lacks; a same-named inherent method shadows a trait method (used to
   give hiprc status enums cudarc's `.result()`).

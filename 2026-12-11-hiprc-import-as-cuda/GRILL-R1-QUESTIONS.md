@@ -179,3 +179,47 @@ shim named `cudarc` stays an evaluation tool.
 
 ➡️ Yes: cfg-switched `use` lines in the consumer; no facade crate or macro
 from hiprc.
+
+---
+
+## Addendum before the answers (2026-12-12, after the two fact-finding reports)
+
+Facts (`notes/hiprc-generator-and-ci-facts.md`, `notes/cudarc-facts.md`) and the
+recommendations they change. The questions stand; answer against these.
+
+- **Q1, revised recommendation**: not rstsr-gated. hiprc's initial design
+  positions it as a general-purpose crate ("rstsr is the motivating consumer but
+  does not gate design"). The generated tier covers the whole pinned cudarc
+  surface wherever a HIP counterpart exists (it costs nothing); hand-written
+  tiers grow on demand with rstsr as the first customer; rstsr-cuda is the
+  integration test. The layer supersedes "trait-level cudarc compatibility
+  (rstsr's job, not hiprc's)" from the initial design, so it needs a new record
+  in `docs/decisions/`.
+- **Q2, context**: `docs/decisions/2026-12-09-safe-wrapper-parity.md` already
+  defines `hip::safe` parity: mirror cudarc names and semantics where HIP has a
+  portable equivalent, no CUDA-context-only concepts, HIP-native raw accessors
+  "rather than CUDA-named aliases", and no cudarc pin for those audits. S-a puts
+  the aliases outside `hip::safe`; whether the compat tier may add CUDA-named
+  raw accessors (`cu_stream()`) against that record is a round-2 question.
+- **Q4, sharpened**: the cudarc-side input is a snapshot of cudarc's public Rust
+  surface at the pinned version (scanned from the crate source), not NVIDIA
+  headers: no download, no nvcc. `bindings_generator` already has cudarc's
+  architecture (bindgen per snapshot, `syn` merge, `cfg` gates) and runs without
+  a ROCm install.
+- **Q5, revised**: pin the exact patch version `0.19.10`. cudarc ships breaking
+  `sys` changes inside the 0.19 line: 0.19.5 changed the `culib()` return type,
+  turned `CUmemAllocationHandleType` into a bitfield newtype and introduced
+  library-version features; 0.19.10 did the same to `CUgraphInstantiate_flags`.
+- **Q7, sharpened**: no cudarc version axis of any kind, neither `cuda-XXXXX`
+  nor the library-version features (`cutensor-02006`, `nccl-02030`).
+- **Q8, extended**: "rebuild flag enums" also covers the two `bitfield_enum`
+  newtypes with `BitOr`/`BitAnd` (`CUgraphInstantiate_flags`,
+  `CUmemAllocationHandleType`), generated over hiprc's constants.
+- **Q10, sharpened**: the generator gates at item level only today, so
+  variant-level `cfg` inside the rebuilt enums is new capability; DTK nodes have
+  no hiptensor, so the compat `cutensor` module is absent there.
+- **Q12, simplified**: `double2` is not a wrapper question. hiprc does not
+  compile on non-x86_64 hosts at all today (unconditional `core::arch::x86_64`;
+  a decision record assumes x86_64 ROCm hosts).
+- CI has no GPU runner; compat tests on device would self-skip there like the
+  existing GPU tests and run locally.
