@@ -25,3 +25,6 @@ not re-run by the lead, not fixed in hiprc at `b6711af`.
   (`hip/result.rs`, `hiprtc/result.rs`); `build.rs` also lacks
   `lib/aarch64-linux-gnu`. ROCm publishes x86_64-only through 10.2; MI300A is
   an x86_64 APU; DTK on aarch64 exists only for older versions.
+
+Status 2026-12-12: the owner dispatched another agent to fix it; it lands
+before the `import_as_cuda` feature and is out of that feature's grilling.

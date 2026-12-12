@@ -30,3 +30,14 @@ codegen** ("I personally hate the mpi-rs build-time codegen style"); pin cudarc
 0.19.10 and state in readme/lib.rs that `import_as_cuda` promises no semver
 compatibility (the pin may move without a minor bump); libloading may go to
 0.9 without a minor bump.
+Round-2 decisions (2026-12-12, on screen; all per the agent's recommendation):
+device pointer **translated** (`CUdeviceptr` integer + generated wrappers +
+cudarc-shaped `DevicePtr`/`DevicePtrMut`); owner's addition — the translation
+table must be "explicit, minimized and rule-strict"; Rust pass of
+`bindings_generator` after bindgen; generated safe aliases; parity report at
+`docs/compat/cudarc-0.19.10.md` with a CI drift gate; raw accessors
+`cu_stream`/`cu_event`/`cu_function` allowed feature-gated; result adapters only
+on demand; per-module cfg-gated `use hiprc::import_as_cuda as cudarc;` recipe;
+libloading 0.9 first; decision record drafted by the agent in the task
+directory (the user moves it). `double2`: the owner dispatched another agent to
+fix it before the feature.
