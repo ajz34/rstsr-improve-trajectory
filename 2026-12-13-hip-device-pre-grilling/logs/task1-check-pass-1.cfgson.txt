@@ -1,0 +1,228 @@
+   Compiling hiprc v0.2.0 (/home/a/rstsr_pack/hiprc)
+   Compiling rstsr-cuda v0.10.4 (/home/a/rstsr_pack/rstsr/crates-device/rstsr-cuda)
+    Checking opt-einsum-path v0.2.0
+    Checking rstsr-common v0.10.4 (/home/a/rstsr_pack/rstsr/rstsr-common)
+    Checking rstsr-dtype-traits v0.10.4 (/home/a/rstsr_pack/rstsr/rstsr-dtype-traits)
+    Checking rstsr-native-impl v0.10.4 (/home/a/rstsr_pack/rstsr/rstsr-native-impl)
+    Checking rstsr-core v0.10.4 (/home/a/rstsr_pack/rstsr/rstsr-core)
+    Checking rstsr-blas-traits v0.10.4 (/home/a/rstsr_pack/rstsr/rstsr-blas-traits)
+    Checking rstsr-linalg-traits v0.10.4 (/home/a/rstsr_pack/rstsr/rstsr-linalg-traits)
+error[E0432]: unresolved imports `hiprc::import_as_cuda::cusolver::sys::cusolverDnXgesvd`, `hiprc::import_as_cuda::cusolver::sys::cusolverDnXgesvd_bufferSize`
+   --> crates-device/rstsr-cuda/src/driver_impl/cusolver/svd/xgesvd.rs:33:44
+    |
+ 33 | use hiprc::import_as_cuda::cusolver::sys::{cusolverDnXgesvd, cusolverDnXgesvd_bufferSize};
+    |                                            ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `cusolverDnXgesvd_bufferSize` in `import_as_cuda::cusolver::sys`
+    |                                            |
+    |                                            no `cusolverDnXgesvd` in `import_as_cuda::cusolver::sys`
+    |
+note: found an item that was configured out
+   --> /home/a/rstsr_pack/hiprc/src/import_as_cuda/cusolver/sys_gen.rs:353:53
+    |
+352 | #[cfg(any(feature = "dtk-25040", feature = "dtk-26040", feature = "dtk-26100"))]
+    |          --------------------------------------------------------------------- the item is gated here
+353 | pub use crate::hipsolver::sys::hipsolverDnXgesvd as cusolverDnXgesvd;
+    |                                                     ^^^^^^^^^^^^^^^^
+note: found an item that was configured out
+   --> /home/a/rstsr_pack/hiprc/src/import_as_cuda/cusolver/sys_gen.rs:355:64
+    |
+354 | #[cfg(any(feature = "dtk-25040", feature = "dtk-26040", feature = "dtk-26100"))]
+    |          --------------------------------------------------------------------- the item is gated here
+355 | pub use crate::hipsolver::sys::hipsolverDnXgesvd_bufferSize as cusolverDnXgesvd_bufferSize;
+    |                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a similar name exists in the module
+    |
+ 33 - use hiprc::import_as_cuda::cusolver::sys::{cusolverDnXgesvd, cusolverDnXgesvd_bufferSize};
+ 33 + use hiprc::import_as_cuda::cusolver::sys::{cusolverDnCgesvd, cusolverDnXgesvd_bufferSize};
+    |
+help: a similar name exists in the module
+    |
+ 33 - use hiprc::import_as_cuda::cusolver::sys::{cusolverDnXgesvd, cusolverDnXgesvd_bufferSize};
+ 33 + use hiprc::import_as_cuda::cusolver::sys::{cusolverDnXgesvd, cusolverDnCgesvd_bufferSize};
+    |
+
+error[E0425]: cannot find function `nvrtcGetNumSupportedArchs` in module `sys`
+  --> crates-device/rstsr-cuda/src/kernel/compile.rs:31:27
+   |
+31 |             unsafe { sys::nvrtcGetNumSupportedArchs(&mut count) }.result().ok()?;
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^ not found in `sys`
+
+error[E0425]: cannot find function `nvrtcGetSupportedArchs` in module `sys`
+  --> crates-device/rstsr-cuda/src/kernel/compile.rs:36:27
+   |
+36 |             unsafe { sys::nvrtcGetSupportedArchs(raw.as_mut_ptr()) }.result().ok()?;
+   |                           ^^^^^^^^^^^^^^^^^^^^^^ not found in `sys`
+
+error[E0425]: cannot find function `nvrtcGetCUBINSize` in module `sys`
+   --> crates-device/rstsr-cuda/src/kernel/compile.rs:67:19
+    |
+ 67 |     unsafe { sys::nvrtcGetCUBINSize(program.0, &mut size) }
+    |                   ^^^^^^^^^^^^^^^^^ not found in `sys`
+    |
+note: similarly named function `nvrtcGetPTXSize` defined here
+   --> /home/a/rstsr_pack/hiprc/src/hiprtc/sys/mod.rs:341:1
+    |
+341 | pub unsafe fn hiprtcGetCodeSize(prog: hiprtcProgram, codeSizeRet: *mut usize) -> hiprtcResult {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a function with a similar name exists
+    |
+ 67 -     unsafe { sys::nvrtcGetCUBINSize(program.0, &mut size) }
+ 67 +     unsafe { sys::nvrtcGetPTXSize(program.0, &mut size) }
+    |
+
+error[E0425]: cannot find function `nvrtcGetCUBIN` in module `sys`
+  --> crates-device/rstsr-cuda/src/kernel/compile.rs:75:19
+   |
+75 |     unsafe { sys::nvrtcGetCUBIN(program.0, bytes.as_mut_ptr().cast()) }
+   |                   ^^^^^^^^^^^^^ not found in `sys`
+
+error[E0425]: cannot find function `cublasLtMatmulAlgoCheck` in module `lt`
+   --> crates-device/rstsr-cuda/src/matmul/drivers/cublas_lt.rs:345:22
+    |
+345 |         unsafe { lt::cublasLtMatmulAlgoCheck(handle, entry.desc, l_a, l_b, l_c, l_d, &heuristic.algo, &mut checked) };
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^ not found in `lt`
+    |
+note: found an item that was configured out
+   --> /home/a/rstsr_pack/hiprc/src/import_as_cuda/cublaslt/sys_gen.rs:28:60
+    |
+ 27 | #[cfg(any(feature = "dtk-25040", feature = "dtk-26040", feature = "dtk-26100"))]
+    |          --------------------------------------------------------------------- the item is gated here
+ 28 | pub use crate::hipblaslt::sys::hipblasLtMatmulAlgoCheck as cublasLtMatmulAlgoCheck;
+    |                                                            ^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> crates-device/rstsr-cuda/src/buffer.rs:167:18
+    |
+162 |     pub(crate) fn leak_ptr(self) -> hiprc::import_as_cuda::driver::sys::CUdeviceptr {
+    |                                     ----------------------------------------------- expected `u64` because of return type
+...
+167 |         unsafe { core::ptr::read(&this.slice).leak() }
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `u64`, found `*mut c_void`
+    |
+    = note:     expected type `u64`
+            found raw pointer `*mut c_void`
+
+error[E0308]: mismatched types
+   --> crates-device/rstsr-cuda/src/creation.rs:65:53
+    |
+ 65 |         let slice = stream.upgrade_device_ptr::<u8>(ptr, len * core::mem::size_of::<T>());
+    |                            ------------------------ ^^^ expected `*mut c_void`, found `u64`
+    |                            |
+    |                            arguments to this method are incorrect
+    |
+    = note: expected raw pointer `*mut c_void`
+                      found type `u64`
+note: method defined here
+   --> /home/a/rstsr_pack/hiprc/src/hip/safe/core.rs:703:19
+    |
+605 | impl HipStream {
+...
+703 |     pub unsafe fn upgrade_device_ptr<T>(
+    |                   ^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no variant, associated function, or constant named `CUBLAS_FP64_EMULATED_FIXEDPOINT_MATH` found for enum `cublasMath_t` in the current scope
+  --> crates-device/rstsr-cuda/src/cublas_wrap/math.rs:31:48
+   |
+31 |             Self::Fp64EmulatedFixedPoint => M::CUBLAS_FP64_EMULATED_FIXEDPOINT_MATH,
+   |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `cublasMath_t`
+   |
+help: there is an associated constant `CUBLAS_PEDANTIC_MATH` with a similar name
+   |
+31 -             Self::Fp64EmulatedFixedPoint => M::CUBLAS_FP64_EMULATED_FIXEDPOINT_MATH,
+31 +             Self::Fp64EmulatedFixedPoint => M::CUBLAS_PEDANTIC_MATH,
+   |
+
+error[E0308]: mismatched types
+   --> crates-device/rstsr-cuda/src/pinned/buffer.rs:72:40
+    |
+ 72 |         let event = ctx.new_event(Some(sys::CUevent_flags::CU_EVENT_BLOCKING_SYNC)).map_err(map_driver_error)?;
+    |                                   ---- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `u32`, found `CUevent_flags`
+    |                                   |
+    |                                   arguments to this enum variant are incorrect
+    |
+help: the type constructed contains `CUevent_flags` due to the type of the argument passed
+   --> crates-device/rstsr-cuda/src/pinned/buffer.rs:72:35
+    |
+ 72 |         let event = ctx.new_event(Some(sys::CUevent_flags::CU_EVENT_BLOCKING_SYNC)).map_err(map_driver_error)?;
+    |                                   ^^^^^------------------------------------------^
+    |                                        |
+    |                                        this argument influences the type of `Some`
+note: tuple variant defined here
+   --> /home/a/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs:606:5
+    |
+606 |     Some(#[stable(feature = "rust1", since = "1.0.0")] T),
+    |     ^^^^
+
+error[E0599]: no variant, associated function, or constant named `CUBLAS_COMPUTE_64F_EMULATED_FIXEDPOINT` found for enum `cublasComputeType_t` in the current scope
+   --> crates-device/rstsr-cuda/src/matmul/mode.rs:129:36
+    |
+129 |     Some(sys::cublasComputeType_t::CUBLAS_COMPUTE_64F_EMULATED_FIXEDPOINT)
+    |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `cublasComputeType_t`
+    |
+help: there is an associated constant `CUBLAS_COMPUTE_64F_PEDANTIC` with a similar name
+    |
+129 -     Some(sys::cublasComputeType_t::CUBLAS_COMPUTE_64F_EMULATED_FIXEDPOINT)
+129 +     Some(sys::cublasComputeType_t::CUBLAS_COMPUTE_64F_PEDANTIC)
+    |
+
+error[E0308]: arguments to this function are incorrect
+    --> crates-device/rstsr-cuda/src/einsum/flags.rs:54:75
+     |
+  54 |         |f: fn() -> Result<sys::cutensorComputeDescriptor_t>| f().map(|d| std::ptr::eq(d, compute)).unwrap_or(false);
+     |                                                                           ^^^^^^^^^^^^
+     |
+note: expected `*const _`, found `hiptensorComputeDescriptor_t`
+    --> crates-device/rstsr-cuda/src/einsum/flags.rs:54:88
+     |
+  54 |         |f: fn() -> Result<sys::cutensorComputeDescriptor_t>| f().map(|d| std::ptr::eq(d, compute)).unwrap_or(false);
+     |                                                                                        ^
+     = note: expected raw pointer `*const _`
+                       found enum `cutensorComputeDescriptor_t`
+note: expected `*const _`, found `hiptensorComputeDescriptor_t`
+    --> crates-device/rstsr-cuda/src/einsum/flags.rs:54:91
+     |
+  54 |         |f: fn() -> Result<sys::cutensorComputeDescriptor_t>| f().map(|d| std::ptr::eq(d, compute)).unwrap_or(false);
+     |                                                                                           ^^^^^^^
+     = note: expected raw pointer `*const _`
+                       found enum `cutensorComputeDescriptor_t`
+note: function defined here
+    --> /home/a/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:2515:8
+     |
+2515 | pub fn eq<T: PointeeSized>(a: *const T, b: *const T) -> bool {
+     |        ^^
+
+error[E0308]: mismatched types
+   --> crates-device/rstsr-cuda/src/event.rs:31:29
+    |
+ 31 |             .new_event(Some(sys::CUevent_flags::CU_EVENT_DISABLE_TIMING))
+    |                        ---- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `u32`, found `CUevent_flags`
+    |                        |
+    |                        arguments to this enum variant are incorrect
+    |
+help: the type constructed contains `CUevent_flags` due to the type of the argument passed
+   --> crates-device/rstsr-cuda/src/event.rs:31:24
+    |
+ 31 |             .new_event(Some(sys::CUevent_flags::CU_EVENT_DISABLE_TIMING))
+    |                        ^^^^^-------------------------------------------^
+    |                             |
+    |                             this argument influences the type of `Some`
+note: tuple variant defined here
+   --> /home/a/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs:606:5
+    |
+606 |     Some(#[stable(feature = "rust1", since = "1.0.0")] T),
+    |     ^^^^
+
+error[E0599]: no variant, associated function, or constant named `CUDA_ERROR_UNSUPPORTED_PTX_VERSION` found for enum `CUresult` in the current scope
+   --> crates-device/rstsr-cuda/src/kernel.rs:514:33
+    |
+514 |             if e.0 == CUresult::CUDA_ERROR_UNSUPPORTED_PTX_VERSION {
+    |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `CUresult`
+    |
+help: there is an associated constant `CUDA_ERROR_UNSUPPORTED_LIMIT` with a similar name
+    |
+514 -             if e.0 == CUresult::CUDA_ERROR_UNSUPPORTED_PTX_VERSION {
+514 +             if e.0 == CUresult::CUDA_ERROR_UNSUPPORTED_LIMIT {
+    |
+
+Some errors have detailed explanations: E0308, E0425, E0432, E0599.
+For more information about an error, try `rustc --explain E0308`.
+error: could not compile `rstsr-cuda` (lib) due to 14 previous errors

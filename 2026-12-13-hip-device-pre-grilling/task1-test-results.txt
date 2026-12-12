@@ -1,0 +1,93 @@
+# Task 1 - test results on the RX 9070 (gfx1201) after the cudarc -> hiprc swap
+
+Environment: rstsr `03c3af30` with the swap patch, hiprc `ed18fe6` (0.2.0) as a
+local path dependency; debug build (`cargo test`, dev profile);
+`LD_LIBRARY_PATH=/opt/rocm/lib`, `RSTSR_DEV=1`, `--test-threads=1`, feature set
+`--features cutensor` (default + cutensor). GPU: AMD Radeon RX 9070 (gfx1201,
+RDNA4), ROCm core-10.2 (HIP runtime 7.17.26434, hipRTC reports version 9.0,
+`libhipblas.so.3`, `libhipblaslt.so.1.5`, `libhipsolver.so.1.5`,
+`librocsolver.so.0.13`, `libhiptensor.so.0.1`). Device 0 per `rocm-smi` is an
+RX 9070 (both visible GPUs are RX 9070 in this machine's current state).
+
+## Suite results (521 tests)
+
+| binary | passed | failed | ignored | time |
+|---|---:|---:|---:|---:|
+| `tests_issues` | 1 | 0 | 0 | 1.8 s |
+| `entry_row_cuda` (core_func conformance) | **249** | **0** | 0 | 1.0 s |
+| `entry_develop` | 207 | 58 | 0 | 28.0 s |
+| `entry_linalg_cuda` (linalg conformance) | 190 | 16 | 0 | 89.3 s |
+| **total** | **447** | **74** | 0 | ~120 s |
+
+The whole core conformance body (creation, elementwise, reductions, indexing,
+manipulation, matmul forms) passes on the RX 9070; linalg passes 190/206.
+
+## The 74 failures, fully decomposed
+
+1. **52 tests - hipTensor has no RDNA4 (gfx1201) kernels** (hardware limit).
+   `cutensor_wrap` (25) + `einsum`/`tensordot` entries (24) + the three
+   `test_kernels::tensordot_*` (which route through the cuTENSOR engine).
+   Evidence: every call fails at descriptor/plan creation with
+   `HIPTENSOR_STATUS_ARCH_MISMATCH`, and `strings libhiptensor.so.0` shows
+   code objects for gfx1030 + the gfx11xx (RDNA3) family only - no gfx120x.
+   The library loads and its API surface works (probe: `is_culib_present()`,
+   handle creation, and the small-matrix paths that reach ARCH_MISMATCH only
+   at execution planning). Porting the einsum engine onto hipTensor cannot
+   serve this GPU; it needs CDNA (MI) hardware or an upstream gfx1201 build.
+2. **7 tests - matmul compute modes hipBLAS does not serve on RDNA4**
+   (`test_matmul_modes` 5, `syrk_honors_the_compute_mode`, one
+   `complex_layout_matrix`): TF32/16F/16BF math modes and the complex GemmEx
+   compute types come back `HIPBLAS_STATUS_NOT_SUPPORTED` / the cuBLASLt
+   heuristic answers `HIPBLAS_STATUS_INVALID_VALUE` for shapes it cannot
+   serve. hipBLASLt itself does ship gfx1201 kernels (strings confirm), and
+   default-mode matmul passes - this is the mode layer only.
+3. **13 tests - Hermitian (complex) indefinite factorization is refused**
+   (`func_c64::ldl` 9, `func_c64::solve_symmetric`, part of eigh stacks):
+   the documented `UnImplemented` branch - hipSOLVER has no `Xhetrf` (nor
+   `Xsytrf`), and the legacy `?sytrf` factors symmetric, not Hermitian,
+   input. Identical behavior to a CUDA 12.x pin (the same refusal exists
+   there), so this is not an HIP regression; `nm -D libhipsolver.so.1`
+   confirms the absence.
+4. **~4 tests - complex-LAPACK value quirks on hipSOLVER at n = 1024**
+   (`func_c64::cho_factor` explicit-upper arm, `func_c64::eigh`,
+   `func_c64::eigvalsh`/`generalized_eigh`, `func_f64::solve_symmetric`
+   2): the routines return *plausible but wrong* values. Probed directly:
+   c64 `potrf` is correct at n = 3 for both triangles (both dtypes), and
+   f64 potrf passes at 1024; the failures concentrate at n = 1024 on the
+   device-lower/complex paths. Needs upstream (rocSOLVER) investigation;
+   root-causing it here was out of the spike's budget. Note the manifest
+   fingerprint test infrastructure flagged exactly these - the same suites
+   pass on cuSOLVER at the CUDA pin.
+
+## Confirmed-working on the RX 9070 through hiprc
+
+- full core_func conformance (249), elementwise/reduction/scan/arg kernels
+  (hipRTC compile + launch), complex reductions (after the 64-bit shuffle
+  mask fix), half/bfloat16 kernels (hip_fp16.h / hip_bf16.h + a one-line
+  `typedef __hip_bfloat16 __nv_bfloat16` in the include string),
+- pinned host memory, events, streams, D2D transfers,
+- cuBLAS matmul (default modes, all served dtypes incl. f16/bf16),
+- cuSOLVER eigh (f64), potrf/getrf/getrs/gesv (f64/c64), geqrf/orgqr, qr,
+  inv, lu, det, svd (all dtypes, via the legacy `?gesvd` port), trsm,
+- solve/cholesky entries and their fingerprints at conformance sizes.
+
+## Runtime quirks found (gfx1201 / ROCm 10.2 specifics)
+
+- `__shfl_{down,up}_sync` in hipRTC is templated on the mask type and
+  requires a **64-bit** mask (`sizeof(MaskT) == 8` static assert);
+  `__activemask()` already returns `unsigned long long`, so only the
+  literal `0xffffffffu` sites needed the 64-bit constant
+  (`0xffffffffffffffffull`; `__hip_adjust_mask_for_wave32` trims it for
+  wave32, so one constant serves both wave shapes).
+- hipRTC accepts plain CUDA-style kernel sources (including
+  `extern "C" __global__`, `__shared__`, warp-size-generic reduce logic);
+  no `__HIP_PLATFORM_AMD__` define needed at the source level.
+- `#pragma once` in the spliced complex header draws a warning
+  (`-Wpragma-once-outside-header`) - harmless, worth dropping for
+  cleanliness in a real port.
+- hipRTC emits ELF code objects only; the PTX/CUBIN duality, the
+  supported-arch query, and the PTX-version load refusal have no HIP
+  counterpart (kernel.rs was reshaped accordingly: one `Gfx(u32)` target
+  derived from `gcnArchName`, artifacts cached as `.hsaco` ELF).
+- GPU enumeration: device 0 = RX 9070 here (hiprc's `CLAUDE.local.md`
+  describing device 0 as the iGPU no longer matches this machine).

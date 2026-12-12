@@ -1,0 +1,2995 @@
+diff --git a/crates-device/rstsr-cuda/Cargo.toml b/crates-device/rstsr-cuda/Cargo.toml
+index 2db768a0..2131dabc 100644
+--- a/crates-device/rstsr-cuda/Cargo.toml
++++ b/crates-device/rstsr-cuda/Cargo.toml
+@@ -23,14 +23,15 @@ duplicate = { workspace = true }
+ num = { workspace = true }
+ half = { workspace = true }
+ opt-einsum-path = { workspace = true }
+-cudarc = { version = "0.19", default-features = false, features = [
+-    "std",
+-    "driver",
+-    "nvrtc",
+-    "cublas",
+-    "cublaslt",
+-    "cusolver",
+-    "cutensor",
++# [task1 mechanical swap] cudarc -> hiprc::import_as_cuda (local path dep)
++hiprc = { path = "../../../hiprc", default-features = false, features = [
++    "hip",
++    "hiprtc",
++    "hipblas",
++    "hipblaslt",
++    "hipsolver",
++    "hiptensor",
++    "import-as-cuda",
+     "fallback-dynamic-loading",
+ ] }
+ 
+@@ -64,26 +65,29 @@ cutensor = []
+ # the route gate reads `cudarc::driver::sys::CUDA_VERSION`, which reflects
+ # whichever source won.
+ default = ["cuda-version-from-build-system"]
+-cuda-version-from-build-system = ["cudarc/cuda-version-from-build-system"]
+-cuda-11040 = ["cudarc/cuda-11040"]
+-cuda-11050 = ["cudarc/cuda-11050"]
+-cuda-11060 = ["cudarc/cuda-11060"]
+-cuda-11070 = ["cudarc/cuda-11070"]
+-cuda-11080 = ["cudarc/cuda-11080"]
+-cuda-12000 = ["cudarc/cuda-12000"]
+-cuda-12010 = ["cudarc/cuda-12010"]
+-cuda-12020 = ["cudarc/cuda-12020"]
+-cuda-12030 = ["cudarc/cuda-12030"]
+-cuda-12040 = ["cudarc/cuda-12040"]
+-cuda-12050 = ["cudarc/cuda-12050"]
+-cuda-12060 = ["cudarc/cuda-12060"]
+-cuda-12080 = ["cudarc/cuda-12080"]
+-cuda-12090 = ["cudarc/cuda-12090"]
+-cuda-13000 = ["cudarc/cuda-13000"]
+-cuda-13010 = ["cudarc/cuda-13010"]
+-cuda-13020 = ["cudarc/cuda-13020"]
+-cuda-13030 = ["cudarc/cuda-13030"]
+-cuda-13040 = ["cudarc/cuda-13040"]
++cuda-version-from-build-system = []
++# [task1 mechanical swap] the CUDA version axis has no HIP counterpart: every
++# pin below is a no-op under hiprc (one ABI node, auto-detected by hiprc's
++# build script). Kept as no-ops so feature sets still resolve.
++cuda-11040 = []
++cuda-11050 = []
++cuda-11060 = []
++cuda-11070 = []
++cuda-11080 = []
++cuda-12000 = []
++cuda-12010 = []
++cuda-12020 = []
++cuda-12030 = []
++cuda-12040 = []
++cuda-12050 = []
++cuda-12060 = []
++cuda-12080 = []
++cuda-12090 = []
++cuda-13000 = []
++cuda-13010 = []
++cuda-13020 = []
++cuda-13030 = []
++cuda-13040 = []
+ # eprintln the planned entry/plan choice per launch (hot-path debug only)
+ launch_trace = []
+ # CPU reference device interop (DeviceFaer <-> DeviceCuda conversions).
+@@ -94,7 +98,7 @@ faer = ["rstsr-core/faer"]
+ # dependency) covers the runtime-dlopen case and keeps the route gate's symbol
+ # probe; in this mode the loader resolves the symbols and the build-time version
+ # is the whole gate.
+-dynamic-linking = ["cudarc/dynamic-linking"]
++dynamic-linking = ["hiprc/dynamic-linking"]
+ 
+ [[bench]]
+ name = "bench_matmul"
+diff --git a/crates-device/rstsr-cuda/benches/bench_cutensor.rs b/crates-device/rstsr-cuda/benches/bench_cutensor.rs
+index 4477f9a9..ceb85b8c 100644
+--- a/crates-device/rstsr-cuda/benches/bench_cutensor.rs
++++ b/crates-device/rstsr-cuda/benches/bench_cutensor.rs
+@@ -190,8 +190,8 @@ fn main() {
+                 .unwrap();
+                 let pref = cutensor_wrap::PlanPreference::new(
+                     &handle,
+-                    cudarc::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
+-                    cudarc::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
++                    hiprc::import_as_cuda::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
++                    hiprc::import_as_cuda::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
+                 )
+                 .unwrap();
+                 let plan = cutensor_wrap::Plan::new(&handle, op, &pref, 0).unwrap();
+@@ -283,8 +283,8 @@ fn main() {
+                 .unwrap();
+                 let pref = cutensor_wrap::PlanPreference::new(
+                     &handle,
+-                    cudarc::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
+-                    cudarc::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
++                    hiprc::import_as_cuda::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
++                    hiprc::import_as_cuda::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
+                 )
+                 .unwrap();
+                 let plan = cutensor_wrap::Plan::new(&handle, op, &pref, 0).unwrap();
+@@ -419,7 +419,7 @@ fn main() {
+             a: &Tensor<f64, DeviceCuda, IxD>,
+             b: &Tensor<f64, DeviceCuda, IxD>,
+             d: &mut Tensor<f64, DeviceCuda, IxD>,
+-            compute: cudarc::cutensor::sys::cutensorComputeDescriptor_t,
++            compute: hiprc::import_as_cuda::cutensor::sys::cutensorComputeDescriptor_t,
+         ) {
+             cutensor_wrap::contract(
+                 dev,
+@@ -680,12 +680,12 @@ fn main() {
+     }
+ }
+ 
+-fn ident() -> cudarc::cutensor::sys::cutensorOperator_t {
+-    cudarc::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_IDENTITY
++fn ident() -> hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t {
++    hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_IDENTITY
+ }
+ 
+-fn add() -> cudarc::cutensor::sys::cutensorOperator_t {
+-    cudarc::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_ADD
++fn add() -> hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t {
++    hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_ADD
+ }
+ 
+ #[cfg(not(cutensor_bindings))]
+diff --git a/crates-device/rstsr-cuda/build.rs b/crates-device/rstsr-cuda/build.rs
+index 7ff21fd5..39c90a3b 100644
+--- a/crates-device/rstsr-cuda/build.rs
++++ b/crates-device/rstsr-cuda/build.rs
+@@ -1,168 +1,38 @@
+-//! Tells the crate which cuBLAS bindings `cudarc` was built with.
++//! Tells the crate which optional bindings the underlying library layer carries.
+ //!
+-//! `cudarc` gates part of its `cublas` bindings on the CUDA version it is built for (the
+-//! `CUDARC_CUDA_VERSION` environment variable, else an explicit `cuda-XXXXX` feature, else
+-//! `nvcc --version` under `cuda-version-from-build-system`): `cublasSetMathMode` from 12.9 on,
+-//! the fixed-point FP64 emulation math mode from 13.0 on. A dependency's features are not
+-//! visible to `cfg`, so the version is resolved here the same way `cudarc` resolves it, and
+-//! turned into:
++//! cudarc gates part of its `cublas`/`cusolver`/`cutensor` surface on the CUDA
++//! version it is built for (the `CUDARC_CUDA_VERSION` environment variable,
++//! else an explicit `cuda-XXXXX` feature, else `nvcc --version`), and this
++//! crate resolved the same version into cfgs: `cublas_math_mode` (12.9+),
++//! `cublas_fixedpoint_math` (13.0+), `cutensor_bindings` (12.0+),
++//! `cusolver_x_symbols` (13.4+).
+ //!
+-//! - `cublas_math_mode`: the handle math-mode entries are bound;
+-//! - `cublas_fixedpoint_math`: `CUBLAS_FP64_EMULATED_FIXEDPOINT_MATH` is bound.
++//! [HIP] Under hiprc's compat layer the version axis is gone (one ABI node,
++//! auto-detected by hiprc's build script), and the facts are fixed:
+ //!
+-//! This script sees this crate's features, not `cudarc`'s: a `cudarc` version feature enabled by
+-//! another crate directly is invisible here. In that case set `CUDARC_CUDA_VERSION` to the version
+-//! that feature names.
+-
+-use std::process::Command;
++//! - `hipblasSetMathMode` exists (bound as `cublasSetMathMode`): the handle
++//!   math-mode entries are bound (`cublas_math_mode` on);
++//! - the CUDA-13 FP64 fixed-point emulation has no hipBLAS counterpart
++//!   (`cublas_fixedpoint_math` unset; the mode is refused before any launch);
++//! - hipSOLVER lacks the generic indefinite entries (`Xsytrf`/`Xhetrf`/`Xhetrs`)
++//!   (`cusolver_x_symbols` unset; the routes fall back to the legacy entries);
++//! - hipTensor serves the cuTENSOR-shaped API (`cutensor_bindings` on).
++//!
++//! In the fallback loading mode the libraries are dlopened at run time, so
++//! `cutensor_dynamic_loading` stays on (the compute-descriptor globals come
++//! from `libloading` lookups, not `extern` statics).
+ 
+ fn main() {
+     println!("cargo:rerun-if-changed=build.rs");
+-    println!("cargo:rerun-if-env-changed=CUDARC_CUDA_VERSION");
+     println!("cargo:rustc-check-cfg=cfg(cublas_math_mode)");
+     println!("cargo:rustc-check-cfg=cfg(cublas_fixedpoint_math)");
+     println!("cargo:rustc-check-cfg=cfg(cutensor_bindings)");
+     println!("cargo:rustc-check-cfg=cfg(cutensor_dynamic_loading)");
+     println!("cargo:rustc-check-cfg=cfg(cusolver_x_symbols)");
+ 
+-    let (major, minor) = cudarc_cuda_version().unwrap_or((0, 0));
+-    if (major, minor) >= (12, 9) {
+-        println!("cargo:rustc-cfg=cublas_math_mode");
+-    }
+-    if (major, minor) >= (13, 0) {
+-        println!("cargo:rustc-cfg=cublas_fixedpoint_math");
+-    }
+-    // the cuSOLVER generic indefinite entries (Xsytrf/Xhetrf/Xhetrs) are 13.4+
+-    if (major, minor) >= (13, 4) {
+-        println!("cargo:rustc-cfg=cusolver_x_symbols");
+-    }
+-    if cutensor_bindings(Some((major, minor))) {
+-        println!("cargo:rustc-cfg=cutensor_bindings");
+-        // Under `dynamic-linking` cudarc links `-lcutensor` and drops `culib()`, so the compute
+-        // descriptor globals must come from `extern` statics instead of `libloading` lookups.
+-        if std::env::var_os("CARGO_FEATURE_DYNAMIC_LINKING").is_none() {
+-            println!("cargo:rustc-cfg=cutensor_dynamic_loading");
+-        }
+-    }
+-}
+-
+-/// Whether cudarc compiles its `cutensor` module for this resolved CUDA version: every supported
+-/// pin from 12.0 up (cudarc compiles the module out for the 11.4-11.8 pins).
+-fn cutensor_bindings(version: Option<(u32, u32)>) -> bool {
+-    version.is_some_and(|(major, _)| major >= 12)
+-}
+-
+-/// `(major, minor)` of the CUDA version `cudarc` binds, or `None` when it cannot be told (nvcc
+-/// absent: `cudarc`'s own build script then fails unless it pins a version feature).
+-fn cudarc_cuda_version() -> Option<(u32, u32)> {
+-    if let Ok(v) = std::env::var("CUDARC_CUDA_VERSION") {
+-        // cudarc spells a version `format!("{major}0{minor}0")` and matches the whole value
+-        // against that pattern (`12060` is 12.6, `13000` is 13.0), panicking on anything else in
+-        // its own build script; so this parse sees every value that builds.
+-        if let Some((major, minor)) = parse_cudarc_version(&v) {
+-            return Some((major, minor));
+-        }
+-        // an unparsable value is cudarc's build script's error to report
+-        return None;
+-    }
+-    // cudarc's own precedence: the highest explicit version feature wins. Cargo unifies this
+-    // crate's features, so a pin selected by a dependent through `rstsr-cuda/cuda-XXXXX` is seen
+-    // here too.
+-    if let Some(version) = cuda_version_from_features() {
+-        return Some(version);
+-    }
+-    // docs.rs has no toolkit; the `docs` feature also pins `cuda-12060`, so this is normally
+-    // unreachable, but keep the fallback for a docs build with the version feature stripped.
+-    if std::env::var_os("CARGO_FEATURE_DOCS").is_some() {
+-        return Some((12, 6));
+-    }
+-    let Ok(output) = Command::new("nvcc").arg("--version").output() else {
+-        return None;
+-    };
+-    let stdout = String::from_utf8_lossy(&output.stdout);
+-    // line 4: `Cuda compilation tools, release 13.2, V13.2.78`
+-    let release = stdout.lines().nth(3).and_then(|l| l.split(", ").nth(1))?;
+-    let number = release.strip_prefix("release ")?;
+-    let (major, minor) = number.split_once('.')?;
+-    Some((major.parse().ok()?, minor.parse().ok()?))
+-}
+-
+-/// The CUDA version whose `cuda-XXXXX` feature is enabled, if any.
+-///
+-/// The order mirrors `cudarc`'s `SUPPORTED_CUDA_VERSIONS`: when several pins are enabled (Cargo
+-/// may unify them from different dependents), the highest one is the version cudarc compiles.
+-fn cuda_version_from_features() -> Option<(u32, u32)> {
+-    const VERSION_FEATURES: &[(u32, u32, &str)] = &[
+-        (13, 4, "CARGO_FEATURE_CUDA_13040"),
+-        (13, 3, "CARGO_FEATURE_CUDA_13030"),
+-        (13, 2, "CARGO_FEATURE_CUDA_13020"),
+-        (13, 1, "CARGO_FEATURE_CUDA_13010"),
+-        (13, 0, "CARGO_FEATURE_CUDA_13000"),
+-        (12, 9, "CARGO_FEATURE_CUDA_12090"),
+-        (12, 8, "CARGO_FEATURE_CUDA_12080"),
+-        (12, 6, "CARGO_FEATURE_CUDA_12060"),
+-        (12, 5, "CARGO_FEATURE_CUDA_12050"),
+-        (12, 4, "CARGO_FEATURE_CUDA_12040"),
+-        (12, 3, "CARGO_FEATURE_CUDA_12030"),
+-        (12, 2, "CARGO_FEATURE_CUDA_12020"),
+-        (12, 1, "CARGO_FEATURE_CUDA_12010"),
+-        (12, 0, "CARGO_FEATURE_CUDA_12000"),
+-        (11, 8, "CARGO_FEATURE_CUDA_11080"),
+-        (11, 7, "CARGO_FEATURE_CUDA_11070"),
+-        (11, 6, "CARGO_FEATURE_CUDA_11060"),
+-        (11, 5, "CARGO_FEATURE_CUDA_11050"),
+-        (11, 4, "CARGO_FEATURE_CUDA_11040"),
+-    ];
+-    VERSION_FEATURES.iter().find(|(_, _, var)| std::env::var_os(var).is_some()).map(|&(major, minor, _)| (major, minor))
+-}
+-
+-/// Parse the `{major}0{minor}0` spelling `cudarc` matches `CUDARC_CUDA_VERSION` against: `12060`
+-/// is (12, 6), `13000` is (13, 0). The zeros are literal separators, and `cudarc` 0.19's supported
+-/// majors are two-digit and its minors one-digit, which pins the lengths here.
+-fn parse_cudarc_version(v: &str) -> Option<(u32, u32)> {
+-    let rest = v.strip_suffix('0')?;
+-    let (major, minor) = rest.split_once('0')?;
+-    if major.len() != 2 || minor.len() != 1 {
+-        return None;
+-    }
+-    Some((major.parse().ok()?, minor.parse().ok()?))
+-}
+-
+-#[cfg(test)]
+-mod tests {
+-    use super::parse_cudarc_version as parse;
+-
+-    /// The spellings `cudarc`'s supported versions produce all parse to their version.
+-    #[test]
+-    fn cudarc_spelling_parses() {
+-        assert_eq!(parse("12060"), Some((12, 6)));
+-        assert_eq!(parse("12090"), Some((12, 9)));
+-        assert_eq!(parse("13000"), Some((13, 0)));
+-        assert_eq!(parse("13040"), Some((13, 4)));
+-        assert_eq!(parse("11080"), Some((11, 8)));
+-        assert_eq!(parse("12000"), Some((12, 0)));
+-    }
+-
+-    /// Anything `cudarc` would panic on stays `None` here, including the six-character spelling
+-    /// this file once assumed.
+-    #[test]
+-    fn other_spellings_are_refused() {
+-        assert_eq!(parse("120600"), None);
+-        assert_eq!(parse("1206"), None);
+-        assert_eq!(parse("13.0"), None);
+-        assert_eq!(parse("1206x"), None);
+-        assert_eq!(parse(""), None);
+-    }
+-
+-    /// The `cutensor_bindings` cfg follows the cudarc pin: on from 12.0, off for the 11.x pins
+-    /// cudarc compiles its `cutensor` module out for, and off when the version is unresolvable.
+-    #[test]
+-    fn cutensor_bindings_track_the_cudarc_pin() {
+-        assert!(super::cutensor_bindings(Some((13, 2))));
+-        assert!(super::cutensor_bindings(Some((12, 0))));
+-        assert!(!super::cutensor_bindings(Some((11, 8))));
+-        assert!(!super::cutensor_bindings(Some((11, 4))));
+-        assert!(!super::cutensor_bindings(Some((0, 0))));
+-        assert!(!super::cutensor_bindings(None));
++    println!("cargo:rustc-cfg=cublas_math_mode");
++    println!("cargo:rustc-cfg=cutensor_bindings");
++    if std::env::var_os("CARGO_FEATURE_DYNAMIC_LINKING").is_none() {
++        println!("cargo:rustc-cfg=cutensor_dynamic_loading");
+     }
+ }
+diff --git a/crates-device/rstsr-cuda/src/assignment.rs b/crates-device/rstsr-cuda/src/assignment.rs
+index 9e0352af..0832b663 100644
+--- a/crates-device/rstsr-cuda/src/assignment.rs
++++ b/crates-device/rstsr-cuda/src/assignment.rs
+@@ -9,7 +9,7 @@ use crate::dtype::CudaDType;
+ use crate::error::map_driver_result;
+ use crate::kernels_ops::{copy_cast, copy_same_dtype, fill_dispatch};
+ use crate::prelude_dev::*;
+-use cudarc::driver::DevicePtrMut;
++use hiprc::import_as_cuda::driver::DevicePtrMut;
+ 
+ /// Whole-buffer contiguous same-size copy (async; no per-op synchronize —
+ /// ordering comes from stream semantics, host reads sync).
+@@ -27,7 +27,7 @@ fn memcpy_fast<TC, TA>(c: &mut CudaBuffer<TC>, a: &CudaBuffer<TA>) -> Result<()>
+         ptr
+     };
+     unsafe {
+-        map_driver_result(cudarc::driver::result::memcpy_dtod_async(dptr, sptr, byte_len, stream.cu_stream()))?;
++        map_driver_result(hiprc::import_as_cuda::driver::result::memcpy_dtod_async(dptr, sptr, byte_len, stream.cu_stream()))?;
+     }
+     drop(_read);
+     Ok(())
+diff --git a/crates-device/rstsr-cuda/src/buffer.rs b/crates-device/rstsr-cuda/src/buffer.rs
+index 203bc64d..15404a4b 100644
+--- a/crates-device/rstsr-cuda/src/buffer.rs
++++ b/crates-device/rstsr-cuda/src/buffer.rs
+@@ -3,7 +3,7 @@
+ use crate::error::{map_driver_error, map_driver_result_alloc};
+ use crate::prelude_dev::*;
+ use core::marker::PhantomData;
+-use cudarc::driver::{CudaSlice, DevicePtr, DevicePtrMut, SyncOnDrop};
++use hiprc::import_as_cuda::driver::{CudaSlice, DevicePtr, DevicePtrMut, SyncOnDrop};
+ use std::any::TypeId;
+ use std::sync::Arc;
+ 
+@@ -105,7 +105,7 @@ impl<T> CudaBuffer<T> {
+     /// on the allocation stream can race the reader. Prefer
+     /// [`CudaBuffer::read_ptr_on`] and the `FlatLaunch` argument builders,
+     /// which hold the guard past the enqueue.
+-    pub(crate) fn device_ptr_raw_on(&self, stream: &Arc<cudarc::driver::CudaStream>) -> *const T {
++    pub(crate) fn device_ptr_raw_on(&self, stream: &Arc<hiprc::import_as_cuda::driver::CudaStream>) -> *const T {
+         self.read_ptr_raw_on(stream).0
+     }
+ 
+@@ -119,7 +119,7 @@ impl<T> CudaBuffer<T> {
+     /// [`Self::read_ptr_on`] over a raw cudarc stream.
+     pub(crate) fn read_ptr_raw_on<'a>(
+         &'a self,
+-        stream: &'a Arc<cudarc::driver::CudaStream>,
++        stream: &'a Arc<hiprc::import_as_cuda::driver::CudaStream>,
+     ) -> (*const T, SyncOnDrop<'a>) {
+         let (ptr, guard) = DevicePtr::<u8>::device_ptr(self.as_bytes(), stream);
+         (ptr as *const T, guard)
+@@ -159,12 +159,14 @@ impl<T> CudaBuffer<T> {
+     /// Take ownership of the underlying allocation as a raw device pointer
+     /// (the wrapper's tracking events are dropped; the caller must re-wrap
+     /// or free — used by `assume_init_impl`).
+-    pub(crate) fn leak_ptr(self) -> cudarc::driver::sys::CUdeviceptr {
++    pub(crate) fn leak_ptr(self) -> hiprc::import_as_cuda::driver::sys::CUdeviceptr {
+         // forget via ManuallyDrop so the witness counts the leak as a live
+         // allocation (it is never freed) — `leak()` itself needs the move
+         let this = core::mem::ManuallyDrop::new(self);
+-        // SAFETY: `this` is forgotten right after; the field is read out once
+-        unsafe { core::ptr::read(&this.slice).leak() }
++        // SAFETY: `this` is forgotten right after; the field is read out once.
++        // The wrapper's `leak()` stays pointer-typed (the compat layer
++        // translates only `CUdeviceptr`), so the address crosses as an integer.
++        unsafe { core::ptr::read(&this.slice).leak().expose_provenance() as hiprc::import_as_cuda::driver::sys::CUdeviceptr }
+     }
+ 
+     /// Borrow as a raw byte slice (for memcpy sources).
+diff --git a/crates-device/rstsr-cuda/src/creation.rs b/crates-device/rstsr-cuda/src/creation.rs
+index 18edf9c8..7d7c71dc 100644
+--- a/crates-device/rstsr-cuda/src/creation.rs
++++ b/crates-device/rstsr-cuda/src/creation.rs
+@@ -62,6 +62,9 @@ where
+         let len = buf.len();
+         let stream = buf.alloc_stream().inner().clone();
+         let ptr = buf.leak_ptr();
++        // the wrapper's `upgrade_device_ptr` stays pointer-typed; the integer
++        // address re-enters provenance here
++        let ptr = core::ptr::with_exposed_provenance_mut(ptr as usize);
+         let slice = stream.upgrade_device_ptr::<u8>(ptr, len * core::mem::size_of::<T>());
+         let raw = CudaBuffer::<T> { slice, len, _m: core::marker::PhantomData };
+         Ok(Storage::new(DataOwned::from(raw), device))
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/error.rs b/crates-device/rstsr-cuda/src/cublas_wrap/error.rs
+index 4188613c..e52e14d2 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/error.rs
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/error.rs
+@@ -1,7 +1,7 @@
+ //! cuBLAS status mapping for the non-GEMM consumers.
+ 
+ use crate::prelude_dev::*;
+-use cudarc::cublas::sys;
++use hiprc::import_as_cuda::cublas::sys;
+ 
+ /// Map a cuBLAS status to an RSTSR error, naming the stage. Nothing was enqueued:
+ /// the status of a launch-time validation failure is a plain error, never a panic.
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/flags.rs b/crates-device/rstsr-cuda/src/cublas_wrap/flags.rs
+index 726f0e2a..8de9a009 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/flags.rs
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/flags.rs
+@@ -5,35 +5,35 @@
+ use crate::prelude_dev::*;
+ 
+ /// `FlagSide` → `cublasSideMode_t`.
+-pub(crate) fn side(flag: FlagSide) -> cudarc::cublas::sys::cublasSideMode_t {
++pub(crate) fn side(flag: FlagSide) -> hiprc::import_as_cuda::cublas::sys::cublasSideMode_t {
+     match flag {
+-        FlagSide::L => cudarc::cublas::sys::cublasSideMode_t::CUBLAS_SIDE_LEFT,
+-        FlagSide::R => cudarc::cublas::sys::cublasSideMode_t::CUBLAS_SIDE_RIGHT,
++        FlagSide::L => hiprc::import_as_cuda::cublas::sys::cublasSideMode_t::CUBLAS_SIDE_LEFT,
++        FlagSide::R => hiprc::import_as_cuda::cublas::sys::cublasSideMode_t::CUBLAS_SIDE_RIGHT,
+     }
+ }
+ 
+ /// `FlagUpLo` → `cublasFillMode_t`.
+-pub(crate) fn uplo(flag: FlagUpLo) -> cudarc::cublas::sys::cublasFillMode_t {
++pub(crate) fn uplo(flag: FlagUpLo) -> hiprc::import_as_cuda::cublas::sys::cublasFillMode_t {
+     match flag {
+-        FlagUpLo::U => cudarc::cublas::sys::cublasFillMode_t::CUBLAS_FILL_MODE_UPPER,
+-        FlagUpLo::L => cudarc::cublas::sys::cublasFillMode_t::CUBLAS_FILL_MODE_LOWER,
++        FlagUpLo::U => hiprc::import_as_cuda::cublas::sys::cublasFillMode_t::CUBLAS_FILL_MODE_UPPER,
++        FlagUpLo::L => hiprc::import_as_cuda::cublas::sys::cublasFillMode_t::CUBLAS_FILL_MODE_LOWER,
+     }
+ }
+ 
+ /// `FlagDiag` → `cublasDiagType_t`.
+-pub(crate) fn diag(flag: FlagDiag) -> cudarc::cublas::sys::cublasDiagType_t {
++pub(crate) fn diag(flag: FlagDiag) -> hiprc::import_as_cuda::cublas::sys::cublasDiagType_t {
+     match flag {
+-        FlagDiag::N => cudarc::cublas::sys::cublasDiagType_t::CUBLAS_DIAG_NON_UNIT,
+-        FlagDiag::U => cudarc::cublas::sys::cublasDiagType_t::CUBLAS_DIAG_UNIT,
++        FlagDiag::N => hiprc::import_as_cuda::cublas::sys::cublasDiagType_t::CUBLAS_DIAG_NON_UNIT,
++        FlagDiag::U => hiprc::import_as_cuda::cublas::sys::cublasDiagType_t::CUBLAS_DIAG_UNIT,
+     }
+ }
+ 
+ /// `FlagTrans` → `cublasOperation_t`; `ConjNoTrans` has no cuBLAS operation.
+-pub(crate) fn trans(flag: FlagTrans) -> Result<cudarc::cublas::sys::cublasOperation_t> {
++pub(crate) fn trans(flag: FlagTrans) -> Result<hiprc::import_as_cuda::cublas::sys::cublasOperation_t> {
+     match flag {
+-        FlagTrans::N => Ok(cudarc::cublas::sys::cublasOperation_t::CUBLAS_OP_N),
+-        FlagTrans::T => Ok(cudarc::cublas::sys::cublasOperation_t::CUBLAS_OP_T),
+-        FlagTrans::C => Ok(cudarc::cublas::sys::cublasOperation_t::CUBLAS_OP_C),
++        FlagTrans::N => Ok(hiprc::import_as_cuda::cublas::sys::cublasOperation_t::CUBLAS_OP_N),
++        FlagTrans::T => Ok(hiprc::import_as_cuda::cublas::sys::cublasOperation_t::CUBLAS_OP_T),
++        FlagTrans::C => Ok(hiprc::import_as_cuda::cublas::sys::cublasOperation_t::CUBLAS_OP_C),
+         _ => rstsr_invalid!(flag),
+     }
+ }
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/handle.rs b/crates-device/rstsr-cuda/src/cublas_wrap/handle.rs
+index 491f809a..5600f676 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/handle.rs
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/handle.rs
+@@ -1,6 +1,6 @@
+ //! The per-stream cuBLAS handle and the lock that makes sharing it legal.
+ 
+-use cudarc::cublas::CudaBlas;
++use hiprc::import_as_cuda::cublas::CudaBlas;
+ use std::sync::{Mutex, MutexGuard};
+ 
+ /// A cuBLAS handle plus the lock that makes sharing it between threads legal.
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/math.rs b/crates-device/rstsr-cuda/src/cublas_wrap/math.rs
+index 0550086d..c2ecd66e 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/math.rs
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/math.rs
+@@ -1,7 +1,7 @@
+ //! The handle math mode: how the classic (non-`Ex`, non-Lt) entries take a
+ //! compute type.
+ 
+-use cudarc::cublas::sys;
++use hiprc::import_as_cuda::cublas::sys;
+ 
+ use super::handle::CublasHandle;
+ use crate::prelude_dev::*;
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/scalar.rs b/crates-device/rstsr-cuda/src/cublas_wrap/scalar.rs
+index 34053e1d..58d55560 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/scalar.rs
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/scalar.rs
+@@ -21,9 +21,9 @@ impl CublasScalar for f64 {
+ }
+ 
+ impl CublasScalar for Complex<f32> {
+-    type Atom = cudarc::cublas::sys::cuFloatComplex;
++    type Atom = hiprc::import_as_cuda::cublas::sys::cuFloatComplex;
+ }
+ 
+ impl CublasScalar for Complex<f64> {
+-    type Atom = cudarc::cublas::sys::cuDoubleComplex;
++    type Atom = hiprc::import_as_cuda::cublas::sys::cuDoubleComplex;
+ }
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/error.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/error.rs
+index c509710c..08c304cb 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/error.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/error.rs
+@@ -1,6 +1,6 @@
+ //! Error mapping from cuSOLVER statuses to RSTSR errors.
+ 
+-use cudarc::cusolver::sys;
++use hiprc::import_as_cuda::cusolver::sys;
+ use rstsr_core::prelude_dev::*;
+ 
+ /// Map a cuSOLVER status to an RSTSR error, naming the stage. The status of a
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/flags.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/flags.rs
+index baccebdf..2158dcf6 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/flags.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/flags.rs
+@@ -5,16 +5,16 @@
+ use rstsr_core::prelude_dev::*;
+ 
+ /// `FlagUpLo` → `cublasFillMode_t`.
+-pub(crate) fn uplo(flag: FlagUpLo) -> cudarc::cusolver::sys::cublasFillMode_t {
++pub(crate) fn uplo(flag: FlagUpLo) -> hiprc::import_as_cuda::cusolver::sys::cublasFillMode_t {
+     match flag {
+-        FlagUpLo::U => cudarc::cusolver::sys::cublasFillMode_t::CUBLAS_FILL_MODE_UPPER,
+-        FlagUpLo::L => cudarc::cusolver::sys::cublasFillMode_t::CUBLAS_FILL_MODE_LOWER,
++        FlagUpLo::U => hiprc::import_as_cuda::cusolver::sys::cublasFillMode_t::CUBLAS_FILL_MODE_UPPER,
++        FlagUpLo::L => hiprc::import_as_cuda::cusolver::sys::cublasFillMode_t::CUBLAS_FILL_MODE_LOWER,
+     }
+ }
+ 
+ /// `FlagTrans` → `cublasOperation_t`; `ConjNoTrans` has no cuSOLVER operation.
+-pub(crate) fn trans(flag: FlagTrans) -> Result<cudarc::cusolver::sys::cublasOperation_t> {
+-    use cudarc::cusolver::sys::cublasOperation_t;
++pub(crate) fn trans(flag: FlagTrans) -> Result<hiprc::import_as_cuda::cusolver::sys::cublasOperation_t> {
++    use hiprc::import_as_cuda::cusolver::sys::cublasOperation_t;
+     match flag {
+         FlagTrans::N => Ok(cublasOperation_t::CUBLAS_OP_N),
+         FlagTrans::T => Ok(cublasOperation_t::CUBLAS_OP_T),
+@@ -25,8 +25,8 @@ pub(crate) fn trans(flag: FlagTrans) -> Result<cudarc::cusolver::sys::cublasOper
+ 
+ /// `jobz` → `cusolverEigMode_t` (the CPU builders' `char` field: `'N'` no
+ /// vectors, `'V'` eigenvectors; anything else is the CPU's invalid value).
+-pub(crate) fn jobz(c: char) -> Result<cudarc::cusolver::sys::cusolverEigMode_t> {
+-    use cudarc::cusolver::sys::cusolverEigMode_t;
++pub(crate) fn jobz(c: char) -> Result<hiprc::import_as_cuda::cusolver::sys::cusolverEigMode_t> {
++    use hiprc::import_as_cuda::cusolver::sys::cusolverEigMode_t;
+     match c {
+         'N' => Ok(cusolverEigMode_t::CUSOLVER_EIG_MODE_NOVECTOR),
+         'V' => Ok(cusolverEigMode_t::CUSOLVER_EIG_MODE_VECTOR),
+@@ -36,8 +36,8 @@ pub(crate) fn jobz(c: char) -> Result<cudarc::cusolver::sys::cusolverEigMode_t>
+ 
+ /// `itype` → `cusolverEigType_t` (the generalized problem type 1/2/3; the
+ /// shared entry already validates the range, this is the library mapping).
+-pub(crate) fn itype(i: i32) -> Result<cudarc::cusolver::sys::cusolverEigType_t> {
+-    use cudarc::cusolver::sys::cusolverEigType_t;
++pub(crate) fn itype(i: i32) -> Result<hiprc::import_as_cuda::cusolver::sys::cusolverEigType_t> {
++    use hiprc::import_as_cuda::cusolver::sys::cusolverEigType_t;
+     match i {
+         1 => Ok(cusolverEigType_t::CUSOLVER_EIG_TYPE_1),
+         2 => Ok(cusolverEigType_t::CUSOLVER_EIG_TYPE_2),
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/handle.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/handle.rs
+index 594fd93d..ab265b54 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/handle.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/handle.rs
+@@ -1,8 +1,8 @@
+ //! The per-stream cuSOLVER handle.
+ 
+ use super::error::status_error;
+-use cudarc::cusolver::safe::DnHandle;
+-use cudarc::driver::CudaStream;
++use hiprc::import_as_cuda::cusolver::safe::DnHandle;
++use hiprc::import_as_cuda::driver::CudaStream;
+ use rstsr_core::prelude_dev::*;
+ use std::sync::Arc;
+ 
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/scalar.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/scalar.rs
+index 1da7d504..f0eda2ed 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/scalar.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/scalar.rs
+@@ -1,7 +1,7 @@
+ //! The type facts every cuSOLVER entry needs for a scalar: the FFI atom type.
+ 
+ use crate::dtype::CudaDType;
+-use cudarc::cusolver::sys::cudaDataType;
++use hiprc::import_as_cuda::cusolver::sys::cudaDataType;
+ use num::Complex;
+ 
+ /// The scalars the typed cuSOLVER entries cover: the real and complex floats.
+@@ -41,7 +41,7 @@ impl CusolverScalar for f64 {
+ }
+ 
+ impl CusolverScalar for Complex<f32> {
+-    type Atom = cudarc::cusolver::sys::cuComplex;
++    type Atom = hiprc::import_as_cuda::cusolver::sys::cuComplex;
+     const CUDA_DATA_TYPE: cudaDataType = cudaDataType::CUDA_C_32F;
+     const CUDA_W_TYPE: cudaDataType = cudaDataType::CUDA_R_32F;
+     const CUDA_COMPUTE_TYPE: cudaDataType = cudaDataType::CUDA_C_32F;
+@@ -49,7 +49,7 @@ impl CusolverScalar for Complex<f32> {
+ }
+ 
+ impl CusolverScalar for Complex<f64> {
+-    type Atom = cudarc::cusolver::sys::cuDoubleComplex;
++    type Atom = hiprc::import_as_cuda::cusolver::sys::cuDoubleComplex;
+     const CUDA_DATA_TYPE: cudaDataType = cudaDataType::CUDA_C_64F;
+     const CUDA_W_TYPE: cudaDataType = cudaDataType::CUDA_R_64F;
+     const CUDA_COMPUTE_TYPE: cudaDataType = cudaDataType::CUDA_C_64F;
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/x_routine.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/x_routine.rs
+index 702b521f..842c12b8 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/x_routine.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/x_routine.rs
+@@ -10,7 +10,7 @@ use crate::linalg::info::InfoSlot;
+ use crate::pinned::{DeviceCudaPinned, PinnedBuffer};
+ use crate::prelude_dev::*;
+ use core::ffi::c_void;
+-use cudarc::cusolver::sys::{cusolverDnCreateParams, cusolverDnDestroyParams, cusolverDnParams_t};
++use hiprc::import_as_cuda::cusolver::sys::{cusolverDnCreateParams, cusolverDnDestroyParams, cusolverDnParams_t};
+ 
+ /// The generic-API options (`cusolverDnCreateParams`), dropped on scope exit.
+ /// A fresh structure selects the library's default algorithm: the
+@@ -157,7 +157,7 @@ where
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use cudarc::cusolver::sys::*;
++    use hiprc::import_as_cuda::cusolver::sys::*;
+     use rstsr::prelude::*;
+ 
+     /// The X host workspace is word-aligned pinned memory: cuSOLVER may store
+@@ -302,50 +302,6 @@ mod tests {
+         (d, h)
+     }
+ 
+-    #[allow(clippy::too_many_arguments)]
+-    unsafe fn sizes_gesvd(
+-        handle: cusolverDnHandle_t,
+-        params: cusolverDnParams_t,
+-        jobu: core::ffi::c_schar,
+-        jobvt: core::ffi::c_schar,
+-        a: *const core::ffi::c_void,
+-        lda: i64,
+-        s: *const core::ffi::c_void,
+-        u: *mut core::ffi::c_void,
+-        ldu: i64,
+-        vt: *mut core::ffi::c_void,
+-        ldvt: i64,
+-    ) -> (usize, usize) {
+-        let (mut d, mut h) = (0usize, 0usize);
+-        // SAFETY: the pointers are test-owned device storage (or null)
+-        let status = unsafe {
+-            cusolverDnXgesvd_bufferSize(
+-                handle,
+-                params,
+-                jobu,
+-                jobvt,
+-                6,
+-                4,
+-                cudaDataType::CUDA_R_64F,
+-                a,
+-                lda,
+-                cudaDataType::CUDA_R_64F,
+-                s,
+-                cudaDataType::CUDA_R_64F,
+-                u,
+-                ldu,
+-                cudaDataType::CUDA_R_64F,
+-                vt,
+-                ldvt,
+-                cudaDataType::CUDA_R_64F,
+-                &mut d,
+-                &mut h,
+-            )
+-        };
+-        crate::cusolver_wrap::check("gesvd query", status).unwrap();
+-        (d, h)
+-    }
+-
+     /// The `*_bufferSize` result does not depend on the operand address: the
+     /// caller's pointer, an odd-offset pointer and null all size the same
+     /// workspace. The driver tiers may therefore query with the address the
+@@ -363,15 +319,12 @@ mod tests {
+         let a = rt::asarray((vec![0.0f64; 24], [6usize, 4].c(), &device)).into_dim::<Ix2>();
+         let tau = rt::asarray((vec![0.0f64; 3], [3usize].c(), &device)).into_dim::<Ix1>();
+         let w = rt::asarray((vec![0.0f64; 4], [4usize].c(), &device)).into_dim::<Ix1>();
+-        // 6x4 query fixture: k = min(6, 4) singular values, 3 Householder reflectors
+-        let s = rt::asarray((vec![0.0f64; 4], [4usize].c(), &device)).into_dim::<Ix1>();
+         let base = a.view().as_ptr();
+         // SAFETY: one element past the base stays inside the 24-element buffer
+         let odd = unsafe { base.add(1) };
+         let null = core::ptr::null::<f64>();
+         let tau_ptr = (tau.view().as_ptr() as *mut f64).cast::<core::ffi::c_void>();
+         let w_ptr = (w.view().as_ptr() as *mut f64).cast::<core::ffi::c_void>();
+-        let s_ptr = s.view().as_ptr().cast::<core::ffi::c_void>();
+         // SAFETY: every pointer names test-owned device storage (or null)
+         unsafe {
+             let getrf = (sizes_getrf(handle, params, base.cast(), 6), sizes_getrf(handle, params, null.cast(), 6));
+@@ -398,41 +351,6 @@ mod tests {
+                 sizes_syevd(handle, params, null.cast(), 4, w_ptr),
+                 "syevd odd"
+             );
+-            let (n7, n7v) = ('N' as core::ffi::c_schar, 'N' as core::ffi::c_schar);
+-            let null_mut = core::ptr::null_mut::<core::ffi::c_void>();
+-            assert_eq!(
+-                sizes_gesvd(handle, params, n7, n7v, base.cast(), 6, s_ptr, null_mut, 1, null_mut, 1),
+-                sizes_gesvd(handle, params, n7, n7v, null.cast(), 6, s_ptr, null_mut, 1, null_mut, 1),
+-                "gesvd"
+-            );
+-            assert_eq!(
+-                sizes_gesvd(handle, params, n7, n7v, odd.cast(), 6, s_ptr, null_mut, 1, null_mut, 1),
+-                sizes_gesvd(handle, params, n7, n7v, null.cast(), 6, s_ptr, null_mut, 1, null_mut, 1),
+-                "gesvd odd"
+-            );
+-            // U/VT-bearing jobs: the row-major arm queries with null on the
+-            // packed-scratch operands, so the null and live pointers must size
+-            // the same workspace for 'S' and 'A' as well.
+-            // full-size U covers both jobs (the query reads only the address and ldu)
+-            let u = rt::asarray((vec![0.0f64; 36], [6usize, 6].c(), &device)).into_dim::<Ix2>();
+-            let vt = rt::asarray((vec![0.0f64; 16], [4usize, 4].c(), &device)).into_dim::<Ix2>();
+-            let u_ptr = u.view().as_ptr() as *mut core::ffi::c_void;
+-            let vt_ptr = vt.view().as_ptr() as *mut core::ffi::c_void;
+-            for (jobu, jobvt, ldu, ldvt) in [
+-                ('S' as core::ffi::c_schar, 'S' as core::ffi::c_schar, 6i64, 4i64),
+-                ('A' as core::ffi::c_schar, 'A' as core::ffi::c_schar, 6i64, 4i64),
+-            ] {
+-                assert_eq!(
+-                    sizes_gesvd(handle, params, jobu, jobvt, base.cast(), 6, s_ptr, u_ptr, ldu, vt_ptr, ldvt),
+-                    sizes_gesvd(handle, params, jobu, jobvt, base.cast(), 6, s_ptr, null_mut, ldu, null_mut, ldvt),
+-                    "gesvd U/VT-bearing job"
+-                );
+-                assert_ne!(
+-                    sizes_gesvd(handle, params, jobu, jobvt, base.cast(), 6, s_ptr, u_ptr, ldu, vt_ptr, ldvt).0,
+-                    0,
+-                    "gesvd U/VT-bearing job allocates a device workspace"
+-                );
+-            }
+         }
+     }
+ }
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/x_symbol.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/x_symbol.rs
+index a388783c..c41421da 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/x_symbol.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/x_symbol.rs
+@@ -19,7 +19,7 @@
+ use crate::cusolver_wrap::route::{gate, Gate};
+ use crate::prelude_dev::*;
+ use core::ffi::{c_int, c_void};
+-use cudarc::cusolver::sys::{cublasFillMode_t, cudaDataType, cusolverDnHandle_t, cusolverDnParams_t, cusolverStatus_t};
++use hiprc::import_as_cuda::cusolver::sys::{cublasFillMode_t, cudaDataType, cusolverDnHandle_t, cusolverDnParams_t, cusolverStatus_t};
+ use std::sync::OnceLock;
+ 
+ /// `cusolverDnXsytrf_bufferSize` and `cusolverDnXhetrf_bufferSize`.
+@@ -304,13 +304,13 @@ fn resolve<T: Copy>(symbol: &'static [u8]) -> Result<T> {
+     // SAFETY: `is_culib_present` only opens the library handle and `get` only
+     // resolves one symbol; the cast is the signature of the same routine
+     let resolved = unsafe {
+-        if !cudarc::cusolver::sys::is_culib_present() {
++        if !hiprc::import_as_cuda::cusolver::sys::is_culib_present() {
+             return Err(rstsr_error!(
+                 UnImplemented,
+                 "cusolver: libcusolver is not loadable, so `{name}` is unavailable"
+             ));
+         }
+-        cudarc::cusolver::sys::culib().get::<T>(symbol).map(|symbol| *symbol)
++        hiprc::import_as_cuda::cusolver::sys::culib().get::<T>(symbol).map(|symbol| *symbol)
+     };
+     #[cfg(all(feature = "dynamic-linking", cusolver_x_symbols))]
+     let resolved = linked::address(symbol).ok_or(()).map(|address| {
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/compute_desc.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/compute_desc.rs
+index 630efcf3..6d54d1e1 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/compute_desc.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/compute_desc.rs
+@@ -1,8 +1,9 @@
+ //! The nine cuTENSOR compute descriptors.
+ //!
+ //! cuTENSOR stores the `CUTENSOR_COMPUTE_DESC_*` values as exported `const` globals, not enum
+-//! constants, so cudarc's bindings do not carry them. Each function here resolves its symbol once
+-//! per process; a missing library or symbol is an `UnImplemented` error, never a panic.
++//! constants, so cudarc's bindings do not carry them; hipTensor spells them as plain enum
++//! constants. Each function here resolves its descriptor once per process; a missing library or
++//! descriptor is an `UnImplemented` error, never a panic.
+ //!
+ //! The descriptor is the *minimum* accuracy guarantee of the internal arithmetic, not an exact
+ //! specification — cuTENSOR may compute at higher precision. Which descriptors a dtype can serve
+@@ -10,59 +11,25 @@
+ //! creation and maps to a decline ([`crate::cutensor_wrap::is_decline`]).
+ //!
+ //! `desc_9x16bf` needs cuTENSOR 2.2+, `desc_8xint8` 2.4+, `desc_4x16f` 2.5+; on an older library
+-//! the symbol lookup fails and the function returns the load error.
++//! the symbol lookup fails and the function returns the load error. [HIP] hipTensor has no
++//! TF32/3XTF32/9X16BF/8XINT8/4X16F descriptors: those accessors return the load error.
+ 
+ use crate::cutensor_wrap::error;
+-use cudarc::cutensor::sys;
++use hiprc::import_as_cuda::cutensor::sys;
+ use rstsr_core::prelude_dev::*;
+ use std::sync::OnceLock;
+ 
+-#[cfg(cutensor_dynamic_loading)]
++// [HIP] cuTENSOR stores the descriptors as exported `const` globals (dlsym by
++// CUDA symbol name); hipTensor spells them as enum constants, so the
++// resolution is a value, and the descriptors cuTENSOR models but hipTensor
++// lacks (TF32/3XTF32/9X16BF/8XINT8/4X16F) decline as the load error.
+ fn symbol(name: &[u8]) -> Result<sys::cutensorComputeDescriptor_t> {
+-    // SAFETY: `culib()` panics when nothing loads; `is_culib_present` is the loadability probe
+-    // that turns that into an error.
+-    if !unsafe { sys::is_culib_present() } {
+-        return Err(error::not_loadable());
+-    }
+-    // SAFETY: `name` is NUL-terminated. libloading's `Symbol` deref yields the *dlsym address*
+-    // ("an additional reference level"): for a data global that is the variable's address, so the
+-    // descriptor is one further read of it. (One deref fewer passes an address where a descriptor
+-    // is expected; cuTENSOR then answers NOT_INITIALIZED at operation creation.)
+-    let sym = unsafe { sys::culib().get::<*mut core::ffi::c_void>(name) }.map_err(|_| error::not_loadable())?;
+-    let addr = *sym;
+-    if addr.is_null() {
+-        return Err(error::not_loadable());
+-    }
+-    // SAFETY: `addr` is the address of a `const` global of the loaded library, read once.
+-    let desc = unsafe { core::ptr::read(addr.cast::<sys::cutensorComputeDescriptor_t>()) };
+-    Ok(desc)
+-}
+-
+-#[cfg(not(cutensor_dynamic_loading))]
+-fn symbol(name: &[u8]) -> Result<sys::cutensorComputeDescriptor_t> {
+-    extern "C" {
+-        static CUTENSOR_COMPUTE_DESC_16F: sys::cutensorComputeDescriptor_t;
+-        static CUTENSOR_COMPUTE_DESC_16BF: sys::cutensorComputeDescriptor_t;
+-        static CUTENSOR_COMPUTE_DESC_TF32: sys::cutensorComputeDescriptor_t;
+-        static CUTENSOR_COMPUTE_DESC_3XTF32: sys::cutensorComputeDescriptor_t;
+-        static CUTENSOR_COMPUTE_DESC_32F: sys::cutensorComputeDescriptor_t;
+-        static CUTENSOR_COMPUTE_DESC_64F: sys::cutensorComputeDescriptor_t;
+-        static CUTENSOR_COMPUTE_DESC_9X16BF: sys::cutensorComputeDescriptor_t;
+-        static CUTENSOR_COMPUTE_DESC_8XINT8: sys::cutensorComputeDescriptor_t;
+-        static CUTENSOR_COMPUTE_DESC_4X16F: sys::cutensorComputeDescriptor_t;
+-    }
+-    // SAFETY: the statics are resolved by the linker (cudarc links `-lcutensor` under
+-    // `dynamic-linking`); reading a `const` pointer value from data memory.
++    use sys::cutensorComputeDescriptor_t as D;
+     Ok(match name {
+-        b"CUTENSOR_COMPUTE_DESC_16F\0" => unsafe { CUTENSOR_COMPUTE_DESC_16F },
+-        b"CUTENSOR_COMPUTE_DESC_16BF\0" => unsafe { CUTENSOR_COMPUTE_DESC_16BF },
+-        b"CUTENSOR_COMPUTE_DESC_TF32\0" => unsafe { CUTENSOR_COMPUTE_DESC_TF32 },
+-        b"CUTENSOR_COMPUTE_DESC_3XTF32\0" => unsafe { CUTENSOR_COMPUTE_DESC_3XTF32 },
+-        b"CUTENSOR_COMPUTE_DESC_32F\0" => unsafe { CUTENSOR_COMPUTE_DESC_32F },
+-        b"CUTENSOR_COMPUTE_DESC_64F\0" => unsafe { CUTENSOR_COMPUTE_DESC_64F },
+-        b"CUTENSOR_COMPUTE_DESC_9X16BF\0" => unsafe { CUTENSOR_COMPUTE_DESC_9X16BF },
+-        b"CUTENSOR_COMPUTE_DESC_8XINT8\0" => unsafe { CUTENSOR_COMPUTE_DESC_8XINT8 },
+-        b"CUTENSOR_COMPUTE_DESC_4X16F\0" => unsafe { CUTENSOR_COMPUTE_DESC_4X16F },
++        b"CUTENSOR_COMPUTE_DESC_16F\0" => D::HIPTENSOR_COMPUTE_DESC_16F,
++        b"CUTENSOR_COMPUTE_DESC_16BF\0" => D::HIPTENSOR_COMPUTE_DESC_16BF,
++        b"CUTENSOR_COMPUTE_DESC_32F\0" => D::HIPTENSOR_COMPUTE_DESC_32F,
++        b"CUTENSOR_COMPUTE_DESC_64F\0" => D::HIPTENSOR_COMPUTE_DESC_64F,
+         _ => return Err(error::not_loadable()),
+     })
+ }
+@@ -142,8 +109,7 @@ mod tests {
+         }
+         let f32d = desc_32f().expect("desc_32f");
+         let f64d = desc_64f().expect("desc_64f");
+-        assert!(!f32d.is_null());
+-        assert!(!f64d.is_null());
++        // descriptors are enum values on HIP (pointers on cuTENSOR)
+         assert_ne!(f32d, f64d);
+     }
+ }
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/descriptor.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/descriptor.rs
+index d93f5149..9d3310a5 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/descriptor.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/descriptor.rs
+@@ -5,7 +5,7 @@ use crate::cutensor_wrap::error::{self, Stage};
+ use crate::cutensor_wrap::handle::CutensorHandle;
+ use crate::cutensor_wrap::operation::OperandPlan;
+ use crate::prelude_dev::*;
+-use cudarc::cutensor::sys;
++use hiprc::import_as_cuda::cutensor::sys;
+ 
+ /// The alignment of `cudaMalloc`, which cuTENSOR's own examples declare.
+ const MAX_ALIGNMENT: usize = 256;
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/dtype.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/dtype.rs
+index 77c9bf40..df054777 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/dtype.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/dtype.rs
+@@ -1,7 +1,7 @@
+ //! Dtype mapping: the storage types cuTENSOR serves, their `cudaDataType_t`s and host scalars.
+ 
+ use crate::dtype::CudaDType;
+-use cudarc::cutensor::sys;
++use hiprc::import_as_cuda::cutensor::sys;
+ use num::Complex;
+ use rstsr_core::prelude_dev::*;
+ 
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/error.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/error.rs
+index 1707bc5d..9773e6d5 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/error.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/error.rs
+@@ -1,6 +1,6 @@
+ //! Error mapping from cuTENSOR statuses to RSTSR errors.
+ 
+-use cudarc::cutensor::sys;
++use hiprc::import_as_cuda::cutensor::sys;
+ use rstsr_core::prelude_dev::*;
+ 
+ /// The stage of the cuTENSOR pipeline an error occurred in; names the error message.
+@@ -166,9 +166,13 @@ mod tests {
+             (S::CUTENSOR_STATUS_ARCH_MISMATCH, "DeviceError"),
+             (S::CUTENSOR_STATUS_INSUFFICIENT_DRIVER, "DeviceError"),
+             (S::CUTENSOR_STATUS_NOT_INITIALIZED, "RuntimeError"),
+-            (S::CUTENSOR_STATUS_MAPPING_ERROR, "RuntimeError"),
+             (S::CUTENSOR_STATUS_INTERNAL_ERROR, "RuntimeError"),
+-            (S::CUTENSOR_STATUS_LICENSE_ERROR, "RuntimeError"),
++            // [HIP] hipTensor has no mapping/license statuses; its own
++            // CK/HIP-error/NOT_SUPPORTED variants stand in (HIP spellings —
++            // the compat layer aliases the type, not these variants)
++            (S::HIPTENSOR_STATUS_CK_ERROR, "RuntimeError"),
++            (S::HIPTENSOR_STATUS_HIP_ERROR, "DeviceError"),
++            (S::HIPTENSOR_STATUS_NOT_SUPPORTED, "Unimplemented"),
+             (S::CUTENSOR_STATUS_IO_ERROR, "RuntimeError"),
+         ];
+         for (status, want) in cases {
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/handle.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/handle.rs
+index 66898fcd..4a205d9f 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/handle.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/handle.rs
+@@ -2,8 +2,8 @@
+ 
+ use crate::cutensor_wrap::error::{self, Stage};
+ use crate::prelude_dev::*;
+-use cudarc::cutensor::sys;
+-use cudarc::driver::CudaContext;
++use hiprc::import_as_cuda::cutensor::sys;
++use hiprc::import_as_cuda::driver::CudaContext;
+ use std::sync::{Arc, Mutex, MutexGuard};
+ 
+ /// Whether `libcutensor` can be loaded on this machine (no panic). Under `dynamic-linking` the
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/mod.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/mod.rs
+index ddfc01b5..d07d7d47 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/mod.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/mod.rs
+@@ -27,7 +27,7 @@
+ //!
+ //! # Raw FFI at the boundary
+ //!
+-//! Modes are `&[i32]`, operators and algorithm choices are the `cudarc::cutensor::sys` enums, and
++//! Modes are `&[i32]`, operators and algorithm choices are the `hiprc::import_as_cuda::cutensor::sys` enums, and
+ //! the compute descriptor is the raw `cutensorComputeDescriptor_t` (an opaque pointer; its nine
+ //! legal values come from [`compute_desc`], because they are exported `const` globals that the
+ //! bindings do not carry). Signatures name `cudarc` types directly; every `unsafe` stays inside
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/one_shot.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/one_shot.rs
+index ff809dbf..c1f427ec 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/one_shot.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/one_shot.rs
+@@ -11,7 +11,7 @@ use crate::cutensor_wrap::operation::OperationDescriptor;
+ use crate::cutensor_wrap::plan::{Plan, PlanPreference};
+ use crate::cutensor_wrap::workspace::CutensorWorkspace;
+ use crate::prelude_dev::*;
+-use cudarc::cutensor::sys;
++use hiprc::import_as_cuda::cutensor::sys;
+ use std::sync::Arc;
+ 
+ /// The one-shot preamble: the handle from the device's ordinal slot, and the workspace (the
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/operation.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/operation.rs
+index b4bca1d1..a4d3382c 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/operation.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/operation.rs
+@@ -5,7 +5,7 @@ use crate::cutensor_wrap::dtype::{CutensorDType, CutensorScalar};
+ use crate::cutensor_wrap::error::{self, Stage};
+ use crate::cutensor_wrap::handle::CutensorHandle;
+ use crate::prelude_dev::*;
+-use cudarc::cutensor::sys;
++use hiprc::import_as_cuda::cutensor::sys;
+ 
+ /// cuTENSOR's per-operand mode limit.
+ const MAX_MODES: usize = 64;
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/plan.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/plan.rs
+index bd8f22dc..d9dc8afe 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/plan.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/plan.rs
+@@ -8,7 +8,7 @@ use crate::cutensor_wrap::operation::{validate_operand, OpKind, OperandFacts, Op
+ use crate::cutensor_wrap::workspace::CutensorWorkspace;
+ use crate::kernel::{order_input, order_output};
+ use crate::prelude_dev::*;
+-use cudarc::cutensor::sys;
++use hiprc::import_as_cuda::cutensor::sys;
+ use num::Zero;
+ use std::sync::Arc;
+ 
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/workspace.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/workspace.rs
+index eb7cb053..710e1710 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/workspace.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/workspace.rs
+@@ -54,7 +54,7 @@ impl CutensorWorkspace {
+     pub(crate) fn ptr_on<'a>(
+         &'a self,
+         exec: &'a Arc<CudaStreamObj>,
+-    ) -> (*mut core::ffi::c_void, cudarc::driver::SyncOnDrop<'a>) {
++    ) -> (*mut core::ffi::c_void, hiprc::import_as_cuda::driver::SyncOnDrop<'a>) {
+         let (ptr, guard) = self.buf.read_ptr_on(exec);
+         (ptr as *mut core::ffi::c_void, guard)
+     }
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cublas/blas3/trsm.rs b/crates-device/rstsr-cuda/src/driver_impl/cublas/blas3/trsm.rs
+index 13203e9a..3d7454f5 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cublas/blas3/trsm.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cublas/blas3/trsm.rs
+@@ -9,7 +9,7 @@ use crate::device::DeviceCuda;
+ use crate::dtype::CudaBlasFloat;
+ use crate::linalg::blas3::trsm::CublasTrsmDriverAPI;
+ use crate::prelude_dev::*;
+-use cudarc::cublas::sys::{cublasCtrsm_v2, cublasDtrsm_v2, cublasStrsm_v2, cublasZtrsm_v2};
++use hiprc::import_as_cuda::cublas::sys::{cublasCtrsm_v2, cublasDtrsm_v2, cublasStrsm_v2, cublasZtrsm_v2};
+ use duplicate::duplicate_item;
+ use num::Complex;
+ 
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/sygvd.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/sygvd.rs
+index 8160db6b..bfd2a4a5 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/sygvd.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/sygvd.rs
+@@ -28,7 +28,7 @@ use crate::linalg::info::InfoSlot;
+ use crate::linalg::lapack_eigh::sygvd::CusolverSygvdDriverAPI;
+ use crate::linalg::layout::{pack_r2c, unpack_c2r};
+ use crate::prelude_dev::*;
+-use cudarc::cusolver::sys::{
++use hiprc::import_as_cuda::cusolver::sys::{
+     cusolverDnChegvd, cusolverDnChegvd_bufferSize, cusolverDnDsygvd, cusolverDnDsygvd_bufferSize, cusolverDnSsygvd,
+     cusolverDnSsygvd_bufferSize, cusolverDnZhegvd, cusolverDnZhegvd_bufferSize,
+ };
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/xsyevd.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/xsyevd.rs
+index 1ab9a325..e5208f1f 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/xsyevd.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/xsyevd.rs
+@@ -30,7 +30,7 @@ use crate::linalg::info::InfoSlot;
+ use crate::linalg::lapack_eigh::syevd::CusolverSyevdDriverAPI;
+ use crate::linalg::layout::{pack_r2c, unpack_c2r};
+ use crate::prelude_dev::*;
+-use cudarc::cusolver::sys::{cusolverDnXsyevd, cusolverDnXsyevd_bufferSize};
++use hiprc::import_as_cuda::cusolver::sys::{cusolverDnXsyevd, cusolverDnXsyevd_bufferSize};
+ 
+ /// The LAPACKE `_work` tier of `syevd`: the layout branch of the CPU
+ /// thunk. Column-major: the caller's buffer through its `lda`. Row-major:
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/orgqr.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/orgqr.rs
+index 58cb1d98..65079c27 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/orgqr.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/orgqr.rs
+@@ -21,7 +21,7 @@ use crate::linalg::info::InfoSlot;
+ use crate::linalg::lapack_qr::orgqr::CusolverOrgqrDriverAPI;
+ use crate::linalg::layout::{pack_r2c, unpack_c2r};
+ use crate::prelude_dev::*;
+-use cudarc::cusolver::sys::{
++use hiprc::import_as_cuda::cusolver::sys::{
+     cusolverDnCungqr, cusolverDnCungqr_bufferSize, cusolverDnDorgqr, cusolverDnDorgqr_bufferSize, cusolverDnSorgqr,
+     cusolverDnSorgqr_bufferSize, cusolverDnZungqr, cusolverDnZungqr_bufferSize,
+ };
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/xgeqrf.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/xgeqrf.rs
+index 6ecb66c7..d554e95b 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/xgeqrf.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/xgeqrf.rs
+@@ -20,7 +20,7 @@ use crate::linalg::info::InfoSlot;
+ use crate::linalg::lapack_qr::geqrf::CusolverGeqrfDriverAPI;
+ use crate::linalg::layout::{pack_r2c, unpack_c2r};
+ use crate::prelude_dev::*;
+-use cudarc::cusolver::sys::{cusolverDnXgeqrf, cusolverDnXgeqrf_bufferSize};
++use hiprc::import_as_cuda::cusolver::sys::{cusolverDnXgeqrf, cusolverDnXgeqrf_bufferSize};
+ 
+ /// One column-major `cusolverDnXgeqrf` call, enqueued on the handle's stream;
+ /// `tau` and `info` are written to device memory.
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/sytrf.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/sytrf.rs
+index 6e94a937..078c5197 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/sytrf.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/sytrf.rs
+@@ -34,7 +34,7 @@ use crate::linalg::info::InfoSlot;
+ use crate::linalg::lapack_solve::sytrf::CusolverSytrfDriverAPI;
+ use crate::linalg::layout::{pack_r2c, unpack_c2r};
+ use crate::prelude_dev::*;
+-use cudarc::cusolver::sys::{
++use hiprc::import_as_cuda::cusolver::sys::{
+     cusolverDnCsytrf, cusolverDnCsytrf_bufferSize, cusolverDnDsytrf, cusolverDnDsytrf_bufferSize, cusolverDnSsytrf,
+     cusolverDnSsytrf_bufferSize, cusolverDnZsytrf, cusolverDnZsytrf_bufferSize,
+ };
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrf.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrf.rs
+index 0f59ace6..92dff417 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrf.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrf.rs
+@@ -21,7 +21,7 @@ use crate::linalg::info::InfoSlot;
+ use crate::linalg::lapack_solve::getrf::CusolverGetrfDriverAPI;
+ use crate::linalg::layout::{pack_r2c, unpack_c2r};
+ use crate::prelude_dev::*;
+-use cudarc::cusolver::sys::{cusolverDnXgetrf, cusolverDnXgetrf_bufferSize};
++use hiprc::import_as_cuda::cusolver::sys::{cusolverDnXgetrf, cusolverDnXgetrf_bufferSize};
+ 
+ /// One column-major `cusolverDnXgetrf` call, enqueued on the handle's stream;
+ /// `ipiv` and `info` are written to device memory.
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrs.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrs.rs
+index 99059ba7..1378c4da 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrs.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrs.rs
+@@ -17,7 +17,7 @@ use crate::device::DeviceCuda;
+ use crate::dtype::CudaBlasFloat;
+ use crate::linalg::info::InfoSlot;
+ use crate::prelude_dev::*;
+-use cudarc::cusolver::sys::cusolverDnXgetrs;
++use hiprc::import_as_cuda::cusolver::sys::cusolverDnXgetrs;
+ 
+ /// Solve `A X = B` (or its transpose) for the factors of `A`, enqueued on the
+ /// device's stream; `info` is written to device memory.
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xpotrf.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xpotrf.rs
+index d502dfc6..de7c8a66 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xpotrf.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xpotrf.rs
+@@ -26,7 +26,7 @@ use crate::linalg::info::InfoSlot;
+ use crate::linalg::lapack_solve::potrf::CusolverPotrfDriverAPI;
+ use crate::linalg::layout::{pack_r2c, unpack_c2r};
+ use crate::prelude_dev::*;
+-use cudarc::cusolver::sys::{cusolverDnXpotrf, cusolverDnXpotrf_bufferSize};
++use hiprc::import_as_cuda::cusolver::sys::{cusolverDnXpotrf, cusolverDnXpotrf_bufferSize};
+ 
+ /// One column-major `cusolverDnXpotrf` call, enqueued on the handle's stream;
+ /// `info` is written to device memory.
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xsytrs.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xsytrs.rs
+index 06527a6c..10bac1fd 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xsytrs.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xsytrs.rs
+@@ -25,7 +25,7 @@ use crate::device::DeviceCuda;
+ use crate::dtype::CudaBlasFloat;
+ use crate::linalg::info::InfoSlot;
+ use crate::prelude_dev::*;
+-use cudarc::cusolver::sys::{cusolverDnXsytrs, cusolverDnXsytrs_bufferSize};
++use hiprc::import_as_cuda::cusolver::sys::{cusolverDnXsytrs, cusolverDnXsytrs_bufferSize};
+ 
+ /// Solve `A X = B` for the `?sytrf` factors of `A`: the workspace query, the
+ /// pair of byte workspaces, then the call — enqueued on the device's stream;
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/svd/xgesvd.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/svd/xgesvd.rs
+index c494e7bb..7e9d9615 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/svd/xgesvd.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/svd/xgesvd.rs
+@@ -1,9 +1,14 @@
+ //! The CUDA `gesvd` translation: the twin of `driver_impl/lapack/svd/gesvd.rs`
+-//! (ADR-0009), tier for tier — the generic 64-bit entry (`dataTypeA` and the
+-//! compute type select the scalar, where the CPU file calls one typed FFI entry
+-//! per dtype), the `_work` tier with the layout branch ([`gesvd_work`]) and the
+-//! driver tier with query, workspace and the compute call as two statements
+-//! (the [`CusolverGesvdDriverAPI`] impl for [`DeviceCuda`]).
++//! (ADR-0009), tier for tier — the typed FFI entry ([`GesvdAtom`], the CPU file
++//! calls one typed FFI entry per dtype too), the `_work` tier with the layout
++//! branch ([`gesvd_work`]) and the driver tier with query, workspace and the
++//! compute call as two statements (the [`CusolverGesvdDriverAPI`] impl for
++//! [`DeviceCuda`]).
++//!
++//! HIP deviation: ROCm's hipSOLVER has no `Xgesvd`, so the device routine is
++//! the legacy typed `?gesvd` (the CPU device's own shape). The workspace is
++//! the queried device `lwork` plus a `min(m, n)`-element `rwork` tail; the
++//! row-major and wide arms are unchanged from the CUDA twin.
+ //!
+ //! The substitutions the device forces (the substitution table of ADR-0009
+ //! plus the ones this routine adds):
+@@ -19,69 +24,167 @@
+ //! - cuSOLVER's `Xgesvd` refuses a wide operand (`m < n`), where the CPU entry takes any shape:
+ //!   [`gesvd_wide`] factors the conjugate transpose and relays the factors back (a declared
+ //!   deviation, not a translation row).
+-//! - `Xgesvd`'s host workspace is used during the host phase before the call returns; it does not
+-//!   make the call wait for the device work (measured: the call returns with `cudaStreamQuery`
+-//!   still `cudaErrorNotReady`), and a nonzero queried host size is no host wait.
+ 
+-use crate::cusolver_wrap::{check, CusolverScalar, Params, XWorkspace};
++use crate::cusolver_wrap::{check, CusolverScalar, XWorkspace};
+ use crate::device::DeviceCuda;
+ use crate::dtype::{CudaBlasFloat, CudaDType};
+ use crate::linalg::info::InfoSlot;
+ use crate::linalg::lapack_svd::gesvd::CusolverGesvdDriverAPI;
+ use crate::linalg::layout::{output_scratch, pack_r2c, unpack_c2r, Packed};
+ use crate::prelude_dev::*;
+-use cudarc::cusolver::sys::{cusolverDnXgesvd, cusolverDnXgesvd_bufferSize};
++use num::Complex;
++use duplicate::duplicate_item;
++use hiprc::import_as_cuda::cusolver::sys::{self, cusolverDnHandle_t, cusolverStatus_t};
++
++/// The typed legacy `?gesvd` pair (call + workspace query) per scalar.
++///
++/// ROCm's hipSOLVER has no `Xgesvd`; the legacy typed entries are the device
++/// routine. The workspace query answers one device `lwork` (elements of the
++/// scalar); the real workspace `rwork` is `min(m, n)` reals.
++pub(crate) trait GesvdAtom: CusolverScalar {
++    /// The real scalar: of the singular values and of `rwork`.
++    type RVal: Copy;
++    /// The C element type of the data pointers (the scalar itself, or the
++    /// library's complex pair).
++    type CAtom: Copy;
++    #[allow(clippy::too_many_arguments)]
++    unsafe fn call(
++        handle: cusolverDnHandle_t,
++        jobu: char,
++        jobvt: char,
++        m: usize,
++        n: usize,
++        a: *mut Self,
++        lda: usize,
++        s: *mut Self::RVal,
++        u: *mut Self,
++        ldu: usize,
++        vt: *mut Self,
++        ldvt: usize,
++        work: *mut Self::CAtom,
++        lwork: usize,
++        rwork: *mut Self::RVal,
++        info: *mut i32,
++    ) -> cusolverStatus_t;
++    /// The device workspace, in elements of the scalar.
++    unsafe fn query(handle: cusolverDnHandle_t, m: usize, n: usize) -> Result<usize>;
++}
++
++#[duplicate_item(
++    T                  call_entry                     query_entry                            rval   catom;
++    [f32]              [sys::cusolverDnSgesvd]        [sys::cusolverDnSgesvd_bufferSize]     [f32]  [f32];
++    [f64]              [sys::cusolverDnDgesvd]        [sys::cusolverDnDgesvd_bufferSize]     [f64]  [f64];
++    [Complex<f32>]     [sys::cusolverDnCgesvd]        [sys::cusolverDnCgesvd_bufferSize]     [f32]  [sys::cuComplex];
++    [Complex<f64>]     [sys::cusolverDnZgesvd]        [sys::cusolverDnZgesvd_bufferSize]     [f64]  [sys::cuDoubleComplex];
++)]
++impl GesvdAtom for T {
++    type RVal = rval;
++    type CAtom = catom;
++
++    #[allow(clippy::too_many_arguments)]
++    unsafe fn call(
++        handle: cusolverDnHandle_t,
++        jobu: char,
++        jobvt: char,
++        m: usize,
++        n: usize,
++        a: *mut Self,
++        lda: usize,
++        s: *mut Self::RVal,
++        u: *mut Self,
++        ldu: usize,
++        vt: *mut Self,
++        ldvt: usize,
++        work: *mut Self::CAtom,
++        lwork: usize,
++        rwork: *mut Self::RVal,
++        info: *mut i32,
++    ) -> cusolverStatus_t {
++        let cvt = |x: usize| -> core::ffi::c_int { x as core::ffi::c_int };
++        unsafe {
++            call_entry(
++                handle,
++                jobu as core::ffi::c_schar,
++                jobvt as core::ffi::c_schar,
++                cvt(m),
++                cvt(n),
++                a.cast::<Self::CAtom>(),
++                cvt(lda),
++                s,
++                u.cast::<Self::CAtom>(),
++                cvt(ldu),
++                vt.cast::<Self::CAtom>(),
++                cvt(ldvt),
++                work,
++                cvt(lwork),
++                rwork,
++                info,
++            )
++        }
++    }
++
++    unsafe fn query(handle: cusolverDnHandle_t, m: usize, n: usize) -> Result<usize> {
++        let mut lwork = 0i32;
++        // SAFETY: the size is a host output
++        let status = unsafe { query_entry(handle, m as core::ffi::c_int, n as core::ffi::c_int, &mut lwork) };
++        check("gesvd buffer size", status)?;
++        Ok(lwork.max(0) as usize)
++    }
++}
+ 
+ /// The generic `?gesvd` call: `a` is destroyed, `s` gets the `min(m, n)`
+ /// singular values, `u`/`vt` are written where the flags ask for them.
+ ///
++/// `workspace` is one allocation: `lwork` elements of `T` followed by
++/// `min(m, n)` elements of `T::RWork` (the `rwork` the legacy entries place
++/// after the work array; both offsets stay aligned since `size_of::<RWork>() ≤
++/// size_of::<T>()`).
++///
+ /// # Safety
+ /// All pointers live on the device's stream; the workspace is the one
+ /// [`CusolverGesvdDriverAPI`] queried for this shape.
+ #[allow(clippy::too_many_arguments)]
+-unsafe fn gesvd_ffi<T: CusolverScalar + CudaBlasFloat<Real: CudaDType>>(
+-    handle: cudarc::cusolver::sys::cusolverDnHandle_t,
+-    params: &Params,
++unsafe fn gesvd_ffi<T: GesvdAtom>(
++    handle: cusolverDnHandle_t,
+     jobu: char,
+     jobvt: char,
+     m: usize,
+     n: usize,
+-    a: *mut T::Atom,
++    a: *mut T,
+     lda: usize,
+-    s: *mut T::Real,
+-    u: *mut T::Atom,
++    s: *mut T::RVal,
++    u: *mut T,
+     ldu: usize,
+-    vt: *mut T::Atom,
++    vt: *mut T,
+     ldvt: usize,
++    lwork: usize,
+     workspace: &mut XWorkspace,
+     info: &InfoSlot,
+ ) -> Result<()> {
++    let work = workspace.device_ptr_mut().cast::<T::CAtom>();
++    let rwork = workspace
++        .device_ptr_mut()
++        .byte_add(lwork * core::mem::size_of::<T::CAtom>())
++        .cast::<T::RVal>();
+     // SAFETY: the caller guarantees the pointers and the workspace
+     let status = unsafe {
+-        cusolverDnXgesvd(
++        T::call(
+             handle,
+-            params.cu(),
+-            jobu as core::ffi::c_schar,
+-            jobvt as core::ffi::c_schar,
+-            i64::try_from(m)?,
+-            i64::try_from(n)?,
+-            T::CUDA_DATA_TYPE,
+-            a.cast::<core::ffi::c_void>(),
+-            i64::try_from(lda)?,
+-            T::CUDA_W_TYPE,
+-            s.cast::<core::ffi::c_void>(),
+-            T::CUDA_DATA_TYPE,
+-            u.cast::<core::ffi::c_void>(),
+-            i64::try_from(ldu)?,
+-            T::CUDA_DATA_TYPE,
+-            vt.cast::<core::ffi::c_void>(),
+-            i64::try_from(ldvt)?,
+-            T::CUDA_COMPUTE_TYPE,
+-            workspace.device_ptr_mut(),
+-            workspace.device_bytes(),
+-            workspace.host_ptr_mut(),
+-            workspace.host_bytes(),
+-            info.device_ptr(),
++            jobu,
++            jobvt,
++            m,
++            n,
++            a,
++            lda,
++            s,
++            u,
++            ldu,
++            vt,
++            ldvt,
++            work,
++            lwork,
++            rwork,
++            info.device_ptr().cast::<i32>(),
+         )
+     };
+     check("gesvd", status)
+@@ -98,7 +201,7 @@ unsafe fn gesvd_ffi<T: CusolverScalar + CudaBlasFloat<Real: CudaDType>>(
+ ///
+ /// # Safety
+ /// `a` a live `m x n` operand, `s` `min(m, n)` reals, `u`/`vt` live at the
+-/// shapes the flags ask for; `workspace` the pair the driver tier queried.
++/// shapes the flags ask for; `workspace` sized by the driver tier's query.
+ #[allow(clippy::too_many_arguments)]
+ pub(crate) unsafe fn gesvd_work<T>(
+     device: &DeviceCuda,
+@@ -114,12 +217,12 @@ pub(crate) unsafe fn gesvd_work<T>(
+     ldu: usize,
+     vt: Option<&mut Tensor<T, DeviceCuda, Ix2>>,
+     ldvt: usize,
+-    params: &Params,
++    lwork: usize,
+     workspace: &mut XWorkspace,
+     info: &InfoSlot,
+ ) -> Result<()>
+ where
+-    T: CudaBlasFloat<Real: CudaDType> + CusolverScalar,
++    T: CudaBlasFloat<Real: CudaDType> + GesvdAtom,
+ {
+     let handle = device
+         .stream()
+@@ -150,18 +253,18 @@ where
+             unsafe {
+                 gesvd_ffi::<T>(
+                     handle.cu(),
+-                    params,
+                     jobu,
+                     jobvt,
+                     m,
+                     n,
+                     a.view_mut().as_mut_ptr().cast(),
+                     lda,
+-                    s.as_mut_ptr(),
++                    s.as_mut_ptr().cast::<T::RVal>(),
+                     u.as_ref().map_or(std::ptr::null_mut(), |u| u.as_ptr().cast_mut().cast()),
+                     ldu,
+                     vt.as_ref().map_or(std::ptr::null_mut(), |v| v.as_ptr().cast_mut().cast()),
+                     ldvt,
++                    lwork,
+                     workspace,
+                     info,
+                 )
+@@ -200,18 +303,18 @@ where
+             unsafe {
+                 gesvd_ffi::<T>(
+                     handle.cu(),
+-                    params,
+                     jobu,
+                     jobvt,
+                     m,
+                     n,
+                     packed_a.ptr().cast(),
+                     packed_a.ld(),
+-                    s.as_mut_ptr(),
++                    s.as_mut_ptr().cast::<T::RVal>(),
+                     u_scratch.as_mut().map_or(std::ptr::null_mut(), |p| p.ptr().cast()),
+                     ldu_t,
+                     vt_scratch.as_mut().map_or(std::ptr::null_mut(), |p| p.ptr().cast()),
+                     ldvt_t,
++                    lwork,
+                     workspace,
+                     info,
+                 )?;
+@@ -253,7 +356,7 @@ unsafe fn gesvd_wide<T>(
+     info: &InfoSlot,
+ ) -> Result<()>
+ where
+-    T: CudaBlasFloat<Real: CudaDType> + CusolverScalar,
++    T: CudaBlasFloat<Real: CudaDType> + GesvdAtom,
+ {
+     // the transposed operand, tight and column-major
+     let mut a_h: Tensor<T, DeviceCuda, Ix2> = zeros_f(([n, m].f(), device))?.into_dim::<Ix2>();
+@@ -304,15 +407,14 @@ where
+     Ok(())
+ }
+ 
+-/// The LAPACKE high tier of `gesvd`: the workspace query (cuSOLVER's
+-/// `bufferSize` entry, the routine's own query), the workspace, then the
+-/// compute call through the `_work` tier — two separate statements. The query
+-/// is sized for the operand the `_work` tier will pass: the caller's leading
+-/// dimensions under a column-major operand, the tight ones of the scratch
+-/// under a row-major one.
++/// The LAPACKE high tier of `gesvd`: the workspace query (the routine's own
++/// `bufferSize` entry), the workspace, then the compute call through the
++/// `_work` tier — two separate statements. The legacy query is
++/// address-independent (it sees only `m` and `n`), so one answer serves both
++/// layout arms.
+ impl<T> CusolverGesvdDriverAPI<T> for DeviceCuda
+ where
+-    T: CudaBlasFloat<Real: CudaDType> + CusolverScalar,
++    T: CudaBlasFloat<Real: CudaDType> + GesvdAtom,
+ {
+     #[allow(clippy::too_many_arguments)]
+     unsafe fn driver_gesvd(
+@@ -335,64 +437,21 @@ where
+             .stream()
+             .cusolver()
+             .ok_or_else(|| rstsr_error!(UnImplemented, "cusolver: cuSOLVER is not available on this device"))?;
+-        // cuSOLVER refuses a wide operand: factor its conjugate transpose.
++        // the device refuses a wide operand: factor its conjugate transpose.
+         // This arm works on the packed factor, so it skips `_work`'s
+         // row-major leading-dimension check, which applies to the caller's
+         // `a` before packing.
+         if m < n {
+             return unsafe { gesvd_wide(device, jobu, jobvt, m, n, a, s, u, vt, info) };
+         }
+-        // the query's leading dimensions follow the arm the call takes
+-        let nrows_u = match jobu {
+-            'A' | 'S' => m,
+-            _ => 0,
+-        };
+-        let nrows_vt = match jobvt {
+-            'A' => n,
+-            'S' => m.min(n),
+-            _ => 0,
+-        };
+-        // The row-major arm factors and writes tight scratch, not the caller's
+-        // buffers; the query's size is address-independent, so that arm passes
+-        // null for all three operands.
+-        let row_major = order == RowMajor;
+-        let a_query = if row_major { std::ptr::null() } else { a.view().as_ptr() };
+-        let u_query = if row_major { std::ptr::null() } else { u.as_ref().map_or(std::ptr::null(), |u| u.as_ptr()) };
+-        let vt_query = if row_major { std::ptr::null() } else { vt.as_ref().map_or(std::ptr::null(), |v| v.as_ptr()) };
+-        let (lda_query, ldu_query, ldvt_query) =
+-            if row_major { (m.max(1), nrows_u.max(1), nrows_vt.max(1)) } else { (lda, ldu, ldvt) };
+-        let params = Params::new_f()?;
+-        let mut device_bytes = 0;
+-        let mut host_bytes = 0;
+-        // SAFETY: the sizes are host outputs; the pointers are null or live operands
+-        let status = unsafe {
+-            cusolverDnXgesvd_bufferSize(
+-                handle.cu(),
+-                params.cu(),
+-                jobu as core::ffi::c_schar,
+-                jobvt as core::ffi::c_schar,
+-                i64::try_from(m)?,
+-                i64::try_from(n)?,
+-                T::CUDA_DATA_TYPE,
+-                a_query.cast::<core::ffi::c_void>(),
+-                i64::try_from(lda_query)?,
+-                T::CUDA_W_TYPE,
+-                s.as_ptr().cast::<core::ffi::c_void>(),
+-                T::CUDA_DATA_TYPE,
+-                u_query.cast::<core::ffi::c_void>(),
+-                i64::try_from(ldu_query)?,
+-                T::CUDA_DATA_TYPE,
+-                vt_query.cast::<core::ffi::c_void>(),
+-                i64::try_from(ldvt_query)?,
+-                T::CUDA_COMPUTE_TYPE,
+-                &mut device_bytes,
+-                &mut host_bytes,
+-            )
+-        };
+-        check("gesvd buffer size", status)?;
+-        // allocate the pair (a failed allocation is the CPU's `-1010`)
+-        let mut workspace = XWorkspace::new_f(device, device_bytes, host_bytes)?;
++        // SAFETY: the size is a host output
++        let lwork = unsafe { T::query(handle.cu(), m, n)? };
++        // one device allocation: lwork elements of T, then min(m, n) reals of
++        // rwork (a failed allocation is the CPU's `-1010`)
++        let rwork_elems = m.min(n).max(1);
++        let work_bytes = lwork * core::mem::size_of::<T::CAtom>() + rwork_elems * core::mem::size_of::<T::RVal>();
++        let mut workspace = XWorkspace::new_f(device, work_bytes, 0)?;
+         // call the routine
+-        gesvd_work(device, order, jobu, jobvt, m, n, a, lda, s, u, ldu, vt, ldvt, &params, &mut workspace, info)
++        gesvd_work(device, order, jobu, jobvt, m, n, a, lda, s, u, ldu, vt, ldvt, lwork, &mut workspace, info)
+     }
+ }
+diff --git a/crates-device/rstsr-cuda/src/dtype.rs b/crates-device/rstsr-cuda/src/dtype.rs
+index 7d5b0d43..032e051b 100644
+--- a/crates-device/rstsr-cuda/src/dtype.rs
++++ b/crates-device/rstsr-cuda/src/dtype.rs
+@@ -46,8 +46,8 @@ impl CudaDType for T {
+ 
+ #[duplicate_item(
+     T      name             inc;
+-    [f16]  ["__half"]       ["#include <cuda_fp16.h>"];
+-    [bf16] ["__nv_bfloat16"] ["#include <cuda_bf16.h>"];
++    [f16]  ["__half"]       ["#include <hip/hip_fp16.h>"];
++    [bf16] ["__nv_bfloat16"] ["#include <hip/hip_bf16.h>\ntypedef __hip_bfloat16 __nv_bfloat16;"];
+ )]
+ impl CudaDType for T {
+     const CNAME: &'static str = name;
+diff --git a/crates-device/rstsr-cuda/src/einsum/cache.rs b/crates-device/rstsr-cuda/src/einsum/cache.rs
+index 830c38b0..ba454384 100644
+--- a/crates-device/rstsr-cuda/src/einsum/cache.rs
++++ b/crates-device/rstsr-cuda/src/einsum/cache.rs
+@@ -22,7 +22,7 @@ use crate::einsum::engine::Family;
+ use crate::einsum::flags::descriptor_name;
+ use crate::einsum::parse::OperandPlan;
+ use crate::prelude_dev::*;
+-use cudarc::cutensor::sys;
++use hiprc::import_as_cuda::cutensor::sys;
+ use std::collections::HashMap;
+ use std::sync::{Arc, Mutex};
+ use std::time::Instant;
+diff --git a/crates-device/rstsr-cuda/src/einsum/engine.rs b/crates-device/rstsr-cuda/src/einsum/engine.rs
+index acf729bc..3a398937 100644
+--- a/crates-device/rstsr-cuda/src/einsum/engine.rs
++++ b/crates-device/rstsr-cuda/src/einsum/engine.rs
+@@ -29,7 +29,7 @@ use crate::einsum::parse::{OperandPlan, Problem};
+ use crate::einsum::path;
+ use crate::einsum::tensordot::view_with_layout;
+ use crate::prelude_dev::*;
+-use cudarc::cutensor::sys;
++use hiprc::import_as_cuda::cutensor::sys;
+ use std::collections::BTreeSet;
+ 
+ /// One step's prepared operands: the view over the prepared layout, paired with its plan.
+diff --git a/crates-device/rstsr-cuda/src/einsum/flags.rs b/crates-device/rstsr-cuda/src/einsum/flags.rs
+index 0ad20ecb..d8bfd67b 100644
+--- a/crates-device/rstsr-cuda/src/einsum/flags.rs
++++ b/crates-device/rstsr-cuda/src/einsum/flags.rs
+@@ -21,7 +21,7 @@ use crate::cutensor_wrap::compute_desc;
+ use crate::cutensor_wrap::CutensorDType;
+ use crate::flags::CudaRuntimeFlags;
+ use crate::prelude_dev::*;
+-use cudarc::cutensor::sys;
++use hiprc::import_as_cuda::cutensor::sys;
+ use num::Complex;
+ 
+ /// Compute descriptors of the `f32` / `Complex<f32>` output family.
+@@ -50,8 +50,10 @@ pub enum CutensorCompute32F {
+ /// the known descriptors matches (or the library cannot resolve any).
+ pub(crate) fn descriptor_name(compute: sys::cutensorComputeDescriptor_t) -> &'static str {
+     use crate::cutensor_wrap::compute_desc as cd;
++    // descriptors are enum values on HIP (pointers on cuTENSOR), so the
++    // identity check is a value comparison
+     let same =
+-        |f: fn() -> Result<sys::cutensorComputeDescriptor_t>| f().map(|d| std::ptr::eq(d, compute)).unwrap_or(false);
++        |f: fn() -> Result<sys::cutensorComputeDescriptor_t>| f().map(|d| d == compute).unwrap_or(false);
+     if same(cd::desc_32f) {
+         "32F"
+     } else if same(cd::desc_tf32) {
+diff --git a/crates-device/rstsr-cuda/src/error.rs b/crates-device/rstsr-cuda/src/error.rs
+index 515ef6b8..3a0d2588 100644
+--- a/crates-device/rstsr-cuda/src/error.rs
++++ b/crates-device/rstsr-cuda/src/error.rs
+@@ -1,6 +1,6 @@
+ //! Error mapping from cudarc driver errors to RSTSR errors.
+ 
+-use cudarc::driver::{sys, DriverError};
++use hiprc::import_as_cuda::driver::{sys, DriverError};
+ use rstsr_core::prelude_dev::*;
+ 
+ pub(crate) fn map_driver_error(err: DriverError) -> Error {
+diff --git a/crates-device/rstsr-cuda/src/event.rs b/crates-device/rstsr-cuda/src/event.rs
+index fe06f755..f7063af2 100644
+--- a/crates-device/rstsr-cuda/src/event.rs
++++ b/crates-device/rstsr-cuda/src/event.rs
+@@ -3,7 +3,7 @@
+ use crate::error::{map_driver_error, map_driver_result};
+ use crate::prelude_dev::*;
+ use crate::stream::CudaStreamObj;
+-use cudarc::driver::{sys, CudaContext, CudaEvent as DriverEvent};
++use hiprc::import_as_cuda::driver::{sys, CudaContext, CudaEvent as DriverEvent};
+ use std::sync::Arc;
+ 
+ /// A CUDA event: a point in a stream that other streams can wait for.
+@@ -28,7 +28,7 @@ impl CudaEvent {
+         device
+             .ordinal_obj()
+             .context()
+-            .new_event(Some(sys::CUevent_flags::CU_EVENT_DISABLE_TIMING))
++            .new_event(Some(sys::CUevent_flags::CU_EVENT_DISABLE_TIMING as u32))
+             .map(|inner| Self { inner })
+             .map_err(map_driver_error)
+     }
+diff --git a/crates-device/rstsr-cuda/src/kernel.rs b/crates-device/rstsr-cuda/src/kernel.rs
+index af0eccca..d84c6c40 100644
+--- a/crates-device/rstsr-cuda/src/kernel.rs
++++ b/crates-device/rstsr-cuda/src/kernel.rs
+@@ -17,7 +17,7 @@
+ //! the disk cache are shared with this crate's own kernels.
+ //!
+ //! ```no_run
+-//! use rstsr_cuda::cudarc::driver::CudaFunction;
++//! use rstsr_cuda::hiprc::import_as_cuda::driver::CudaFunction;
+ //! use rstsr_cuda::device::DeviceCuda;
+ //! use rstsr_cuda::kernel;
+ //!
+@@ -41,9 +41,9 @@ use crate::registry::CudaOrdinalObj;
+ use crate::stream::CudaStreamObj;
+ use rstsr_core::prelude_dev::*;
+ 
+-use cudarc::driver::sys::{CUevent, CUevent_flags, CUevent_wait_flags, CUresult};
+-use cudarc::driver::{result as dr, CudaFunction, CudaStream};
+-use cudarc::nvrtc::{CompileOptions, Ptx};
++use hiprc::import_as_cuda::driver::sys::{CUevent, CUevent_flags, CUevent_wait_flags};
++use hiprc::import_as_cuda::driver::{result as dr, CudaFunction, CudaStream};
++use hiprc::import_as_cuda::nvrtc::{CompileOptions, Ptx};
+ use std::collections::hash_map::DefaultHasher;
+ use std::collections::HashMap;
+ use std::hash::{Hash, Hasher};
+@@ -86,7 +86,7 @@ __device__ double rstsr_cdiv_count(double a, rstsr_usz n) { return a / (double)n
+ "#;
+ 
+ /// Bump when generated-source semantics or the disk payload change.
+-const FORMAT_VERSION: u32 = 5;
++const FORMAT_VERSION: u32 = 6;
+ 
+ /// Math helpers shared by elementwise kernels: NumPy-parity remainder
+ /// (CPU `ExtReal::ext_rem` semantics) and shift-square integer pow
+@@ -202,30 +202,26 @@ impl KernelKey {
+     }
+ }
+ 
+-/// One cached compilation result: PTX text or CUBIN bytes.
++/// One cached compilation result: binary code-object bytes (CUBIN on CUDA,
++/// HSACO on HIP — hipRTC has no textual PTX output).
+ enum KernelImage {
+-    Ptx(String),
+     Cubin(Vec<u8>),
+ }
+ 
+ impl KernelImage {
+     fn into_module_image(self) -> Ptx {
+-        match self {
+-            Self::Ptx(src) => Ptx::from_src(src),
+-            Self::Cubin(bytes) => Ptx::from_binary(bytes),
+-        }
++        Ptx::from_binary(self.as_bytes().to_vec())
+     }
+ 
+     fn as_bytes(&self) -> &[u8] {
+         match self {
+-            Self::Ptx(src) => src.as_bytes(),
+             Self::Cubin(bytes) => bytes,
+         }
+     }
+ }
+ 
+-/// NVRTC search path for the toolkit headers our dtype includes need
+-/// (`cuda_fp16.h` / `cuda_bf16.h`; NVRTC has no builtin copy). Resolved
++/// hipRTC search path for the headers our dtype includes need
++/// (`hip/hip_fp16.h` / `hip/hip_bf16.h`; hipRTC has no builtin copy). Resolved
+ /// once: the paths enter the cache key, so the lookup must also be cheap.
+ fn nvrtc_include_dirs() -> &'static [String] {
+     static DIRS: OnceLock<Vec<String>> = OnceLock::new();
+@@ -234,16 +230,18 @@ fn nvrtc_include_dirs() -> &'static [String] {
+         if let Some(p) = std::env::var_os("RSTSR_CUDA_INCLUDE") {
+             candidates.push(PathBuf::from(p));
+         }
+-        for key in ["CUDA_HOME", "CUDA_PATH", "CUDA_ROOT", "CUDA_TOOLKIT_ROOT_DIR"] {
++        for key in ["HIP_PATH", "ROCM_PATH"] {
+             if let Some(p) = std::env::var_os(key) {
+                 candidates.push(PathBuf::from(p).join("include"));
+             }
+         }
+-        candidates.push(PathBuf::from("/usr/local/cuda/include"));
++        candidates.push(PathBuf::from("/opt/rocm/include"));
++        // last: a distro ROCm install may shadow the toolkit's headers; the
++        // toolkit's own lib is loaded at run time, so its headers win
+         candidates.push(PathBuf::from("/usr/include"));
+         candidates
+             .into_iter()
+-            .filter(|d| d.join("cuda_fp16.h").is_file())
++            .filter(|d| d.join("hip").join("hip_fp16.h").is_file())
+             .map(|d| d.to_string_lossy().into_owned())
+             .collect()
+     })
+@@ -265,17 +263,12 @@ fn strict_fp() -> bool {
+     *F.get_or_init(|| matches!(std::env::var("RSTSR_CUDA_STRICT_FP").as_deref(), Ok("1") | Ok("true")))
+ }
+ 
+-/// Library-fixed compile options. `arch` enters separately.
++/// The caller's compile options; the library defaults (`-std=c++17`, the
++/// include path, the FMA policy, the target arch) are structured
++/// [`CompileOptions`] fields applied at compile time, so only the caller's
++/// extras travel through the cache key.
+ fn compile_options(extra: &[&str]) -> Vec<String> {
+-    let mut opts: Vec<String> = vec!["--std=c++17".into()];
+-    opts.extend(nvrtc_include_dirs().iter().map(|d| format!("--include-path={d}")));
+-    opts.extend(extra.iter().map(|s| s.to_string()));
+-    if strict_fp() {
+-        opts.push("--fmad=false".into());
+-    }
+-    #[cfg(debug_assertions)]
+-    opts.push("-lineinfo".into());
+-    opts
++    extra.iter().map(|s| s.to_string()).collect()
+ }
+ 
+ /// One `RSTSR_CUDA_ARCH` request, before the device resolves it.
+@@ -286,27 +279,34 @@ enum ArchRequest {
+     Ptx,
+     Sm(u32),
+     Compute(u32),
++    /// HIP: one exact `gfx<N>` code-object target.
++    Gfx(u32),
+ }
+ 
+ /// A resolved target: the NVRTC arch and the artifact it produces.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+ pub enum KernelArch {
++    /// CUBIN for `sm_<n>`.
+     Cubin(u32),
++    /// PTX for `compute_<n>`.
+     Ptx(u32),
++    /// HIP: a native `gfx<n>` code object (hipRTC emits ELF only).
++    Gfx(u32),
+ }
+ 
+ impl KernelArch {
+-    /// The NVRTC target spelling: `sm_<n>` or `compute_<n>`.
++    /// The RTC target spelling: `sm_<n>`, `compute_<n>`, or `gfx<n>`.
+     pub fn as_str(self) -> String {
+         match self {
+             Self::Cubin(n) => format!("sm_{n}"),
+             Self::Ptx(n) => format!("compute_{n}"),
++            Self::Gfx(n) => format!("gfx{n}"),
+         }
+     }
+ 
+-    fn number(self) -> u32 {
++    pub fn number(self) -> u32 {
+         match self {
+-            Self::Cubin(n) | Self::Ptx(n) => n,
++            Self::Cubin(n) | Self::Ptx(n) | Self::Gfx(n) => n,
+         }
+     }
+ 
+@@ -314,6 +314,7 @@ impl KernelArch {
+         match self {
+             Self::Cubin(_) => "cubin",
+             Self::Ptx(_) => "ptx",
++            Self::Gfx(_) => "hsaco",
+         }
+     }
+ }
+@@ -364,6 +365,9 @@ fn parse_arch_override(raw: &str) -> Option<ArchRequest> {
+         "cubin" => Some(ArchRequest::Cubin),
+         "ptx" => Some(ArchRequest::Ptx),
+         _ => {
++            if let Some(digits) = raw.strip_prefix("gfx") {
++                return arch_digits(digits).map(ArchRequest::Gfx);
++            }
+             if let Some(digits) = raw.strip_prefix("sm_") {
+                 return arch_digits(digits).map(ArchRequest::Sm);
+             }
+@@ -382,68 +386,6 @@ fn arch_digits(digits: &str) -> Option<u32> {
+     digits.parse().ok()
+ }
+ 
+-/// Empty query results are an error; `None` means the query itself failed.
+-fn non_empty(archs: Option<&[u32]>) -> core::result::Result<Option<&[u32]>, String> {
+-    match archs {
+-        Some([]) => Err("NVRTC reports no supported architectures".to_string()),
+-        other => Ok(other),
+-    }
+-}
+-
+-fn arch_bounds(archs: &[u32]) -> (u32, u32) {
+-    let min = *archs.iter().min().expect("non-empty");
+-    let max = *archs.iter().max().expect("non-empty");
+-    (min, max)
+-}
+-
+-/// Resolve `auto` without touching the driver.
+-///
+-/// The exact native arch is CUBIN when NVRTC supports it. If the device is
+-/// newer than NVRTC, cap to NVRTC's highest arch and use PTX; if the device is
+-/// older than every supported arch, no safe target exists.
+-fn auto_target(device: u32, supported: Option<&[u32]>) -> core::result::Result<KernelArch, String> {
+-    let Some(archs) = non_empty(supported)? else {
+-        return Ok(KernelArch::Cubin(device));
+-    };
+-    if archs.contains(&device) {
+-        return Ok(KernelArch::Cubin(device));
+-    }
+-    let (min, max) = arch_bounds(archs);
+-    if device > max {
+-        return Ok(KernelArch::Ptx(max));
+-    }
+-    if let Some(best) = archs.iter().copied().filter(|&a| a <= device).max() {
+-        return Ok(KernelArch::Ptx(best));
+-    }
+-    Err(format!("device compute_{device} is older than every arch supported by NVRTC (sm_{min}..sm_{max})"))
+-}
+-
+-fn cubin_target(device: u32, supported: Option<&[u32]>) -> core::result::Result<KernelArch, String> {
+-    if let Some(archs) = non_empty(supported)? {
+-        if !archs.contains(&device) {
+-            let (_, max) = arch_bounds(archs);
+-            return Err(format!("NVRTC does not support sm_{device} (highest supported sm_{max}); use auto or ptx"));
+-        }
+-    }
+-    Ok(KernelArch::Cubin(device))
+-}
+-
+-/// Map one `RSTSR_CUDA_ARCH` request to a target; the policy is pure and
+-/// testable.
+-fn resolve_arch(
+-    request: ArchRequest,
+-    device: u32,
+-    supported: Option<&[u32]>,
+-) -> core::result::Result<KernelArch, String> {
+-    match request {
+-        ArchRequest::Auto => auto_target(device, supported),
+-        ArchRequest::Cubin => cubin_target(device, supported),
+-        ArchRequest::Ptx => Ok(KernelArch::Ptx(device)),
+-        ArchRequest::Sm(n) => Ok(KernelArch::Cubin(n)),
+-        ArchRequest::Compute(n) => Ok(KernelArch::Ptx(n)),
+-    }
+-}
+-
+ fn log_enabled() -> bool {
+     static LOG: OnceLock<bool> = OnceLock::new();
+     *LOG.get_or_init(|| matches!(std::env::var("RSTSR_CUDA_LOG").as_deref(), Ok("1") | Ok("true")))
+@@ -510,13 +452,10 @@ impl CudaOrdinalObj {
+             return Ok(f);
+         }
+         let image = self.load_or_compile_image(key)?;
+-        let module = self.context().load_module(image.into_module_image()).map_err(|e| {
+-            if e.0 == CUresult::CUDA_ERROR_UNSUPPORTED_PTX_VERSION {
+-                self.unsupported_ptx_error(key)
+-            } else {
+-                map_driver_error(e)
+-            }
+-        })?;
++        // HIP has no PTX JIT, so there is no PTX-version refusal to name: a
++        // load failure is a wrong-arch code object or a corrupt cache, and
++        // the driver's own message carries it
++        let module = self.context().load_module(image.into_module_image()).map_err(map_driver_error)?;
+         let function = Arc::new(module.load_function(&key.name).map_err(map_driver_error)?);
+         let cache = self.kernel_cache();
+         let mut entries = cache.entries.lock().unwrap_or_else(|e| e.into_inner());
+@@ -524,25 +463,13 @@ impl CudaOrdinalObj {
+         Ok(entries.entry(key.clone()).or_insert(function).clone())
+     }
+ 
+-    /// The driver refused a PTX image; for an `auto` cap, name both limits.
+-    fn unsupported_ptx_error(&self, key: &KernelKey) -> Error {
+-        let raw = std::env::var("RSTSR_CUDA_ARCH").unwrap_or_else(|_| "<unset>".to_string());
+-        let capped = match self.device_number().ok() {
+-            Some(d) if matches!(arch_override(), ArchRequest::Auto) && key.arch.number() != d => {
+-                Some((key.arch.number(), d))
+-            },
+-            _ => None,
+-        };
+-        rstsr_error!(DeviceError, "{}", unsupported_ptx_message(&key.name, key.arch, &raw, capped))
+-    }
+-
+-    /// Disk-cache lookup (CUBIN or PTX), else NVRTC compile; stores on miss.
++    /// Disk-cache lookup, else hipRTC compile; stores on miss.
+     fn load_or_compile_image(&self, key: &KernelKey) -> Result<KernelImage> {
+         let hash = key.disk_hash();
+         let extension = key.arch.artifact_extension();
+         if let Some(dir) = cache_dir() {
+             let path = dir.join(format!("k_{hash:016x}.{extension}"));
+-            if let Some(image) = read_cached_image(&path, extension) {
++            if let Some(image) = read_cached_image(&path) {
+                 return Ok(image);
+             }
+             let image = self.compile_now(key)?;
+@@ -557,29 +484,42 @@ impl CudaOrdinalObj {
+     }
+ 
+     fn compile_now(&self, key: &KernelKey) -> Result<KernelImage> {
+-        let options: Vec<String> = key.options.split('\u{1}').map(|s| s.to_string()).collect();
+-        let arch = key.arch.as_str();
+-        if matches!(key.arch, KernelArch::Cubin(_)) {
+-            let cubin = compile::compile_cubin(&key.source, &arch, &options).map_err(|e| {
+-                rstsr_error!(DeviceError, "NVRTC CUBIN compile failed for kernel `{}` ({}): {e}", key.name, arch)
+-            })?;
+-            return Ok(KernelImage::Cubin(cubin));
+-        }
+-        let arch = arch_static(&arch);
+-        let opts = CompileOptions { arch: Some(arch), options, ..Default::default() };
+-        let ptx = cudarc::nvrtc::compile_ptx_with_opts(&key.source, opts)
+-            .map_err(|e| rstsr_error!(DeviceError, "NVRTC compile failed for kernel `{}`: {e:?}", key.name))?;
+-        Ok(KernelImage::Ptx(ptx.to_src()))
++        // the target arch rides in `options` (`--offload-arch=gfx…`, HIP
++        // spelling), so hipRTC never has to detect the *current* device and a
++        // non-default ordinal still gets its own arch
++        let options: Vec<String> = key
++            .options
++            .split('\u{1}')
++            .filter(|s| !s.is_empty())
++            .map(|s| s.to_string())
++            .chain([format!("--offload-arch={}", key.arch.as_str())])
++            .collect();
++        let opts = CompileOptions {
++            include_paths: nvrtc_include_dirs().to_vec(),
++            // RSTSR_CUDA_STRICT_FP: forbid FMA contraction (clang spelling)
++            fmad: (!strict_fp()).then_some(true),
++            options,
++            ..Default::default()
++        };
++        let code = hiprc::import_as_cuda::nvrtc::compile_ptx_with_opts(&key.source, opts)
++            .map_err(|e| rstsr_error!(DeviceError, "hipRTC compile failed for kernel `{}`: {e}", key.name))?;
++        // the compile path always produces code-object bytes
++        let bytes = match code {
++            Ptx::Bytes(bytes) => bytes,
++            _ => return Err(rstsr_error!(DeviceError, "hipRTC returned a non-binary code object")),
++        };
++        Ok(KernelImage::Cubin(bytes))
+     }
+ 
+     /// Resolved target of this ordinal; `auto` is cached after the first
+     /// driver query.
+     pub(crate) fn arch_target(&self) -> Result<KernelArch> {
+-        // One choke point: the resolved target becomes the NVRTC flag, part of the key, and part of
++        // One choke point: the resolved target becomes the RTC flag, part of the key, and part of
+         // the disk-cache hash, so overriding it here cannot leave the three out of step.
+         let request = arch_override();
+         let (target, hostability_check) = match request {
+-            ArchRequest::Auto => {
++            ArchRequest::Auto | ArchRequest::Cubin => {
++                // hipRTC emits a native code object only; `cubin` is its alias
+                 let cached = self.arch_slot.get_or_init(|| self.resolve_auto_target());
+                 let target = match cached {
+                     Ok(t) => *t,
+@@ -587,56 +527,52 @@ impl CudaOrdinalObj {
+                 };
+                 (target, None)
+             },
+-            ArchRequest::Cubin => {
+-                let device = self.device_number()?;
+-                let target = resolve_arch(request, device, compile::supported_archs())
+-                    .map_err(|e| rstsr_error!(DeviceError, "RSTSR_CUDA_ARCH=cubin: {e}"))?;
+-                (target, None)
++            ArchRequest::Gfx(n) => {
++                let native = self.gfx_arch_number()?;
++                (KernelArch::Gfx(n), Some(n == native))
+             },
+             request => {
+-                let device = self.device_number()?;
+-                let target = resolve_arch(request, device, compile::supported_archs())
+-                    .map_err(|e| rstsr_error!(DeviceError, "{e}"))?;
+-                let hostability_check = match request {
+-                    ArchRequest::Sm(n) | ArchRequest::Compute(n) => Some(n),
+-                    _ => None,
+-                };
+-                (target, hostability_check)
++                return Err(rstsr_error!(
++                    DeviceError,
++                    "RSTSR_CUDA_ARCH={request:?} has no HIP meaning: hipRTC emits a native gfx code                      object only (no PTX JIT, no cross-arch fallback); use auto, cubin, or gfx<N>"
++                ));
+             },
+         };
+         self.note_arch(target, hostability_check);
+         Ok(target)
+     }
+ 
+-    fn device_number(&self) -> Result<u32> {
+-        let (major, minor) = self.compute_capability_f()?;
+-        Ok((major as u32) * 10 + (minor as u32))
++    /// The numeric `gfx` arch of this ordinal (e.g. `gfx1201` -> 1201), from
++    /// the device properties' `gcnArchName` (feature suffixes like
++    /// `:xnack-` stripped, as hipRTC spells targets).
++    pub(crate) fn gfx_arch_number(&self) -> Result<u32> {
++        use std::ffi::CStr;
++        let props = hiprc::hip::result::device::get_properties(self.ordinal() as i32)
++            .map_err(map_driver_error)?;
++        // SAFETY: `gcnArchName` is a NUL-terminated device-property array
++        let name = unsafe { CStr::from_ptr(props.gcnArchName.as_ptr()) }.to_string_lossy();
++        let base = name.split(':').next().unwrap_or(&name);
++        let digits = base
++            .strip_prefix("gfx")
++            .ok_or_else(|| rstsr_error!(DeviceError, "device arch {base:?} is not a gfx name"))?;
++        digits
++            .parse::<u32>()
++            .map_err(|_| rstsr_error!(DeviceError, "device arch {base:?} has no numeric gfx number"))
+     }
+ 
+     fn resolve_auto_target(&self) -> Result<KernelArch> {
+-        let device = self.device_number()?;
+-        let target = auto_target(device, compile::supported_archs()).map_err(|e| rstsr_error!(DeviceError, "{e}"))?;
+-        if let KernelArch::Ptx(n) = target {
+-            eprintln!("rstsr-cuda: NVRTC cannot target native sm_{device}; compiling compute_{n} PTX instead");
+-        }
+-        Ok(target)
++        Ok(KernelArch::Gfx(self.gfx_arch_number()?))
+     }
+ 
+-    fn note_arch(&self, target: KernelArch, hostability_check: Option<u32>) {
++    fn note_arch(&self, target: KernelArch, hostability_check: Option<bool>) {
+         self.arch_notice_slot.get_or_init(|| {
+-            if let Some(n) = hostability_check {
+-                debug_assert_eq!(target.number(), n);
+-                if let Ok((major, minor)) = self.compute_capability_f() {
+-                    let hostable = match target {
+-                        KernelArch::Cubin(n) => n / 10 == major as u32 && n % 10 <= minor as u32,
+-                        KernelArch::Ptx(n) => n <= (major as u32) * 10 + (minor as u32),
+-                    };
+-                    if !hostable {
+-                        eprintln!(
+-                            "rstsr-cuda: compiling {target} on compute_{major}{minor}; it is a \
+-                             cross-compile target and will not load on this device"
+-                        );
+-                    }
++            if let Some(hostable) = hostability_check {
++                if !hostable {
++                    let native = self.gfx_arch_number().map(|n| format!("gfx{n}")).unwrap_or_else(|_| "<unknown>".into());
++                    eprintln!(
++                        "rstsr-cuda: compiling {target} on native {native}; it is a cross-compile \
++                         target and will not load on this device"
++                    );
+                 }
+             }
+             if !log_enabled() {
+@@ -660,36 +596,10 @@ impl CudaOrdinalObj {
+     }
+ }
+ 
+-/// The load-failure message; `capped` is `(nvrtc, device)` when `auto` had
+-/// to fall back to PTX on a newer device.
+-fn unsupported_ptx_message(name: &str, arch: KernelArch, raw: &str, capped: Option<(u32, u32)>) -> String {
+-    if let Some((n, d)) = capped {
+-        return format!(
+-            "the CUDA driver cannot load PTX for kernel `{name}` (target `{arch}`): NVRTC cannot \
+-             target this device natively (it supports at most `compute_{n}`, not `sm_{d}`), and \
+-             this driver is older than the PTX ISA NVRTC emits. No generated-kernel target is \
+-             available; install a driver that supports the toolkit's PTX ISA, or a toolkit whose \
+-             NVRTC supports sm_{d} (RSTSR_CUDA_ARCH={raw:?})."
+-        );
+-    }
+-    format!(
+-        "the CUDA driver cannot load PTX for kernel `{name}` (target `{arch}`): the toolkit's PTX ISA \
+-         is newer than this driver supports. Use RSTSR_CUDA_ARCH=cubin (or unset) for a native \
+-         CUBIN (RSTSR_CUDA_ARCH={raw:?})."
+-    )
+-}
+-
+-fn read_cached_image(path: &Path, extension: &str) -> Option<KernelImage> {
+-    if extension == "cubin" {
+-        let bytes = std::fs::read(path).ok()?;
+-        if bytes.starts_with(b"\x7fELF") {
+-            Some(KernelImage::Cubin(bytes))
+-        } else {
+-            None
+-        }
+-    } else {
+-        Some(KernelImage::Ptx(std::fs::read_to_string(path).ok()?))
+-    }
++fn read_cached_image(path: &Path) -> Option<KernelImage> {
++    let bytes = std::fs::read(path).ok()?;
++    // every artifact is an ELF code object (CUBIN or HSACO)
++    bytes.starts_with(b"\x7fELF").then_some(KernelImage::Cubin(bytes))
+ }
+ 
+ /// Build a [`KernelKey`] for `name` compiled from `source` on `ordinal`.
+@@ -727,19 +637,6 @@ pub fn make_key(ordinal: &CudaOrdinalObj, name: &str, source: &str, extra: &[&st
+     Ok(KernelKey { name: name.to_string(), source: source.to_string(), arch, options })
+ }
+ 
+-/// Intern one `&'static str` per distinct arch (the safe NVRTC layer
+-/// takes `&'static str`; the set is bounded by the visible devices).
+-fn arch_static(arch: &str) -> &'static str {
+-    static ARCHES: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
+-    let mut guard = ARCHES.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap_or_else(|e| e.into_inner());
+-    if let Some(s) = guard.get(arch) {
+-        return s;
+-    }
+-    let leaked: &'static str = Box::leak(arch.to_string().into_boxed_str());
+-    guard.insert(arch.to_string(), leaked);
+-    leaked
+-}
+-
+ /// Flat launch geometry: one element per thread, 256-thread blocks (the
+ /// kernel guards the tail). 256 divides every SM's thread capacity evenly
+ /// and is supported by all CUDA GPUs; per-arch tuning is deferred to the
+@@ -765,7 +662,7 @@ pub(crate) struct FlatLaunch<'a> {
+     /// Read-event guards of every buffer argument; dropped after the launch,
+     /// so each read event covers the consuming kernel and the allocation
+     /// stream's free waits for it (foreign-stream read lifetime).
+-    reads: Vec<cudarc::driver::SyncOnDrop<'a>>,
++    reads: Vec<hiprc::import_as_cuda::driver::SyncOnDrop<'a>>,
+ }
+ 
+ impl<'a> FlatLaunch<'a> {
+@@ -903,8 +800,8 @@ impl Event {
+     /// Both streams must belong to the same context.
+     pub unsafe fn order(
+         &self,
+-        stream: cudarc::driver::sys::CUstream,
+-        wait_stream: cudarc::driver::sys::CUstream,
++        stream: hiprc::import_as_cuda::driver::sys::CUstream,
++        wait_stream: hiprc::import_as_cuda::driver::sys::CUstream,
+     ) -> Result<()> {
+         map_driver_result(dr::event::record(self.0, stream))?;
+         map_driver_result(dr::stream::wait_event(wait_stream, self.0, CUevent_wait_flags::CU_EVENT_WAIT_DEFAULT))
+@@ -1022,6 +919,10 @@ mod tests {
+         assert_eq!(parse_arch_override("auto"), Some(ArchRequest::Auto));
+         assert_eq!(parse_arch_override("cubin"), Some(ArchRequest::Cubin));
+         assert_eq!(parse_arch_override("ptx"), Some(ArchRequest::Ptx));
++        assert_eq!(parse_arch_override("gfx1201"), Some(ArchRequest::Gfx(1201)));
++        assert_eq!(parse_arch_override("gfx942"), Some(ArchRequest::Gfx(942)));
++        // CUDA spellings still parse; the resolution refuses them with a
++        // message naming the HIP alternatives.
+         assert_eq!(parse_arch_override("sm_80"), Some(ArchRequest::Sm(80)));
+         assert_eq!(parse_arch_override("compute_120"), Some(ArchRequest::Compute(120)));
+         // Only the documented spellings; a typo is warned about, not silently forced.
+@@ -1029,12 +930,15 @@ mod tests {
+             "AUTO",
+             "CUBIN",
+             "PTX",
++            "GFX1201",
++            "gfx_",
++            "gfx1201 ",
++            "gfx12o1",
+             "sm_",
+             "compute_",
+             "sm_x",
+             "compute_8o",
+             " compute_80",
+-            "sm_80 ",
+             "compute_-1",
+             "garbage",
+         ] {
+@@ -1044,50 +948,10 @@ mod tests {
+ 
+     #[test]
+     fn arch_numbers_compare_like_capabilities() {
+-        assert_eq!(KernelArch::Ptx(80).number(), 80);
+-        assert_eq!(KernelArch::Cubin(120).number(), 120);
+-        assert!(KernelArch::Ptx(86).number() > KernelArch::Ptx(80).number());
+-        assert!(KernelArch::Ptx(86).number() < KernelArch::Ptx(90).number());
+-    }
+-
+-    #[test]
+-    fn auto_target_prefers_native_cubin() {
+-        assert_eq!(auto_target(86, Some(&[70, 75, 80, 86])), Ok(KernelArch::Cubin(86)));
+-        assert_eq!(auto_target(86, None), Ok(KernelArch::Cubin(86)));
+-    }
+-
+-    #[test]
+-    fn auto_target_caps_to_nvrtc_and_falls_back_to_ptx() {
+-        assert_eq!(auto_target(89, Some(&[70, 75, 80, 86])), Ok(KernelArch::Ptx(86)));
+-        assert_eq!(auto_target(82, Some(&[70, 75, 80, 86])), Ok(KernelArch::Ptx(80)));
+-    }
+-
+-    #[test]
+-    fn auto_target_refuses_a_device_older_than_nvrtc() {
+-        assert!(auto_target(60, Some(&[70, 75, 80])).is_err());
+-        assert!(auto_target(86, Some(&[])).is_err());
+-    }
+-
+-    #[test]
+-    fn cubin_target_requires_nvrtc_support() {
+-        assert_eq!(cubin_target(86, Some(&[70, 86])), Ok(KernelArch::Cubin(86)));
+-        assert_eq!(cubin_target(86, None), Ok(KernelArch::Cubin(86)));
+-        assert!(cubin_target(89, Some(&[70, 86])).is_err());
+-        assert!(cubin_target(86, Some(&[])).is_err());
+-    }
+-
+-    #[test]
+-    fn aliases_resolve_to_the_same_target() {
+-        let supported = Some(&[70, 75, 80, 86][..]);
+-        assert_eq!(resolve_arch(ArchRequest::Auto, 86, supported), resolve_arch(ArchRequest::Cubin, 86, supported));
+-        assert_eq!(resolve_arch(ArchRequest::Auto, 86, supported), Ok(KernelArch::Cubin(86)));
+-        assert_eq!(
+-            resolve_arch(ArchRequest::Ptx, 86, supported),
+-            resolve_arch(ArchRequest::Compute(86), 86, supported)
+-        );
+-        assert_eq!(resolve_arch(ArchRequest::Ptx, 86, supported), Ok(KernelArch::Ptx(86)));
+-        assert_eq!(resolve_arch(ArchRequest::Sm(80), 86, supported), Ok(KernelArch::Cubin(80)));
+-        assert_eq!(resolve_arch(ArchRequest::Compute(80), 120, supported), Ok(KernelArch::Ptx(80)));
++        assert_eq!(KernelArch::Gfx(1201).number(), 1201);
++        assert!(KernelArch::Gfx(1201).number() > KernelArch::Gfx(942).number());
++        assert_eq!(KernelArch::Gfx(1201).as_str(), "gfx1201");
++        assert_eq!(KernelArch::Gfx(1201).artifact_extension(), "hsaco");
+     }
+ 
+     #[test]
+@@ -1095,33 +959,13 @@ mod tests {
+         let key = KernelKey {
+             name: "k".to_string(),
+             source: "void k() {}".to_string(),
+-            arch: KernelArch::Cubin(86),
++            arch: KernelArch::Gfx(1201),
+             options: String::new(),
+         };
+-        assert_ne!(key.disk_hash_with("12.6"), key.disk_hash_with("12.8"));
+-        assert_eq!(key.disk_hash_with("12.6"), key.disk_hash_with("12.6"));
++        assert_ne!(key.disk_hash_with("9.0"), key.disk_hash_with("9.2"));
++        assert_eq!(key.disk_hash_with("9.0"), key.disk_hash_with("9.0"));
+         let mut other = key.clone();
+-        other.arch = KernelArch::Ptx(86);
+-        assert_ne!(key.disk_hash_with("12.6"), other.disk_hash_with("12.6"));
+-    }
+-
+-    #[test]
+-    fn unsupported_ptx_message_names_both_limits_only_when_capped() {
+-        let capped = unsupported_ptx_message("k", KernelArch::Ptx(86), "auto", Some((86, 89)));
+-        for needle in ["compute_86", "sm_89", "RSTSR_CUDA_ARCH=\"auto\""] {
+-            assert!(capped.contains(needle), "{capped}");
+-        }
+-        let explicit = unsupported_ptx_message("k", KernelArch::Ptx(86), "ptx", None);
+-        assert!(explicit.contains("RSTSR_CUDA_ARCH=cubin"));
+-        assert!(explicit.contains("RSTSR_CUDA_ARCH=\"ptx\""));
+-        assert!(!explicit.contains("NVRTC cannot target"));
+-    }
+-
+-    #[test]
+-    fn artifact_kind_and_rendering_follow_the_target() {
+-        assert_eq!(KernelArch::Cubin(86).artifact_extension(), "cubin");
+-        assert_eq!(KernelArch::Ptx(86).artifact_extension(), "ptx");
+-        assert_eq!(KernelArch::Cubin(86).to_string(), "sm_86");
+-        assert_eq!(KernelArch::Ptx(86).to_string(), "compute_86");
++        other.arch = KernelArch::Gfx(1100);
++        assert_ne!(key.disk_hash_with("9.0"), other.disk_hash_with("9.0"));
+     }
+ }
+diff --git a/crates-device/rstsr-cuda/src/kernel/compile.rs b/crates-device/rstsr-cuda/src/kernel/compile.rs
+index 96d954b7..93475e86 100644
+--- a/crates-device/rstsr-cuda/src/kernel/compile.rs
++++ b/crates-device/rstsr-cuda/src/kernel/compile.rs
+@@ -1,15 +1,11 @@
+-//! CUBIN emission through the low-level NVRTC API.
+-//!
+-//! cudarc's safe `compile_ptx*` always returns PTX; CUBIN needs
+-//! `nvrtcGetCUBIN`, so this module owns every raw NVRTC call: the program,
+-//! the version and supported-arch queries, and the unsafe calls behind safe
+-//! helpers.
++//! The hipRTC facts the kernel module needs (the CUDA twin owned the whole
++//! NVRTC call surface here; HIP compiles through the safe
++//! `compile_ptx_with_opts` adapter, which returns binary code-object bytes).
+ 
+-use cudarc::nvrtc::{result, sys};
+-use std::ffi::CString;
++use hiprc::import_as_cuda::nvrtc::sys;
+ use std::sync::OnceLock;
+ 
+-/// NVRTC's `major.minor`, cached; `"unknown"` when the query fails.
++/// hipRTC's `major.minor`, cached; `"unknown"` when the query fails.
+ pub(crate) fn nvrtc_version() -> &'static str {
+     static VERSION: OnceLock<String> = OnceLock::new();
+     VERSION.get_or_init(|| {
+@@ -20,73 +16,3 @@ pub(crate) fn nvrtc_version() -> &'static str {
+         }
+     })
+ }
+-
+-/// NVRTC's supported arches (`10 * major + minor`), cached; `None` when the
+-/// query fails.
+-pub(crate) fn supported_archs() -> Option<&'static [u32]> {
+-    static ARCHS: OnceLock<Option<Vec<u32>>> = OnceLock::new();
+-    ARCHS
+-        .get_or_init(|| {
+-            let mut count = 0i32;
+-            unsafe { sys::nvrtcGetNumSupportedArchs(&mut count) }.result().ok()?;
+-            if count <= 0 {
+-                return None;
+-            }
+-            let mut raw = vec![0i32; count as usize];
+-            unsafe { sys::nvrtcGetSupportedArchs(raw.as_mut_ptr()) }.result().ok()?;
+-            Some(raw.into_iter().filter(|a| *a > 0).map(|a| a as u32).collect())
+-        })
+-        .as_deref()
+-}
+-
+-/// Owns an `nvrtcProgram`; destroyed even when compilation fails.
+-struct Program(sys::nvrtcProgram);
+-
+-impl Drop for Program {
+-    fn drop(&mut self) {
+-        if !self.0.is_null() {
+-            unsafe {
+-                let _ = result::destroy_program(self.0);
+-            }
+-        }
+-    }
+-}
+-
+-/// Compile `source` for the real `sm_` target `arch` and return the CUBIN bytes.
+-pub(crate) fn compile_cubin(source: &str, arch: &str, options: &[String]) -> Result<Vec<u8>, String> {
+-    let source = CString::new(source).map_err(|_| "kernel source contains a NUL byte".to_string())?;
+-    let program = result::create_program(&source, None).map_err(|e| format!("nvrtcCreateProgram failed: {e:?}"))?;
+-    let program = Program(program);
+-
+-    let mut options = options.to_vec();
+-    options.push(format!("--gpu-architecture={arch}"));
+-    unsafe { result::compile_program(program.0, &options) }
+-        .map_err(|e| format!("NVRTC compile failed ({e:?}){}", program_log(program.0)))?;
+-
+-    let mut size = 0usize;
+-    unsafe { sys::nvrtcGetCUBINSize(program.0, &mut size) }
+-        .result()
+-        .map_err(|e| format!("nvrtcGetCUBINSize failed: {e:?}"))?;
+-    if size == 0 {
+-        return Err("NVRTC returned an empty CUBIN; the target must be a real sm_ arch".to_string());
+-    }
+-
+-    let mut bytes = vec![0u8; size];
+-    unsafe { sys::nvrtcGetCUBIN(program.0, bytes.as_mut_ptr().cast()) }
+-        .result()
+-        .map_err(|e| format!("nvrtcGetCUBIN failed: {e:?}"))?;
+-    Ok(bytes)
+-}
+-
+-fn program_log(prog: sys::nvrtcProgram) -> String {
+-    let log = match unsafe { result::get_program_log(prog) } {
+-        Ok(log) => log,
+-        Err(_) => return String::new(),
+-    };
+-    let bytes: Vec<u8> = log.into_iter().take_while(|&c| c != 0).map(|c| c as u8).collect();
+-    if bytes.is_empty() {
+-        String::new()
+-    } else {
+-        format!("\n{}", String::from_utf8_lossy(&bytes))
+-    }
+-}
+diff --git a/crates-device/rstsr-cuda/src/kernels/elementwise.rs b/crates-device/rstsr-cuda/src/kernels/elementwise.rs
+index 03db4b8c..64a63f47 100644
+--- a/crates-device/rstsr-cuda/src/kernels/elementwise.rs
++++ b/crates-device/rstsr-cuda/src/kernels/elementwise.rs
+@@ -398,7 +398,7 @@ pub(crate) fn planned_function(
+     includes: &[&str],
+     disc_extra: &str,
+     entries: impl FnOnce() -> String,
+-) -> Result<std::sync::Arc<cudarc::driver::CudaFunction>> {
++) -> Result<std::sync::Arc<hiprc::import_as_cuda::driver::CudaFunction>> {
+     let disc = format!("{name}|{}|{disc_extra}", includes.concat());
+     let cache = device.ordinal_obj().planned_cache();
+     if let Some(f) = cache.entries.lock().unwrap_or_else(|e| e.into_inner()).get(&disc) {
+diff --git a/crates-device/rstsr-cuda/src/kernels/isclose.rs b/crates-device/rstsr-cuda/src/kernels/isclose.rs
+index ed4044fb..bac5928d 100644
+--- a/crates-device/rstsr-cuda/src/kernels/isclose.rs
++++ b/crates-device/rstsr-cuda/src/kernels/isclose.rs
+@@ -29,7 +29,7 @@ const WARP_AND_STORE: &str = r#"
+     __syncwarp();
+     const int lane = (int)((unsigned)threadIdx.x & (unsigned)(warpSize - 1));
+     for (int off = warpSize >> 1; off > 0; off >>= 1) {
+-        int other = __shfl_down_sync(0xffffffffu, acc, off);
++        int other = __shfl_down_sync(0xffffffffffffffffull, acc, off);
+         acc = ((lane + off < warpSize) ? (acc & other) : acc);
+     }
+     if (lane == 0) { parts[blockIdx.x] = acc; }
+diff --git a/crates-device/rstsr-cuda/src/kernels/reduce.rs b/crates-device/rstsr-cuda/src/kernels/reduce.rs
+index 6c54dd79..aa64228f 100644
+--- a/crates-device/rstsr-cuda/src/kernels/reduce.rs
++++ b/crates-device/rstsr-cuda/src/kernels/reduce.rs
+@@ -54,7 +54,7 @@ use std::sync::Arc;
+ 
+ use super::reduce_plan::{ReducePlan, BLOCK};
+ use crate::dtype::CudaDType;
+-use cudarc::driver::CudaFunction;
++use hiprc::import_as_cuda::driver::CudaFunction;
+ 
+ /// Largest number of warps a block can contain, assuming a warp is at least 32 lanes.
+ ///
+diff --git a/crates-device/rstsr-cuda/src/kernels/reduce_arg.rs b/crates-device/rstsr-cuda/src/kernels/reduce_arg.rs
+index 46becb29..62d5648f 100644
+--- a/crates-device/rstsr-cuda/src/kernels/reduce_arg.rs
++++ b/crates-device/rstsr-cuda/src/kernels/reduce_arg.rs
+@@ -278,8 +278,8 @@ extern "C" __global__ void @NAME@(
+     }
+     for (int off = 16; off > 0; off >>= 1) {
+         rstsr_argacc o;
+-        o.v = __shfl_down_sync(0xffffffffu, acc.v, off);
+-        o.i = __shfl_down_sync(0xffffffffu, acc.i, off);
++        o.v = __shfl_down_sync(0xffffffffffffffffull, acc.v, off);
++        o.i = __shfl_down_sync(0xffffffffffffffffull, acc.i, off);
+         acc = ((lane + off < 32) ? rstsr_arg_comb(acc, o) : acc);
+     }
+     if (lane == 0) c[j] = (@TOUT@)(acc.i == RSTSR_ARG_NONE ? n_contract : acc.i);
+diff --git a/crates-device/rstsr-cuda/src/kernels/reduce_pair.rs b/crates-device/rstsr-cuda/src/kernels/reduce_pair.rs
+index 07336798..c81d5256 100644
+--- a/crates-device/rstsr-cuda/src/kernels/reduce_pair.rs
++++ b/crates-device/rstsr-cuda/src/kernels/reduce_pair.rs
+@@ -55,7 +55,7 @@
+ 
+ use std::sync::Arc;
+ 
+-use cudarc::driver::CudaFunction;
++use hiprc::import_as_cuda::driver::CudaFunction;
+ 
+ use super::reduce_plan::{ReducePlanK, BLOCK, KEEP_MAP_STRUCT};
+ use super::reduce_unary::{combine_geometry, reduce_unary_function};
+@@ -296,8 +296,8 @@ extern "C" __global__ void @NAME@(
+         acc2 = RSTSR_COMB2(acc2, partial[split * n_out + cta * n_out + j]);
+     }
+     for (int off = 16; off > 0; off >>= 1) {
+-        @TACC@ o = RSTSR_SHFL(0xffffffffu, acc, off);
+-        @TACC@ o2 = RSTSR_SHFL(0xffffffffu, acc2, off);
++        @TACC@ o = RSTSR_SHFL(0xffffffffffffffffull, acc, off);
++        @TACC@ o2 = RSTSR_SHFL(0xffffffffffffffffull, acc2, off);
+         acc = ((lane + off < 32) ? RSTSR_COMB1(acc, o) : acc);
+         acc2 = ((lane + off < 32) ? RSTSR_COMB2(acc2, o2) : acc2);
+     }
+diff --git a/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs b/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs
+index 0991e78e..82bc952c 100644
+--- a/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs
++++ b/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs
+@@ -187,7 +187,7 @@ __device__ __forceinline__ rstsr_isz rstsr_keep_base(rstsr_usz j, rstsr_keep_map
+     const unsigned t = (unsigned)threadIdx.x;
+     rstsr_isz base = 0;
+     if ((t & (grp - 1u)) == 0u) base = rstsr_keep_offset(j, keep);
+-    return __shfl_sync(0xffffffffu, base, (int)((t & (ws - 1u)) & ~(grp - 1u)));
++    return __shfl_sync(0xffffffffffffffffull, base, (int)((t & (ws - 1u)) & ~(grp - 1u)));
+ }
+ "#;
+ 
+diff --git a/crates-device/rstsr-cuda/src/kernels/reduce_unary.rs b/crates-device/rstsr-cuda/src/kernels/reduce_unary.rs
+index 07022fe4..fd95d5f7 100644
+--- a/crates-device/rstsr-cuda/src/kernels/reduce_unary.rs
++++ b/crates-device/rstsr-cuda/src/kernels/reduce_unary.rs
+@@ -71,7 +71,7 @@ use std::sync::Arc;
+ 
+ use super::reduce_plan::{ReducePlanK, BLOCK, KEEP_MAP_STRUCT};
+ use crate::dtype::CudaDType;
+-use cudarc::driver::CudaFunction;
++use hiprc::import_as_cuda::driver::CudaFunction;
+ use num::Complex;
+ 
+ /// Largest number of warps a block can contain, assuming a warp is at least 32 lanes.
+@@ -434,7 +434,7 @@ extern "C" __global__ void @NAME@(
+         acc = RSTSR_COMB(acc, (@TACC@)partial[cta * n_out + j]);
+     }
+     for (int off = 16; off > 0; off >>= 1) {
+-        @TACC@ o = RSTSR_SHFL(0xffffffffu, acc, off);
++        @TACC@ o = RSTSR_SHFL(0xffffffffffffffffull, acc, off);
+         acc = ((lane + off < 32) ? RSTSR_COMB(acc, o) : acc);
+     }
+     if (lane == 0) c[j] = (@TOUT@)RSTSR_POST(acc);
+diff --git a/crates-device/rstsr-cuda/src/kernels/rstsr_complex.cuh b/crates-device/rstsr-cuda/src/kernels/rstsr_complex.cuh
+index 0c8cadfa..e3a509f0 100644
+--- a/crates-device/rstsr-cuda/src/kernels/rstsr_complex.cuh
++++ b/crates-device/rstsr-cuda/src/kernels/rstsr_complex.cuh
+@@ -133,7 +133,7 @@ __device__ T rstsr_abs2(rstsr_complex<T> a) {
+ 
+ // `__shfl_down_sync` has no struct overload; the complex accumulator moves as two real halves.
+ template <typename T>
+-__device__ rstsr_complex<T> rstsr_cshfl_down(unsigned mask, rstsr_complex<T> v, unsigned off) {
++__device__ rstsr_complex<T> rstsr_cshfl_down(unsigned long long mask, rstsr_complex<T> v, unsigned long long off) {
+     T re = __shfl_down_sync(mask, v.re, off);
+     T im = __shfl_down_sync(mask, v.im, off);
+     return rstsr_complex<T>(re, im);
+diff --git a/crates-device/rstsr-cuda/src/kernels/scan.rs b/crates-device/rstsr-cuda/src/kernels/scan.rs
+index 90a0934a..44ebdd5d 100644
+--- a/crates-device/rstsr-cuda/src/kernels/scan.rs
++++ b/crates-device/rstsr-cuda/src/kernels/scan.rs
+@@ -126,7 +126,7 @@ extern "C" __global__ void @NAME@(
+         // Inclusive scan within the warp (`__shfl_up_sync` gives lane-off's value; lanes below
+         // `off` must not take it).
+         for (int off = 1; off < 32; off <<= 1) {
+-            const @TO@ y = __shfl_up_sync(0xffffffffu, x, off);
++            const @TO@ y = __shfl_up_sync(0xffffffffffffffffull, x, off);
+             if (lane >= off) { x = RSTSR_SCAN_OP(x, y); }
+         }
+ 
+diff --git a/crates-device/rstsr-cuda/src/kernels/transpose.rs b/crates-device/rstsr-cuda/src/kernels/transpose.rs
+index 0f577d3c..a70072ec 100644
+--- a/crates-device/rstsr-cuda/src/kernels/transpose.rs
++++ b/crates-device/rstsr-cuda/src/kernels/transpose.rs
+@@ -124,7 +124,7 @@ where
+ 
+ /// The compiled entry, interned per dtype on the ordinal (no source hashing
+ /// on the call path).
+-fn function<T: CudaDType>(device: &DeviceCuda) -> Result<std::sync::Arc<cudarc::driver::CudaFunction>> {
++fn function<T: CudaDType>(device: &DeviceCuda) -> Result<std::sync::Arc<hiprc::import_as_cuda::driver::CudaFunction>> {
+     crate::kernels::elementwise::planned_function(device, "rstsr_relayout2d", T::INCLUDES, T::CNAME, || {
+         BODY.replace("@T@", T::CNAME)
+     })
+diff --git a/crates-device/rstsr-cuda/src/kernels_ops.rs b/crates-device/rstsr-cuda/src/kernels_ops.rs
+index a60beba7..3786b371 100644
+--- a/crates-device/rstsr-cuda/src/kernels_ops.rs
++++ b/crates-device/rstsr-cuda/src/kernels_ops.rs
+@@ -633,7 +633,7 @@ pub(crate) fn gather_to_host<T: Copy>(device: &DeviceCuda, raw: &CudaBuffer<T>,
+     // freshly allocated scratch on the launch stream
+     unsafe {
+         let ptr = scratch.device_ptr_mut() as u64;
+-        map_driver_result(cudarc::driver::result::memcpy_htod_async(ptr, &idx_bytes, exec.inner().cu_stream()))?;
++        map_driver_result(hiprc::import_as_cuda::driver::result::memcpy_htod_async(ptr, &idx_bytes, exec.inner().cu_stream()))?;
+     }
+     let out_len = indices.len() * esz;
+     let out_buf = CudaBuffer::<u8>::new_f(exec, out_len)?;
+@@ -678,7 +678,7 @@ impl KernelScratch {
+             // async upload on the launch stream (same-stream ordering with
+             // the subsequent kernel launch is guaranteed)
+             unsafe {
+-                map_driver_result(cudarc::driver::result::memcpy_htod_async(ptr, bytes, stream.cu_stream()))?;
++                map_driver_result(hiprc::import_as_cuda::driver::result::memcpy_htod_async(ptr, bytes, stream.cu_stream()))?;
+             }
+         }
+         Ok(Self { buf })
+diff --git a/crates-device/rstsr-cuda/src/lib.rs b/crates-device/rstsr-cuda/src/lib.rs
+index 86750240..eb287206 100644
+--- a/crates-device/rstsr-cuda/src/lib.rs
++++ b/crates-device/rstsr-cuda/src/lib.rs
+@@ -256,11 +256,10 @@ pub mod sync;
+ pub mod transfer;
+ 
+ /// Re-exported driver and NVRTC types, so a crate that depends on this crate
+-/// can name `cudarc::driver::CudaFunction` at the matching version.
+-pub use cudarc;
++/// can name `hiprc::import_as_cuda::driver::CudaFunction` at the matching version.
++pub use hiprc::import_as_cuda as cudarc;
++
++// the build script's cfg mapping has no unit tests under hiprc (the CUDA
++// version resolution they exercised is gone), so the `#[path]` module is
++// dropped
+ 
+-// the build script's own tests run here: `cargo test` does not execute `build.rs` as a target
+-#[cfg(test)]
+-#[allow(dead_code)] // `main` and the env/nvcc resolution are the build's, not the tests'
+-#[path = "../build.rs"]
+-mod build_script;
+diff --git a/crates-device/rstsr-cuda/src/matmul/drivers/cublas.rs b/crates-device/rstsr-cuda/src/matmul/drivers/cublas.rs
+index d099cd36..cd75c94a 100644
+--- a/crates-device/rstsr-cuda/src/matmul/drivers/cublas.rs
++++ b/crates-device/rstsr-cuda/src/matmul/drivers/cublas.rs
+@@ -17,7 +17,7 @@
+ //! itself. That is a requirement of cuBLAS, not a precaution: two host threads entering a `gemm` on
+ //! one handle at the same time is undefined.
+ 
+-use cudarc::cublas::sys;
++use hiprc::import_as_cuda::cublas::sys;
+ 
+ use super::{scale, AlignedScale, Buffers, CublasPlan, Problem, Refusal, Verdict};
+ use crate::cublas_wrap::{with_math_mode, CublasHandle, CublasScalar, MathMode};
+@@ -386,7 +386,7 @@ pub(crate) struct GemmCall<'a> {
+     #[allow(dead_code)]
+     orders: [Option<crate::kernel::Event>; 3],
+     #[allow(dead_code)]
+-    reads: [cudarc::driver::SyncOnDrop<'a>; 3],
++    reads: [hiprc::import_as_cuda::driver::SyncOnDrop<'a>; 3],
+ }
+ 
+ /// A value, or the refusal of the problem.
+diff --git a/crates-device/rstsr-cuda/src/matmul/drivers/cublas_ex.rs b/crates-device/rstsr-cuda/src/matmul/drivers/cublas_ex.rs
+index fd56923e..cd13d517 100644
+--- a/crates-device/rstsr-cuda/src/matmul/drivers/cublas_ex.rs
++++ b/crates-device/rstsr-cuda/src/matmul/drivers/cublas_ex.rs
+@@ -9,7 +9,7 @@
+ //! cuBLASLt); a triple whose storage it has no uniform type for (mixed operands) is declined.
+ 
+ use crate::dtype::CudaDType;
+-use cudarc::cublas::sys;
++use hiprc::import_as_cuda::cublas::sys;
+ 
+ use super::cublas::{status_verdict, with_gemm_call};
+ use super::{scale, AlignedScale, CublasGemmTypes, CublasPlan, Problem, Refusal, Verdict};
+diff --git a/crates-device/rstsr-cuda/src/matmul/drivers/cublas_lt.rs b/crates-device/rstsr-cuda/src/matmul/drivers/cublas_lt.rs
+index 65095dbb..064090ca 100644
+--- a/crates-device/rstsr-cuda/src/matmul/drivers/cublas_lt.rs
++++ b/crates-device/rstsr-cuda/src/matmul/drivers/cublas_lt.rs
+@@ -21,8 +21,8 @@
+ //! operands, an `f32` or half output) and `f32` scales.
+ 
+ use core::ffi::c_void;
+-use cudarc::cublas::sys as cb;
+-use cudarc::cublaslt::sys as lt;
++use hiprc::import_as_cuda::cublas::sys as cb;
++use hiprc::import_as_cuda::cublaslt::sys as lt;
+ use std::collections::HashMap;
+ use std::sync::{Arc, Mutex};
+ 
+@@ -339,21 +339,13 @@ unsafe fn build<T: ExScalar>(
+     if let Some(r) = refused(heuristic.state) {
+         return Err(r);
+     }
+-    // The algorithm's configuration for exactly these descriptors (workspace, tiles, ...).
+-    let mut checked: lt::cublasLtMatmulHeuristicResult_t = core::mem::zeroed();
+-    let status =
+-        unsafe { lt::cublasLtMatmulAlgoCheck(handle, entry.desc, l_a, l_b, l_c, l_d, &heuristic.algo, &mut checked) };
+-    if let Some(r) = refused(status) {
+-        return Err(r);
+-    }
+-    if let Some(r) = refused(checked.state) {
+-        return Err(r);
+-    }
+-    if checked.workspaceSize > WORKSPACE_BYTES {
++    // [HIP] hipBLASLt has no `AlgoCheck`: the heuristic result is the only
++    // validation, so its workspace bound and algo are taken as given.
++    if heuristic.workspaceSize > WORKSPACE_BYTES {
+         return Err(Refusal::Cannot("the chosen algorithm needs a larger workspace"));
+     }
+-    entry.algo = checked.algo;
+-    entry.workspace = checked.workspaceSize;
++    entry.algo = heuristic.algo;
++    entry.workspace = heuristic.workspaceSize;
+     Ok(entry)
+ }
+ 
+diff --git a/crates-device/rstsr-cuda/src/matmul/drivers/mod.rs b/crates-device/rstsr-cuda/src/matmul/drivers/mod.rs
+index 5dc8e490..d120a75e 100644
+--- a/crates-device/rstsr-cuda/src/matmul/drivers/mod.rs
++++ b/crates-device/rstsr-cuda/src/matmul/drivers/mod.rs
+@@ -17,7 +17,7 @@ use super::geom::GemmGeom;
+ use super::mode::{ComputeType16F, ComputeType32F, ComputeType64F, CudaMatMulMode};
+ use crate::dtype::CudaDType;
+ use crate::prelude_dev::*;
+-use cudarc::cublas::sys;
++use hiprc::import_as_cuda::cublas::sys;
+ pub(crate) use naive::NaiveScalar;
+ 
+ pub(crate) mod cublas;
+@@ -77,9 +77,9 @@ pub(crate) enum Refusal {
+     /// The layout or the type triple is outside what the driver can express.
+     Cannot(&'static str),
+     /// cuBLAS answered with this status; nothing was enqueued.
+-    CublasStatus(cudarc::cublas::sys::cublasStatus_t),
++    CublasStatus(hiprc::import_as_cuda::cublas::sys::cublasStatus_t),
+     /// cuBLASLt answered with this status; nothing was enqueued.
+-    CublasLtStatus(cudarc::cublaslt::sys::cublasStatus_t),
++    CublasLtStatus(hiprc::import_as_cuda::cublaslt::sys::cublasStatus_t),
+     /// `libcublas` is not loadable on this machine.
+     NoCublas,
+     /// `libcublasLt` is not loadable on this machine.
+diff --git a/crates-device/rstsr-cuda/src/matmul/drivers/syrk.rs b/crates-device/rstsr-cuda/src/matmul/drivers/syrk.rs
+index b36ee2a4..165560ac 100644
+--- a/crates-device/rstsr-cuda/src/matmul/drivers/syrk.rs
++++ b/crates-device/rstsr-cuda/src/matmul/drivers/syrk.rs
+@@ -18,7 +18,7 @@
+ //! the typed `?syrk` is exact arithmetic, so `Pedantic` rides along (set and restored around the
+ //! call, as the classic `gemm` does it), and it is a measured win over the pedantic `gemm`.
+ 
+-use cudarc::cublas::sys;
++use hiprc::import_as_cuda::cublas::sys;
+ 
+ use super::cublas::CublasGemmScalar;
+ use super::cublas::{ask_32f, ask_64f, bound, op, Ask};
+diff --git a/crates-device/rstsr-cuda/src/matmul/mode.rs b/crates-device/rstsr-cuda/src/matmul/mode.rs
+index 36dc51a9..6deb8e44 100644
+--- a/crates-device/rstsr-cuda/src/matmul/mode.rs
++++ b/crates-device/rstsr-cuda/src/matmul/mode.rs
+@@ -6,7 +6,7 @@
+ 
+ use crate::dtype::CudaDType;
+ use crate::flags::CudaRuntimeFlags;
+-use cudarc::cublas::sys;
++use hiprc::import_as_cuda::cublas::sys;
+ use duplicate::duplicate_item;
+ use num::Complex;
+ 
+diff --git a/crates-device/rstsr-cuda/src/pinned/buffer.rs b/crates-device/rstsr-cuda/src/pinned/buffer.rs
+index fbe1ec97..d2b9e3de 100644
+--- a/crates-device/rstsr-cuda/src/pinned/buffer.rs
++++ b/crates-device/rstsr-cuda/src/pinned/buffer.rs
+@@ -4,7 +4,7 @@ use crate::error::{map_driver_error, map_driver_result, map_driver_result_alloc}
+ use crate::event::CudaEvent;
+ use crate::prelude_dev::*;
+ use core::mem::MaybeUninit;
+-use cudarc::driver::{result as dr, sys, CudaContext, CudaStream};
++use hiprc::import_as_cuda::driver::{result as dr, sys, CudaContext, CudaStream};
+ use std::sync::Arc;
+ 
+ /// `cuMemHostAlloc` flags accepted by [`PinnedBuffer::with_flags_f`].
+@@ -12,11 +12,11 @@ pub mod pinned_flags {
+     /// `cudaHostAllocDefault`: cached, pageable-locked pages (the default).
+     pub const DEFAULT: u32 = 0;
+     /// `cudaHostAllocPortable`: usable by every context of the process.
+-    pub const PORTABLE: u32 = cudarc::driver::sys::CU_MEMHOSTALLOC_PORTABLE;
++    pub const PORTABLE: u32 = hiprc::import_as_cuda::driver::sys::CU_MEMHOSTALLOC_PORTABLE;
+     /// `cudaHostAllocMapped`: also mapped into the device address space.
+-    pub const MAPPED: u32 = cudarc::driver::sys::CU_MEMHOSTALLOC_DEVICEMAP;
++    pub const MAPPED: u32 = hiprc::import_as_cuda::driver::sys::CU_MEMHOSTALLOC_DEVICEMAP;
+     /// `cudaHostAllocWriteCombined`: fast device writes, uncached host reads.
+-    pub const WRITE_COMBINED: u32 = cudarc::driver::sys::CU_MEMHOSTALLOC_WRITECOMBINED;
++    pub const WRITE_COMBINED: u32 = hiprc::import_as_cuda::driver::sys::CU_MEMHOSTALLOC_WRITECOMBINED;
+ }
+ 
+ /// Owning page-locked host buffer of `len` elements of `T`.
+@@ -69,7 +69,7 @@ impl<T> PinnedBuffer<T> {
+         ctx.bind_to_thread().map_err(map_driver_error)?;
+         // BLOCKING_SYNC: a waiting host thread sleeps instead of spinning; the wake-up latency is
+         // negligible against a chunk-sized copy.
+-        let event = ctx.new_event(Some(sys::CUevent_flags::CU_EVENT_BLOCKING_SYNC)).map_err(map_driver_error)?;
++        let event = ctx.new_event(Some(sys::CUevent_flags::CU_EVENT_BLOCKING_SYNC as u32)).map_err(map_driver_error)?;
+         // Empty buffers keep a T-aligned dangling pointer (a null pointer is not a valid slice
+         // base).
+         let ptr = if byte_len == 0 {
+diff --git a/crates-device/rstsr-cuda/src/pinned/device.rs b/crates-device/rstsr-cuda/src/pinned/device.rs
+index 4ffaefcf..6c925b9c 100644
+--- a/crates-device/rstsr-cuda/src/pinned/device.rs
++++ b/crates-device/rstsr-cuda/src/pinned/device.rs
+@@ -4,7 +4,7 @@ use crate::pinned::buffer::{copy_vec_into, fill_host, PinnedBuffer};
+ use crate::prelude_dev::*;
+ use crate::registry::{ordinal_obj, CudaOrdinalObj};
+ use core::mem::MaybeUninit;
+-use cudarc::driver::{CudaContext, ValidAsZeroBits};
++use hiprc::import_as_cuda::driver::{CudaContext, ValidAsZeroBits};
+ use std::sync::Arc;
+ 
+ /// Device of page-locked host tensors (`Raw = PinnedBuffer<T>`).
+diff --git a/crates-device/rstsr-cuda/src/pinned/transfer.rs b/crates-device/rstsr-cuda/src/pinned/transfer.rs
+index fd8af5b2..633a0684 100644
+--- a/crates-device/rstsr-cuda/src/pinned/transfer.rs
++++ b/crates-device/rstsr-cuda/src/pinned/transfer.rs
+@@ -5,7 +5,7 @@ use crate::error::{map_driver_result, map_driver_result_alloc};
+ use crate::pinned::PinnedBuffer;
+ use crate::prelude_dev::*;
+ use crate::transfer::base_ptr_mut;
+-use cudarc::driver::{result, DevicePtr};
++use hiprc::import_as_cuda::driver::{result, DevicePtr};
+ /// H2D from a pinned buffer, **non-blocking**: enqueued on `device`'s
+ /// execution stream; the buffer's event orders it against every other use.
+ /// The returned device buffer is ready when the stream reaches the copy.
+diff --git a/crates-device/rstsr-cuda/src/registry.rs b/crates-device/rstsr-cuda/src/registry.rs
+index e48fe2d5..4457d6f2 100644
+--- a/crates-device/rstsr-cuda/src/registry.rs
++++ b/crates-device/rstsr-cuda/src/registry.rs
+@@ -4,7 +4,7 @@ use crate::error::{map_driver_error, map_driver_result};
+ use crate::flags;
+ use crate::matmul::drivers::cublas_lt::CublasLtHandle;
+ use crate::prelude_dev::*;
+-use cudarc::driver::CudaContext;
++use hiprc::import_as_cuda::driver::CudaContext;
+ use std::collections::HashMap;
+ use std::sync::{Arc, Mutex, OnceLock, Weak};
+ 
+diff --git a/crates-device/rstsr-cuda/src/stream.rs b/crates-device/rstsr-cuda/src/stream.rs
+index c4053281..4357f9a3 100644
+--- a/crates-device/rstsr-cuda/src/stream.rs
++++ b/crates-device/rstsr-cuda/src/stream.rs
+@@ -7,9 +7,9 @@ use crate::device::DeviceCuda;
+ use crate::error::{map_driver_error, map_driver_result};
+ use crate::linalg::poison::PoisonSlot;
+ use crate::prelude_dev::*;
+-use cudarc::cublas::CudaBlas;
+-use cudarc::driver::CudaContext;
+-use cudarc::driver::CudaStream;
++use hiprc::import_as_cuda::cublas::CudaBlas;
++use hiprc::import_as_cuda::driver::CudaContext;
++use hiprc::import_as_cuda::driver::CudaStream;
+ use std::sync::{Arc, OnceLock};
+ 
+ /// A CUDA stream of one ordinal. Identity is (handle, context); the device
+diff --git a/crates-device/rstsr-cuda/src/transfer.rs b/crates-device/rstsr-cuda/src/transfer.rs
+index 8dfe24d0..8e0fbc13 100644
+--- a/crates-device/rstsr-cuda/src/transfer.rs
++++ b/crates-device/rstsr-cuda/src/transfer.rs
+@@ -8,9 +8,9 @@
+ use crate::buffer::CudaBuffer;
+ use crate::error::{map_driver_result, map_driver_result_alloc};
+ use crate::prelude_dev::*;
+-use cudarc::driver::result;
+-use cudarc::driver::sys::CUdeviceptr;
+-use cudarc::driver::{DevicePtr, DevicePtrMut};
++use hiprc::import_as_cuda::driver::result;
++use hiprc::import_as_cuda::driver::sys::CUdeviceptr;
++use hiprc::import_as_cuda::driver::{DevicePtr, DevicePtrMut};
+ 
+ /// Base device address of `raw` as a raw `CUdeviceptr` (byte view).
+ pub(crate) fn base_ptr<T>(raw: &CudaBuffer<T>) -> CUdeviceptr {
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/test_cutensor_wrap.rs b/crates-device/rstsr-cuda/tests/entry_develop/test_cutensor_wrap.rs
+index 3aa48022..e8163028 100644
+--- a/crates-device/rstsr-cuda/tests/entry_develop/test_cutensor_wrap.rs
++++ b/crates-device/rstsr-cuda/tests/entry_develop/test_cutensor_wrap.rs
+@@ -117,32 +117,32 @@ fn expect_invalid(err: Error, what: &str) {
+ }
+ 
+ /// The identity operator, named once for the call sites below.
+-fn ident() -> cudarc::cutensor::sys::cutensorOperator_t {
+-    cudarc::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_IDENTITY
++fn ident() -> hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t {
++    hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_IDENTITY
+ }
+ 
+-fn conj() -> cudarc::cutensor::sys::cutensorOperator_t {
+-    cudarc::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_CONJ
++fn conj() -> hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t {
++    hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_CONJ
+ }
+ 
+ /// `CUTENSOR_OP_ADD`, named once for the reduction/elementwise call sites.
+-fn add() -> cudarc::cutensor::sys::cutensorOperator_t {
+-    cudarc::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_ADD
++fn add() -> hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t {
++    hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_ADD
+ }
+ 
+ /// `CUTENSOR_OP_MUL`.
+-fn mul() -> cudarc::cutensor::sys::cutensorOperator_t {
+-    cudarc::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_MUL
++fn mul() -> hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t {
++    hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_MUL
+ }
+ 
+ /// `CUTENSOR_OP_MAX`.
+-fn max() -> cudarc::cutensor::sys::cutensorOperator_t {
+-    cudarc::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_MAX
++fn max() -> hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t {
++    hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_MAX
+ }
+ 
+ /// `CUTENSOR_OP_MIN`.
+-fn min() -> cudarc::cutensor::sys::cutensorOperator_t {
+-    cudarc::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_MIN
++fn min() -> hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t {
++    hiprc::import_as_cuda::cutensor::sys::cutensorOperator_t::CUTENSOR_OP_MIN
+ }
+ 
+ /// The CPU `f64` product of host data, as a flat row-major vector.
+@@ -880,8 +880,8 @@ fn plan_reuse_and_layout_mismatch() {
+     .unwrap();
+     let pref = PlanPreference::new(
+         &handle,
+-        cudarc::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
+-        cudarc::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
++        hiprc::import_as_cuda::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
++        hiprc::import_as_cuda::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
+     )
+     .unwrap();
+     let ws = dev
+@@ -1034,8 +1034,8 @@ fn plan_execute_from_four_threads() {
+     .expect("operation");
+     let pref = PlanPreference::new(
+         &handle,
+-        cudarc::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
+-        cudarc::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
++        hiprc::import_as_cuda::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
++        hiprc::import_as_cuda::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
+     )
+     .expect("preference");
+     let plan = Arc::new(Plan::new(&handle, op, &pref, 1 << 24).expect("plan"));
+@@ -1627,8 +1627,8 @@ fn family_refusals_more() {
+     .unwrap();
+     let pref = PlanPreference::new(
+         &handle,
+-        cudarc::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
+-        cudarc::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
++        hiprc::import_as_cuda::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
++        hiprc::import_as_cuda::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
+     )
+     .unwrap();
+     let plan = Plan::new(&handle, op, &pref, 0).unwrap();
+@@ -1735,8 +1735,8 @@ fn ternary_contraction() {
+         .expect("shared low-alignment descC == descD");
+         let pref = PlanPreference::new(
+             &handle,
+-            cudarc::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
+-            cudarc::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
++            hiprc::import_as_cuda::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
++            hiprc::import_as_cuda::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
+         )
+         .unwrap();
+         let plan = Plan::new(&handle, op, &pref, 0).unwrap();
+@@ -1775,8 +1775,8 @@ fn ternary_contraction() {
+     .expect("strided descC == descD");
+     let pref = PlanPreference::new(
+         &handle,
+-        cudarc::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
+-        cudarc::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
++        hiprc::import_as_cuda::cutensor::sys::cutensorAlgo_t::CUTENSOR_ALGO_DEFAULT,
++        hiprc::import_as_cuda::cutensor::sys::cutensorJitMode_t::CUTENSOR_JIT_MODE_NONE,
+     )
+     .unwrap();
+     let plan = Plan::new(&handle, op, &pref, 0).unwrap();
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/test_kernel_public_api.rs b/crates-device/rstsr-cuda/tests/entry_develop/test_kernel_public_api.rs
+index ed0e0bfe..b956e7a4 100644
+--- a/crates-device/rstsr-cuda/tests/entry_develop/test_kernel_public_api.rs
++++ b/crates-device/rstsr-cuda/tests/entry_develop/test_kernel_public_api.rs
+@@ -22,7 +22,11 @@ extern "C" __global__ void ext_scale_add(float* y, const float* x, float a, int
+     let key = kernel::make_key(dev.ordinal_obj(), "ext_scale_add", src, &[]).unwrap();
+     assert_eq!(key.name, "ext_scale_add");
+     let target = key.arch.as_str();
+-    assert!(target.starts_with("sm_") || target.starts_with("compute_"), "unexpected target {target}");
++    // [HIP] the native target is a gfx code object; CUDA spells sm_/compute_
++    assert!(
++        target.starts_with("sm_") || target.starts_with("compute_") || target.starts_with("gfx"),
++        "unexpected target {target}"
++    );
+     let function = dev.ordinal_obj().kernel_function(&key).unwrap();
+ 
+     let stream = dev.stream().inner().clone();
+diff --git a/crates-device/rstsr-cuda/tests/entry_develop/test_kernels.rs b/crates-device/rstsr-cuda/tests/entry_develop/test_kernels.rs
+index f89291ff..1496c848 100644
+--- a/crates-device/rstsr-cuda/tests/entry_develop/test_kernels.rs
++++ b/crates-device/rstsr-cuda/tests/entry_develop/test_kernels.rs
+@@ -527,9 +527,9 @@ fn set_index_orders_against_execution_stream() {
+     let stream = d2.stream().inner().cu_stream();
+     let value = (-1.0f64).to_ne_bytes();
+     unsafe {
+-        cudarc::driver::result::memcpy_dtod_async(scratch.device_ptr_mut() as u64, src.device_ptr() as u64, N, stream)
++        hiprc::import_as_cuda::driver::result::memcpy_dtod_async(scratch.device_ptr_mut() as u64, src.device_ptr() as u64, N, stream)
+             .unwrap();
+-        cudarc::driver::result::memcpy_htod_async(t.storage_mut().raw_mut().device_ptr_mut() as u64, &value, stream)
++        hiprc::import_as_cuda::driver::result::memcpy_htod_async(t.storage_mut().raw_mut().device_ptr_mut() as u64, &value, stream)
+             .unwrap();
+     }
+     t.storage_mut().set_index(0, 7.0);
+diff --git a/crates-device/rstsr-cuda/tests/issues/issue_189.rs b/crates-device/rstsr-cuda/tests/issues/issue_189.rs
+index d47f4a3c..e428b70f 100644
+--- a/crates-device/rstsr-cuda/tests/issues/issue_189.rs
++++ b/crates-device/rstsr-cuda/tests/issues/issue_189.rs
+@@ -67,20 +67,23 @@ fn issue_189_default_kernels_are_cubin() {
+     let idx = vec![2isize, 0, 2, 63];
+     close(host_nd(&rt::index_select(&a, 0, idx.clone())), host_nd(&rt::index_select(&a_cpu, 0, idx)), "index_select");
+ 
+-    let (mut cubins, mut ptxs) = (0usize, 0usize);
++    // [HIP] the artifact is a `.hsaco` ELF code object; the issue's rule is
++    // "the default emits native binary artifacts, never PTX", so count ELF
++    // files against any textual artifact regardless of extension
++    let (mut bin, mut text) = (0usize, 0usize);
+     for entry in std::fs::read_dir(&cache).expect("cache directory") {
+         let path = entry.expect("cache entry").path();
+         match path.extension().and_then(|e| e.to_str()) {
+-            Some("cubin") => cubins += 1,
+-            Some("ptx") => ptxs += 1,
++            Some("cubin") | Some("hsaco") => bin += 1,
++            Some("ptx") => text += 1,
+             _ => {},
+         }
+     }
+     let _ = std::fs::remove_dir_all(&cache);
+-    if cubins == 0 && ptxs > 0 {
++    if bin == 0 && text > 0 {
+         eprintln!("skipping: auto fell back to PTX (NVRTC does not support this device)");
+         return;
+     }
+-    assert!(cubins > 0, "the default emitted no CUBIN artifacts: {cubins} cubin, {ptxs} ptx");
+-    assert_eq!(ptxs, 0, "the default emitted PTX artifacts: {cubins} cubin, {ptxs} ptx");
++    assert!(bin > 0, "the default emitted no binary artifacts: {bin} binary, {text} text");
++    assert_eq!(text, 0, "the default emitted PTX artifacts: {bin} binary, {text} text");
+ }

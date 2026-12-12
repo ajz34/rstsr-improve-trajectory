@@ -1,0 +1,28 @@
+=== entry_develop ===
+
+test result: FAILED. 167 passed; 98 failed; 0 ignored; 0 measured; 0 filtered out; finished in 67.91s
+
+error: test failed, to rerun pass `-p rstsr-cuda --test entry_develop`
+Command exited with non-zero status 101
+TIME=68.37s
+=== tests_issues ===
+running 1 test
+test issues::issue_189::issue_189_default_kernels_are_cubin ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.74s
+
+TIME=1.90s
+=== entry_row_cuda ===
+
+test result: FAILED. 90 passed; 159 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.73s
+
+error: test failed, to rerun pass `-p rstsr-cuda --test entry_row_cuda`
+Command exited with non-zero status 101
+TIME=23.78s
+=== entry_linalg_cuda ===
+
+test result: FAILED. 87 passed; 119 failed; 0 ignored; 0 measured; 0 filtered out; finished in 98.77s
+
+error: test failed, to rerun pass `-p rstsr-cuda --test entry_linalg_cuda`
+Command exited with non-zero status 101
+TIME=99.11s

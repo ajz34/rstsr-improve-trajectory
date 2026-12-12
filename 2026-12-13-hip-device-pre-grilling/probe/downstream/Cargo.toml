@@ -1,0 +1,8 @@
+[package]
+name = "downstream-both"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+rstsr-cuda = { path = "/home/a/rstsr_pack/rstsr/crates-device/rstsr-cuda", default-features = false, features = ["cuda-12060", "cutensor"] }
+rstsr-hip = { path = "/home/a/rstsr_pack/rstsr/crates-device/rstsr-hip", default-features = false, features = ["hip", "cutensor"] }

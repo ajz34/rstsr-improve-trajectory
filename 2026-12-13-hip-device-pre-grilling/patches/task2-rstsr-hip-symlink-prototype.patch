@@ -1,0 +1,3914 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index c18d9aca..57965ab3 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -12,6 +12,7 @@ members = [
+     "crates-device/rstsr-openblas",
+     "crates-device/rstsr-accelerate",
+     "crates-device/rstsr-cuda",
++    "crates-device/rstsr-hip",
+     "crates-device/rstsr-mkl",
+     "crates-device/rstsr-blis",
+     "crates-device/rstsr-aocl",
+@@ -62,6 +63,7 @@ rstsr-sci-traits = { path = "./rstsr-sci-traits", default-features = false, vers
+ rstsr-openblas = { path = "./crates-device/rstsr-openblas", default-features = false, version = "0.10.4" }
+ rstsr-mkl = { path = "./crates-device/rstsr-mkl", default-features = false, version = "0.10.4" }
+ rstsr-cuda = { path = "./crates-device/rstsr-cuda", default-features = false, version = "0.10.4" }
++rstsr-hip = { path = "./crates-device/rstsr-hip", default-features = false, version = "0.10.4" }
+ rstsr-blis = { path = "./crates-device/rstsr-blis", default-features = false, version = "0.10.4" }
+ rstsr-aocl = { path = "./crates-device/rstsr-aocl", default-features = false, version = "0.10.4" }
+ rstsr-kml = { path = "./crates-device/rstsr-kml", default-features = false, version = "0.10.4" }
+diff --git a/crates-device/rstsr-cuda/build.rs b/crates-device/rstsr-cuda/build.rs
+index 7ff21fd5..c6556a99 100644
+--- a/crates-device/rstsr-cuda/build.rs
++++ b/crates-device/rstsr-cuda/build.rs
+@@ -19,6 +19,9 @@ use std::process::Command;
+ fn main() {
+     println!("cargo:rerun-if-changed=build.rs");
+     println!("cargo:rerun-if-env-changed=CUDARC_CUDA_VERSION");
++    // the shared sources cfg their HIP twin on `feature = "hip"`, which only
++    // the sibling rstsr-hip crate enables
++    println!("cargo:rustc-check-cfg=cfg(feature, values(\"hip\"))");
+     println!("cargo:rustc-check-cfg=cfg(cublas_math_mode)");
+     println!("cargo:rustc-check-cfg=cfg(cublas_fixedpoint_math)");
+     println!("cargo:rustc-check-cfg=cfg(cutensor_bindings)");
+diff --git a/crates-device/rstsr-cuda/src/assignment.rs b/crates-device/rstsr-cuda/src/assignment.rs
+index 9e0352af..b1d603f8 100644
+--- a/crates-device/rstsr-cuda/src/assignment.rs
++++ b/crates-device/rstsr-cuda/src/assignment.rs
+@@ -4,6 +4,9 @@
+ //! assigns generate a cast kernel per (TA, TC) pair. Contiguous
+ //! whole-buffer pairs still take the `memcpy_dtod` fast path (async).
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::buffer::CudaBuffer;
+ use crate::dtype::CudaDType;
+ use crate::error::map_driver_result;
+diff --git a/crates-device/rstsr-cuda/src/buffer.rs b/crates-device/rstsr-cuda/src/buffer.rs
+index 203bc64d..cf7a30e6 100644
+--- a/crates-device/rstsr-cuda/src/buffer.rs
++++ b/crates-device/rstsr-cuda/src/buffer.rs
+@@ -1,5 +1,8 @@
+ //! Raw device buffer.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::error::{map_driver_error, map_driver_result_alloc};
+ use crate::prelude_dev::*;
+ use core::marker::PhantomData;
+@@ -163,7 +166,12 @@ impl<T> CudaBuffer<T> {
+         // forget via ManuallyDrop so the witness counts the leak as a live
+         // allocation (it is never freed) — `leak()` itself needs the move
+         let this = core::mem::ManuallyDrop::new(self);
+-        // SAFETY: `this` is forgotten right after; the field is read out once
++        // SAFETY: `this` is forgotten right after; the field is read out once.
++        // The wrapper's `leak()` is pointer-typed on HIP (only `CUdeviceptr`
++        // itself is translated to an integer), so the address crosses as such.
++        #[cfg(feature = "hip")]
++        unsafe { core::ptr::read(&this.slice).leak().expose_provenance() as cudarc::driver::sys::CUdeviceptr }
++        #[cfg(not(feature = "hip"))]
+         unsafe { core::ptr::read(&this.slice).leak() }
+     }
+ 
+diff --git a/crates-device/rstsr-cuda/src/creation.rs b/crates-device/rstsr-cuda/src/creation.rs
+index 18edf9c8..d9992ea6 100644
+--- a/crates-device/rstsr-cuda/src/creation.rs
++++ b/crates-device/rstsr-cuda/src/creation.rs
+@@ -62,6 +62,10 @@ where
+         let len = buf.len();
+         let stream = buf.alloc_stream().inner().clone();
+         let ptr = buf.leak_ptr();
++        // the wrapper's `upgrade_device_ptr` is pointer-typed on HIP; the
++        // integer address re-enters provenance there
++        #[cfg(feature = "hip")]
++        let ptr = core::ptr::with_exposed_provenance_mut(ptr as usize);
+         let slice = stream.upgrade_device_ptr::<u8>(ptr, len * core::mem::size_of::<T>());
+         let raw = CudaBuffer::<T> { slice, len, _m: core::marker::PhantomData };
+         Ok(Storage::new(DataOwned::from(raw), device))
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/error.rs b/crates-device/rstsr-cuda/src/cublas_wrap/error.rs
+index 4188613c..7e6cfbcf 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/error.rs
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/error.rs
+@@ -1,5 +1,8 @@
+ //! cuBLAS status mapping for the non-GEMM consumers.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::prelude_dev::*;
+ use cudarc::cublas::sys;
+ 
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/flags.rs b/crates-device/rstsr-cuda/src/cublas_wrap/flags.rs
+index 726f0e2a..57f39dfc 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/flags.rs
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/flags.rs
+@@ -2,6 +2,9 @@
+ //! Free functions rather than `From` impls: both the flag and the cudarc enum
+ //! are foreign to this crate.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::prelude_dev::*;
+ 
+ /// `FlagSide` → `cublasSideMode_t`.
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/handle.rs b/crates-device/rstsr-cuda/src/cublas_wrap/handle.rs
+index 491f809a..8b96b6c9 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/handle.rs
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/handle.rs
+@@ -1,5 +1,8 @@
+ //! The per-stream cuBLAS handle and the lock that makes sharing it legal.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use cudarc::cublas::CudaBlas;
+ use std::sync::{Mutex, MutexGuard};
+ 
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/math.rs b/crates-device/rstsr-cuda/src/cublas_wrap/math.rs
+index 0550086d..bba4f7b8 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/math.rs
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/math.rs
+@@ -1,6 +1,9 @@
+ //! The handle math mode: how the classic (non-`Ex`, non-Lt) entries take a
+ //! compute type.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use cudarc::cublas::sys;
+ 
+ use super::handle::CublasHandle;
+diff --git a/crates-device/rstsr-cuda/src/cublas_wrap/scalar.rs b/crates-device/rstsr-cuda/src/cublas_wrap/scalar.rs
+index 34053e1d..212ce714 100644
+--- a/crates-device/rstsr-cuda/src/cublas_wrap/scalar.rs
++++ b/crates-device/rstsr-cuda/src/cublas_wrap/scalar.rs
+@@ -1,5 +1,8 @@
+ //! The type facts every cuBLAS entry needs for a scalar: the FFI atom type.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::dtype::CudaDType;
+ use num::Complex;
+ 
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/error.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/error.rs
+index c509710c..4c087144 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/error.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/error.rs
+@@ -1,5 +1,8 @@
+ //! Error mapping from cuSOLVER statuses to RSTSR errors.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use cudarc::cusolver::sys;
+ use rstsr_core::prelude_dev::*;
+ 
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/flags.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/flags.rs
+index baccebdf..65eb259d 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/flags.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/flags.rs
+@@ -2,6 +2,9 @@
+ //! Free functions rather than `From` impls: both the flag and the cudarc enum
+ //! are foreign to this crate.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use rstsr_core::prelude_dev::*;
+ 
+ /// `FlagUpLo` → `cublasFillMode_t`.
+@@ -14,6 +17,8 @@ pub(crate) fn uplo(flag: FlagUpLo) -> cudarc::cusolver::sys::cublasFillMode_t {
+ 
+ /// `FlagTrans` → `cublasOperation_t`; `ConjNoTrans` has no cuSOLVER operation.
+ pub(crate) fn trans(flag: FlagTrans) -> Result<cudarc::cusolver::sys::cublasOperation_t> {
++    #[cfg(feature = "hip")]
++    use hiprc::import_as_cuda as cudarc;
+     use cudarc::cusolver::sys::cublasOperation_t;
+     match flag {
+         FlagTrans::N => Ok(cublasOperation_t::CUBLAS_OP_N),
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/handle.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/handle.rs
+index 594fd93d..1640b2d3 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/handle.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/handle.rs
+@@ -1,5 +1,8 @@
+ //! The per-stream cuSOLVER handle.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use super::error::status_error;
+ use cudarc::cusolver::safe::DnHandle;
+ use cudarc::driver::CudaStream;
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/route.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/route.rs
+index 71a76fca..c0f8c15c 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/route.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/route.rs
+@@ -8,6 +8,9 @@
+ //! `RSTSR_CUDA_GATE` pins an arm for a test or a caller who wants the
+ //! conservative route, and the probe is the default.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use std::sync::OnceLock;
+ 
+ /// The route `RSTSR_CUDA_GATE` forces. `Auto` asks the loaded library; the
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/scalar.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/scalar.rs
+index 1da7d504..e37cd2c5 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/scalar.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/scalar.rs
+@@ -1,5 +1,8 @@
+ //! The type facts every cuSOLVER entry needs for a scalar: the FFI atom type.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::dtype::CudaDType;
+ use cudarc::cusolver::sys::cudaDataType;
+ use num::Complex;
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/x_routine.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/x_routine.rs
+index 702b521f..8945cfde 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/x_routine.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/x_routine.rs
+@@ -1,6 +1,9 @@
+ //! The generic-API plumbing: the option structure (`cusolverDnParams_t`) and
+ //! the (device, host) byte workspace pair the X routines take.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::buffer::CudaBuffer;
+ use crate::cusolver_wrap::x_symbol::indefinite_entry;
+ use crate::cusolver_wrap::{check, flags, CusolverScalar};
+@@ -157,6 +160,8 @@ where
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    #[cfg(feature = "hip")]
++    use hiprc::import_as_cuda as cudarc;
+     use cudarc::cusolver::sys::*;
+     use rstsr::prelude::*;
+ 
+@@ -302,49 +307,8 @@ mod tests {
+         (d, h)
+     }
+ 
+-    #[allow(clippy::too_many_arguments)]
+-    unsafe fn sizes_gesvd(
+-        handle: cusolverDnHandle_t,
+-        params: cusolverDnParams_t,
+-        jobu: core::ffi::c_schar,
+-        jobvt: core::ffi::c_schar,
+-        a: *const core::ffi::c_void,
+-        lda: i64,
+-        s: *const core::ffi::c_void,
+-        u: *mut core::ffi::c_void,
+-        ldu: i64,
+-        vt: *mut core::ffi::c_void,
+-        ldvt: i64,
+-    ) -> (usize, usize) {
+-        let (mut d, mut h) = (0usize, 0usize);
+-        // SAFETY: the pointers are test-owned device storage (or null)
+-        let status = unsafe {
+-            cusolverDnXgesvd_bufferSize(
+-                handle,
+-                params,
+-                jobu,
+-                jobvt,
+-                6,
+-                4,
+-                cudaDataType::CUDA_R_64F,
+-                a,
+-                lda,
+-                cudaDataType::CUDA_R_64F,
+-                s,
+-                cudaDataType::CUDA_R_64F,
+-                u,
+-                ldu,
+-                cudaDataType::CUDA_R_64F,
+-                vt,
+-                ldvt,
+-                cudaDataType::CUDA_R_64F,
+-                &mut d,
+-                &mut h,
+-            )
+-        };
+-        crate::cusolver_wrap::check("gesvd query", status).unwrap();
+-        (d, h)
+-    }
++    // [HIP] hipSOLVER has no `Xgesvd`; the address-independence probe of its
++    // workspace query stays CUDA-only (the legacy query sees only `m` and `n`).
+ 
+     /// The `*_bufferSize` result does not depend on the operand address: the
+     /// caller's pointer, an odd-offset pointer and null all size the same
+@@ -363,15 +327,12 @@ mod tests {
+         let a = rt::asarray((vec![0.0f64; 24], [6usize, 4].c(), &device)).into_dim::<Ix2>();
+         let tau = rt::asarray((vec![0.0f64; 3], [3usize].c(), &device)).into_dim::<Ix1>();
+         let w = rt::asarray((vec![0.0f64; 4], [4usize].c(), &device)).into_dim::<Ix1>();
+-        // 6x4 query fixture: k = min(6, 4) singular values, 3 Householder reflectors
+-        let s = rt::asarray((vec![0.0f64; 4], [4usize].c(), &device)).into_dim::<Ix1>();
+         let base = a.view().as_ptr();
+         // SAFETY: one element past the base stays inside the 24-element buffer
+         let odd = unsafe { base.add(1) };
+         let null = core::ptr::null::<f64>();
+         let tau_ptr = (tau.view().as_ptr() as *mut f64).cast::<core::ffi::c_void>();
+         let w_ptr = (w.view().as_ptr() as *mut f64).cast::<core::ffi::c_void>();
+-        let s_ptr = s.view().as_ptr().cast::<core::ffi::c_void>();
+         // SAFETY: every pointer names test-owned device storage (or null)
+         unsafe {
+             let getrf = (sizes_getrf(handle, params, base.cast(), 6), sizes_getrf(handle, params, null.cast(), 6));
+@@ -398,41 +359,6 @@ mod tests {
+                 sizes_syevd(handle, params, null.cast(), 4, w_ptr),
+                 "syevd odd"
+             );
+-            let (n7, n7v) = ('N' as core::ffi::c_schar, 'N' as core::ffi::c_schar);
+-            let null_mut = core::ptr::null_mut::<core::ffi::c_void>();
+-            assert_eq!(
+-                sizes_gesvd(handle, params, n7, n7v, base.cast(), 6, s_ptr, null_mut, 1, null_mut, 1),
+-                sizes_gesvd(handle, params, n7, n7v, null.cast(), 6, s_ptr, null_mut, 1, null_mut, 1),
+-                "gesvd"
+-            );
+-            assert_eq!(
+-                sizes_gesvd(handle, params, n7, n7v, odd.cast(), 6, s_ptr, null_mut, 1, null_mut, 1),
+-                sizes_gesvd(handle, params, n7, n7v, null.cast(), 6, s_ptr, null_mut, 1, null_mut, 1),
+-                "gesvd odd"
+-            );
+-            // U/VT-bearing jobs: the row-major arm queries with null on the
+-            // packed-scratch operands, so the null and live pointers must size
+-            // the same workspace for 'S' and 'A' as well.
+-            // full-size U covers both jobs (the query reads only the address and ldu)
+-            let u = rt::asarray((vec![0.0f64; 36], [6usize, 6].c(), &device)).into_dim::<Ix2>();
+-            let vt = rt::asarray((vec![0.0f64; 16], [4usize, 4].c(), &device)).into_dim::<Ix2>();
+-            let u_ptr = u.view().as_ptr() as *mut core::ffi::c_void;
+-            let vt_ptr = vt.view().as_ptr() as *mut core::ffi::c_void;
+-            for (jobu, jobvt, ldu, ldvt) in [
+-                ('S' as core::ffi::c_schar, 'S' as core::ffi::c_schar, 6i64, 4i64),
+-                ('A' as core::ffi::c_schar, 'A' as core::ffi::c_schar, 6i64, 4i64),
+-            ] {
+-                assert_eq!(
+-                    sizes_gesvd(handle, params, jobu, jobvt, base.cast(), 6, s_ptr, u_ptr, ldu, vt_ptr, ldvt),
+-                    sizes_gesvd(handle, params, jobu, jobvt, base.cast(), 6, s_ptr, null_mut, ldu, null_mut, ldvt),
+-                    "gesvd U/VT-bearing job"
+-                );
+-                assert_ne!(
+-                    sizes_gesvd(handle, params, jobu, jobvt, base.cast(), 6, s_ptr, u_ptr, ldu, vt_ptr, ldvt).0,
+-                    0,
+-                    "gesvd U/VT-bearing job allocates a device workspace"
+-                );
+-            }
+         }
+     }
+ }
+diff --git a/crates-device/rstsr-cuda/src/cusolver_wrap/x_symbol.rs b/crates-device/rstsr-cuda/src/cusolver_wrap/x_symbol.rs
+index a388783c..ed728fd5 100644
+--- a/crates-device/rstsr-cuda/src/cusolver_wrap/x_symbol.rs
++++ b/crates-device/rstsr-cuda/src/cusolver_wrap/x_symbol.rs
+@@ -16,6 +16,9 @@
+ //! `dynamic-linking` links them instead, so there the toolkit the crate was
+ //! built for decides — a build without the feature is unavailable.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cusolver_wrap::route::{gate, Gate};
+ use crate::prelude_dev::*;
+ use core::ffi::{c_int, c_void};
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/compute_desc.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/compute_desc.rs
+index 630efcf3..dd936a0a 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/compute_desc.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/compute_desc.rs
+@@ -11,13 +11,31 @@
+ //!
+ //! `desc_9x16bf` needs cuTENSOR 2.2+, `desc_8xint8` 2.4+, `desc_4x16f` 2.5+; on an older library
+ //! the symbol lookup fails and the function returns the load error.
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ 
+ use crate::cutensor_wrap::error;
+ use cudarc::cutensor::sys;
+ use rstsr_core::prelude_dev::*;
+ use std::sync::OnceLock;
+ 
+-#[cfg(cutensor_dynamic_loading)]
++// [HIP] hipTensor spells the descriptors as enum constants (cuTENSOR: exported
++// `const` globals reached by dlsym); the descriptors cuTENSOR models but
++// hipTensor lacks (TF32/3XTF32/9X16BF/8XINT8/4X16F) decline as the load error.
++#[cfg(all(feature = "hip", cutensor_dynamic_loading))]
++fn symbol(name: &[u8]) -> Result<sys::cutensorComputeDescriptor_t> {
++    use sys::cutensorComputeDescriptor_t as D;
++    Ok(match name {
++        b"CUTENSOR_COMPUTE_DESC_16F\0" => D::HIPTENSOR_COMPUTE_DESC_16F,
++        b"CUTENSOR_COMPUTE_DESC_16BF\0" => D::HIPTENSOR_COMPUTE_DESC_16BF,
++        b"CUTENSOR_COMPUTE_DESC_32F\0" => D::HIPTENSOR_COMPUTE_DESC_32F,
++        b"CUTENSOR_COMPUTE_DESC_64F\0" => D::HIPTENSOR_COMPUTE_DESC_64F,
++        _ => return Err(error::not_loadable()),
++    })
++}
++
++#[cfg(all(not(feature = "hip"), cutensor_dynamic_loading))]
+ fn symbol(name: &[u8]) -> Result<sys::cutensorComputeDescriptor_t> {
+     // SAFETY: `culib()` panics when nothing loads; `is_culib_present` is the loadability probe
+     // that turns that into an error.
+@@ -142,8 +160,12 @@ mod tests {
+         }
+         let f32d = desc_32f().expect("desc_32f");
+         let f64d = desc_64f().expect("desc_64f");
+-        assert!(!f32d.is_null());
+-        assert!(!f64d.is_null());
++        // cuTENSOR descriptors are pointers (non-null), hipTensor's enum values
++        #[cfg(not(feature = "hip"))]
++        {
++            assert!(!f32d.is_null());
++            assert!(!f64d.is_null());
++        }
+         assert_ne!(f32d, f64d);
+     }
+ }
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/descriptor.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/descriptor.rs
+index d93f5149..035e7e8c 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/descriptor.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/descriptor.rs
+@@ -1,5 +1,8 @@
+ //! Tensor descriptors: extent, stride, dtype and pointer alignment of one operand.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cutensor_wrap::dtype::CutensorDType;
+ use crate::cutensor_wrap::error::{self, Stage};
+ use crate::cutensor_wrap::handle::CutensorHandle;
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/dtype.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/dtype.rs
+index 77c9bf40..4d96b7a5 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/dtype.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/dtype.rs
+@@ -1,5 +1,8 @@
+ //! Dtype mapping: the storage types cuTENSOR serves, their `cudaDataType_t`s and host scalars.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::dtype::CudaDType;
+ use cudarc::cutensor::sys;
+ use num::Complex;
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/error.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/error.rs
+index 1707bc5d..adbea085 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/error.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/error.rs
+@@ -1,5 +1,8 @@
+ //! Error mapping from cuTENSOR statuses to RSTSR errors.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use cudarc::cutensor::sys;
+ use rstsr_core::prelude_dev::*;
+ 
+@@ -155,22 +158,35 @@ mod tests {
+     #[test]
+     fn status_table() {
+         use sys::cutensorStatus_t as S;
+-        let cases = [
+-            (S::CUTENSOR_STATUS_NOT_SUPPORTED, "UnImplemented"),
++        let mut cases: Vec<(S, &str)> = vec![
++            (S::CUTENSOR_STATUS_SUCCESS, "Success"),
++            (S::CUTENSOR_STATUS_NOT_INITIALIZED, "RuntimeError"),
+             (S::CUTENSOR_STATUS_INVALID_VALUE, "InvalidValue"),
+             (S::CUTENSOR_STATUS_ALLOC_FAILED, "MemoryError"),
+             (S::CUTENSOR_STATUS_INSUFFICIENT_WORKSPACE, "MemoryError"),
++            (S::CUTENSOR_STATUS_INTERNAL_ERROR, "RuntimeError"),
++            (S::CUTENSOR_STATUS_IO_ERROR, "RuntimeError"),
++        ];
++
++        // [HIP] hipTensor has no mapping/license statuses; its own CK /
++        // HIP-error / NOT_SUPPORTED variants stand in (HIP spellings - the
++        // compat layer aliases the type, not these variants)
++        #[cfg(feature = "hip")]
++        cases.extend([
++            (S::HIPTENSOR_STATUS_CK_ERROR, "RuntimeError"),
++            (S::HIPTENSOR_STATUS_HIP_ERROR, "DeviceError"),
++            (S::HIPTENSOR_STATUS_NOT_SUPPORTED, "Unimplemented"),
++        ]);
++        #[cfg(not(feature = "hip"))]
++        cases.extend([
+             (S::CUTENSOR_STATUS_CUDA_ERROR, "DeviceError"),
+             (S::CUTENSOR_STATUS_CUBLAS_ERROR, "DeviceError"),
+             (S::CUTENSOR_STATUS_EXECUTION_FAILED, "DeviceError"),
+             (S::CUTENSOR_STATUS_ARCH_MISMATCH, "DeviceError"),
+             (S::CUTENSOR_STATUS_INSUFFICIENT_DRIVER, "DeviceError"),
+-            (S::CUTENSOR_STATUS_NOT_INITIALIZED, "RuntimeError"),
+             (S::CUTENSOR_STATUS_MAPPING_ERROR, "RuntimeError"),
+-            (S::CUTENSOR_STATUS_INTERNAL_ERROR, "RuntimeError"),
+             (S::CUTENSOR_STATUS_LICENSE_ERROR, "RuntimeError"),
+-            (S::CUTENSOR_STATUS_IO_ERROR, "RuntimeError"),
+-        ];
++        ]);
+         for (status, want) in cases {
+             let err = status_variant(status, "msg".into());
+             assert_eq!(variant_of(&err), want, "status {status:?}");
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/handle.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/handle.rs
+index 66898fcd..563102e8 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/handle.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/handle.rs
+@@ -1,5 +1,8 @@
+ //! The cuTENSOR library handle.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cutensor_wrap::error::{self, Stage};
+ use crate::prelude_dev::*;
+ use cudarc::cutensor::sys;
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/mod.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/mod.rs
+index ddfc01b5..81d694b5 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/mod.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/mod.rs
+@@ -62,6 +62,9 @@
+ //! `LD_LIBRARY_PATH` at a directory containing a `libcutensor.so` symlink to it. The Rust tests
+ //! run against any installed version by pointing at a different directory.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ pub mod compute_desc;
+ pub mod descriptor;
+ pub mod dtype;
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/one_shot.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/one_shot.rs
+index ff809dbf..8d32512d 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/one_shot.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/one_shot.rs
+@@ -3,6 +3,9 @@
+ //! operation families live here (contraction, trinary contraction, reduction, permutation,
+ //! elementwise binary/trinary), one file away from the RAII object layer.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cutensor_wrap::descriptor::TensorDescriptor;
+ use crate::cutensor_wrap::dtype::CutensorDType;
+ use crate::cutensor_wrap::error;
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/operation.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/operation.rs
+index b4bca1d1..18ce9874 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/operation.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/operation.rs
+@@ -1,5 +1,8 @@
+ //! Operation descriptors: one cuTENSOR operation (its operands, modes, operators and compute).
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cutensor_wrap::descriptor::TensorDescriptor;
+ use crate::cutensor_wrap::dtype::{CutensorDType, CutensorScalar};
+ use crate::cutensor_wrap::error::{self, Stage};
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/plan.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/plan.rs
+index bd8f22dc..bf2967a0 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/plan.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/plan.rs
+@@ -1,5 +1,8 @@
+ //! Plan preference and plan: the planner (algorithm choice) and the reusable execution object.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cutensor_wrap::descriptor::ptr_alignment;
+ use crate::cutensor_wrap::dtype::{AlignedScale, CutensorDType, CutensorScalar};
+ use crate::cutensor_wrap::error::{self, Stage};
+diff --git a/crates-device/rstsr-cuda/src/cutensor_wrap/workspace.rs b/crates-device/rstsr-cuda/src/cutensor_wrap/workspace.rs
+index eb7cb053..9a80c0c8 100644
+--- a/crates-device/rstsr-cuda/src/cutensor_wrap/workspace.rs
++++ b/crates-device/rstsr-cuda/src/cutensor_wrap/workspace.rs
+@@ -1,5 +1,8 @@
+ //! The device workspace of the cuTENSOR execute calls.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::buffer::CudaBuffer;
+ use crate::prelude_dev::*;
+ use std::sync::Arc;
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cublas/blas3/trsm.rs b/crates-device/rstsr-cuda/src/driver_impl/cublas/blas3/trsm.rs
+index 13203e9a..70200c80 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cublas/blas3/trsm.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cublas/blas3/trsm.rs
+@@ -4,6 +4,9 @@
+ //! builder above it (`linalg/blas3/trsm.rs`) holds the seam trait; there is no
+ //! `_work` tier, as in the CPU file (cblas takes row-major natively).
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cublas_wrap::{flags, with_math_mode, CublasHandle, CublasScalar};
+ use crate::device::DeviceCuda;
+ use crate::dtype::CudaBlasFloat;
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/sygvd.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/sygvd.rs
+index 8160db6b..e5b50a69 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/sygvd.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/sygvd.rs
+@@ -20,6 +20,9 @@
+ //! bridge transposes both back; `b` is destroyed by the routine, so the
+ //! builder reports `info` on `a` and `w` only).
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::buffer::CudaBuffer;
+ use crate::cusolver_wrap::{flags, CusolverHandle, CusolverScalar};
+ use crate::device::DeviceCuda;
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/xsyevd.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/xsyevd.rs
+index 1ab9a325..c8d5797d 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/xsyevd.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/eigh/xsyevd.rs
+@@ -23,6 +23,9 @@
+ //! The file name carries the route: `xsyevd` calls the generic entry, and a
+ //! legacy fallback would be `syevd.rs`.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cusolver_wrap::{flags, CusolverScalar, Params, XWorkspace};
+ use crate::device::DeviceCuda;
+ use crate::dtype::{CudaBlasFloat, CudaDType};
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/orgqr.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/orgqr.rs
+index 58cb1d98..1b4e027c 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/orgqr.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/orgqr.rs
+@@ -13,6 +13,9 @@
+ //!
+ //! The file name carries the route: no `x` prefix, the typed entry.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::buffer::CudaBuffer;
+ use crate::cusolver_wrap::{check, CusolverHandle, CusolverScalar};
+ use crate::device::DeviceCuda;
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/xgeqrf.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/xgeqrf.rs
+index 6ecb66c7..fa9a6aac 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/xgeqrf.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/qr/xgeqrf.rs
+@@ -13,6 +13,9 @@
+ //!
+ //! The file name carries the route: `xgeqrf` calls the generic entry.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cusolver_wrap::{check, CusolverHandle, CusolverScalar, Params, XWorkspace};
+ use crate::device::DeviceCuda;
+ use crate::dtype::CudaBlasFloat;
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/sytrf.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/sytrf.rs
+index 6e94a937..89927da6 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/sytrf.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/sytrf.rs
+@@ -24,6 +24,9 @@
+ //! is refused on a library without `cusolverDnXhetrf` rather than answered
+ //! wrong. Real dtypes are unaffected: a real symmetric matrix is Hermitian.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::buffer::CudaBuffer;
+ use crate::cusolver_wrap::{flags, CusolverHandle, CusolverScalar};
+ use crate::device::DeviceCuda;
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrf.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrf.rs
+index 0f59ace6..c0195c17 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrf.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrf.rs
+@@ -14,6 +14,9 @@
+ //! The file name carries the route: `xgetrf` calls the generic entry, and a
+ //! legacy fallback would be `getrf.rs`.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cusolver_wrap::{check, CusolverHandle, CusolverScalar, Params, XWorkspace};
+ use crate::device::DeviceCuda;
+ use crate::dtype::CudaBlasFloat;
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrs.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrs.rs
+index 99059ba7..4560943c 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrs.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xgetrs.rs
+@@ -12,6 +12,9 @@
+ //! The file name carries the route: `xgetrs` calls the generic entry, and a
+ //! legacy fallback would be `getrs.rs`.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cusolver_wrap::{check, flags, CusolverScalar, Params};
+ use crate::device::DeviceCuda;
+ use crate::dtype::CudaBlasFloat;
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xpotrf.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xpotrf.rs
+index d502dfc6..ecd72ed6 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xpotrf.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xpotrf.rs
+@@ -19,6 +19,9 @@
+ //! The file name carries the route: `xpotrf` calls the generic entry, and a
+ //! legacy fallback would be `potrf.rs`.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cusolver_wrap::{flags, CusolverHandle, CusolverScalar, Params, XWorkspace};
+ use crate::device::DeviceCuda;
+ use crate::dtype::CudaBlasFloat;
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xsytrs.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xsytrs.rs
+index 06527a6c..139fdff6 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xsytrs.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/solve/xsytrs.rs
+@@ -20,6 +20,9 @@
+ //! The file name carries the route: `xsytrs` calls the generic entry, and a
+ //! legacy fallback would be `sytrs.rs`.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cusolver_wrap::{flags, CusolverScalar, XWorkspace};
+ use crate::device::DeviceCuda;
+ use crate::dtype::CudaBlasFloat;
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/svd/xgesvd.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/svd/xgesvd.rs
+index c494e7bb..f6bf3689 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/svd/xgesvd.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/svd/xgesvd.rs
+@@ -23,6 +23,12 @@
+ //!   make the call wait for the device work (measured: the call returns with `cudaStreamQuery`
+ //!   still `cudaErrorNotReady`), and a nonzero queried host size is no host wait.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
++#[cfg(feature = "hip")]
++use crate::cusolver_wrap::{check, CusolverScalar, XWorkspace};
++#[cfg(not(feature = "hip"))]
+ use crate::cusolver_wrap::{check, CusolverScalar, Params, XWorkspace};
+ use crate::device::DeviceCuda;
+ use crate::dtype::{CudaBlasFloat, CudaDType};
+@@ -30,7 +36,119 @@ use crate::linalg::info::InfoSlot;
+ use crate::linalg::lapack_svd::gesvd::CusolverGesvdDriverAPI;
+ use crate::linalg::layout::{output_scratch, pack_r2c, unpack_c2r, Packed};
+ use crate::prelude_dev::*;
++#[cfg(not(feature = "hip"))]
+ use cudarc::cusolver::sys::{cusolverDnXgesvd, cusolverDnXgesvd_bufferSize};
++#[cfg(feature = "hip")]
++use cudarc::cusolver::sys::{self, cusolverDnHandle_t, cusolverStatus_t};
++#[cfg(feature = "hip")]
++use duplicate::duplicate_item;
++#[cfg(feature = "hip")]
++use num::Complex;
++
++/// The gesvd scalar bound: the generic-X facts on CUDA; on HIP also the
++/// typed legacy entry ([`GesvdAtom`]).
++#[cfg(not(feature = "hip"))]
++use CusolverScalar as GesvdBound;
++#[cfg(feature = "hip")]
++use GesvdAtom as GesvdBound;
++
++/// [HIP] The typed legacy `?gesvd` pair (call + workspace query) per scalar.
++///
++/// ROCm's hipSOLVER has no `Xgesvd`; the legacy typed entries are the device
++/// routine. The workspace query answers one device `lwork` (elements of the
++/// scalar); the real workspace `rwork` is `min(m, n)` reals.
++#[cfg(feature = "hip")]
++pub(crate) trait GesvdAtom: CusolverScalar {
++    /// The real scalar: of the singular values and of `rwork`.
++    type RVal: Copy;
++    /// The C element type of the data pointers (the scalar itself, or the
++    /// library's complex pair).
++    type CAtom: Copy;
++    #[allow(clippy::too_many_arguments)]
++    unsafe fn call(
++        handle: cusolverDnHandle_t,
++        jobu: char,
++        jobvt: char,
++        m: usize,
++        n: usize,
++        a: *mut Self,
++        lda: usize,
++        s: *mut Self::RVal,
++        u: *mut Self,
++        ldu: usize,
++        vt: *mut Self,
++        ldvt: usize,
++        work: *mut Self::CAtom,
++        lwork: usize,
++        rwork: *mut Self::RVal,
++        info: *mut i32,
++    ) -> cusolverStatus_t;
++    /// The device workspace, in elements of the scalar.
++    unsafe fn query(handle: cusolverDnHandle_t, m: usize, n: usize) -> Result<usize>;
++}
++
++#[cfg(feature = "hip")]
++#[duplicate_item(
++    T                  call_entry                     query_entry                            rval   catom;
++    [f32]              [sys::cusolverDnSgesvd]        [sys::cusolverDnSgesvd_bufferSize]     [f32]  [f32];
++    [f64]              [sys::cusolverDnDgesvd]        [sys::cusolverDnDgesvd_bufferSize]     [f64]  [f64];
++    [Complex<f32>]     [sys::cusolverDnCgesvd]        [sys::cusolverDnCgesvd_bufferSize]     [f32]  [sys::cuComplex];
++    [Complex<f64>]     [sys::cusolverDnZgesvd]        [sys::cusolverDnZgesvd_bufferSize]     [f64]  [sys::cuDoubleComplex];
++)]
++impl GesvdAtom for T {
++    type RVal = rval;
++    type CAtom = catom;
++
++    #[allow(clippy::too_many_arguments)]
++    unsafe fn call(
++        handle: cusolverDnHandle_t,
++        jobu: char,
++        jobvt: char,
++        m: usize,
++        n: usize,
++        a: *mut Self,
++        lda: usize,
++        s: *mut Self::RVal,
++        u: *mut Self,
++        ldu: usize,
++        vt: *mut Self,
++        ldvt: usize,
++        work: *mut Self::CAtom,
++        lwork: usize,
++        rwork: *mut Self::RVal,
++        info: *mut i32,
++    ) -> cusolverStatus_t {
++        let cvt = |x: usize| -> core::ffi::c_int { x as core::ffi::c_int };
++        unsafe {
++            call_entry(
++                handle,
++                jobu as core::ffi::c_schar,
++                jobvt as core::ffi::c_schar,
++                cvt(m),
++                cvt(n),
++                a.cast::<Self::CAtom>(),
++                cvt(lda),
++                s,
++                u.cast::<Self::CAtom>(),
++                cvt(ldu),
++                vt.cast::<Self::CAtom>(),
++                cvt(ldvt),
++                work,
++                cvt(lwork),
++                rwork,
++                info,
++            )
++        }
++    }
++
++    unsafe fn query(handle: cusolverDnHandle_t, m: usize, n: usize) -> Result<usize> {
++        let mut lwork = 0i32;
++        // SAFETY: the size is a host output
++        let status = unsafe { query_entry(handle, m as core::ffi::c_int, n as core::ffi::c_int, &mut lwork) };
++        check("gesvd buffer size", status)?;
++        Ok(lwork.max(0) as usize)
++    }
++}
+ 
+ /// The generic `?gesvd` call: `a` is destroyed, `s` gets the `min(m, n)`
+ /// singular values, `u`/`vt` are written where the flags ask for them.
+@@ -38,8 +156,9 @@ use cudarc::cusolver::sys::{cusolverDnXgesvd, cusolverDnXgesvd_bufferSize};
+ /// # Safety
+ /// All pointers live on the device's stream; the workspace is the one
+ /// [`CusolverGesvdDriverAPI`] queried for this shape.
++#[cfg(not(feature = "hip"))]
+ #[allow(clippy::too_many_arguments)]
+-unsafe fn gesvd_ffi<T: CusolverScalar + CudaBlasFloat<Real: CudaDType>>(
++unsafe fn gesvd_ffi<T: GesvdBound + CudaBlasFloat<Real: CudaDType>>(
+     handle: cudarc::cusolver::sys::cusolverDnHandle_t,
+     params: &Params,
+     jobu: char,
+@@ -87,6 +206,56 @@ unsafe fn gesvd_ffi<T: CusolverScalar + CudaBlasFloat<Real: CudaDType>>(
+     check("gesvd", status)
+ }
+ 
++/// [HIP] the legacy typed call. `workspace` is one allocation: `lwork`
++/// elements of the scalar followed by `min(m, n)` reals of `rwork` (both
++/// offsets stay aligned since `size_of::<RVal>() <= size_of::<CAtom>()`).
++#[cfg(feature = "hip")]
++#[allow(clippy::too_many_arguments)]
++unsafe fn gesvd_ffi<T: GesvdBound>(
++    handle: cusolverDnHandle_t,
++    _params: &(),
++    jobu: char,
++    jobvt: char,
++    m: usize,
++    n: usize,
++    a: *mut T,
++    lda: usize,
++    s: *mut T::RVal,
++    u: *mut T,
++    ldu: usize,
++    vt: *mut T,
++    ldvt: usize,
++    lwork: usize,
++    workspace: &mut XWorkspace,
++    info: &InfoSlot,
++) -> Result<()> {
++    let work = workspace.device_ptr_mut().cast::<T::CAtom>();
++    let rwork = workspace
++        .device_ptr_mut()
++        .byte_add(lwork * core::mem::size_of::<T::CAtom>())
++        .cast::<T::RVal>();
++    // SAFETY: the caller guarantees the pointers and the workspace
++    let status = T::call(
++            handle,
++            jobu,
++            jobvt,
++            m,
++            n,
++            a,
++            lda,
++            s,
++            u,
++            ldu,
++            vt,
++            ldvt,
++            work,
++            lwork,
++            rwork,
++            info.device_ptr().cast::<i32>(),
++        );
++    check("gesvd", status)
++}
++
+ /// The LAPACKE `_work` tier of `gesvd`: the layout branch of the CPU thunk.
+ /// Column-major: the caller's buffers through their leading dimensions.
+ /// Row-major: the CPU thunk's `-6`/`-9`/`-11` leading-dimension checks (host
+@@ -100,6 +269,7 @@ unsafe fn gesvd_ffi<T: CusolverScalar + CudaBlasFloat<Real: CudaDType>>(
+ /// `a` a live `m x n` operand, `s` `min(m, n)` reals, `u`/`vt` live at the
+ /// shapes the flags ask for; `workspace` the pair the driver tier queried.
+ #[allow(clippy::too_many_arguments)]
++#[cfg_attr(feature = "hip", allow(unused_unsafe))]
+ pub(crate) unsafe fn gesvd_work<T>(
+     device: &DeviceCuda,
+     order: FlagOrder,
+@@ -109,18 +279,22 @@ pub(crate) unsafe fn gesvd_work<T>(
+     n: usize,
+     a: &mut TensorMutable<'_, T, DeviceCuda, Ix2>,
+     lda: usize,
+-    s: &mut Tensor<T::Real, DeviceCuda, Ix1>,
++    s: &mut Tensor<<T as num::complex::ComplexFloat>::Real, DeviceCuda, Ix1>,
+     u: Option<&mut Tensor<T, DeviceCuda, Ix2>>,
+     ldu: usize,
+     vt: Option<&mut Tensor<T, DeviceCuda, Ix2>>,
+     ldvt: usize,
+-    params: &Params,
+-    workspace: &mut XWorkspace,
++    #[cfg(not(feature = "hip"))] params: &Params,
++    #[cfg(feature = "hip")] _params: &(),
++    #[cfg(not(feature = "hip"))] workspace: &mut XWorkspace,
++    #[cfg(feature = "hip")] workspace_and_lwork: (&mut XWorkspace, usize),
+     info: &InfoSlot,
+ ) -> Result<()>
+ where
+-    T: CudaBlasFloat<Real: CudaDType> + CusolverScalar,
++    T: CudaBlasFloat<Real: CudaDType> + GesvdBound,
+ {
++    #[cfg(feature = "hip")]
++    let (workspace, lwork) = workspace_and_lwork;
+     let handle = device
+         .stream()
+         .cusolver()
+@@ -148,23 +322,47 @@ where
+         ColMajor => {
+             // SAFETY: live operands; the workspace is the queried pair
+             unsafe {
+-                gesvd_ffi::<T>(
+-                    handle.cu(),
+-                    params,
+-                    jobu,
+-                    jobvt,
+-                    m,
+-                    n,
+-                    a.view_mut().as_mut_ptr().cast(),
+-                    lda,
+-                    s.as_mut_ptr(),
+-                    u.as_ref().map_or(std::ptr::null_mut(), |u| u.as_ptr().cast_mut().cast()),
+-                    ldu,
+-                    vt.as_ref().map_or(std::ptr::null_mut(), |v| v.as_ptr().cast_mut().cast()),
+-                    ldvt,
+-                    workspace,
+-                    info,
+-                )
++                #[cfg(not(feature = "hip"))]
++                {
++                    gesvd_ffi::<T>(
++                        handle.cu(),
++                        params,
++                        jobu,
++                        jobvt,
++                        m,
++                        n,
++                        a.view_mut().as_mut_ptr().cast(),
++                        lda,
++                        s.as_mut_ptr(),
++                        u.as_ref().map_or(std::ptr::null_mut(), |u| u.as_ptr().cast_mut().cast()),
++                        ldu,
++                        vt.as_ref().map_or(std::ptr::null_mut(), |v| v.as_ptr().cast_mut().cast()),
++                        ldvt,
++                        workspace,
++                        info,
++                    )
++                }
++                #[cfg(feature = "hip")]
++                {
++                    gesvd_ffi::<T>(
++                        handle.cu(),
++                        _params,
++                        jobu,
++                        jobvt,
++                        m,
++                        n,
++                        a.view_mut().as_mut_ptr().cast(),
++                        lda,
++                        s.as_mut_ptr().cast::<T::RVal>(),
++                        u.as_ref().map_or(std::ptr::null_mut(), |u| u.as_ptr().cast_mut().cast()),
++                        ldu,
++                        vt.as_ref().map_or(std::ptr::null_mut(), |v| v.as_ptr().cast_mut().cast()),
++                        ldvt,
++                        lwork,
++                        workspace,
++                        info,
++                    )
++                }
+             }
+         },
+         RowMajor => {
+@@ -198,6 +396,7 @@ where
+             // SAFETY: the scratch lives as long as the call; the workspace is
+             // the queried pair
+             unsafe {
++                #[cfg(not(feature = "hip"))]
+                 gesvd_ffi::<T>(
+                     handle.cu(),
+                     params,
+@@ -215,6 +414,27 @@ where
+                     workspace,
+                     info,
+                 )?;
++            }
++            unsafe {
++                #[cfg(feature = "hip")]
++                gesvd_ffi::<T>(
++                    handle.cu(),
++                    _params,
++                    jobu,
++                    jobvt,
++                    m,
++                    n,
++                    packed_a.ptr().cast(),
++                    packed_a.ld(),
++                    s.as_mut_ptr().cast::<T::RVal>(),
++                    u_scratch.as_mut().map_or(std::ptr::null_mut(), |p| p.ptr().cast()),
++                    ldu_t,
++                    vt_scratch.as_mut().map_or(std::ptr::null_mut(), |p| p.ptr().cast()),
++                    ldvt_t,
++                    lwork,
++                    workspace,
++                    info,
++                )?;
+                 // the CPU thunk's write-back, on `info == 0` only
+                 unpack_c2r(device, order, &packed_a, a.view_mut(), "A", info)?;
+                 if let (Some(p), Some(u)) = (&u_scratch, u) {
+@@ -247,13 +467,13 @@ unsafe fn gesvd_wide<T>(
+     m: usize,
+     n: usize,
+     a: &mut TensorMutable<'_, T, DeviceCuda, Ix2>,
+-    s: &mut Tensor<T::Real, DeviceCuda, Ix1>,
++    s: &mut Tensor<<T as num::complex::ComplexFloat>::Real, DeviceCuda, Ix1>,
+     u: Option<&mut Tensor<T, DeviceCuda, Ix2>>,
+     vt: Option<&mut Tensor<T, DeviceCuda, Ix2>>,
+     info: &InfoSlot,
+ ) -> Result<()>
+ where
+-    T: CudaBlasFloat<Real: CudaDType> + CusolverScalar,
++    T: CudaBlasFloat<Real: CudaDType> + GesvdBound,
+ {
+     // the transposed operand, tight and column-major
+     let mut a_h: Tensor<T, DeviceCuda, Ix2> = zeros_f(([n, m].f(), device))?.into_dim::<Ix2>();
+@@ -312,7 +532,7 @@ where
+ /// under a row-major one.
+ impl<T> CusolverGesvdDriverAPI<T> for DeviceCuda
+ where
+-    T: CudaBlasFloat<Real: CudaDType> + CusolverScalar,
++    T: CudaBlasFloat<Real: CudaDType> + GesvdBound,
+ {
+     #[allow(clippy::too_many_arguments)]
+     unsafe fn driver_gesvd(
+@@ -356,15 +576,29 @@ where
+         // buffers; the query's size is address-independent, so that arm passes
+         // null for all three operands.
+         let row_major = order == RowMajor;
++        #[cfg(not(feature = "hip"))]
+         let a_query = if row_major { std::ptr::null() } else { a.view().as_ptr() };
++        #[cfg(not(feature = "hip"))]
+         let u_query = if row_major { std::ptr::null() } else { u.as_ref().map_or(std::ptr::null(), |u| u.as_ptr()) };
++        #[cfg(not(feature = "hip"))]
+         let vt_query = if row_major { std::ptr::null() } else { vt.as_ref().map_or(std::ptr::null(), |v| v.as_ptr()) };
++        #[cfg(feature = "hip")]
++        let _ = (row_major, nrows_u, nrows_vt);
++        #[cfg(not(feature = "hip"))]
+         let (lda_query, ldu_query, ldvt_query) =
+             if row_major { (m.max(1), nrows_u.max(1), nrows_vt.max(1)) } else { (lda, ldu, ldvt) };
++        #[cfg(not(feature = "hip"))]
+         let params = Params::new_f()?;
++        // [HIP] the legacy query is address-independent (it sees only `m` and
++        // `n`), so one answer serves both layout arms
++        #[cfg(feature = "hip")]
++        let lwork = unsafe { T::query(handle.cu(), m, n)? };
++        #[cfg(not(feature = "hip"))]
+         let mut device_bytes = 0;
++        #[cfg(not(feature = "hip"))]
+         let mut host_bytes = 0;
+         // SAFETY: the sizes are host outputs; the pointers are null or live operands
++        #[cfg(not(feature = "hip"))]
+         let status = unsafe {
+             cusolverDnXgesvd_bufferSize(
+                 handle.cu(),
+@@ -389,10 +623,41 @@ where
+                 &mut host_bytes,
+             )
+         };
++        #[cfg(not(feature = "hip"))]
+         check("gesvd buffer size", status)?;
+         // allocate the pair (a failed allocation is the CPU's `-1010`)
++        #[cfg(not(feature = "hip"))]
+         let mut workspace = XWorkspace::new_f(device, device_bytes, host_bytes)?;
++        #[cfg(feature = "hip")]
++        let mut workspace = {
++            let rwork_elems = m.min(n).max(1);
++            let work_bytes = lwork * core::mem::size_of::<T::CAtom>() + rwork_elems * core::mem::size_of::<T::RVal>();
++            XWorkspace::new_f(device, work_bytes, 0)?
++        };
+         // call the routine
+-        gesvd_work(device, order, jobu, jobvt, m, n, a, lda, s, u, ldu, vt, ldvt, &params, &mut workspace, info)
++        gesvd_work(
++            device,
++            order,
++            jobu,
++            jobvt,
++            m,
++            n,
++            a,
++            lda,
++            s,
++            u,
++            ldu,
++            vt,
++            ldvt,
++            #[cfg(not(feature = "hip"))]
++            &params,
++            #[cfg(feature = "hip")]
++            &(),
++            #[cfg(not(feature = "hip"))]
++            &mut workspace,
++            #[cfg(feature = "hip")]
++            (&mut workspace, lwork),
++            info,
++        )
+     }
+ }
+diff --git a/crates-device/rstsr-cuda/src/dtype.rs b/crates-device/rstsr-cuda/src/dtype.rs
+index 7d5b0d43..de42568b 100644
+--- a/crates-device/rstsr-cuda/src/dtype.rs
++++ b/crates-device/rstsr-cuda/src/dtype.rs
+@@ -44,6 +44,10 @@ impl CudaDType for T {
+     const CNAME: &'static str = name;
+ }
+ 
++// [HIP] the HIP headers spell the types the same (`__half`) or carry a
++// one-line alias (`__hip_bfloat16` -> `__nv_bfloat16`), so the CNAME strings
++// (and cache keys) stay identical across backends.
++#[cfg(not(feature = "hip"))]
+ #[duplicate_item(
+     T      name             inc;
+     [f16]  ["__half"]       ["#include <cuda_fp16.h>"];
+@@ -54,6 +58,17 @@ impl CudaDType for T {
+     const INCLUDES: &'static [&'static str] = &[inc];
+ }
+ 
++#[cfg(feature = "hip")]
++#[duplicate_item(
++    T      name             inc;
++    [f16]  ["__half"]       ["#include <hip/hip_fp16.h>"];
++    [bf16] ["__nv_bfloat16"] ["#include <hip/hip_bf16.h>\ntypedef __hip_bfloat16 __nv_bfloat16;"];
++)]
++impl CudaDType for T {
++    const CNAME: &'static str = name;
++    const INCLUDES: &'static [&'static str] = &[inc];
++}
++
+ /// Types with native CUDA C arithmetic (`+ - * /`); the fill/copy/free
+ /// families do not need this, kernel math does. Half is excluded: it needs
+ /// explicit promotion wrappers.
+diff --git a/crates-device/rstsr-cuda/src/einsum/cache.rs b/crates-device/rstsr-cuda/src/einsum/cache.rs
+index 830c38b0..f3547688 100644
+--- a/crates-device/rstsr-cuda/src/einsum/cache.rs
++++ b/crates-device/rstsr-cuda/src/einsum/cache.rs
+@@ -13,6 +13,9 @@
+ //! is cleared (plans held elsewhere keep executing through their `Arc`).
+ //! Planning costs 20-50 us per new problem and a hit is the ~2 us execute.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cutensor_wrap::dtype::CutensorDType;
+ use crate::cutensor_wrap::one_shot;
+ use crate::cutensor_wrap::operation::OperationDescriptor;
+diff --git a/crates-device/rstsr-cuda/src/einsum/engine.rs b/crates-device/rstsr-cuda/src/einsum/engine.rs
+index acf729bc..08a5d034 100644
+--- a/crates-device/rstsr-cuda/src/einsum/engine.rs
++++ b/crates-device/rstsr-cuda/src/einsum/engine.rs
+@@ -22,6 +22,9 @@
+ //! rejects it at the descriptor). Bounded at three attempts; a decline that
+ //! survives them is returned.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cutensor_wrap::CutensorDType;
+ use crate::einsum::cache;
+ use crate::einsum::flags::CutensorComputeMode;
+diff --git a/crates-device/rstsr-cuda/src/einsum/flags.rs b/crates-device/rstsr-cuda/src/einsum/flags.rs
+index 0ad20ecb..7cc90315 100644
+--- a/crates-device/rstsr-cuda/src/einsum/flags.rs
++++ b/crates-device/rstsr-cuda/src/einsum/flags.rs
+@@ -17,6 +17,9 @@
+ //! resolved flag (a pinned device override wins over the process default);
+ //! a future per-call `_with_mode` entry would override both.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::cutensor_wrap::compute_desc;
+ use crate::cutensor_wrap::CutensorDType;
+ use crate::flags::CudaRuntimeFlags;
+@@ -48,8 +51,10 @@ pub enum CutensorCompute32F {
+ /// The short name of a resolved descriptor, for the einsum trace line:
+ /// resolved against the loaded library's own exports; "unknown" when none of
+ /// the known descriptors matches (or the library cannot resolve any).
++#[cfg(not(feature = "hip"))]
+ pub(crate) fn descriptor_name(compute: sys::cutensorComputeDescriptor_t) -> &'static str {
+     use crate::cutensor_wrap::compute_desc as cd;
++    // cuTENSOR descriptors are pointers (identity by address)
+     let same =
+         |f: fn() -> Result<sys::cutensorComputeDescriptor_t>| f().map(|d| std::ptr::eq(d, compute)).unwrap_or(false);
+     if same(cd::desc_32f) {
+@@ -75,6 +80,27 @@ pub(crate) fn descriptor_name(compute: sys::cutensorComputeDescriptor_t) -> &'st
+     }
+ }
+ 
++/// [HIP] hipTensor spells descriptors as enum values and lacks the
++/// TF32/3XTF32/9X16BF/8XINT8/4X16F family: the trace line names only the
++/// descriptors it has.
++#[cfg(feature = "hip")]
++pub(crate) fn descriptor_name(compute: sys::cutensorComputeDescriptor_t) -> &'static str {
++    use crate::cutensor_wrap::compute_desc as cd;
++    let same =
++        |f: fn() -> Result<sys::cutensorComputeDescriptor_t>| f().map(|d| d == compute).unwrap_or(false);
++    if same(cd::desc_32f) {
++        "32F"
++    } else if same(cd::desc_16f) {
++        "16F"
++    } else if same(cd::desc_16bf) {
++        "16BF"
++    } else if same(cd::desc_64f) {
++        "64F"
++    } else {
++        "unknown"
++    }
++}
++
+ impl CutensorCompute32F {
+     /// The descriptor for a real (`f32`) output.
+     pub fn descriptor_real(self) -> Result<sys::cutensorComputeDescriptor_t> {
+diff --git a/crates-device/rstsr-cuda/src/error.rs b/crates-device/rstsr-cuda/src/error.rs
+index 515ef6b8..34e9be8b 100644
+--- a/crates-device/rstsr-cuda/src/error.rs
++++ b/crates-device/rstsr-cuda/src/error.rs
+@@ -1,5 +1,8 @@
+ //! Error mapping from cudarc driver errors to RSTSR errors.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use cudarc::driver::{sys, DriverError};
+ use rstsr_core::prelude_dev::*;
+ 
+diff --git a/crates-device/rstsr-cuda/src/event.rs b/crates-device/rstsr-cuda/src/event.rs
+index fe06f755..66ca0ade 100644
+--- a/crates-device/rstsr-cuda/src/event.rs
++++ b/crates-device/rstsr-cuda/src/event.rs
+@@ -1,5 +1,8 @@
+ //! Public event handle for user-side cross-stream ordering.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::error::{map_driver_error, map_driver_result};
+ use crate::prelude_dev::*;
+ use crate::stream::CudaStreamObj;
+@@ -28,7 +31,8 @@ impl CudaEvent {
+         device
+             .ordinal_obj()
+             .context()
+-            .new_event(Some(sys::CUevent_flags::CU_EVENT_DISABLE_TIMING))
++            // HIP's `new_event` takes the raw flag bits
++            .new_event(Some(new_event_flags(sys::CUevent_flags::CU_EVENT_DISABLE_TIMING)))
+             .map(|inner| Self { inner })
+             .map_err(map_driver_error)
+     }
+@@ -93,3 +97,14 @@ impl core::fmt::Debug for CudaEvent {
+         f.debug_struct("CudaEvent").finish_non_exhaustive()
+     }
+ }
++
++/// The event flags `new_event` takes: the enum on cudarc, the raw bits on HIP.
++#[cfg(not(feature = "hip"))]
++pub(crate) fn new_event_flags(f: sys::CUevent_flags) -> sys::CUevent_flags {
++    f
++}
++
++#[cfg(feature = "hip")]
++pub(crate) fn new_event_flags(f: sys::CUevent_flags) -> u32 {
++    f as u32
++}
+diff --git a/crates-device/rstsr-cuda/src/flags.rs b/crates-device/rstsr-cuda/src/flags.rs
+index 3b3d99fb..728402d9 100644
+--- a/crates-device/rstsr-cuda/src/flags.rs
++++ b/crates-device/rstsr-cuda/src/flags.rs
+@@ -1,5 +1,8 @@
+ //! Runtime flags for the CUDA device.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::matmul::{ComputeType16F, ComputeType64F, MatMulDrivers, MatMulUseSyrk};
+ use rstsr_core::prelude_dev::*;
+ use std::sync::RwLock;
+diff --git a/crates-device/rstsr-cuda/src/kernel.rs b/crates-device/rstsr-cuda/src/kernel.rs
+index af0eccca..18d623c4 100644
+--- a/crates-device/rstsr-cuda/src/kernel.rs
++++ b/crates-device/rstsr-cuda/src/kernel.rs
+@@ -35,13 +35,18 @@
+ //! `RSTSR_CUDA_ARCH` target and cache settings apply to every crate in the
+ //! process.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::buffer::CudaBuffer;
+ use crate::error::{map_driver_error, map_driver_result};
+ use crate::registry::CudaOrdinalObj;
+ use crate::stream::CudaStreamObj;
+ use rstsr_core::prelude_dev::*;
+ 
+-use cudarc::driver::sys::{CUevent, CUevent_flags, CUevent_wait_flags, CUresult};
++#[cfg(not(feature = "hip"))]
++use cudarc::driver::sys::CUresult;
++use cudarc::driver::sys::{CUevent, CUevent_flags, CUevent_wait_flags};
+ use cudarc::driver::{result as dr, CudaFunction, CudaStream};
+ use cudarc::nvrtc::{CompileOptions, Ptx};
+ use std::collections::hash_map::DefaultHasher;
+@@ -86,7 +91,17 @@ __device__ double rstsr_cdiv_count(double a, rstsr_usz n) { return a / (double)n
+ "#;
+ 
+ /// Bump when generated-source semantics or the disk payload change.
+-const FORMAT_VERSION: u32 = 5;
++/// The warp-sync mask type: CUDA takes a 32-bit mask; HIP's RDNA shuffles
++/// demand a 64-bit one (`sizeof(MaskT) == 8` static assert; the runtime
++/// trims it for wave32).
++#[cfg(not(feature = "hip"))]
++pub(crate) const WARP_MASK_DEF: &str =
++    "typedef unsigned int RSTSR_WARP_MASK_T;\n#define RSTSR_WARP_MASK 0xffffffffu\n";
++#[cfg(feature = "hip")]
++pub(crate) const WARP_MASK_DEF: &str =
++    "typedef unsigned long long RSTSR_WARP_MASK_T;\n#define RSTSR_WARP_MASK 0xffffffffffffffffull\n";
++
++const FORMAT_VERSION: u32 = 6;
+ 
+ /// Math helpers shared by elementwise kernels: NumPy-parity remainder
+ /// (CPU `ExtReal::ext_rem` semantics) and shift-square integer pow
+@@ -202,8 +217,10 @@ impl KernelKey {
+     }
+ }
+ 
+-/// One cached compilation result: PTX text or CUBIN bytes.
++/// One cached compilation result: PTX text or CUBIN bytes (CUDA), or one
++/// binary HSACO code object (HIP — hipRTC emits ELF only).
+ enum KernelImage {
++    #[cfg_attr(feature = "hip", allow(dead_code))] // never constructed on HIP
+     Ptx(String),
+     Cubin(Vec<u8>),
+ }
+@@ -211,22 +228,29 @@ enum KernelImage {
+ impl KernelImage {
+     fn into_module_image(self) -> Ptx {
+         match self {
++            #[cfg(not(feature = "hip"))]
+             Self::Ptx(src) => Ptx::from_src(src),
++            #[cfg(feature = "hip")]
++            Self::Ptx(_) => unreachable!("hipRTC emits binary code objects only"),
+             Self::Cubin(bytes) => Ptx::from_binary(bytes),
+         }
+     }
+ 
+     fn as_bytes(&self) -> &[u8] {
+         match self {
++            #[cfg(not(feature = "hip"))]
+             Self::Ptx(src) => src.as_bytes(),
++            #[cfg(feature = "hip")]
++            Self::Ptx(_) => unreachable!("hipRTC emits binary code objects only"),
+             Self::Cubin(bytes) => bytes,
+         }
+     }
+ }
+ 
+-/// NVRTC search path for the toolkit headers our dtype includes need
+-/// (`cuda_fp16.h` / `cuda_bf16.h`; NVRTC has no builtin copy). Resolved
+-/// once: the paths enter the cache key, so the lookup must also be cheap.
++/// RTC search path for the headers our dtype includes need (`cuda_fp16.h` /
++/// `cuda_bf16.h` on CUDA, `hip/hip_fp16.h` / `hip/hip_bf16.h` on HIP; the RTC
++/// front ends have no builtin copy). Resolved once: the paths enter the cache
++/// key, so the lookup must also be cheap.
+ fn nvrtc_include_dirs() -> &'static [String] {
+     static DIRS: OnceLock<Vec<String>> = OnceLock::new();
+     DIRS.get_or_init(|| {
+@@ -234,21 +258,45 @@ fn nvrtc_include_dirs() -> &'static [String] {
+         if let Some(p) = std::env::var_os("RSTSR_CUDA_INCLUDE") {
+             candidates.push(PathBuf::from(p));
+         }
++        #[cfg(not(feature = "hip"))]
+         for key in ["CUDA_HOME", "CUDA_PATH", "CUDA_ROOT", "CUDA_TOOLKIT_ROOT_DIR"] {
+             if let Some(p) = std::env::var_os(key) {
+                 candidates.push(PathBuf::from(p).join("include"));
+             }
+         }
++        // [HIP] last resort `/usr/include`: a distro ROCm install may shadow
++        // the toolkit's headers, so the toolkit's own directory comes first
++        #[cfg(feature = "hip")]
++        {
++            for key in ["HIP_PATH", "ROCM_PATH"] {
++                if let Some(p) = std::env::var_os(key) {
++                    candidates.push(PathBuf::from(p).join("include"));
++                }
++            }
++            candidates.push(PathBuf::from("/opt/rocm/include"));
++        }
++        #[cfg(not(feature = "hip"))]
+         candidates.push(PathBuf::from("/usr/local/cuda/include"));
+         candidates.push(PathBuf::from("/usr/include"));
+         candidates
+             .into_iter()
+-            .filter(|d| d.join("cuda_fp16.h").is_file())
++            .filter(|d| probe_header(d).is_some_and(|p| p.is_file()))
+             .map(|d| d.to_string_lossy().into_owned())
+             .collect()
+     })
+ }
+ 
++/// The header the dtype includes need, under this backend.
++#[cfg(not(feature = "hip"))]
++fn probe_header(d: &Path) -> Option<PathBuf> {
++    Some(d.join("cuda_fp16.h"))
++}
++
++#[cfg(feature = "hip")]
++fn probe_header(d: &Path) -> Option<PathBuf> {
++    Some(d.join("hip").join("hip_fp16.h"))
++}
++
+ /// `RSTSR_CUDA_STRICT_FP=1`: forbid FMA contraction (`-fmad=true` is NVRTC's **default**).
+ ///
+ /// The default is what makes `l2_norm`/`var`/`vecdot` differ from the CPU in the last bits: the
+@@ -265,17 +313,25 @@ fn strict_fp() -> bool {
+     *F.get_or_init(|| matches!(std::env::var("RSTSR_CUDA_STRICT_FP").as_deref(), Ok("1") | Ok("true")))
+ }
+ 
+-/// Library-fixed compile options. `arch` enters separately.
++/// Library-fixed compile options. `arch` enters separately. On HIP the
++/// defaults (`-std`, the include path, the FMA policy) move into the
++/// structured `CompileOptions` fields at compile time, so only the caller's
++/// extras travel through the cache key (the key still carries them on CUDA).
+ fn compile_options(extra: &[&str]) -> Vec<String> {
+-    let mut opts: Vec<String> = vec!["--std=c++17".into()];
+-    opts.extend(nvrtc_include_dirs().iter().map(|d| format!("--include-path={d}")));
+-    opts.extend(extra.iter().map(|s| s.to_string()));
+-    if strict_fp() {
+-        opts.push("--fmad=false".into());
+-    }
+-    #[cfg(debug_assertions)]
+-    opts.push("-lineinfo".into());
+-    opts
++    #[cfg(feature = "hip")]
++    return extra.iter().map(|s| s.to_string()).collect();
++    #[cfg(not(feature = "hip"))]
++    {
++        let mut opts: Vec<String> = vec!["--std=c++17".into()];
++        opts.extend(nvrtc_include_dirs().iter().map(|d| format!("--include-path={d}")));
++        opts.extend(extra.iter().map(|s| s.to_string()));
++        if strict_fp() {
++            opts.push("--fmad=false".into());
++        }
++        #[cfg(debug_assertions)]
++        opts.push("-lineinfo".into());
++        opts
++    }
+ }
+ 
+ /// One `RSTSR_CUDA_ARCH` request, before the device resolves it.
+@@ -286,27 +342,37 @@ enum ArchRequest {
+     Ptx,
+     Sm(u32),
+     Compute(u32),
++    /// [HIP] one exact `gfx<N>` code-object target.
++    Gfx(u32),
+ }
+ 
+ /// A resolved target: the NVRTC arch and the artifact it produces.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+ pub enum KernelArch {
++    /// CUBIN for `sm_<n>`.
+     Cubin(u32),
++    /// PTX for `compute_<n>` (never constructed on HIP).
++    #[cfg_attr(feature = "hip", allow(dead_code))]
+     Ptx(u32),
++    /// [HIP] a native `gfx<n>` code object (hipRTC emits ELF only).
++    Gfx(u32),
+ }
+ 
+ impl KernelArch {
+-    /// The NVRTC target spelling: `sm_<n>` or `compute_<n>`.
++    /// The RTC target spelling: `sm_<n>`, `compute_<n>`, or `gfx<n>`.
+     pub fn as_str(self) -> String {
+         match self {
+             Self::Cubin(n) => format!("sm_{n}"),
+             Self::Ptx(n) => format!("compute_{n}"),
++            Self::Gfx(n) => format!("gfx{n}"),
+         }
+     }
+ 
++    // only the CUDA policy paths read it back (the HIP notice compares bools)
++    #[cfg_attr(feature = "hip", allow(dead_code))]
+     fn number(self) -> u32 {
+         match self {
+-            Self::Cubin(n) | Self::Ptx(n) => n,
++            Self::Cubin(n) | Self::Ptx(n) | Self::Gfx(n) => n,
+         }
+     }
+ 
+@@ -314,6 +380,7 @@ impl KernelArch {
+         match self {
+             Self::Cubin(_) => "cubin",
+             Self::Ptx(_) => "ptx",
++            Self::Gfx(_) => "hsaco",
+         }
+     }
+ }
+@@ -364,6 +431,9 @@ fn parse_arch_override(raw: &str) -> Option<ArchRequest> {
+         "cubin" => Some(ArchRequest::Cubin),
+         "ptx" => Some(ArchRequest::Ptx),
+         _ => {
++            if let Some(digits) = raw.strip_prefix("gfx") {
++                return arch_digits(digits).map(ArchRequest::Gfx);
++            }
+             if let Some(digits) = raw.strip_prefix("sm_") {
+                 return arch_digits(digits).map(ArchRequest::Sm);
+             }
+@@ -383,6 +453,7 @@ fn arch_digits(digits: &str) -> Option<u32> {
+ }
+ 
+ /// Empty query results are an error; `None` means the query itself failed.
++#[cfg_attr(feature = "hip", allow(dead_code))]
+ fn non_empty(archs: Option<&[u32]>) -> core::result::Result<Option<&[u32]>, String> {
+     match archs {
+         Some([]) => Err("NVRTC reports no supported architectures".to_string()),
+@@ -390,6 +461,7 @@ fn non_empty(archs: Option<&[u32]>) -> core::result::Result<Option<&[u32]>, Stri
+     }
+ }
+ 
++#[cfg_attr(feature = "hip", allow(dead_code))]
+ fn arch_bounds(archs: &[u32]) -> (u32, u32) {
+     let min = *archs.iter().min().expect("non-empty");
+     let max = *archs.iter().max().expect("non-empty");
+@@ -401,6 +473,7 @@ fn arch_bounds(archs: &[u32]) -> (u32, u32) {
+ /// The exact native arch is CUBIN when NVRTC supports it. If the device is
+ /// newer than NVRTC, cap to NVRTC's highest arch and use PTX; if the device is
+ /// older than every supported arch, no safe target exists.
++#[cfg(not(feature = "hip"))]
+ fn auto_target(device: u32, supported: Option<&[u32]>) -> core::result::Result<KernelArch, String> {
+     let Some(archs) = non_empty(supported)? else {
+         return Ok(KernelArch::Cubin(device));
+@@ -418,6 +491,7 @@ fn auto_target(device: u32, supported: Option<&[u32]>) -> core::result::Result<K
+     Err(format!("device compute_{device} is older than every arch supported by NVRTC (sm_{min}..sm_{max})"))
+ }
+ 
++#[cfg(not(feature = "hip"))]
+ fn cubin_target(device: u32, supported: Option<&[u32]>) -> core::result::Result<KernelArch, String> {
+     if let Some(archs) = non_empty(supported)? {
+         if !archs.contains(&device) {
+@@ -428,8 +502,18 @@ fn cubin_target(device: u32, supported: Option<&[u32]>) -> core::result::Result<
+     Ok(KernelArch::Cubin(device))
+ }
+ 
++/// The hostability verdict of an explicit override: the requested number on
++/// CUDA (the notice re-derives the verdict), the override-matches-native
++/// boolean on HIP.
++#[cfg(not(feature = "hip"))]
++type HostabilityCheck = u32;
++#[cfg(feature = "hip")]
++type HostabilityCheck = bool;
++
+ /// Map one `RSTSR_CUDA_ARCH` request to a target; the policy is pure and
+-/// testable.
++/// testable. [HIP] the resolution happens in `arch_target` instead (one
++/// native gfx target), so the whole CUDA policy stays out of the HIP build.
++#[cfg(not(feature = "hip"))]
+ fn resolve_arch(
+     request: ArchRequest,
+     device: u32,
+@@ -441,6 +525,8 @@ fn resolve_arch(
+         ArchRequest::Ptx => Ok(KernelArch::Ptx(device)),
+         ArchRequest::Sm(n) => Ok(KernelArch::Cubin(n)),
+         ArchRequest::Compute(n) => Ok(KernelArch::Ptx(n)),
++        // the CUDA policy has no gfx request (arch_target refuses it)
++        ArchRequest::Gfx(_) => Err("RSTSR_CUDA_ARCH=gfx<N> is the HIP spelling; this CUDA                                     build resolves auto/cubin/sm_N/compute_N/ptx".to_string()),
+     }
+ }
+ 
+@@ -510,6 +596,10 @@ impl CudaOrdinalObj {
+             return Ok(f);
+         }
+         let image = self.load_or_compile_image(key)?;
++        // HIP has no PTX JIT, so there is no PTX-version refusal to name: a
++        // load failure is a wrong-arch code object or a corrupt cache, and
++        // the driver's own message carries it.
++        #[cfg(not(feature = "hip"))]
+         let module = self.context().load_module(image.into_module_image()).map_err(|e| {
+             if e.0 == CUresult::CUDA_ERROR_UNSUPPORTED_PTX_VERSION {
+                 self.unsupported_ptx_error(key)
+@@ -517,6 +607,8 @@ impl CudaOrdinalObj {
+                 map_driver_error(e)
+             }
+         })?;
++        #[cfg(feature = "hip")]
++        let module = self.context().load_module(image.into_module_image()).map_err(map_driver_error)?;
+         let function = Arc::new(module.load_function(&key.name).map_err(map_driver_error)?);
+         let cache = self.kernel_cache();
+         let mut entries = cache.entries.lock().unwrap_or_else(|e| e.into_inner());
+@@ -525,6 +617,7 @@ impl CudaOrdinalObj {
+     }
+ 
+     /// The driver refused a PTX image; for an `auto` cap, name both limits.
++    #[cfg(not(feature = "hip"))]
+     fn unsupported_ptx_error(&self, key: &KernelKey) -> Error {
+         let raw = std::env::var("RSTSR_CUDA_ARCH").unwrap_or_else(|_| "<unset>".to_string());
+         let capped = match self.device_number().ok() {
+@@ -559,17 +652,44 @@ impl CudaOrdinalObj {
+     fn compile_now(&self, key: &KernelKey) -> Result<KernelImage> {
+         let options: Vec<String> = key.options.split('\u{1}').map(|s| s.to_string()).collect();
+         let arch = key.arch.as_str();
+-        if matches!(key.arch, KernelArch::Cubin(_)) {
+-            let cubin = compile::compile_cubin(&key.source, &arch, &options).map_err(|e| {
+-                rstsr_error!(DeviceError, "NVRTC CUBIN compile failed for kernel `{}` ({}): {e}", key.name, arch)
+-            })?;
+-            return Ok(KernelImage::Cubin(cubin));
++        #[cfg(not(feature = "hip"))]
++        {
++            if matches!(key.arch, KernelArch::Cubin(_)) {
++                let cubin = compile::compile_cubin(&key.source, &arch, &options).map_err(|e| {
++                    rstsr_error!(DeviceError, "NVRTC CUBIN compile failed for kernel `{}` ({}): {e}", key.name, arch)
++                })?;
++                return Ok(KernelImage::Cubin(cubin));
++            }
++            let arch = arch_static(&arch);
++            let opts = CompileOptions { arch: Some(arch), options, ..Default::default() };
++            let ptx = cudarc::nvrtc::compile_ptx_with_opts(&key.source, opts)
++                .map_err(|e| rstsr_error!(DeviceError, "NVRTC compile failed for kernel `{}`: {e:?}", key.name))?;
++            Ok(KernelImage::Ptx(ptx.to_src()))
++        }
++        // [HIP] hipRTC: one structured-options path; the target arch rides in
++        // `options` (`--offload-arch=gfx…`), so hipRTC never detects the
++        // *current* device and a non-default ordinal gets its own arch.
++        #[cfg(feature = "hip")]
++        {
++            let options: Vec<String> = options
++                .into_iter()
++                .chain([format!("--offload-arch={arch}")])
++                .collect();
++            let opts = CompileOptions {
++                include_paths: nvrtc_include_dirs().to_vec(),
++                // RSTSR_CUDA_STRICT_FP: forbid FMA contraction (clang spelling)
++                fmad: (!strict_fp()).then_some(true),
++                options,
++                ..Default::default()
++            };
++            let code = cudarc::nvrtc::compile_ptx_with_opts(&key.source, opts)
++                .map_err(|e| rstsr_error!(DeviceError, "hipRTC compile failed for kernel `{}`: {e}", key.name))?;
++            let bytes = match code {
++                Ptx::Bytes(bytes) => bytes,
++                _ => return Err(rstsr_error!(DeviceError, "hipRTC returned a non-binary code object")),
++            };
++            Ok(KernelImage::Cubin(bytes))
+         }
+-        let arch = arch_static(&arch);
+-        let opts = CompileOptions { arch: Some(arch), options, ..Default::default() };
+-        let ptx = cudarc::nvrtc::compile_ptx_with_opts(&key.source, opts)
+-            .map_err(|e| rstsr_error!(DeviceError, "NVRTC compile failed for kernel `{}`: {e:?}", key.name))?;
+-        Ok(KernelImage::Ptx(ptx.to_src()))
+     }
+ 
+     /// Resolved target of this ordinal; `auto` is cached after the first
+@@ -579,6 +699,7 @@ impl CudaOrdinalObj {
+         // the disk-cache hash, so overriding it here cannot leave the three out of step.
+         let request = arch_override();
+         let (target, hostability_check) = match request {
++            #[cfg(not(feature = "hip"))]
+             ArchRequest::Auto => {
+                 let cached = self.arch_slot.get_or_init(|| self.resolve_auto_target());
+                 let target = match cached {
+@@ -587,12 +708,29 @@ impl CudaOrdinalObj {
+                 };
+                 (target, None)
+             },
++            // [HIP] hipRTC emits a native code object only; `cubin` is its alias
++            #[cfg(feature = "hip")]
++            ArchRequest::Auto | ArchRequest::Cubin => {
++                let cached = self.arch_slot.get_or_init(|| self.resolve_auto_target());
++                let target = match cached {
++                    Ok(t) => *t,
++                    Err(e) => return Err(rstsr_error!(DeviceError, "arch query failed: {e}")),
++                };
++                (target, None)
++            },
++            #[cfg(not(feature = "hip"))]
+             ArchRequest::Cubin => {
+                 let device = self.device_number()?;
+                 let target = resolve_arch(request, device, compile::supported_archs())
+                     .map_err(|e| rstsr_error!(DeviceError, "RSTSR_CUDA_ARCH=cubin: {e}"))?;
+                 (target, None)
+             },
++            #[cfg(feature = "hip")]
++            ArchRequest::Gfx(n) => {
++                let native = self.gfx_arch_number()?;
++                (KernelArch::Gfx(n), Some(n == native))
++            },
++            #[cfg(not(feature = "hip"))]
+             request => {
+                 let device = self.device_number()?;
+                 let target = resolve_arch(request, device, compile::supported_archs())
+@@ -603,16 +741,42 @@ impl CudaOrdinalObj {
+                 };
+                 (target, hostability_check)
+             },
++            #[cfg(feature = "hip")]
++            request => return Err(rstsr_error!(
++                DeviceError,
++                "RSTSR_CUDA_ARCH={request:?} has no HIP meaning: hipRTC emits a native gfx code                  object only (no PTX JIT, no cross-arch fallback); use auto, cubin, or gfx<N>"
++            )),
+         };
+         self.note_arch(target, hostability_check);
+         Ok(target)
+     }
+ 
++    /// The numeric `gfx` arch of this ordinal (e.g. `gfx1201` -> 1201), from
++    /// the device properties' `gcnArchName` (feature suffixes like
++    /// `:xnack-` stripped, as hipRTC spells targets).
++    #[cfg(feature = "hip")]
++    pub(crate) fn gfx_arch_number(&self) -> Result<u32> {
++        use std::ffi::CStr;
++        let props = hiprc::hip::result::device::get_properties(self.ordinal() as i32)
++            .map_err(map_driver_error)?;
++        // SAFETY: `gcnArchName` is a NUL-terminated device-property array
++        let name = unsafe { CStr::from_ptr(props.gcnArchName.as_ptr()) }.to_string_lossy();
++        let base = name.split(':').next().unwrap_or(&name);
++        let digits = base
++            .strip_prefix("gfx")
++            .ok_or_else(|| rstsr_error!(DeviceError, "device arch {base:?} is not a gfx name"))?;
++        digits
++            .parse::<u32>()
++            .map_err(|_| rstsr_error!(DeviceError, "device arch {base:?} has no numeric gfx number"))
++    }
++
++    #[cfg(not(feature = "hip"))]
+     fn device_number(&self) -> Result<u32> {
+         let (major, minor) = self.compute_capability_f()?;
+         Ok((major as u32) * 10 + (minor as u32))
+     }
+ 
++    #[cfg(not(feature = "hip"))]
+     fn resolve_auto_target(&self) -> Result<KernelArch> {
+         let device = self.device_number()?;
+         let target = auto_target(device, compile::supported_archs()).map_err(|e| rstsr_error!(DeviceError, "{e}"))?;
+@@ -622,14 +786,24 @@ impl CudaOrdinalObj {
+         Ok(target)
+     }
+ 
+-    fn note_arch(&self, target: KernelArch, hostability_check: Option<u32>) {
++    /// [HIP] the native gfx target: hipRTC emits that code object, and there
++    /// is no supported-arch query to consult.
++    #[cfg(feature = "hip")]
++    fn resolve_auto_target(&self) -> Result<KernelArch> {
++        Ok(KernelArch::Gfx(self.gfx_arch_number()?))
++    }
++
++    fn note_arch(&self, target: KernelArch, hostability_check: Option<HostabilityCheck>) {
+         self.arch_notice_slot.get_or_init(|| {
++            #[cfg(not(feature = "hip"))]
+             if let Some(n) = hostability_check {
+                 debug_assert_eq!(target.number(), n);
+                 if let Ok((major, minor)) = self.compute_capability_f() {
+                     let hostable = match target {
+                         KernelArch::Cubin(n) => n / 10 == major as u32 && n % 10 <= minor as u32,
+                         KernelArch::Ptx(n) => n <= (major as u32) * 10 + (minor as u32),
++                        // never constructed on CUDA; resolution refuses gfx there
++                        KernelArch::Gfx(_) => false,
+                     };
+                     if !hostable {
+                         eprintln!(
+@@ -639,6 +813,18 @@ impl CudaOrdinalObj {
+                     }
+                 }
+             }
++            // [HIP] `hostability_check` is the override-matches-native verdict
++            #[cfg(feature = "hip")]
++            if let Some(hostable) = hostability_check {
++                if !hostable {
++                    let native =
++                        self.gfx_arch_number().map(|n| format!("gfx{n}")).unwrap_or_else(|_| "<unknown>".into());
++                    eprintln!(
++                        "rstsr-cuda: compiling {target} on native {native}; it is a cross-compile \
++                         target and will not load on this device"
++                    );
++                }
++            }
+             if !log_enabled() {
+                 return;
+             }
+@@ -662,6 +848,7 @@ impl CudaOrdinalObj {
+ 
+ /// The load-failure message; `capped` is `(nvrtc, device)` when `auto` had
+ /// to fall back to PTX on a newer device.
++#[cfg(not(feature = "hip"))]
+ fn unsupported_ptx_message(name: &str, arch: KernelArch, raw: &str, capped: Option<(u32, u32)>) -> String {
+     if let Some((n, d)) = capped {
+         return format!(
+@@ -680,7 +867,8 @@ fn unsupported_ptx_message(name: &str, arch: KernelArch, raw: &str, capped: Opti
+ }
+ 
+ fn read_cached_image(path: &Path, extension: &str) -> Option<KernelImage> {
+-    if extension == "cubin" {
++    // every HIP artifact is an ELF code object (`hsaco`); CUDA carries `cubin`
++    if cfg!(feature = "hip") || extension == "cubin" {
+         let bytes = std::fs::read(path).ok()?;
+         if bytes.starts_with(b"\x7fELF") {
+             Some(KernelImage::Cubin(bytes))
+@@ -729,6 +917,7 @@ pub fn make_key(ordinal: &CudaOrdinalObj, name: &str, source: &str, extra: &[&st
+ 
+ /// Intern one `&'static str` per distinct arch (the safe NVRTC layer
+ /// takes `&'static str`; the set is bounded by the visible devices).
++#[cfg_attr(feature = "hip", allow(dead_code))]
+ fn arch_static(arch: &str) -> &'static str {
+     static ARCHES: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
+     let mut guard = ARCHES.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap_or_else(|e| e.into_inner());
+@@ -1003,6 +1192,7 @@ __device__ rstsr_usz rstsr_iter_offset(rstsr_usz lin, int rank,
+ /// kernel body.
+ pub(crate) fn assemble_source(includes: &[&str], body: &str) -> String {
+     let mut s = String::from(CUDA_PRELUDE);
++    s.push_str(WARP_MASK_DEF);
+     s.push_str(&crate::kernels::splice_includes(includes));
+     let _ = write!(s, "\n{INDEX_HELPER}");
+     let _ = write!(s, "\n{MATH_HELPER}");
+@@ -1024,11 +1214,15 @@ mod tests {
+         assert_eq!(parse_arch_override("ptx"), Some(ArchRequest::Ptx));
+         assert_eq!(parse_arch_override("sm_80"), Some(ArchRequest::Sm(80)));
+         assert_eq!(parse_arch_override("compute_120"), Some(ArchRequest::Compute(120)));
++        assert_eq!(parse_arch_override("gfx1201"), Some(ArchRequest::Gfx(1201)));
+         // Only the documented spellings; a typo is warned about, not silently forced.
+         for bad in [
+             "AUTO",
+             "CUBIN",
+             "PTX",
++            "GFX1201",
++            "gfx1201 ",
++            "gfx12o1",
+             "sm_",
+             "compute_",
+             "sm_x",
+@@ -1046,29 +1240,36 @@ mod tests {
+     fn arch_numbers_compare_like_capabilities() {
+         assert_eq!(KernelArch::Ptx(80).number(), 80);
+         assert_eq!(KernelArch::Cubin(120).number(), 120);
++        assert_eq!(KernelArch::Gfx(1201).number(), 1201);
++        assert_eq!(KernelArch::Gfx(1201).as_str(), "gfx1201");
++        assert_eq!(KernelArch::Gfx(1201).artifact_extension(), "hsaco");
+         assert!(KernelArch::Ptx(86).number() > KernelArch::Ptx(80).number());
+         assert!(KernelArch::Ptx(86).number() < KernelArch::Ptx(90).number());
+     }
+ 
+     #[test]
++    #[cfg(not(feature = "hip"))]
+     fn auto_target_prefers_native_cubin() {
+         assert_eq!(auto_target(86, Some(&[70, 75, 80, 86])), Ok(KernelArch::Cubin(86)));
+         assert_eq!(auto_target(86, None), Ok(KernelArch::Cubin(86)));
+     }
+ 
+     #[test]
++    #[cfg(not(feature = "hip"))]
+     fn auto_target_caps_to_nvrtc_and_falls_back_to_ptx() {
+         assert_eq!(auto_target(89, Some(&[70, 75, 80, 86])), Ok(KernelArch::Ptx(86)));
+         assert_eq!(auto_target(82, Some(&[70, 75, 80, 86])), Ok(KernelArch::Ptx(80)));
+     }
+ 
+     #[test]
++    #[cfg(not(feature = "hip"))]
+     fn auto_target_refuses_a_device_older_than_nvrtc() {
+         assert!(auto_target(60, Some(&[70, 75, 80])).is_err());
+         assert!(auto_target(86, Some(&[])).is_err());
+     }
+ 
+     #[test]
++    #[cfg(not(feature = "hip"))]
+     fn cubin_target_requires_nvrtc_support() {
+         assert_eq!(cubin_target(86, Some(&[70, 86])), Ok(KernelArch::Cubin(86)));
+         assert_eq!(cubin_target(86, None), Ok(KernelArch::Cubin(86)));
+@@ -1077,6 +1278,7 @@ mod tests {
+     }
+ 
+     #[test]
++    #[cfg(not(feature = "hip"))]
+     fn aliases_resolve_to_the_same_target() {
+         let supported = Some(&[70, 75, 80, 86][..]);
+         assert_eq!(resolve_arch(ArchRequest::Auto, 86, supported), resolve_arch(ArchRequest::Cubin, 86, supported));
+@@ -1106,6 +1308,7 @@ mod tests {
+     }
+ 
+     #[test]
++    #[cfg(not(feature = "hip"))]
+     fn unsupported_ptx_message_names_both_limits_only_when_capped() {
+         let capped = unsupported_ptx_message("k", KernelArch::Ptx(86), "auto", Some((86, 89)));
+         for needle in ["compute_86", "sm_89", "RSTSR_CUDA_ARCH=\"auto\""] {
+@@ -1123,5 +1326,7 @@ mod tests {
+         assert_eq!(KernelArch::Ptx(86).artifact_extension(), "ptx");
+         assert_eq!(KernelArch::Cubin(86).to_string(), "sm_86");
+         assert_eq!(KernelArch::Ptx(86).to_string(), "compute_86");
++        assert_eq!(KernelArch::Gfx(1201).artifact_extension(), "hsaco");
++        assert_eq!(KernelArch::Gfx(1201).to_string(), "gfx1201");
+     }
+ }
+diff --git a/crates-device/rstsr-cuda/src/kernel/compile.rs b/crates-device/rstsr-cuda/src/kernel/compile.rs
+index 96d954b7..7567a1d6 100644
+--- a/crates-device/rstsr-cuda/src/kernel/compile.rs
++++ b/crates-device/rstsr-cuda/src/kernel/compile.rs
+@@ -1,11 +1,25 @@
+-//! CUBIN emission through the low-level NVRTC API.
++//! The CUDA-side RTC machinery: CUBIN emission through the low-level NVRTC
++//! API and the supported-arch query.
+ //!
+ //! cudarc's safe `compile_ptx*` always returns PTX; CUBIN needs
+ //! `nvrtcGetCUBIN`, so this module owns every raw NVRTC call: the program,
+ //! the version and supported-arch queries, and the unsafe calls behind safe
+ //! helpers.
++//!
++//! [HIP] hipRTC has no CUBIN/PTX split (one `hiprtcGetCode*` returning an ELF
++//! code object) and no supported-arch query, and its compile needs the
++//! structured `CompileOptions` (Clang spellings), so everything here is
++//! CUDA-only; the HIP crate compiles through `compile_ptx_with_opts` in
++//! `kernel.rs` and keeps only [`nvrtc_version`].
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
++#[cfg(not(feature = "hip"))]
+ use cudarc::nvrtc::{result, sys};
++#[cfg(feature = "hip")]
++use cudarc::nvrtc::sys;
++#[cfg(not(feature = "hip"))]
+ use std::ffi::CString;
+ use std::sync::OnceLock;
+ 
+@@ -22,7 +36,8 @@ pub(crate) fn nvrtc_version() -> &'static str {
+ }
+ 
+ /// NVRTC's supported arches (`10 * major + minor`), cached; `None` when the
+-/// query fails.
++/// query fails. [HIP] no hipRTC counterpart: always `None`.
++#[cfg(not(feature = "hip"))]
+ pub(crate) fn supported_archs() -> Option<&'static [u32]> {
+     static ARCHS: OnceLock<Option<Vec<u32>>> = OnceLock::new();
+     ARCHS
+@@ -40,8 +55,10 @@ pub(crate) fn supported_archs() -> Option<&'static [u32]> {
+ }
+ 
+ /// Owns an `nvrtcProgram`; destroyed even when compilation fails.
++#[cfg(not(feature = "hip"))]
+ struct Program(sys::nvrtcProgram);
+ 
++#[cfg(not(feature = "hip"))]
+ impl Drop for Program {
+     fn drop(&mut self) {
+         if !self.0.is_null() {
+@@ -53,6 +70,7 @@ impl Drop for Program {
+ }
+ 
+ /// Compile `source` for the real `sm_` target `arch` and return the CUBIN bytes.
++#[cfg(not(feature = "hip"))]
+ pub(crate) fn compile_cubin(source: &str, arch: &str, options: &[String]) -> Result<Vec<u8>, String> {
+     let source = CString::new(source).map_err(|_| "kernel source contains a NUL byte".to_string())?;
+     let program = result::create_program(&source, None).map_err(|e| format!("nvrtcCreateProgram failed: {e:?}"))?;
+@@ -78,6 +96,7 @@ pub(crate) fn compile_cubin(source: &str, arch: &str, options: &[String]) -> Res
+     Ok(bytes)
+ }
+ 
++#[cfg(not(feature = "hip"))]
+ fn program_log(prog: sys::nvrtcProgram) -> String {
+     let log = match unsafe { result::get_program_log(prog) } {
+         Ok(log) => log,
+diff --git a/crates-device/rstsr-cuda/src/kernels/elementwise.rs b/crates-device/rstsr-cuda/src/kernels/elementwise.rs
+index 03db4b8c..0a985f02 100644
+--- a/crates-device/rstsr-cuda/src/kernels/elementwise.rs
++++ b/crates-device/rstsr-cuda/src/kernels/elementwise.rs
+@@ -14,6 +14,9 @@
+ //! device folds the linear id), so a mixed all-flat selection takes the
+ //! argument-lean `_f` entry.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use super::plan::{plan_operand, OperandPlan};
+ use crate::buffer::CudaBuffer;
+ use crate::dtype::CudaDType;
+@@ -68,6 +71,7 @@ __device__ rstsr_isz rstsr_plan_offset_n(int lin, rstsr_plan_n p) {
+ /// keeps one source shape per family).
+ fn assemble_planned(includes: &[&str], entries: &str) -> String {
+     let mut s = String::from(crate::kernel::CUDA_PRELUDE);
++    s.push_str(crate::kernel::WARP_MASK_DEF);
+     s.push_str(&super::splice_includes(includes));
+     let _ = write!(s, "\n{PLAN_HELPER}\n{PLAN_HELPER_N}\n{}\n{entries}", crate::kernel::MATH_HELPER);
+     s
+diff --git a/crates-device/rstsr-cuda/src/kernels/isclose.rs b/crates-device/rstsr-cuda/src/kernels/isclose.rs
+index ed4044fb..b9c28fe6 100644
+--- a/crates-device/rstsr-cuda/src/kernels/isclose.rs
++++ b/crates-device/rstsr-cuda/src/kernels/isclose.rs
+@@ -29,7 +29,7 @@ const WARP_AND_STORE: &str = r#"
+     __syncwarp();
+     const int lane = (int)((unsigned)threadIdx.x & (unsigned)(warpSize - 1));
+     for (int off = warpSize >> 1; off > 0; off >>= 1) {
+-        int other = __shfl_down_sync(0xffffffffu, acc, off);
++        int other = __shfl_down_sync(RSTSR_WARP_MASK, acc, off);
+         acc = ((lane + off < warpSize) ? (acc & other) : acc);
+     }
+     if (lane == 0) { parts[blockIdx.x] = acc; }
+diff --git a/crates-device/rstsr-cuda/src/kernels/reduce.rs b/crates-device/rstsr-cuda/src/kernels/reduce.rs
+index 6c54dd79..811e2d4b 100644
+--- a/crates-device/rstsr-cuda/src/kernels/reduce.rs
++++ b/crates-device/rstsr-cuda/src/kernels/reduce.rs
+@@ -49,6 +49,9 @@
+ //! because `__syncwarp()` forces the warp back together after the output guard, which is divergent
+ //! whenever several outputs share a warp.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::prelude_dev::*;
+ use std::sync::Arc;
+ 
+@@ -138,6 +141,7 @@ fn render(template: &str, subs: &[(&str, &str)]) -> String {
+ 
+ fn assemble(includes: &[&str], body: &str) -> String {
+     let mut s = String::from(crate::kernel::CUDA_PRELUDE);
++    s.push_str(crate::kernel::WARP_MASK_DEF);
+     s.push_str(&super::splice_includes(includes));
+     let _ = write!(s, "\n{body}");
+     s
+diff --git a/crates-device/rstsr-cuda/src/kernels/reduce_arg.rs b/crates-device/rstsr-cuda/src/kernels/reduce_arg.rs
+index 46becb29..2c58a2a2 100644
+--- a/crates-device/rstsr-cuda/src/kernels/reduce_arg.rs
++++ b/crates-device/rstsr-cuda/src/kernels/reduce_arg.rs
+@@ -278,8 +278,8 @@ extern "C" __global__ void @NAME@(
+     }
+     for (int off = 16; off > 0; off >>= 1) {
+         rstsr_argacc o;
+-        o.v = __shfl_down_sync(0xffffffffu, acc.v, off);
+-        o.i = __shfl_down_sync(0xffffffffu, acc.i, off);
++        o.v = __shfl_down_sync(RSTSR_WARP_MASK, acc.v, off);
++        o.i = __shfl_down_sync(RSTSR_WARP_MASK, acc.i, off);
+         acc = ((lane + off < 32) ? rstsr_arg_comb(acc, o) : acc);
+     }
+     if (lane == 0) c[j] = (@TOUT@)(acc.i == RSTSR_ARG_NONE ? n_contract : acc.i);
+diff --git a/crates-device/rstsr-cuda/src/kernels/reduce_pair.rs b/crates-device/rstsr-cuda/src/kernels/reduce_pair.rs
+index 07336798..8a14c0ac 100644
+--- a/crates-device/rstsr-cuda/src/kernels/reduce_pair.rs
++++ b/crates-device/rstsr-cuda/src/kernels/reduce_pair.rs
+@@ -53,6 +53,9 @@
+ //! too — threads past `n_out` must not `return`, and lanes past `n_contract` keep the identity
+ //! (zero for both slots of an addition), which is what makes the tail block harmless.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use std::sync::Arc;
+ 
+ use cudarc::driver::CudaFunction;
+@@ -296,8 +299,8 @@ extern "C" __global__ void @NAME@(
+         acc2 = RSTSR_COMB2(acc2, partial[split * n_out + cta * n_out + j]);
+     }
+     for (int off = 16; off > 0; off >>= 1) {
+-        @TACC@ o = RSTSR_SHFL(0xffffffffu, acc, off);
+-        @TACC@ o2 = RSTSR_SHFL(0xffffffffu, acc2, off);
++        @TACC@ o = RSTSR_SHFL(RSTSR_WARP_MASK, acc, off);
++        @TACC@ o2 = RSTSR_SHFL(RSTSR_WARP_MASK, acc2, off);
+         acc = ((lane + off < 32) ? RSTSR_COMB1(acc, o) : acc);
+         acc2 = ((lane + off < 32) ? RSTSR_COMB2(acc2, o2) : acc2);
+     }
+diff --git a/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs b/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs
+index 0991e78e..6c6b9faa 100644
+--- a/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs
++++ b/crates-device/rstsr-cuda/src/kernels/reduce_plan.rs
+@@ -187,7 +187,7 @@ __device__ __forceinline__ rstsr_isz rstsr_keep_base(rstsr_usz j, rstsr_keep_map
+     const unsigned t = (unsigned)threadIdx.x;
+     rstsr_isz base = 0;
+     if ((t & (grp - 1u)) == 0u) base = rstsr_keep_offset(j, keep);
+-    return __shfl_sync(0xffffffffu, base, (int)((t & (ws - 1u)) & ~(grp - 1u)));
++    return __shfl_sync(RSTSR_WARP_MASK, base, (int)((t & (ws - 1u)) & ~(grp - 1u)));
+ }
+ "#;
+ 
+diff --git a/crates-device/rstsr-cuda/src/kernels/reduce_unary.rs b/crates-device/rstsr-cuda/src/kernels/reduce_unary.rs
+index 07022fe4..8a46c199 100644
+--- a/crates-device/rstsr-cuda/src/kernels/reduce_unary.rs
++++ b/crates-device/rstsr-cuda/src/kernels/reduce_unary.rs
+@@ -66,6 +66,9 @@
+ //! two files differ in the body and in the argument list; if a third kernel appears, factor the
+ //! tree into an included source fragment before it becomes four copies.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::prelude_dev::*;
+ use std::sync::Arc;
+ 
+@@ -434,7 +437,7 @@ extern "C" __global__ void @NAME@(
+         acc = RSTSR_COMB(acc, (@TACC@)partial[cta * n_out + j]);
+     }
+     for (int off = 16; off > 0; off >>= 1) {
+-        @TACC@ o = RSTSR_SHFL(0xffffffffu, acc, off);
++        @TACC@ o = RSTSR_SHFL(RSTSR_WARP_MASK, acc, off);
+         acc = ((lane + off < 32) ? RSTSR_COMB(acc, o) : acc);
+     }
+     if (lane == 0) c[j] = (@TOUT@)RSTSR_POST(acc);
+@@ -476,6 +479,7 @@ pub(super) fn render(template: &str, subs: &[(&str, &str)]) -> String {
+ 
+ fn assemble(includes: &[&str], body: &str) -> String {
+     let mut s = String::from(crate::kernel::CUDA_PRELUDE);
++    s.push_str(crate::kernel::WARP_MASK_DEF);
+     s.push_str(&super::splice_includes(includes));
+     let _ = write!(s, "\n{body}");
+     s
+diff --git a/crates-device/rstsr-cuda/src/kernels/rstsr_complex.cuh b/crates-device/rstsr-cuda/src/kernels/rstsr_complex.cuh
+index 0c8cadfa..5a67d0bd 100644
+--- a/crates-device/rstsr-cuda/src/kernels/rstsr_complex.cuh
++++ b/crates-device/rstsr-cuda/src/kernels/rstsr_complex.cuh
+@@ -133,7 +133,7 @@ __device__ T rstsr_abs2(rstsr_complex<T> a) {
+ 
+ // `__shfl_down_sync` has no struct overload; the complex accumulator moves as two real halves.
+ template <typename T>
+-__device__ rstsr_complex<T> rstsr_cshfl_down(unsigned mask, rstsr_complex<T> v, unsigned off) {
++__device__ rstsr_complex<T> rstsr_cshfl_down(RSTSR_WARP_MASK_T mask, rstsr_complex<T> v, unsigned off) {
+     T re = __shfl_down_sync(mask, v.re, off);
+     T im = __shfl_down_sync(mask, v.im, off);
+     return rstsr_complex<T>(re, im);
+diff --git a/crates-device/rstsr-cuda/src/kernels/scan.rs b/crates-device/rstsr-cuda/src/kernels/scan.rs
+index 90a0934a..5daf4ecf 100644
+--- a/crates-device/rstsr-cuda/src/kernels/scan.rs
++++ b/crates-device/rstsr-cuda/src/kernels/scan.rs
+@@ -126,7 +126,7 @@ extern "C" __global__ void @NAME@(
+         // Inclusive scan within the warp (`__shfl_up_sync` gives lane-off's value; lanes below
+         // `off` must not take it).
+         for (int off = 1; off < 32; off <<= 1) {
+-            const @TO@ y = __shfl_up_sync(0xffffffffu, x, off);
++            const @TO@ y = __shfl_up_sync(RSTSR_WARP_MASK, x, off);
+             if (lane >= off) { x = RSTSR_SCAN_OP(x, y); }
+         }
+ 
+diff --git a/crates-device/rstsr-cuda/src/kernels/transpose.rs b/crates-device/rstsr-cuda/src/kernels/transpose.rs
+index 0f577d3c..2a0afc80 100644
+--- a/crates-device/rstsr-cuda/src/kernels/transpose.rs
++++ b/crates-device/rstsr-cuda/src/kernels/transpose.rs
+@@ -7,6 +7,9 @@
+ //! row-major buffer (the unpack). The transposition lives in the strides,
+ //! not in the element mapping.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::device::DeviceCuda;
+ use crate::dtype::CudaDType;
+ use crate::kernel::{order_input, order_output, FlatLaunch};
+diff --git a/crates-device/rstsr-cuda/src/kernels_ops.rs b/crates-device/rstsr-cuda/src/kernels_ops.rs
+index a60beba7..9d1c6da5 100644
+--- a/crates-device/rstsr-cuda/src/kernels_ops.rs
++++ b/crates-device/rstsr-cuda/src/kernels_ops.rs
+@@ -3,6 +3,9 @@
+ //! arrays in element units); copy/gather kernels work in bytes and are
+ //! dtype-free, typed kernels generate from `CudaDType::CNAME`.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::buffer::CudaBuffer;
+ use crate::dtype::{is_int_cname, CudaDType};
+ 
+diff --git a/crates-device/rstsr-cuda/src/matmul/drivers/cublas.rs b/crates-device/rstsr-cuda/src/matmul/drivers/cublas.rs
+index d099cd36..60a6b5f2 100644
+--- a/crates-device/rstsr-cuda/src/matmul/drivers/cublas.rs
++++ b/crates-device/rstsr-cuda/src/matmul/drivers/cublas.rs
+@@ -17,6 +17,9 @@
+ //! itself. That is a requirement of cuBLAS, not a precaution: two host threads entering a `gemm` on
+ //! one handle at the same time is undefined.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use cudarc::cublas::sys;
+ 
+ use super::{scale, AlignedScale, Buffers, CublasPlan, Problem, Refusal, Verdict};
+diff --git a/crates-device/rstsr-cuda/src/matmul/drivers/cublas_ex.rs b/crates-device/rstsr-cuda/src/matmul/drivers/cublas_ex.rs
+index fd56923e..15e98f07 100644
+--- a/crates-device/rstsr-cuda/src/matmul/drivers/cublas_ex.rs
++++ b/crates-device/rstsr-cuda/src/matmul/drivers/cublas_ex.rs
+@@ -8,6 +8,9 @@
+ //! The FP64 fixed-point compute type is served from 13.0 on (measured to emulate, unlike
+ //! cuBLASLt); a triple whose storage it has no uniform type for (mixed operands) is declined.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::dtype::CudaDType;
+ use cudarc::cublas::sys;
+ 
+diff --git a/crates-device/rstsr-cuda/src/matmul/drivers/cublas_lt.rs b/crates-device/rstsr-cuda/src/matmul/drivers/cublas_lt.rs
+index 65095dbb..0ae56650 100644
+--- a/crates-device/rstsr-cuda/src/matmul/drivers/cublas_lt.rs
++++ b/crates-device/rstsr-cuda/src/matmul/drivers/cublas_lt.rs
+@@ -20,6 +20,9 @@
+ //! measured not to emulate it). The half triples are served with their storage types (half
+ //! operands, an `f32` or half output) and `f32` scales.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use core::ffi::c_void;
+ use cudarc::cublas::sys as cb;
+ use cudarc::cublaslt::sys as lt;
+@@ -340,20 +343,33 @@ unsafe fn build<T: ExScalar>(
+         return Err(r);
+     }
+     // The algorithm's configuration for exactly these descriptors (workspace, tiles, ...).
+-    let mut checked: lt::cublasLtMatmulHeuristicResult_t = core::mem::zeroed();
+-    let status =
+-        unsafe { lt::cublasLtMatmulAlgoCheck(handle, entry.desc, l_a, l_b, l_c, l_d, &heuristic.algo, &mut checked) };
+-    if let Some(r) = refused(status) {
+-        return Err(r);
+-    }
+-    if let Some(r) = refused(checked.state) {
+-        return Err(r);
++    // [HIP] hipBLASLt has no `AlgoCheck`: the heuristic result is the only
++    // validation, so its workspace bound and algo are taken as given.
++    #[cfg(not(feature = "hip"))]
++    {
++        let mut checked: lt::cublasLtMatmulHeuristicResult_t = core::mem::zeroed();
++        let status =
++            unsafe { lt::cublasLtMatmulAlgoCheck(handle, entry.desc, l_a, l_b, l_c, l_d, &heuristic.algo, &mut checked) };
++        if let Some(r) = refused(status) {
++            return Err(r);
++        }
++        if let Some(r) = refused(checked.state) {
++            return Err(r);
++        }
++        if checked.workspaceSize > WORKSPACE_BYTES {
++            return Err(Refusal::Cannot("the chosen algorithm needs a larger workspace"));
++        }
++        entry.algo = checked.algo;
++        entry.workspace = checked.workspaceSize;
+     }
+-    if checked.workspaceSize > WORKSPACE_BYTES {
+-        return Err(Refusal::Cannot("the chosen algorithm needs a larger workspace"));
++    #[cfg(feature = "hip")]
++    {
++        if heuristic.workspaceSize > WORKSPACE_BYTES {
++            return Err(Refusal::Cannot("the chosen algorithm needs a larger workspace"));
++        }
++        entry.algo = heuristic.algo;
++        entry.workspace = heuristic.workspaceSize;
+     }
+-    entry.algo = checked.algo;
+-    entry.workspace = checked.workspaceSize;
+     Ok(entry)
+ }
+ 
+diff --git a/crates-device/rstsr-cuda/src/matmul/drivers/mod.rs b/crates-device/rstsr-cuda/src/matmul/drivers/mod.rs
+index 5dc8e490..a376e8df 100644
+--- a/crates-device/rstsr-cuda/src/matmul/drivers/mod.rs
++++ b/crates-device/rstsr-cuda/src/matmul/drivers/mod.rs
+@@ -10,6 +10,9 @@
+ //! The three cuBLAS drivers share the argument derivation ([`cublas::prepare`]): which layouts
+ //! they can express is one rule, whatever entry is called.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use std::any::TypeId;
+ 
+ use super::flags::{MatMulDrivers, MatMulUseSyrk};
+diff --git a/crates-device/rstsr-cuda/src/matmul/drivers/syrk.rs b/crates-device/rstsr-cuda/src/matmul/drivers/syrk.rs
+index b36ee2a4..ceb86ce8 100644
+--- a/crates-device/rstsr-cuda/src/matmul/drivers/syrk.rs
++++ b/crates-device/rstsr-cuda/src/matmul/drivers/syrk.rs
+@@ -18,6 +18,9 @@
+ //! the typed `?syrk` is exact arithmetic, so `Pedantic` rides along (set and restored around the
+ //! call, as the classic `gemm` does it), and it is a measured win over the pedantic `gemm`.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use cudarc::cublas::sys;
+ 
+ use super::cublas::CublasGemmScalar;
+diff --git a/crates-device/rstsr-cuda/src/matmul/mode.rs b/crates-device/rstsr-cuda/src/matmul/mode.rs
+index 36dc51a9..87080e28 100644
+--- a/crates-device/rstsr-cuda/src/matmul/mode.rs
++++ b/crates-device/rstsr-cuda/src/matmul/mode.rs
+@@ -4,6 +4,9 @@
+ //! one flags field per family: an `f64` call never reads the 32F field, so a mode cannot be set
+ //! for a family the call does not use. [`CudaMatMulMode`] maps an output type to its family.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::dtype::CudaDType;
+ use crate::flags::CudaRuntimeFlags;
+ use cudarc::cublas::sys;
+diff --git a/crates-device/rstsr-cuda/src/pinned/buffer.rs b/crates-device/rstsr-cuda/src/pinned/buffer.rs
+index fbe1ec97..8f7de024 100644
+--- a/crates-device/rstsr-cuda/src/pinned/buffer.rs
++++ b/crates-device/rstsr-cuda/src/pinned/buffer.rs
+@@ -1,5 +1,8 @@
+ //! Pinned (page-locked) host buffer; `DeviceRawAPI::Raw` for `DeviceCudaPinned`.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::error::{map_driver_error, map_driver_result, map_driver_result_alloc};
+ use crate::event::CudaEvent;
+ use crate::prelude_dev::*;
+@@ -9,6 +12,9 @@ use std::sync::Arc;
+ 
+ /// `cuMemHostAlloc` flags accepted by [`PinnedBuffer::with_flags_f`].
+ pub mod pinned_flags {
++    #[cfg(feature = "hip")]
++    use hiprc::import_as_cuda as cudarc;
++
+     /// `cudaHostAllocDefault`: cached, pageable-locked pages (the default).
+     pub const DEFAULT: u32 = 0;
+     /// `cudaHostAllocPortable`: usable by every context of the process.
+@@ -69,7 +75,9 @@ impl<T> PinnedBuffer<T> {
+         ctx.bind_to_thread().map_err(map_driver_error)?;
+         // BLOCKING_SYNC: a waiting host thread sleeps instead of spinning; the wake-up latency is
+         // negligible against a chunk-sized copy.
+-        let event = ctx.new_event(Some(sys::CUevent_flags::CU_EVENT_BLOCKING_SYNC)).map_err(map_driver_error)?;
++        let event = ctx
++            .new_event(Some(crate::event::new_event_flags(sys::CUevent_flags::CU_EVENT_BLOCKING_SYNC)))
++            .map_err(map_driver_error)?;
+         // Empty buffers keep a T-aligned dangling pointer (a null pointer is not a valid slice
+         // base).
+         let ptr = if byte_len == 0 {
+diff --git a/crates-device/rstsr-cuda/src/pinned/device.rs b/crates-device/rstsr-cuda/src/pinned/device.rs
+index 4ffaefcf..143c2943 100644
+--- a/crates-device/rstsr-cuda/src/pinned/device.rs
++++ b/crates-device/rstsr-cuda/src/pinned/device.rs
+@@ -1,5 +1,8 @@
+ //! The pinned-host device type ([`DeviceCudaPinned`]) and its storage traits.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::pinned::buffer::{copy_vec_into, fill_host, PinnedBuffer};
+ use crate::prelude_dev::*;
+ use crate::registry::{ordinal_obj, CudaOrdinalObj};
+diff --git a/crates-device/rstsr-cuda/src/pinned/transfer.rs b/crates-device/rstsr-cuda/src/pinned/transfer.rs
+index fd8af5b2..0006cbc4 100644
+--- a/crates-device/rstsr-cuda/src/pinned/transfer.rs
++++ b/crates-device/rstsr-cuda/src/pinned/transfer.rs
+@@ -1,5 +1,8 @@
+ //! Non-blocking transfers between pinned host buffers and device buffers.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::buffer::CudaBuffer;
+ use crate::error::{map_driver_result, map_driver_result_alloc};
+ use crate::pinned::PinnedBuffer;
+diff --git a/crates-device/rstsr-cuda/src/registry.rs b/crates-device/rstsr-cuda/src/registry.rs
+index e48fe2d5..05224194 100644
+--- a/crates-device/rstsr-cuda/src/registry.rs
++++ b/crates-device/rstsr-cuda/src/registry.rs
+@@ -1,5 +1,8 @@
+ //! Per-ordinal device object and its process-wide registry.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::error::{map_driver_error, map_driver_result};
+ use crate::flags;
+ use crate::matmul::drivers::cublas_lt::CublasLtHandle;
+diff --git a/crates-device/rstsr-cuda/src/stream.rs b/crates-device/rstsr-cuda/src/stream.rs
+index c4053281..7a829c58 100644
+--- a/crates-device/rstsr-cuda/src/stream.rs
++++ b/crates-device/rstsr-cuda/src/stream.rs
+@@ -1,5 +1,8 @@
+ //! Stream wrapper for `DeviceCuda`.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::buffer::CudaBuffer;
+ use crate::cublas_wrap::CublasHandle;
+ use crate::cusolver_wrap::{handle::new_handle, CusolverHandle};
+diff --git a/crates-device/rstsr-cuda/src/transfer.rs b/crates-device/rstsr-cuda/src/transfer.rs
+index 8dfe24d0..ac21bb58 100644
+--- a/crates-device/rstsr-cuda/src/transfer.rs
++++ b/crates-device/rstsr-cuda/src/transfer.rs
+@@ -5,6 +5,9 @@
+ //! dtype-agnostic. All transfers synchronize before host data is touched;
+ //! the async API surface supersedes that.
+ 
++#[cfg(feature = "hip")]
++#[allow(unused_imports)]
++use hiprc::import_as_cuda as cudarc;
+ use crate::buffer::CudaBuffer;
+ use crate::error::{map_driver_result, map_driver_result_alloc};
+ use crate::prelude_dev::*;
+diff --git a/crates-device/rstsr-cuda/tests/issues/issue_189.rs b/crates-device/rstsr-cuda/tests/issues/issue_189.rs
+index d47f4a3c..7bf8d1d7 100644
+--- a/crates-device/rstsr-cuda/tests/issues/issue_189.rs
++++ b/crates-device/rstsr-cuda/tests/issues/issue_189.rs
+@@ -67,20 +67,23 @@ fn issue_189_default_kernels_are_cubin() {
+     let idx = vec![2isize, 0, 2, 63];
+     close(host_nd(&rt::index_select(&a, 0, idx.clone())), host_nd(&rt::index_select(&a_cpu, 0, idx)), "index_select");
+ 
+-    let (mut cubins, mut ptxs) = (0usize, 0usize);
++    // [HIP] the artifact is a `.hsaco` ELF code object; the issue's rule is
++    // "the default emits native binary artifacts, never PTX", so count binary
++    // extensions against any textual artifact regardless of backend
++    let (mut bins, mut ptxs) = (0usize, 0usize);
+     for entry in std::fs::read_dir(&cache).expect("cache directory") {
+         let path = entry.expect("cache entry").path();
+         match path.extension().and_then(|e| e.to_str()) {
+-            Some("cubin") => cubins += 1,
++            Some("cubin") | Some("hsaco") => bins += 1,
+             Some("ptx") => ptxs += 1,
+             _ => {},
+         }
+     }
+     let _ = std::fs::remove_dir_all(&cache);
+-    if cubins == 0 && ptxs > 0 {
++    if bins == 0 && ptxs > 0 {
+         eprintln!("skipping: auto fell back to PTX (NVRTC does not support this device)");
+         return;
+     }
+-    assert!(cubins > 0, "the default emitted no CUBIN artifacts: {cubins} cubin, {ptxs} ptx");
+-    assert_eq!(ptxs, 0, "the default emitted PTX artifacts: {cubins} cubin, {ptxs} ptx");
++    assert!(bins > 0, "the default emitted no binary artifacts: {bins} binary, {ptxs} ptx");
++    assert_eq!(ptxs, 0, "the default emitted PTX artifacts: {bins} binary, {ptxs} ptx");
+ }
+diff --git a/crates-device/rstsr-hip/Cargo.toml b/crates-device/rstsr-hip/Cargo.toml
+new file mode 100644
+index 00000000..fb20a4cf
+--- /dev/null
++++ b/crates-device/rstsr-hip/Cargo.toml
+@@ -0,0 +1,68 @@
++[package]
++name = "rstsr-hip"
++version.workspace = true
++edition.workspace = true
++rust-version.workspace = true
++description = "HIP (ROCm) backend for RSTSR"
++repository.workspace = true
++keywords.workspace = true
++categories.workspace = true
++license.workspace = true
++
++[dependencies]
++rstsr-core = { workspace = true, features = ["std"] }
++rstsr-common = { workspace = true, features = ["std"] }
++rstsr-dtype-traits = { workspace = true, features = ["half"] }
++# the linalg API traits the entries implement (`rt::linalg` on CUDA tensors)
++rstsr-linalg-traits = { workspace = true }
++# the scalar marker the linalg argument types are bound on (`BlasFloat`)
++rstsr-blas-traits = { workspace = true }
++derive_builder = { workspace = true }
++duplicate = { workspace = true }
++num = { workspace = true }
++half = { workspace = true }
++opt-einsum-path = { workspace = true }
++# the HIP twin of cudarc; the `import-as-cuda` feature serves the shared
++# sources their `use cudarc::...` spellings through a per-crate alias
++hiprc = { path = "../../../hiprc", default-features = false, features = [
++    "hip",
++    "hiprtc",
++    "hipblas",
++    "hipblaslt",
++    "hipsolver",
++    "hiptensor",
++    "import-as-cuda",
++    "fallback-dynamic-loading",
++] }
++
++[dev-dependencies]
++# the facade with our own feature: circular dev-dependency (rstsr optionally
++# depends back on this crate), so tests and doctests exercise the user surface
++# (`use rstsr::prelude::*` + `cuda::...`) the way downstream writes it
++rstsr = { path = "../../rstsr", default-features = false, features = ["hip", "cutensor_hip", "linalg"] }
++# golden data of the shared linalg conformance body
++rstsr-test-manifest = { workspace = true }
++
++[features]
++default = ["hip"]
++# The device feature the shared sources cfg on (`cfg(feature = "hip")`):
++# every symlinked file keeps its cudarc spelling under the alias and only
++# the HIP-behavior switches compile when this is on.
++hip = []
++# eprintln the planned entry/plan choice per launch (hot-path debug only);
++# the allocation-witness counter (`alloc_trace_delta`) behind `alloc_trace`:
++# both are shared-source features the twin declares
++launch_trace = []
++alloc_trace = []
++# docs.rs has no HIP toolkit; the header-only build pins nothing
++docs = []
++# Dependent-gate pass-through: lets the `rstsr` facade tie its `cutensor_hip`
++# re-exports to this crate. hipTensor serves the cuTENSOR-shaped API.
++cutensor = []
++# CPU reference device interop (DeviceFaer <-> DeviceHip conversions).
++faer = ["rstsr-core/faer"]
++# Link against the installed toolkit (requires LD_LIBRARY_PATH or rpath).
++dynamic-linking = ["hiprc/dynamic-linking"]
++
++[package.metadata.docs.rs]
++features = ["docs", "cutensor"]
+diff --git a/crates-device/rstsr-hip/build.rs b/crates-device/rstsr-hip/build.rs
+new file mode 100644
+index 00000000..7a648700
+--- /dev/null
++++ b/crates-device/rstsr-hip/build.rs
+@@ -0,0 +1,32 @@
++//! The HIP twin of `rstsr-cuda`'s build script.
++//!
++//! cudarc gates part of its `cublas`/`cusolver`/`cutensor` surface on the CUDA
++//! version it is built for, and `rstsr-cuda` resolves that version into cfgs.
++//! hiprc's bindings carry no version axis (one ABI node, auto-detected), and
++//! the HIP facts are fixed, so the mapping is constant:
++//!
++//! - `hipblasSetMathMode` exists (bound as `cublasSetMathMode`):
++//!   `cublas_math_mode` on;
++//! - the CUDA-13 FP64 fixed-point emulation has no hipBLAS counterpart
++//!   (`cublas_fixedpoint_math` unset; the mode is refused before any launch);
++//! - hipSOLVER lacks the generic indefinite entries (`Xsytrf`/`Xhetrf`/`Xhetrs`)
++//!   (`cusolver_x_symbols` unset; the routes fall back to the legacy entries);
++//! - hipTensor serves the cuTENSOR-shaped API (`cutensor_bindings` on).
++//!
++//! In the fallback loading mode the libraries are dlopened at run time, so
++//! `cutensor_dynamic_loading` stays on.
++
++fn main() {
++    println!("cargo:rerun-if-changed=build.rs");
++    println!("cargo:rustc-check-cfg=cfg(cublas_math_mode)");
++    println!("cargo:rustc-check-cfg=cfg(cublas_fixedpoint_math)");
++    println!("cargo:rustc-check-cfg=cfg(cutensor_bindings)");
++    println!("cargo:rustc-check-cfg=cfg(cutensor_dynamic_loading)");
++    println!("cargo:rustc-check-cfg=cfg(cusolver_x_symbols)");
++
++    println!("cargo:rustc-cfg=cublas_math_mode");
++    println!("cargo:rustc-cfg=cutensor_bindings");
++    if std::env::var_os("CARGO_FEATURE_DYNAMIC_LINKING").is_none() {
++        println!("cargo:rustc-cfg=cutensor_dynamic_loading");
++    }
++}
+diff --git a/crates-device/rstsr-hip/src/adv_index_ops.rs b/crates-device/rstsr-hip/src/adv_index_ops.rs
+new file mode 120000
+index 00000000..78bd0d46
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/adv_index_ops.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/adv_index_ops.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/arg_ops.rs b/crates-device/rstsr-hip/src/arg_ops.rs
+new file mode 120000
+index 00000000..27367013
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/arg_ops.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/arg_ops.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/assignment.rs b/crates-device/rstsr-hip/src/assignment.rs
+new file mode 120000
+index 00000000..d6c3d500
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/assignment.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/assignment.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/buffer.rs b/crates-device/rstsr-hip/src/buffer.rs
+new file mode 120000
+index 00000000..a536217b
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/buffer.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/buffer.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/conversion.rs b/crates-device/rstsr-hip/src/conversion.rs
+new file mode 120000
+index 00000000..66739839
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/conversion.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/conversion.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/cpu.rs b/crates-device/rstsr-hip/src/cpu.rs
+new file mode 120000
+index 00000000..2ea3e9ab
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/cpu.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/cpu.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/creation.rs b/crates-device/rstsr-hip/src/creation.rs
+new file mode 120000
+index 00000000..edbd4a92
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/creation.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/creation.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/cublas_wrap b/crates-device/rstsr-hip/src/cublas_wrap
+new file mode 120000
+index 00000000..f455a3fe
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/cublas_wrap
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/cublas_wrap
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/cusolver_wrap b/crates-device/rstsr-hip/src/cusolver_wrap
+new file mode 120000
+index 00000000..18047432
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/cusolver_wrap
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/cusolver_wrap
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/cutensor_wrap b/crates-device/rstsr-hip/src/cutensor_wrap
+new file mode 120000
+index 00000000..41d62a86
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/cutensor_wrap
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/cutensor_wrap
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/device.rs b/crates-device/rstsr-hip/src/device.rs
+new file mode 120000
+index 00000000..95f91288
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/device.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/device.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/driver_impl b/crates-device/rstsr-hip/src/driver_impl
+new file mode 120000
+index 00000000..2f37aa7d
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/driver_impl
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/driver_impl
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/dtype.rs b/crates-device/rstsr-hip/src/dtype.rs
+new file mode 120000
+index 00000000..3434c5ed
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/dtype.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/dtype.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/einsum b/crates-device/rstsr-hip/src/einsum
+new file mode 120000
+index 00000000..241e70b8
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/einsum
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/einsum
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/error.rs b/crates-device/rstsr-hip/src/error.rs
+new file mode 120000
+index 00000000..960fad16
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/error.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/error.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/event.rs b/crates-device/rstsr-hip/src/event.rs
+new file mode 120000
+index 00000000..125b48f1
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/event.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/event.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/flags.rs b/crates-device/rstsr-hip/src/flags.rs
+new file mode 120000
+index 00000000..9dccf900
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/flags.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/flags.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/format.rs b/crates-device/rstsr-hip/src/format.rs
+new file mode 120000
+index 00000000..03ade3c5
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/format.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/format.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/kernel b/crates-device/rstsr-hip/src/kernel
+new file mode 120000
+index 00000000..02b984e3
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/kernel
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/kernel
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/kernel.rs b/crates-device/rstsr-hip/src/kernel.rs
+new file mode 120000
+index 00000000..b384de2c
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/kernel.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/kernel.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/kernels b/crates-device/rstsr-hip/src/kernels
+new file mode 120000
+index 00000000..558ad868
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/kernels
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/kernels
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/kernels_ops.rs b/crates-device/rstsr-hip/src/kernels_ops.rs
+new file mode 120000
+index 00000000..a4a9266e
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/kernels_ops.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/kernels_ops.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/lib.rs b/crates-device/rstsr-hip/src/lib.rs
+new file mode 100644
+index 00000000..315c1dc6
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/lib.rs
+@@ -0,0 +1,67 @@
++//! RSTSR HIP (ROCm) device backend — the `rstsr-cuda` twin on hiprc.
++//!
++//! Every module here is a **symlink** into `../rstsr-cuda/src/` (one physical
++//! source tree compiled twice, once against cudarc, once against
++//! `hiprc::import_as_cuda`); the shared files cfg their HIP-only behavior on
++//! this crate's `hip` feature. Only `Cargo.toml`, `build.rs`, and this
++//! `lib.rs` are crate-owned.
++//!
++//! - [`DeviceHip`]: the device type (an alias of the shared `DeviceCuda`
++//!   struct spelling the shared tree uses; the final public naming is an open
++//!   design question).
++//! - [`cudarc`]: `hiprc::import_as_cuda` under the name the shared sources
++//!   spell, so their `use cudarc::…` lines compile unchanged.
++//!
++//! The module list mirrors `rstsr-cuda`'s `lib.rs` exactly; see that crate's
++//! documentation for the per-module surface and the execution model (it is
++//! the same code: streams, kernels through hipRTC code objects, hipBLAS/
++//! hipBLASLt/hipSOLVER machine layers, hipTensor where the hardware serves).
++
++#![allow(clippy::needless_return)]
++
++pub mod adv_index_ops;
++pub mod arg_ops;
++pub mod assignment;
++pub mod buffer;
++pub mod conversion;
++pub mod cpu;
++pub mod creation;
++pub mod cublas_wrap;
++pub mod cusolver_wrap;
++#[cfg(cutensor_bindings)]
++pub mod cutensor_wrap;
++pub mod device;
++pub mod driver_impl;
++pub mod dtype;
++#[cfg(cutensor_bindings)]
++pub mod einsum;
++pub mod error;
++pub mod event;
++pub mod flags;
++pub mod format;
++pub mod kernel;
++pub(crate) mod kernels;
++pub mod linalg;
++pub mod matmul;
++pub mod pinned;
++pub mod prelude;
++pub mod prelude_dev;
++
++pub(crate) mod kernels_ops;
++pub mod operators;
++pub mod reduce_ops;
++pub mod registry;
++pub mod scan_ops;
++pub mod stream;
++pub mod sync;
++pub mod transfer;
++
++/// Re-exported driver and hipRTC types under the name the shared sources
++/// spell (`use cudarc::…`), so a crate that depends on this crate can name
++/// `hiprc::import_as_cuda::driver::CudaFunction` as `rstsr_hip::cudarc::…`.
++pub use hiprc::import_as_cuda as cudarc;
++
++/// The HIP public device name: the shared tree spells the struct
++/// `DeviceCuda`; the HIP crate exposes it under both spellings (a zero-cost
++/// type alias) until the naming question settles.
++pub use crate::device::DeviceCuda as DeviceHip;
+diff --git a/crates-device/rstsr-hip/src/linalg b/crates-device/rstsr-hip/src/linalg
+new file mode 120000
+index 00000000..f082f79c
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/linalg
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/linalg
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/matmul b/crates-device/rstsr-hip/src/matmul
+new file mode 120000
+index 00000000..a1ba5638
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/matmul
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/matmul
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/operators.rs b/crates-device/rstsr-hip/src/operators.rs
+new file mode 120000
+index 00000000..5c19044e
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/operators.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/operators.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/pinned b/crates-device/rstsr-hip/src/pinned
+new file mode 120000
+index 00000000..ef1bc2aa
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/pinned
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/pinned
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/prelude.rs b/crates-device/rstsr-hip/src/prelude.rs
+new file mode 120000
+index 00000000..3239c77a
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/prelude.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/prelude.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/prelude_dev.rs b/crates-device/rstsr-hip/src/prelude_dev.rs
+new file mode 120000
+index 00000000..b6b32411
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/prelude_dev.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/prelude_dev.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/reduce_ops.rs b/crates-device/rstsr-hip/src/reduce_ops.rs
+new file mode 120000
+index 00000000..a6e6a065
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/reduce_ops.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/reduce_ops.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/registry.rs b/crates-device/rstsr-hip/src/registry.rs
+new file mode 120000
+index 00000000..14b8df9a
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/registry.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/registry.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/scan_ops.rs b/crates-device/rstsr-hip/src/scan_ops.rs
+new file mode 120000
+index 00000000..e2bfc092
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/scan_ops.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/scan_ops.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/stream.rs b/crates-device/rstsr-hip/src/stream.rs
+new file mode 120000
+index 00000000..bba609c7
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/stream.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/stream.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/sync.rs b/crates-device/rstsr-hip/src/sync.rs
+new file mode 120000
+index 00000000..b0ac0dd3
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/sync.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/sync.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/src/transfer.rs b/crates-device/rstsr-hip/src/transfer.rs
+new file mode 120000
+index 00000000..b0a6fd44
+--- /dev/null
++++ b/crates-device/rstsr-hip/src/transfer.rs
+@@ -0,0 +1 @@
++../../rstsr-cuda/src/transfer.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/core_func b/crates-device/rstsr-hip/tests/core_func
+new file mode 120000
+index 00000000..70044684
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/core_func
+@@ -0,0 +1 @@
++../../../rstsr-core/tests/core_func
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/entry_linalg_hip.rs b/crates-device/rstsr-hip/tests/entry_linalg_hip.rs
+new file mode 100644
+index 00000000..3abaf30a
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/entry_linalg_hip.rs
+@@ -0,0 +1,15 @@
++//! The shared linalg conformance body
++//! (`rstsr-blas-traits/src/blas_tests_impl/linalg_func`), symlinked file by
++//! file as in the BLAS crates and the rstsr-cuda twin. The real
++//! `linalg_func/func_{f64,c64}/mod.rs` list the entries HIP implements and
++//! carry the two device hooks of the shared tests (the raising device, the
++//! solve oracles).
++
++// device alias for the shared test sources
++pub use rstsr_hip::prelude::DeviceCuda as DeviceBLAS;
++
++/// The shared n-D generalized `eigvalsh` test runs unless the device's
++/// generalized `eigvalsh` is 2-D only (KML's is; see its `tests/README.md`).
++pub const GENERALIZED_ND_EIGVALSH: bool = true;
++
++mod linalg_func;
+diff --git a/crates-device/rstsr-hip/tests/entry_row_hip.rs b/crates-device/rstsr-hip/tests/entry_row_hip.rs
+new file mode 100644
+index 00000000..192d67ff
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/entry_row_hip.rs
+@@ -0,0 +1,203 @@
++mod test_utils;
++
++pub use rstsr::prelude::*;
++pub use std::sync::LazyLock;
++pub use test_utils::TestCfg;
++
++pub use rstsr::hip::DeviceHip as DeviceType;
++
++pub static TESTCFG: LazyLock<TestCfg<DeviceType>> = LazyLock::new(|| {
++    let mut device = DeviceType::default();
++    device.set_default_order(RowMajor);
++    // NaN argmax/argmin on a non-C-contiguous operand is not supported by the
++    // CUDA kernel (it asks the caller to `to_contig` first); skip these two.
++    TestCfg::init(
++        device,
++        vec!["reduction::custom_argmax_nan::test_nan_skipped", "reduction::custom_argmin_nan::test_nan_skipped"],
++        None,
++    )
++});
++
++#[test]
++fn core_api_get_index() {
++    let mut device = TESTCFG.device.clone();
++    device.set_default_order(RowMajor);
++
++    let a = rt::arange((6, &device)).into_shape([2, 3]);
++    assert_eq!(a.get_index([1, 2]), 5);
++    assert_eq!(a.get_index_f([1, 2]).unwrap(), 5);
++    assert!(a.get_index_f([0]).is_err());
++    assert!(a.get_index_f([2, 0]).is_err());
++    assert_eq!(a.into_shape([6]).to_vec(), vec![0, 1, 2, 3, 4, 5]);
++
++    // strided and offset 1-D views gather through the device copy
++    let v = rt::arange((6, &device)).into_shape([2, 3]);
++    assert_eq!(v.i((1, slice!(0, None, 2))).to_vec(), vec![3, 5]);
++    assert_eq!(v.i((0, slice!(1, None, 1))).to_vec(), vec![1, 2]);
++}
++
++// Compile-time shared-test selection; paths resolve inside the `core_func` symlink.
++#[allow(unused_imports)]
++pub mod core_func {
++    pub mod creation {
++        pub static CATEGORY: &str = "creation";
++
++        #[path = "test_arange.rs"]
++        pub mod test_arange;
++
++        #[path = "test_eye.rs"]
++        pub mod test_eye;
++
++        #[path = "test_full.rs"]
++        pub mod test_full;
++
++        #[path = "test_linspace.rs"]
++        pub mod test_linspace;
++
++        #[path = "test_ones.rs"]
++        pub mod test_ones;
++
++        #[path = "test_zeros.rs"]
++        pub mod test_zeros;
++
++        #[path = "test_tril_triu.rs"]
++        pub mod test_tril_triu;
++    }
++    pub mod creation_from_tensor {
++        pub static CATEGORY: &str = "creation_from_tensor";
++
++        #[path = "test_atleast.rs"]
++        pub mod test_atleast;
++
++        #[path = "test_concat.rs"]
++        pub mod test_concat;
++
++        #[path = "test_diag.rs"]
++        pub mod test_diag;
++
++        #[path = "test_hstack.rs"]
++        pub mod test_hstack;
++
++        #[path = "test_meshgrid.rs"]
++        pub mod test_meshgrid;
++
++        #[path = "test_stack.rs"]
++        pub mod test_stack;
++
++        #[path = "test_unstack.rs"]
++        pub mod test_unstack;
++
++        #[path = "test_vstack.rs"]
++        pub mod test_vstack;
++    }
++    pub mod dtype {
++        pub static CATEGORY: &str = "dtype";
++
++        #[path = "test_astype.rs"]
++        pub mod test_astype;
++    }
++    pub mod linalg {
++        pub static CATEGORY: &str = "linalg";
++
++        #[path = "test_matmul.rs"]
++        pub mod test_matmul;
++
++        #[path = "test_matrix_transpose.rs"]
++        pub mod test_matrix_transpose;
++
++        #[path = "test_outer.rs"]
++        pub mod test_outer;
++    }
++    pub mod manipulation {
++        pub static CATEGORY: &str = "manipulation";
++
++        #[path = "test_broadcast.rs"]
++        pub mod test_broadcast;
++
++        #[path = "test_broadcast_shapes.rs"]
++        pub mod test_broadcast_shapes;
++
++        #[path = "test_expand_dims.rs"]
++        pub mod test_expand_dims;
++
++        #[path = "test_flip.rs"]
++        pub mod test_flip;
++
++        #[path = "test_moveaxis.rs"]
++        pub mod test_moveaxis;
++
++        #[path = "test_repeat.rs"]
++        pub mod test_repeat;
++
++        #[path = "test_reshape.rs"]
++        pub mod test_reshape;
++
++        #[path = "test_roll.rs"]
++        pub mod test_roll;
++
++        #[path = "test_squeeze.rs"]
++        pub mod test_squeeze;
++
++        #[path = "test_tile.rs"]
++        pub mod test_tile;
++
++        #[path = "test_to_contig.rs"]
++        pub mod test_to_contig;
++
++        #[path = "test_to_layout.rs"]
++        pub mod test_to_layout;
++
++        #[path = "test_transpose.rs"]
++        pub mod test_transpose;
++    }
++    pub mod math {
++        pub static CATEGORY: &str = "math";
++
++        #[path = "test_unary_math.rs"]
++        pub mod test_unary_math;
++    }
++    pub mod operators {
++        pub static CATEGORY: &str = "operators";
++
++        #[path = "test_comparison.rs"]
++        pub mod test_comparison;
++    }
++    pub mod reduction {
++        pub static CATEGORY: &str = "reduction";
++
++        #[path = "test_all.rs"]
++        pub mod test_all;
++
++        #[path = "test_any.rs"]
++        pub mod test_any;
++
++        #[path = "test_argmax.rs"]
++        pub mod test_argmax;
++
++        #[path = "test_argmin.rs"]
++        pub mod test_argmin;
++
++        #[path = "test_count_nonzero.rs"]
++        pub mod test_count_nonzero;
++
++        #[path = "test_mean.rs"]
++        pub mod test_mean;
++
++        #[path = "test_nanargmax.rs"]
++        pub mod test_nanargmax;
++
++        #[path = "test_nanargmin.rs"]
++        pub mod test_nanargmin;
++
++        #[path = "test_std.rs"]
++        pub mod test_std;
++
++        #[path = "test_var.rs"]
++        pub mod test_var;
++    }
++}
++
++pub mod test_issues {
++    #[path = "issue_83.rs"]
++    pub mod issue_83;
++}
+diff --git a/crates-device/rstsr-hip/tests/issues/issue_189.rs b/crates-device/rstsr-hip/tests/issues/issue_189.rs
+new file mode 100644
+index 00000000..d9d08658
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/issues/issue_189.rs
+@@ -0,0 +1,89 @@
++//! #189: the default generated-kernel target must be native CUBIN, so an
++//! older driver never has to JIT the toolkit's newer PTX.
++//!
++//! Both kernels named by the issue run and match the CPU. With
++//! `RSTSR_CUDA_ARCH` unset, a fresh cache directory must contain `.cubin`
++//! artifacts and no `.ptx`.
++
++use rstsr::prelude::*;
++use rstsr_hip::matmul::{MatMulDrivers, MatMulUseSyrk};
++use rstsr_hip::prelude_dev::*;
++
++macro_rules! require_cuda {
++    () => {
++        if !::rstsr_hip::registry::is_available() {
++            eprintln!("skipping: no CUDA device visible");
++            return;
++        }
++    };
++}
++
++fn host_nd<'a, T, Tr, B, D>(t: &TensorAny<Tr, T, B, D>) -> Vec<T>
++where
++    T: Clone + Send + Sync + 'static,
++    Tr: DataAPI<Data = <B as DeviceRawAPI<T>>::Raw> + DataIntoCowAPI<'a>,
++    D: DimAPI,
++    B: DeviceAPI<T> + DeviceToCpuAPI<T> + DeviceCreationAnyAPI<T> + OpAssignArbitaryAPI<T, D, D>,
++{
++    let contig = t.to_contig(RowMajor);
++    DeviceToCpuAPI::<T>::to_cpu_vec(contig.storage()).rstsr_unwrap()
++}
++
++fn close(got: Vec<f64>, want: Vec<f64>, msg: &str) {
++    assert_eq!(got.len(), want.len(), "{msg}");
++    for (x, y) in got.iter().zip(&want) {
++        assert!((x - y).abs() <= 1e-12 * (1.0 + y.abs()), "{msg}: {x} vs {y}");
++    }
++}
++
++#[test]
++fn issue_189_default_kernels_are_cubin() {
++    require_cuda!();
++    if std::env::var("RSTSR_CUDA_ARCH").map(|v| !v.trim().is_empty() && v != "auto").unwrap_or(false) {
++        eprintln!("skipping: RSTSR_CUDA_ARCH selects a non-default target");
++        return;
++    }
++
++    let cache = std::env::temp_dir().join(format!("rstsr-issue-189-{}", std::process::id()));
++    let _ = std::fs::remove_dir_all(&cache);
++    std::env::set_var("RSTSR_CUDA_CACHE_DIR", &cache);
++    std::env::remove_var("RSTSR_CUDA_CACHE");
++
++    let mut flags = CudaRuntimeFlags::default();
++    flags.matmul_drivers = MatMulDrivers::CUBLAS;
++    flags.matmul_use_syrk = MatMulUseSyrk::Allow;
++    let d = DeviceCuda::new(0).with_flags(flags);
++    let dcpu = DeviceCpuSerial::default();
++
++    // `rstsr_matmul_mirror`: the symmetric form needs a plain, contiguous
++    // operand and a fresh output.
++    let (m, k) = (64usize, 32usize);
++    let vals: Vec<f64> = (0..m * k).map(|i| (i as f64) * 0.25 - 3.0).collect();
++    let a_cpu: Tensor<f64, DeviceCpuSerial, _> = rt::asarray((vals, &dcpu)).into_shape([m, k]);
++    let a = a_cpu.to_device(&d);
++    close(host_nd(&rt::matmul(&a, a.t())), host_nd(&rt::matmul(&a_cpu, a_cpu.t())), "matmul mirror");
++
++    // `rstsr_index_select`: the indirect gather over the same data.
++    let idx = vec![2isize, 0, 2, 63];
++    close(host_nd(&rt::index_select(&a, 0, idx.clone())), host_nd(&rt::index_select(&a_cpu, 0, idx)), "index_select");
++
++    // [HIP] the artifact is a `.hsaco` ELF code object; the issue's rule is
++    // "the default emits native binary artifacts, never PTX", so count binary
++    // extensions against any textual artifact regardless of backend
++    let (mut bins, mut ptxs) = (0usize, 0usize);
++    for entry in std::fs::read_dir(&cache).expect("cache directory") {
++        let path = entry.expect("cache entry").path();
++        match path.extension().and_then(|e| e.to_str()) {
++            Some("cubin") | Some("hsaco") => bins += 1,
++            Some("ptx") => ptxs += 1,
++            _ => {},
++        }
++    }
++    let _ = std::fs::remove_dir_all(&cache);
++    if bins == 0 && ptxs > 0 {
++        eprintln!("skipping: auto fell back to PTX (NVRTC does not support this device)");
++        return;
++    }
++    assert!(bins > 0, "the default emitted no binary artifacts: {bins} binary, {ptxs} ptx");
++    assert_eq!(ptxs, 0, "the default emitted PTX artifacts: {bins} binary, {ptxs} ptx");
++}
+diff --git a/crates-device/rstsr-hip/tests/issues/mod.rs b/crates-device/rstsr-hip/tests/issues/mod.rs
+new file mode 120000
+index 00000000..7a520c06
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/issues/mod.rs
+@@ -0,0 +1 @@
++../../../rstsr-cuda/tests/issues/mod.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/cho_factor.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/cho_factor.rs
+new file mode 120000
+index 00000000..635b95d8
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/cho_factor.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/cho_factor.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/cho_solve.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/cho_solve.rs
+new file mode 120000
+index 00000000..d104e169
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/cho_solve.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/cho_solve.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/cholesky.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/cholesky.rs
+new file mode 120000
+index 00000000..4ce2bf2f
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/cholesky.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/cholesky.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/det.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/det.rs
+new file mode 120000
+index 00000000..b647fef3
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/det.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/det.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/eigh.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/eigh.rs
+new file mode 120000
+index 00000000..6c3879cf
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/eigh.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/eigh.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/eigvalsh.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/eigvalsh.rs
+new file mode 120000
+index 00000000..c2a677d9
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/eigvalsh.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/eigvalsh.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/generalized_eigh.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/generalized_eigh.rs
+new file mode 120000
+index 00000000..ae873828
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/generalized_eigh.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/generalized_eigh.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/inv.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/inv.rs
+new file mode 120000
+index 00000000..7f661509
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/inv.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/inv.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/ldl.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/ldl.rs
+new file mode 120000
+index 00000000..e1cbddd0
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/ldl.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/ldl.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/lu.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/lu.rs
+new file mode 120000
+index 00000000..698c2653
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/lu.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/lu.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/lu_factor.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/lu_factor.rs
+new file mode 120000
+index 00000000..cecf93a8
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/lu_factor.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/lu_factor.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/lu_solve.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/lu_solve.rs
+new file mode 120000
+index 00000000..6646709e
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/lu_solve.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/lu_solve.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/matrix_power.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/matrix_power.rs
+new file mode 120000
+index 00000000..2e2f88a8
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/matrix_power.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/matrix_power.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/matrix_rank.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/matrix_rank.rs
+new file mode 120000
+index 00000000..7f6bf092
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/matrix_rank.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/matrix_rank.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/mod.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/mod.rs
+new file mode 100644
+index 00000000..43923fd8
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/mod.rs
+@@ -0,0 +1,82 @@
++// per-device alias defined by the test entry
++pub use crate::DeviceBLAS;
++/// The failed slice of a memory device is NaN-filled; a CPU device leaves the
++/// factorization's factors in place.
++pub(crate) const DESTRUCTIVE_FAIL_IS_NAN: bool = true;
++pub use rstsr::prelude::*;
++pub use rstsr_core::prelude_dev::fingerprint;
++pub use rstsr_test_manifest::get_vec;
++
++#[allow(non_camel_case_types)]
++type c64 = num::Complex<f64>;
++
++macro_rules! c64 {
++    ($real:expr, $imag:expr) => {
++        c64::new($real, $imag)
++    };
++    ($real:expr) => {
++        c64::new($real, 0.0)
++    };
++}
++
++// test helpers: host copies, leading blocks, stacking
++pub(crate) use super::{
++    called_triangle, host, host_row_major, leading_block, other_triangle, perm_vec, perm_vec_f64, raw_vec,
++    stack_tensor, stacked,
++};
++use rstsr_hip::prelude_dev::CudaRuntimeFlags;
++
++// the entries CUDA implements; the other modules of the shared body are not
++// compiled. The `det` family reads its results through `to_scalar` and the LU
++// family through `raw_vec`, both one D2H copy on the device.
++mod cho_factor;
++mod cho_solve;
++mod cholesky;
++mod det;
++mod eigh;
++mod eigvalsh;
++mod generalized_eigh;
++mod inv;
++mod ldl;
++mod lu;
++mod lu_factor;
++mod lu_solve;
++mod matrix_power;
++mod matrix_rank;
++mod norm;
++mod pinv;
++mod qr;
++mod slogdet;
++mod solve_general;
++mod solve_symmetric;
++mod solve_triangular;
++mod svd;
++mod svdvals;
++
++/// The device pointer of a tensor's storage: the in-place checks compare it
++/// before and after the call.
++pub(crate) fn storage_id<T, R, D>(t: &TensorAny<R, T, DeviceBLAS, D>) -> usize
++where
++    R: DataAPI<Data = <DeviceBLAS as DeviceRawAPI<T>>::Raw>,
++    D: DimAPI,
++    T: rstsr_hip::dtype::CudaDType,
++{
++    t.raw().device_ptr() as usize
++}
++
++/// A failed factorization raises only under the `linalg_check_info` flag;
++/// the default policy (NaN fill and a record) is tested in
++/// `entry_develop::test_linalg_entries`.
++pub(crate) fn raising_device(device: &DeviceBLAS) -> DeviceBLAS {
++    let mut flags = CudaRuntimeFlags::default();
++    flags.linalg_check_info = true;
++    device.clone().with_flags(flags)
++}
++
++/// The general solve, an oracle of the `lu_solve` tests.
++pub(crate) fn general_solve_oracle(
++    a: TensorView<'_, c64, DeviceBLAS, Ix2>,
++    b: TensorView<'_, c64, DeviceBLAS, impl DimAPI>,
++) -> Option<Tensor<c64, DeviceBLAS, IxD>> {
++    Some(rt::linalg::solve_general((a, b)))
++}
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/norm.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/norm.rs
+new file mode 120000
+index 00000000..4a76fe23
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/norm.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/norm.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/pinv.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/pinv.rs
+new file mode 120000
+index 00000000..ea2c9c34
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/pinv.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/pinv.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/qr.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/qr.rs
+new file mode 120000
+index 00000000..5dd6d0b5
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/qr.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/qr.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/slogdet.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/slogdet.rs
+new file mode 120000
+index 00000000..234010df
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/slogdet.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/slogdet.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/solve_general.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/solve_general.rs
+new file mode 120000
+index 00000000..a9549690
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/solve_general.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/solve_general.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/solve_symmetric.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/solve_symmetric.rs
+new file mode 120000
+index 00000000..f0954ef9
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/solve_symmetric.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/solve_symmetric.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/solve_triangular.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/solve_triangular.rs
+new file mode 120000
+index 00000000..1d3e2590
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/solve_triangular.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/solve_triangular.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/svd.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/svd.rs
+new file mode 120000
+index 00000000..d646b02f
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/svd.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/svd.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_c64/svdvals.rs b/crates-device/rstsr-hip/tests/linalg_func/func_c64/svdvals.rs
+new file mode 120000
+index 00000000..1e636597
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_c64/svdvals.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_c64/svdvals.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/cho_factor.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/cho_factor.rs
+new file mode 120000
+index 00000000..96696d90
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/cho_factor.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/cho_factor.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/cho_solve.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/cho_solve.rs
+new file mode 120000
+index 00000000..f8bf3a4e
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/cho_solve.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/cho_solve.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/cholesky.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/cholesky.rs
+new file mode 120000
+index 00000000..86ee6ef1
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/cholesky.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/cholesky.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/det.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/det.rs
+new file mode 120000
+index 00000000..d564367c
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/det.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/det.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/eigh.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/eigh.rs
+new file mode 120000
+index 00000000..6c5498b2
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/eigh.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/eigh.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/eigvalsh.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/eigvalsh.rs
+new file mode 120000
+index 00000000..bdbe7d2f
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/eigvalsh.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/eigvalsh.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/inv.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/inv.rs
+new file mode 120000
+index 00000000..55c652e8
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/inv.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/inv.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/ldl.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/ldl.rs
+new file mode 120000
+index 00000000..e9f1e37f
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/ldl.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/ldl.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/lu.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/lu.rs
+new file mode 120000
+index 00000000..b83bb4b5
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/lu.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/lu.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/lu_factor.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/lu_factor.rs
+new file mode 120000
+index 00000000..ea0c81ac
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/lu_factor.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/lu_factor.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/lu_solve.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/lu_solve.rs
+new file mode 120000
+index 00000000..f8ab11d4
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/lu_solve.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/lu_solve.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/matrix_power.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/matrix_power.rs
+new file mode 120000
+index 00000000..5919b9da
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/matrix_power.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/matrix_power.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/matrix_rank.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/matrix_rank.rs
+new file mode 120000
+index 00000000..9d7e92a2
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/matrix_rank.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/matrix_rank.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/mod.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/mod.rs
+new file mode 100644
+index 00000000..0eab0ac7
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/mod.rs
+@@ -0,0 +1,76 @@
++// per-device alias defined by the test entry
++pub use crate::DeviceBLAS;
++/// The failed slice of a memory device is NaN-filled; a CPU device leaves the
++/// factorization's factors in place.
++pub(crate) const DESTRUCTIVE_FAIL_IS_NAN: bool = true;
++pub use rstsr::prelude::*;
++pub use rstsr_core::prelude_dev::fingerprint;
++pub use rstsr_test_manifest::get_vec;
++
++// the host copy of a result, for the tests' element reads
++pub(crate) use super::{
++    called_triangle, host, host_row_major, other_triangle, perm_vec, perm_vec_f64, raw_vec, stack_tensor, stacked,
++};
++use rstsr_hip::prelude_dev::CudaRuntimeFlags;
++
++// the entries CUDA implements; the other modules of the shared body are not
++// compiled. The `det` family reads its results through `to_scalar` and the LU
++// family through `raw_vec`, both one D2H copy on the device.
++mod cho_factor;
++mod cho_solve;
++mod cholesky;
++mod det;
++mod eigh;
++mod eigvalsh;
++mod inv;
++mod ldl;
++mod lu;
++mod lu_factor;
++mod lu_solve;
++mod matrix_power;
++mod matrix_rank;
++mod norm;
++mod pinv;
++mod qr;
++mod slogdet;
++mod solve_general;
++mod solve_symmetric;
++mod solve_triangular;
++mod svd;
++mod svdvals;
++
++/// The device pointer of a tensor's storage: the in-place checks compare it
++/// before and after the call.
++pub(crate) fn storage_id<T, R, D>(t: &TensorAny<R, T, DeviceBLAS, D>) -> usize
++where
++    R: DataAPI<Data = <DeviceBLAS as DeviceRawAPI<T>>::Raw>,
++    D: DimAPI,
++    T: rstsr_hip::dtype::CudaDType,
++{
++    t.raw().device_ptr() as usize
++}
++
++/// A failed factorization raises only under the `linalg_check_info` flag;
++/// the default policy (NaN fill and a record) is tested in
++/// `entry_develop::test_linalg_entries`.
++pub(crate) fn raising_device(device: &DeviceBLAS) -> DeviceBLAS {
++    let mut flags = CudaRuntimeFlags::default();
++    flags.linalg_check_info = true;
++    device.clone().with_flags(flags)
++}
++
++/// The general solve, an oracle of the `cho_solve`/`lu_solve` tests.
++pub(crate) fn general_solve_oracle(
++    a: TensorView<'_, f64, DeviceBLAS, Ix2>,
++    b: TensorView<'_, f64, DeviceBLAS, impl DimAPI>,
++) -> Option<Tensor<f64, DeviceBLAS, IxD>> {
++    Some(rt::linalg::solve_general((a, b)))
++}
++
++/// The symmetric solve as an oracle of the `cho_solve` tests.
++pub(crate) fn symmetric_solve_oracle(
++    a: TensorView<'_, f64, DeviceBLAS, Ix2>,
++    b: TensorView<'_, f64, DeviceBLAS, impl DimAPI>,
++) -> Option<Tensor<f64, DeviceBLAS, IxD>> {
++    Some(rt::linalg::solve_symmetric((a, b)))
++}
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/norm.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/norm.rs
+new file mode 120000
+index 00000000..b17e9b36
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/norm.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/norm.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/pinv.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/pinv.rs
+new file mode 120000
+index 00000000..028afae4
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/pinv.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/pinv.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/qr.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/qr.rs
+new file mode 120000
+index 00000000..9da9da9b
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/qr.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/qr.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/slogdet.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/slogdet.rs
+new file mode 120000
+index 00000000..e7401afd
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/slogdet.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/slogdet.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/solve_general.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/solve_general.rs
+new file mode 120000
+index 00000000..eaded139
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/solve_general.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/solve_general.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/solve_symmetric.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/solve_symmetric.rs
+new file mode 120000
+index 00000000..0d0a1ec3
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/solve_symmetric.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/solve_symmetric.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/solve_triangular.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/solve_triangular.rs
+new file mode 120000
+index 00000000..1246fc8e
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/solve_triangular.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/solve_triangular.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/svd.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/svd.rs
+new file mode 120000
+index 00000000..20399e8a
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/svd.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/svd.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/func_f64/svdvals.rs b/crates-device/rstsr-hip/tests/linalg_func/func_f64/svdvals.rs
+new file mode 120000
+index 00000000..3125dc1e
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/func_f64/svdvals.rs
+@@ -0,0 +1 @@
++../../../../rstsr-cuda/tests/linalg_func/func_f64/svdvals.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/linalg_func/mod.rs b/crates-device/rstsr-hip/tests/linalg_func/mod.rs
+new file mode 120000
+index 00000000..bcc3343a
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/linalg_func/mod.rs
+@@ -0,0 +1 @@
++../../../rstsr-cuda/tests/linalg_func/mod.rs
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/test_issues b/crates-device/rstsr-hip/tests/test_issues
+new file mode 120000
+index 00000000..3e9c619a
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/test_issues
+@@ -0,0 +1 @@
++../../../rstsr-core/tests/test_issues
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/test_utils b/crates-device/rstsr-hip/tests/test_utils
+new file mode 120000
+index 00000000..57aa3931
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/test_utils
+@@ -0,0 +1 @@
++../../../rstsr-core/tests/test_utils
+\ No newline at end of file
+diff --git a/crates-device/rstsr-hip/tests/tests_issues.rs b/crates-device/rstsr-hip/tests/tests_issues.rs
+new file mode 100644
+index 00000000..df0ac580
+--- /dev/null
++++ b/crates-device/rstsr-hip/tests/tests_issues.rs
+@@ -0,0 +1,3 @@
++//! Backend regression tests, one file per issue under `issues/`.
++
++mod issues;
+diff --git a/rstsr/Cargo.toml b/rstsr/Cargo.toml
+index 4b04d869..d87db34e 100644
+--- a/rstsr/Cargo.toml
++++ b/rstsr/Cargo.toml
+@@ -23,6 +23,7 @@ num = { workspace = true }
+ rstsr-openblas = { workspace = true, optional = true }
+ rstsr-mkl = { workspace = true, optional = true }
+ rstsr-cuda = { workspace = true, optional = true }
++rstsr-hip = { workspace = true, optional = true }
+ rstsr-blis = { workspace = true, optional = true }
+ rstsr-aocl = { workspace = true, optional = true }
+ rstsr-kml = { workspace = true, optional = true }
+@@ -35,7 +36,7 @@ rstsr-cpu-dlpack = { workspace = true, optional = true }
+ [dev-dependencies]
+ 
+ [features]
+-default = ["std", "backtrace", "rstsr-core/default", "faer", "faer_as_default", "rstsr-openblas?/openmp", "rstsr-cuda?/cuda-version-from-build-system"]
++default = ["std", "backtrace", "rstsr-core/default", "faer", "faer_as_default", "rstsr-openblas?/openmp", "rstsr-cuda?/cuda-version-from-build-system", "rstsr-hip?/hip"]
+ 
+ # rstsr-core features
+ std = ["rstsr-core/std"]
+@@ -61,6 +62,9 @@ accelerate = ["dep:rstsr-accelerate", "use_blas_traits"]
+ # only when this device is on; an explicit `cuda-XXXXX` still wins, and
+ # `--no-default-features` leaves the choice entirely to the user.
+ cuda = ["dep:rstsr-cuda"]
++# the HIP device backend (`rstsr-hip`); `hip` is rstsr-hip's own device feature name
++hip = ["dep:rstsr-hip"]
++cutensor_hip = ["hip", "rstsr-hip/cutensor"]
+ # the cuTENSOR wrapper (requires a CUDA >= 12.0 toolchain; CUDA 11.4-11.8 pins
+ # compile cudarc's cutensor module out)
+ cutensor = ["cuda", "rstsr-cuda/cutensor"]
+diff --git a/rstsr/src/hip.rs b/rstsr/src/hip.rs
+new file mode 100644
+index 00000000..f9762901
+--- /dev/null
++++ b/rstsr/src/hip.rs
+@@ -0,0 +1,17 @@
++//! Alias of [`rstsr_hip::prelude`] — the HIP device backend (`rstsr-hip`),
++//! wired by the cargo feature `hip`.
++//!
++//! Glob [`prelude`] for the device types and traits; the free functions live in
++//! [`prelude::rstsr_funcs`], also reachable as `rt::cuda::*` through the facade
++//! prelude's `rt` module.
++//!
++//! The hipTensor wrapper is reachable as [`cutensor_wrap`] under the
++//! `cutensor_hip` feature.
++
++pub use rstsr_hip::prelude;
++
++/// The HIP device spelling (the shared tree spells the struct `DeviceCuda`).
++pub use rstsr_hip::DeviceHip;
++
++#[cfg(feature = "cutensor_hip")]
++pub use rstsr_hip::cutensor_wrap;
+diff --git a/rstsr/src/lib.rs b/rstsr/src/lib.rs
+index dbf965c3..8ce0eee2 100644
+--- a/rstsr/src/lib.rs
++++ b/rstsr/src/lib.rs
+@@ -10,6 +10,8 @@ pub mod prelude;
+ 
+ #[cfg(feature = "cuda")]
+ pub mod cuda;
++#[cfg(feature = "hip")]
++pub mod hip;
+ 
+ // re-exported so the crate-level doc pages can link `crate::order_semantics`
+ pub use rstsr_core::order_semantics;
