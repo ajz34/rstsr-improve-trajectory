@@ -1,2 +1,4 @@
-# Ignore the compiled probe binary (source, Makefile and results are tracked).
+# Ignore the compiled probe binaries (source, Makefile and results are tracked).
 /probe
+/probe_ex_ws
+/probe_lt_small

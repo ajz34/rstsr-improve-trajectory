@@ -1,0 +1,6 @@
+Ex 2048^3 ws=0 MiB: status=0 ms=81.887 mant=-12345
+Ex 2048^3 ws=32 MiB: status=0 ms=29.984 mant=54
+Ex 2048^3 ws=128 MiB: status=0 ms=4.795 mant=54
+Ex 2048^3 ws=512 MiB: status=0 ms=5.126 mant=54
+Lt f32 BF16x9 strat=1: desc=0 attach=0 heur=0 count=8 cap0=0 ws0=128
+Lt f32 BF16x9 strat=2: desc=0 attach=0 heur=0 count=8 cap0=0 ws0=128

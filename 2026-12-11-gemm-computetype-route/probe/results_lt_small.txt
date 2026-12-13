@@ -1,0 +1,5 @@
+2x2x2: Lt heur=0 cnt=1 cap0=1 ws0=66.83 MiB | Ex st=0 mant=54
+16x16x16: Lt heur=0 cnt=1 cap0=1 ws0=66.83 MiB | Ex st=0 mant=54
+64x64x64: Lt heur=0 cnt=1 cap0=1 ws0=66.83 MiB | Ex st=0 mant=54
+200x180x300: Lt heur=0 cnt=1 cap0=1 ws0=71.10 MiB | Ex st=0 mant=54
+512x512x512: Lt heur=0 cnt=1 cap0=1 ws0=74.76 MiB | Ex st=0 mant=54
