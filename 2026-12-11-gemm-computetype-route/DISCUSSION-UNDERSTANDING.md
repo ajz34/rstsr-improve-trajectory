@@ -1,6 +1,6 @@
 # GEMM Compute Scheme — Shared Understanding
 
-Date: 2026-12-11
+Date: 2026-12-11 (revision 3: 2026-12-13)
 
 Status: agent-authored discussion record, not a final ADR or implementation specification.
 
@@ -8,142 +8,133 @@ This document records the understanding reached before the grilling round. It co
 `rstsr-cuda` numeric-policy and fallback design. GEMM is the first implementation target; extension
 to other backends is future work.
 
+Revision 2 folds in a review that changed four things in the model (scope/policy split, no route
+field, precision folded into the policy, an explicit "vendor may emulate" policy) and added three
+areas the first revision missed (workspace feasibility, runtime capability detection, a two-tier
+enforcement contract). It also records what CuPy and PyTorch actually do, as reference rather than
+as best practice.
+
+Revision 3 settles the workspace design in §8: policy shape, the 512 MiB default cap, the two-tier
+heuristic query, two floors, the OOM/shrink ladder with its one retryable failure class, the
+user-facing utilities, and the complex-emulation correction.
+
 ## 1. Shared model
 
-A compute scheme composes the following concepts:
-
-- **Storage type**: the output storage type, such as `f32`, `f64`, `c32`, or `c64`.
-- **Numeric policy**: effective, pedantic, reduced-precision, or emulated arithmetic.
-- **Precision requirement**: currently vendor-selected emulation precision; arbitrary user-selected
-  precision is not exposed in the initial design.
-- **Route requirement**: what execution routes are permitted, with automatic selection as the
-  normal case.
-
-Conceptually:
+Two types, not one:
 
 ```text
-CudaComputeScheme
-├── storage type
-├── numeric policy
-├── precision requirement
-└── route requirement
+ComputePolicy            // dtype-agnostic request: what arithmetic is permitted
+ComputeRule              // where it applies: (output storage type, policy)
 
-CudaFallbackPolicy = Vec<CudaComputeScheme>
+CudaFallbackPolicy = Vec<ComputeRule>
 ```
 
-A scheme is a request. The actual execution route is known only after resolution, so the selected
-route must be recorded separately from the requested route requirement.
+The split matters for a concrete reason: **a per-call entry takes a policy, not a rule**, because
+the call already fixes the output type. With storage type inside the policy, every per-call entry
+would have to restate the output type the call already determines.
 
-## 2. One device-level fallback vector
+- **Output storage type** (`ComputeRule` scope): `f32`, `f64`, `c32`, `c64`, halves. It selects
+  which rules apply; it is a filter, not part of the numeric request.
+- **Numeric policy** (`ComputePolicy`): effective, performant, pedantic, reduced-precision, or
+  emulated arithmetic.
+- **Precision**: folded into the policy for now (see §4). Not a sibling field.
+- **Route**: not part of the policy in v1 (see §6).
 
-Use one device-level vector rather than separate per-dtype-family vectors:
+Resolution happens at launch; the selected route is known only afterwards and must be recorded
+separately from the requested policy.
+
+## 2. Fallback vector and resolution
+
+One device-level vector:
 
 ```rust
 pub struct CudaRuntimeFlags {
-    pub compute_fallback: Vec<CudaComputeScheme>,
+    pub compute_fallback: Vec<ComputeRule>,
     // ...
 }
 ```
 
-Each entry names its output storage type. This allows a user to override only selected types while
-leaving other types on the crate's built-in behavior.
+`CudaRuntimeFlags` becomes `Clone` rather than `Copy`. This is acceptable: `flags()` is called in
+matmul dispatch, einsum, the cuTENSOR workspace slot, linalg `info`, and one linalg reference impl
+— never on the elementwise path — so no `Arc` indirection is needed.
 
-`CudaRuntimeFlags` is expected to become `Clone` rather than `Copy`, because the fallback policy is
-an ordinary `Vec`. Operations should borrow the resolved list for the duration of a call.
+The vector keeps ordinary vector ergonomics: `push`, `insert`, `append`, `extend`, `retain`,
+`clear`, indexing, assignment.
 
-The vector retains ordinary vector operations: `push`, `insert`, `append`, `extend`, `retain`,
-`clear`, indexing, and assignment.
-
-## 3. Resolution and fallback semantics
-
-Resolution is based on the operation's **output storage type**.
-
-For output type `T`:
+Resolution for output type `T`:
 
 ```text
-entries(T) = schemes whose storage type exactly matches T
+entries(T) = rules whose output storage type exactly matches T
 
 if entries(T) is empty:
     use the built-in fallback for T
 else:
     try entries(T) in order
-    select the first scheme an enabled implementation can honor
+    select the first rule an enabled implementation can honor
     if none fits:
         return an error
 ```
 
 Consequences:
 
-- An empty global vector means built-in behavior for every supported output type.
-- A nonempty vector can leave some output types unconfigured; those types use built-in behavior.
-- If entries exist for `T` but none can be honored, the operation fails. `Effective` is not
-  implicitly appended.
-- There is no implicit inheritance from `f32` entries to `c32`, or from `f64` to `c64`.
-- If cross-dtype inheritance is wanted later, it must be explicit rather than inferred.
+- Empty vector: built-in behavior for every supported output type.
+- A nonempty vector may leave some output types unconfigured; those use built-in behavior.
+- Entries exist for `T` but none fits: error. `Effective` is not implicitly appended.
+- No implicit inheritance from `f32` to `c32`, or from `f64` to `c64`. If inheritance is wanted
+  later, it must be explicit.
 
-Examples:
+Two traps that follow from these rules, both to be documented rather than designed away:
 
-| Configured vector | Output | Behavior |
-|---|---|---|
-| `[f64: Emulated, f32: FastTF32]` | `c32` | Built-in fallback, because no `c32` entries exist |
-| `[f64: Emulated, f32: FastTF32]` | `f32`, TF32 unavailable | Error, because `f32` entries exist but none fit |
-| `[f64: Emulated]` | `f32` | Built-in fallback, because `f32` is unconfigured |
-| `[]` | any supported type | Built-in fallback |
+- **Output-type keying governs mixed-storage triples.** `f16 @ f16 -> f32` reads the `f32` rules.
+  This is the intended behavior, but a user who writes only `f32: Reduced(TF32)` gets an error on
+  half-input products, because TF32 cannot apply to half inputs. Mitigation: expansion helpers
+  (`ComputeRule::for_all(policy)` or similar) and an idiom of ending each list with an acceptable
+  fallback. The error must name the full triple.
+- **Broad hand-written policies are error-prone** for the same reason. Helpers, not inheritance,
+  are the answer.
 
-A scheme fits only when an implementation can honor it for the current dtype triple, layout,
-batching, available bindings, loaded library, GPU capability, and enabled execution routes.
-
-For `Emulated`, acceptance by a vendor API is not sufficient: the selected route must actually
-engage emulation. Moving between two emulation-capable drivers is internal route fallback. Moving
-from emulated arithmetic to native/effective arithmetic is numeric-policy fallback and therefore
-requires another vector entry.
-
-## 4. Numeric policies
-
-The initial vocabulary is conceptually:
+## 3. Numeric policies
 
 ```text
-Effective
-Pedantic
-Reduced(reduced-precision choice)
-Emulated
+Effective    // library default, including whatever the vendor environment says; the built-in
+Performant   // vendor may use accuracy-preserving emulation when it estimates a win
+Pedantic     // stricter arithmetic semantics, reduced algorithmic freedom; no IEEE promise
+Reduced(..)  // TF32 / FP16 / BF16 / FP16-accumulate
+Emulated     // eager emulation, or error
 ```
 
-Existing choices such as TF32, FP16, BF16, and FP16 accumulation are reduced-precision policies.
-They remain useful presets and fit naturally into the fallback vector.
+- **Effective** is the common choice for CUDA users. It is *environment-sensitive*: NVIDIA reads
+  `CUBLAS_EMULATION_STRATEGY`, `CUBLAS_EMULATE_SINGLE_PRECISION`, `CUBLAS_EMULATE_DOUBLE_PRECISION`,
+  `CUBLAS_EMULATION_SPECIAL_VALUES_SUPPORT_MASK` and
+  `CUBLAS_FIXEDPOINT_EMULATION_MANTISSA_BIT_COUNT` at runtime, and cuBLAS environment variables do
+  not reach cuSOLVER's internal cuBLAS handles. So `Effective` is not reproducible across
+  environments, and documentation must say so.
+- **Performant** exists precisely because of that: it makes "vendor may emulate when it estimates a
+  win" an explicit per-device policy instead of a process-global environment variable. This is the
+  policy most users on consumer GPUs actually want, and today the only way to express it is an
+  environment variable.
+- **Pedantic** is not a promise of bitwise IEEE equivalence across devices and libraries.
+- **Reduced** covers the existing TF32 / FP16 / BF16 / FP16-accumulation choices, which remain useful
+  presets.
+- **Emulated** means eager emulation, and never silently degrades (see §5).
 
-### Effective versus pedantic
+## 4. Emulation precision
 
-- **Effective** means ordinary CUDA library behavior, such as the usual cuBLAS compute types. This
-  is the common choice for CUDA users. It may use vendor algorithms and may be influenced by vendor
-  emulation settings.
-- **Pedantic** means stricter arithmetic semantics and reduced algorithmic freedom. It is not a
-  promise of bitwise IEEE equivalence across devices and libraries.
+`Emulated` does not expose `Fixed(bits)` or `MaxBits(bits)` in v1; there is no precision field in
+the v1 policy.
 
-The default should not be described as guaranteeing IEEE arithmetic. `Effective` is the preferred
-conceptual name; whether the public variant remains `Default` is still open.
+NVIDIA's fixed-point controls concern *retained mantissa bits* and quantization, not "N significant
+bits", and the retained count may be rounded upward. IEEE binary64 has 52 stored mantissa bits, or
+53 bits of significand precision including the implicit leading bit; documentation must not equate
+the two. Since approximate vendor-controlled emulation is acceptable, CUDA chooses the precision
+under its emulation rules.
 
-### Emulated precision
+The current `fixedpoint_mantissa_bits` field should be removed rather than preserved as an unusable
+knob. Advanced control can be added later as a widening of `Emulated`, if a concrete need appears.
 
-The initial `Emulated` policy does not expose `Fixed(bits)` or `MaxBits(bits)`.
-
-NVIDIA's fixed-point controls concern retained mantissa bits and quantization. They do not directly
-mean "N significant bits," and the actual retained precision may be rounded upward. Since the user
-accepts approximate vendor-controlled emulation, CUDA chooses the precision under its emulation
-rules.
-
-The current `fixedpoint_mantissa_bits` field should therefore be removed rather than preserved as an
-unusable knob. Advanced precision control can be reconsidered later if there is a concrete need.
-
-IEEE binary64 has 52 stored mantissa bits, or 53 bits of significand precision including the
-implicit leading bit. Documentation must not equate this directly with NVIDIA's retained-mantissa
-controls.
-
-## 5. Explicit emulation and native fallback
+## 5. Explicit emulation and fallback
 
 An explicit emulated request does not implicitly fall back to native/effective arithmetic.
-
-Examples:
 
 ```text
 [Emulated]             -> emulation or error
@@ -151,147 +142,421 @@ Examples:
 []                     -> built-in effective behavior
 ```
 
-There is no separate `allow_native_fallback` boolean. Fallback is represented by later entries in
-the vector.
+There is no separate `allow_native_fallback` boolean: later entries *are* the fallback.
 
-The initial `Emulated` policy is intended to request eager emulation. The precise public expression
-of emulation strategy remains an implementation/API detail to settle during grilling.
+## 6. Numeric fallback versus route fallback
 
-## 6. Numeric fallback versus driver fallback
+Two chains stay separate:
 
-Two distinct chains must remain separate:
+1. **Numeric-policy fallback** — the user-visible ordered vector.
+2. **Execution-route fallback** — the internal ordered set of eligible drivers/backends.
 
-1. **Numeric-policy fallback**: the user-visible ordered vector of schemes.
-2. **Execution-route fallback**: the internal ordered set of eligible drivers or backends.
+A driver chain implements one policy and must not silently change it. Moving between two
+emulation-capable drivers is internal; moving from emulated to native arithmetic is numeric fallback
+and needs another entry.
 
-A driver chain implements one scheme. It must not silently change the numeric policy.
+**Route requirement is not part of the v1 policy.** `matmul_drivers` already expresses route
+permission as an orthogonal expert control, and the honest fix for "this route accepts the compute
+type but may not emulate" is capability detection inside the adapter (§9), not a user-facing route
+filter. Apply the deletion test: removing the field moves the complexity into the adapters, which is
+where it belongs. Add it later only for a demonstrated need.
 
-For example, falling from `cublasGemmEx` to classic cuBLAS is acceptable when both honor emulation.
-Falling from emulated FP64 to native FP64 is not acceptable unless the vector explicitly permits it.
+## 7. What "fits" means
 
-Driver forcing and tracing remain expert controls, separate from ordinary numeric-policy
-configuration.
+A rule fits only when an implementation can honor it for the current:
 
-## 7. Shared definition across future backends
+- dtype triple (the whole triple, not just the output type);
+- layout and batching;
+- **loaded** library version and exported symbols (not the build's cfg — see §9);
+- GPU compute capability;
+- **workspace** that can be provided (see §8);
+- enabled execution routes.
 
-All future backends should consume the same public `CudaComputeScheme` definition:
+For `Emulated`, acceptance by a vendor API is not sufficient; see §10.
 
-- cuBLAS;
-- cuBLASLt;
-- cuTENSOR;
-- cuSOLVER;
-- other eligible backends.
+Reference kernels (tiled, naive) serve policies whose accuracy they meet or exceed — `Effective`,
+`Performant`, `Pedantic`, `Reduced` — and decline `Emulated`, because they cannot emulate.
 
-Each backend translates the shared request into private native types:
+## 8. Workspace policy
 
-```text
-CublasCompute
-CublasLtCompute
-CutensorCompute
-CusolverCompute
-```
+Workspace is part of feasibility, and emulation needs far more than the crate provides today.
 
-Vendor-specific types must not leak into the public fallback vector.
-
-A shared definition does not imply universal support. For example:
-
-- `Pedantic` may not have a faithful cuTENSOR or cuSOLVER equivalent.
-- TF32 may not be available for a particular cuSOLVER routine.
-- A cuBLASLt route requirement is meaningless for a cuSOLVER factorization.
-- Emulated FP64 support can vary by routine within cuSOLVER.
-
-Unsupported translations must be reported as unsupported so the fallback vector can advance. They
-must not be silently replaced with a merely similar-looking strict mode.
-
-The future implementation needs an operation-specific capability matrix:
+NVIDIA's own sizing helper (Apache-2.0 CUDA sample, `cuBLAS/utils/cublas_utils.h`) gives, for
+fixed-point emulation:
 
 ```text
-(operation, shared scheme, backend, library version, GPU) -> supported / unsupported
+int8 * (padded_m*padded_k + padded_n*padded_k) * numSlices   // numSlices = ceil((bits+1)/8)
+  + 128 MiB constant,  x batchCount x 1.25
 ```
 
-## 8. Backend-local configuration
+Evaluated with that helper (batch 1):
 
-Sharing the scheme does not mean sharing handle state:
+| shape | real, 55 bits | real, 79 bits | complex, 55 bits |
+|---|---|---|---|
+| 512^3 | 137 MiB | 141 MiB | 156 MiB |
+| 1024^3 | 146 MiB | 153 MiB | 203 MiB |
+| 2048^3 | 198 MiB | 228 MiB | 428 MiB |
+| 4096^3 | 408 MiB | 528 MiB | 1328 MiB |
+| 8192^3 | 1248 MiB | 1728 MiB | 4928 MiB |
+| 16384^3 | 4608 MiB | 6528 MiB | 19328 MiB |
 
-- cuBLAS and cuBLASLt use their own descriptors and handle controls.
-- cuTENSOR uses compute descriptors.
-- cuSOLVER has independent math-mode and emulation controls.
+Batched 2048^3 real at 55 bits: 198 / 408 / 688 / 1248 MiB at batch 1 / 4 / 8 / 16. The shape is a
+floor of about 128 MiB (the helper's constant, dominant below ~1024^3), then growth roughly linear in
+`k * (m + n)`, in batch, and in mantissa slices (7 at 55 bits, 10 at 79); complex costs 2-3x at large
+sizes.
 
-Each adapter applies the resolved scheme to its own state. For cuSOLVER, the same policy must surround
-both workspace query and execution because workspace size can depend on math mode and emulation
-strategy.
+Three caveats: this is a *sample heuristic*, not documented library behavior; it assumes a mantissa
+count we do not choose, so sizing should assume the upper end; and for cuBLASLt the authoritative
+number is the chosen algorithm's reported `workspaceSize`, which the crate already reads.
 
-`RouteRequirement::Auto` means automatic selection among backends eligible for the current
-operation, not an attempt to use every NVIDIA library.
+Against that, the crate today:
 
-## 9. cudarc and FFI policy
+- caps the cuBLASLt workspace at a constant 32 MiB per stream and declines when the chosen algorithm
+  needs more;
+- never calls `cublasSetWorkspace` on the classic/`GemmEx` handle, so cuBLAS falls back to
+  `cudaMallocAsync`, which NVIDIA's sample warns has a significant performance overhead;
+- caches a failed workspace allocation as a permanent `None` for the stream (`OnceLock`), so no retry
+  or resize path exists even in principle.
 
-The design is not constrained to cudarc's safe wrappers. The current GEMM implementation already
-uses raw sys entries where necessary.
+So the record's enforcement promise is achievable, but its performance premise is not yet supported.
+Earlier emulation timings measured on this machine ran on the `cudaMallocAsync` path and should be
+treated as optimistic.
 
-Use safe wrappers when they express the required behavior. Bypass them when they hide descriptors,
-algorithm selection, workspace control, or handle policy. Missing bindings may be supplied through
-minimal internal FFI or version-gated dynamic loading.
+### 8.1 Policy shape
 
-The key distinction is that some controls are missing from cudarc's generated bindings entirely,
-not merely from its safe wrappers. Local FFI is therefore an implementation enhancement, not a
-change to the public numeric-policy model.
+```rust
+pub enum WorkspacePolicy {
+    /// Grow to what the resolved policy needs, never above `cap`;
+    /// a requirement above the cap means the rule does not fit.
+    Auto { cap: usize },          // default: 512 MiB
+    /// Never more than `bytes`; a policy needing more does not fit.
+    Fixed(usize),
+    /// Provide nothing; cuBLAS allocates internally (slower, OOM risk inside the library).
+    None,
+}
 
-## 10. Implementation scope
+pub enum WorkspaceOom {
+    /// Fail with a `MemoryError` naming the required bytes and the knob.
+    Fail,                          // default
+    /// Halve down to `floor`, at most `steps` times, then fail.
+    Shrink { floor: usize, steps: u32 },
+}
+```
 
-The agreed order is:
+The cap is a **ceiling, not an allocation**: the per-stream buffer grows only to what the resolved
+policy actually needs. The default cap is **512 MiB**, overridable by advanced users. It covers real
+FP64 emulation up to about 4096^3 at 55 mantissa bits (not at 79, which needs 528 MiB), complex up to
+about 2048^3, and batch up to about 4 at 2048^3; beyond that the emulated rule does not fit and the
+fallback vector advances or errors. The footprint is **per stream**, so `streams x cap` is the real
+ceiling. A generous cap is cheap in memory but can inflate heuristic choices, which the two-tier query
+below contains.
 
-1. Define the shared scheme and fallback semantics.
+### 8.2 Two-tier heuristic query
+
+cuBLASLt optimizes for speed *given the budget*, so one large budget would change algorithm choice
+for every product. Instead:
+
+1. query with the current modest maximum (32 MiB), which keeps every non-emulated product exactly
+   where it is today;
+2. only when no algorithm fits, or the chosen one does not advertise
+   `CUBLASLT_ALGO_CAP_FLOATING_POINT_EMULATION_SUPPORT`, re-query with the cap.
+
+This is the concrete form of "increase the required workspace if emulation": emulation pays for its
+workspace only when it is actually requested.
+
+### 8.3 Two floors
+
+- **Policy floor for emulation**, around the helper's 128 MiB constant. Below it, emulation either
+  degrades or pushes cuBLAS onto its internal `cudaMallocAsync` path. It is a sizing hint, not a hard
+  requirement: when the cap is below the floor, the cap wins and the trace says the emulated rule may
+  not fit.
+- **Growth floor to avoid thrash**: the buffer is grow-only and allocations round up (1.5-2x growth
+  factor or power-of-two rounding), so a slightly larger problem does not reallocate on every call.
+
+Neither floor applies to the non-emulated path, which keeps its small default.
+
+### 8.4 Sizing per route, and ordering
+
+- cuBLASLt reports its requirement exactly (`workspaceSize` of the chosen algorithm), so no estimate
+  is needed; an algorithm needing more than the cap is a genuine "does not fit", visible in the trace.
+- The classic/`GemmEx` handle gets the same buffer through `cublasSetWorkspace`. There is no vendor
+  query for that route, so sizing uses the sample estimate (provenance noted) or the cap itself, and
+  falling back to `cudaMallocAsync` is an explicit, traceable choice.
+- Growing the buffer must be ordered against in-flight work using the crate's existing ordering
+  helpers: the old buffer is freed while earlier launches may still read it.
+- The cuBLASLt heuristic cache key must include the workspace cap in force, or an entry planned under
+  a larger cap can be replayed against a smaller buffer.
+- cuBLASLt becomes the preferred emulation route for a second reason: it is the only route that
+  *reports* what it needs.
+- Workspace slots must become resettable (today they are `OnceLock<Option<Arc<...>>>`) for resize,
+  retry and release.
+
+### 8.5 Shrinking and OOM
+
+Shrinking never changes correctness; it can change **performance and which rule fits**. With a
+smaller maximum, cuBLASLt re-runs its heuristic and may choose a slower algorithm or none at all, in
+which case the emulated rule no longer fits and the fallback vector advances (or errors, if it was
+`[Emulated]` alone). With a smaller `cublasSetWorkspace`, the classic route may move onto the
+internal `cudaMallocAsync` path, which moves OOM risk inside the library where it is invisible. A
+shrink must therefore be reported, and the trace must say when a rule stopped fitting because of the
+cap.
+
+Retry on allocation failure is possible for exactly one of three failure classes:
+
+| failure | retryable by shrinking? |
+|---|---|
+| our own workspace allocation fails (`cudaMalloc` -> `cudaErrorMemoryAllocation` -> `MemoryError`, host-visible, context still usable) | **yes** |
+| cuBLAS's internal `cudaMallocAsync` workspace fails | **no** — can surface asynchronously after other work is enqueued, so a retry is not a clean operation |
+| OOM from operands/temporaries, or a device-side failure | **no** — nothing to shrink; device-side failures can poison the context |
+
+Providing our own workspace is precisely what avoids the uncontrolled second class. The automatic
+ladder stays **explicit rather than default**: benchmark numbers would otherwise change silently,
+shrinking can silently move a policy off the emulated rule or onto the async allocator, and repeated
+retries thrash. A bounded ladder with a floor keeps it predictable.
+
+### 8.6 User-facing utilities
+
+- a **requirement query** — "this shape under this policy needs about N bytes" — more useful than a
+  blind shrink knob, because a memory-tight caller can decide before running;
+- a **policy setter** (`Auto` / `Fixed` / `None`);
+- a **release** utility that drops cached workspaces, for callers who want memory back between phases.
+
+### 8.7 Complex emulation
+
+cuBLAS does support complex FP64 emulation: the local samples include `zgemm_fixed` and
+`zgemm_dynamic`, and the DGEMM sample states that `CUBLAS_EMULATE_DOUBLE_PRECISION` covers "double
+precision **and double complex** precision routines". The current crate silently downgrades
+`c64 + EmulatedFixedPoint` to native, which may leave a capability unused — at a 2-3x larger
+workspace bill. Whether `cublasGemmEx` accepts compute type 79 with `CUDA_C_64F` storage is
+unverified; the classic route through math mode is confirmed by the sample. To be probed before the
+`c64` row is decided.
+
+### 8.8 Measurement before implementation
+
+The estimate only matters for the classic route. For the preferred route it can be measured on this
+machine: for a matrix of shapes, run cuBLASLt with the fixed-point compute type and an emulation
+descriptor, and record the chosen algorithm's `workspaceSize` and whether it advertises emulation
+support. That yields an exact requirement table for the Lt route and tests whether the 128 MiB floor
+is real.
+
+## 9. Runtime capability detection, not compile-time cfg
+
+The emulation gate is currently compile-time (`cfg(cublas_fixedpoint_math)`), while cudarc's dynamic
+loader **panics on a missing symbol**. A binary built against CUDA 13.4 bindings running on an older
+runtime is therefore unsafe for any newly called control: for example
+`cublasSetEmulationStrategy` exists from 12.9, so a 12.6 runtime would panic at first call.
+
+The crate already has the right pattern twice:
+
+- `cusolver_wrap/route.rs` + `x_symbol.rs` decide by the **loaded** library, with an `RSTSR_CUDA_GATE`
+  override for tests and conservative callers;
+- `cutensor_wrap/compute_desc.rs` probes symbols and returns `UnImplemented` instead of panicking.
+
+The capability matrix should therefore be built on loaded-library version + symbol probe + compute
+capability, and every new emulation control must go through an in-crate symbol probe. cuBLAS carries
+its own version line (13.8 for toolkit 13.4 here), so it must be queried, not inferred.
+
+Documented hardware/toolkit support, to be re-verified per toolkit rather than hard-coded from
+memory: fixed-point FP64 emulation is listed for CC 8.x / 9.0 / 10.0 / 11.0 / 12.x from CUDA 13.0
+update 2; BF16x9 FP32 emulation for CC 10.0 / 10.3 from CUDA 12.9. The current GPU (CC 12.0)
+therefore cannot validate FP32 emulation at all.
+
+## 10. Two-tier enforcement contract
+
+"Must actually engage emulation" cannot be guaranteed for free. Two tiers:
+
+- **Production (cheap, every call):** capability checks — cuBLASLt's
+  `CUBLASLT_ALGO_CAP_FLOATING_POINT_EMULATION_SUPPORT` on the selected algorithm, symbol presence,
+  loaded version, compute capability, and an explicitly set eager strategy.
+- **Verification (opt-in, one synchronization per call):** read back the retained mantissa count
+  through `cublasSetFixedPointEmulationMantissaBitCountPointer` or the cuBLASLt emulation
+  descriptor's mantissa-count pointer, which NVIDIA documents as `-1` when emulation was not used.
+
+The crate already accepts exactly this trade for `linalg_check_info`, so a `verify_compute` flag is
+consistent rather than novel. In addition, a resolve/trace entry that reports the selected policy,
+route and verdict **without launching** makes the fallback behavior inspectable and testable.
+
+Documentation must then state plainly: without verification, "requested and accepted" is not proof
+that emulation ran.
+
+## 11. Shared definition across future backends
+
+cuBLAS, cuBLASLt, cuTENSOR, cuSOLVER and other eligible backends consume the same public
+`ComputePolicy`. Each translates it into private native types (`CublasCompute`, `CublasLtCompute`,
+`CutensorCompute`, `CusolverCompute`); vendor types must not leak into the public vector.
+
+A shared definition does not imply universal support: `Pedantic` may have no faithful cuTENSOR or
+cuSOLVER equivalent, TF32 may be unavailable for a cuSOLVER routine, and emulated FP64 support can
+vary by routine. Unsupported translations must be reported as unsupported so the vector can advance,
+never silently replaced by a merely similar-looking strict mode.
+
+The capability matrix is operation-specific:
+
+```text
+(operation, policy, backend, loaded library version, GPU) -> supported / unsupported
+```
+
+## 12. Backend-local configuration
+
+Sharing the policy does not mean sharing handle state: cuBLAS/cuBLASLt use their own descriptors and
+handle controls, cuTENSOR uses compute descriptors, cuSOLVER has independent math-mode and emulation
+controls. Each adapter applies the resolved policy to its own state, saving and restoring around the
+call — the existing `with_math_mode` scope generalizes to a full compute scope (math mode, strategy,
+and any later controls), including restore on error.
+
+For cuSOLVER, the same policy must surround **both** the workspace query and the execution, because
+workspace size can depend on math mode and emulation strategy.
+
+Automatic route selection means "among backends eligible for this operation", never "try every NVIDIA
+library".
+
+## 13. API surface consequences
+
+The type-level mode machinery exists only to pair a mode enum with an output type at compile time.
+A runtime policy list makes that a runtime check, so it can be deleted rather than migrated:
+
+- the `CudaMatMulMode` trait and its `Mode` associated type;
+- the `WithMode` type parameter and the `TC: CudaMatMulMode<Mode = M>` bound;
+- the unsafe mode re-typing in `plan()`;
+- the `CudaMatMulMode` bounds that leak into linalg entries (`pinv`, `matrix_power`,
+  `ref_impl_blas`);
+- the free function `matmul_with_mode_f`, whose only in-crate caller is `pinv` — that call site
+  should use `rt::matmul` and let device resolution apply.
+
+What stays:
+
+- **per-call override entries.** `matmul_from_mode` / `matmul_with_output_mode` /
+  `matmul_with_mode(...).out::<TC>()` answer "this call uses this policy, whatever the device says".
+  The capability is still needed; only the argument type changes from a family enum to a runtime
+  policy or policy list. Under the new model these entries become more useful, because a caller can
+  require emulation for one product without touching device flags.
+- **the fresh-output-with-explicit-dtype shape**, because `rt::matmul` infers the output dtype from
+  `Mul` and cases like `f16` operands into an `f32` output must name the output type.
+
+Per-call semantics: a per-call policy list **replaces** the device rules for that output type.
+Prepending can be offered as a helper, but replacement is the predictable default.
+
+## 14. cudarc and FFI policy
+
+The design is not constrained to cudarc's safe wrappers, and the current GEMM implementation already
+uses raw `sys` entries where necessary.
+
+Use safe wrappers when they express the required behavior; bypass them when they hide descriptors,
+algorithm selection, workspace control, or handle policy. But note the distinction that matters:
+some controls are missing from cudarc's generated bindings entirely, and cudarc's loader panics on a
+missing symbol. So local FFI for missing controls must follow the crate's own probe pattern (§9), not
+cudarc's `sys` functions.
+
+## 15. Implementation scope
+
+1. Define the shared policy/rule vocabulary, resolution, and fallback semantics.
 2. Implement GEMM thoroughly: policy resolution, vendor-selected emulation precision, eager
-   emulation enforcement, capability checks, cache keys, tracing, and tests.
+   emulation enforcement, runtime capability checks, dynamic workspace, cache keys, tracing,
+   verification flag, and tests.
 3. Extend the same vocabulary to cuTENSOR contractions.
-4. Extend it to TRSM and other BLAS routines where the vendor honors the policy.
-5. Extend it to cuSOLVER, including policy-scoped workspace queries.
+4. Extend to TRSM and other BLAS routines where the vendor honors the policy.
+5. Extend to cuSOLVER, including policy-scoped workspace queries.
 
-Unsupported backend/policy combinations should fail visibly or advance according to the explicit
-fallback vector. Silent downgrading is not the default.
+Unsupported backend/policy combinations fail visibly or advance along the explicit vector. Silent
+downgrading is not the default.
 
-## 11. Current-code findings motivating the redesign
+## 16. Reference behavior: CuPy and PyTorch
 
-These are discussion context, not immutable conclusions:
+Reference only, not best practice. Neither has a fallback list, so there is no precedent to copy and
+no counter-evidence either.
 
-- Precision is currently detached from the mode through a device-wide side field.
-- Some inapplicable modes are silently downgraded in the GEMM plan.
-- cuTENSOR can silently retry with a strict descriptor.
-- The classic and `cublasGemmEx` paths do not currently enforce an emulation strategy, so an
-  emulation mode being served does not prove emulation actually ran.
-- The permanent cuBLASLt emulation exclusion was based on an earlier GPU/library measurement and
-  should be revisited using capability detection.
-- cuSOLVER and TRSM do not currently consume a shared numeric policy.
-- Binding support differs across cuBLAS, cuBLASLt, cuTENSOR, and cuSOLVER.
+**CuPy** (`cupy/_core/_routines_linalg.pyx`): a process-global table of one compute type per dtype
+slot (`set_compute_type(dtype, compute_type)` / `get_compute_type(dtype)`), lazily initialized and
+seeded once from `CUPY_TF32`. Impossible combinations raise (`ValueError` for a non-default compute
+type on integer dtypes); hardware-unsupported ones warn and store the default (BF16/TF32 below CC
+8.0). No emulation, no per-call override, and no cuBLAS handle workspace.
 
-## 12. Open questions for grilling
+**PyTorch**: process-global, per-op-family flags — `allow_tf32`, `fp32_precision`
+(`none`/`ieee`/`tf32`/`bf16`/`bfx9`), `allow_fp16_reduced_precision_reduction`,
+`allow_bf16_reduced_precision_reduction`. No FP64 emulation at all. `bfx9` maps to
+`CUBLAS_COMPUTE_32F_EMULATED_16BFX9` **per call** (`CUDABlas.cpp`, `CublasLtUtils.h`), is rejected
+for non-CUDA backends and for builds older than CUDA 12.9, and downstream paths that cannot honor it
+(Triton, FlexAttention, FlexGEMM) **warn and fall back to IEEE**, with tests asserting that
+fallback. Workspace: a per-(handle, stream) cached buffer sized by `CUBLAS_WORKSPACE_CONFIG`
+(`:SIZE_KiB:COUNT`), default 32 MiB on CC 9/10/11/12 and about 8 MiB otherwise; cuBLASLt gets its own
+`CUBLASLT_WORKSPACE_SIZE` (default 1 MiB) passed explicitly per call; caching and a unified
+Lt/handle workspace are optional.
 
-The following are intentionally not settled by this document:
+What we adopt:
 
-1. Exact public names for `Effective`, `Pedantic`, `Reduced`, and `Emulated`.
-2. Exact representation of storage type in a scheme: exact dtype, dtype family, or a combination.
-3. Whether per-call entries accept a fallback list, a single scheme, or both.
-4. How route requirements are expressed without exposing too much driver detail.
-5. How vendor environment variables affecting emulation are handled or isolated.
+- output/dtype-keyed policy storage (CuPy's per-dtype slots);
+- one precision vocabulary in which emulation is just another value (PyTorch's `fp32_precision`
+  including `bfx9`), supporting our "policy, not vendor enum" choice;
+- per-call compute type rather than handle math mode where the API allows it (PyTorch);
+- explicit errors for impossible configurations (CuPy);
+- the workspace *mechanism*: per-stream cached buffer, explicit cuBLASLt workspace per call,
+  configurable cap (PyTorch).
+
+What we deliberately do not adopt:
+
+- **warn-and-downgrade** as the primary behavior. PyTorch warns because a single global flag leaves
+  it no alternative; an ordered list *is* the user's declared fallback, so exhaustion should error.
+  Warnings and traces remain for observability.
+- **PyTorch's workspace sizes**, which are far below what fixed-point emulation needs, and its
+  fixed sizing, which cannot express a requirement that scales with `m`, `n`, `k`, batch and
+  mantissa bits.
+- **input-dtype keying.** PyTorch keys FP32 precision on the inputs being FP32; this design keys on
+  the output storage type, matching cuBLAS's own compute-type and scale-type model and the existing
+  rstsr code. The consequence for mixed-storage triples is recorded in §2.
+
+## 17. Current-code findings motivating the redesign
+
+Discussion context, not immutable conclusions:
+
+- precision is detached from the mode through a device-wide side field;
+- some inapplicable modes are silently downgraded in the GEMM plan;
+- cuTENSOR can silently retry with a strict descriptor;
+- the classic and `cublasGemmEx` paths do not enforce an emulation strategy, so an emulation mode
+  being served does not prove emulation ran;
+- the permanent cuBLASLt emulation exclusion rests on one earlier measurement and should become
+  capability detection, also because cuBLASLt is the only route that reports its workspace need;
+- the cuBLASLt workspace is a 32 MiB constant and the classic handle sets none;
+- the emulation gate is compile-time while the loader panics on missing symbols;
+- cuSOLVER and TRSM do not consume a shared numeric policy;
+- binding support differs across cuBLAS, cuBLASLt, cuTENSOR and cuSOLVER.
+
+## 18. Open questions for grilling
+
+Settled since revision 1: precision is not exposed in v1; the built-in fallback is pinned (below);
+route requirement is out of v1. Settled in revision 2: the workspace design (§8), including the
+512 MiB default cap and the opt-in shrink ladder.
+
+1. Public names: `Effective` / `Performant` / `Pedantic` / `Reduced` / `Emulated`.
+2. Whether `Reduced` is one variant with a parameter or several named variants.
+3. Whether a hardware-inapplicable policy (as opposed to an unsupported one) should error or warn
+   and advance — CuPy warns, this design errors.
+4. Name and placement of the verification flag and of the resolve/trace entry.
+5. Whether special-value support needs public control in v1.
 6. The exact mapping of shared emulated FP32 policy to BF16x9 or other backend-specific methods.
-7. Whether special-value support needs public control in the initial implementation.
-8. The built-in fallback lists for each supported output type.
-9. The calibration matrix and documentation needed across GPUs, shapes, dtypes, and library
-   versions.
-10. Whether advanced precision controls should be added later despite the initial vendor-selected
-    approach.
+7. Per-call ergonomics: single policy, policy list, or both.
+8. Whether to keep a pending-output builder (`a.matmul_with_policy(&b, p).out::<f32>()`) now that the
+   type-level pairing is gone.
+9. Whether `c64` emulation is offered at all, given the workspace cost (§8.7).
 
-## 13. Calibration and documentation requirements
+Pinned: the built-in fallback is `[Effective]` for every supported output type. It is the one default
+that keeps the crate from silently emulating on an unknown GPU. The workspace default is
+`Auto { cap: 512 MiB }` with `WorkspaceOom::Fail`.
 
-Future implementation work should include:
+## 19. Calibration and documentation requirements
 
-- a capability and performance matrix across representative GPU architectures, not only the
-  current RTX 5070 Laptop;
-- checks that distinguish actual emulation from a silent native fallback;
+- a capability and performance matrix across representative GPU architectures, not only the current
+  RTX 5070 Laptop (CC 12.0), and across toolkits;
+- checks that distinguish actual emulation from a silent native fallback, using the verification tier;
 - numerical calibration for cancellation, dynamic range, overflow/underflow, NaN/Infinity, and
   complex arithmetic where applicable;
-- documentation explaining effective versus pedantic versus emulated arithmetic without claiming
-  IEEE equivalence;
-- examples of ordered fallback lists and the distinction between unconfigured output types and
-  configured types whose schemes all fail.
+- documentation explaining effective versus performant versus pedantic versus emulated arithmetic
+  without claiming IEEE equivalence, and stating that `Effective` is environment-sensitive;
+- examples of ordered fallback lists, and of the distinction between an unconfigured output type and
+  a configured type whose rules all fail;
+- a probe/capability API (for example `DeviceCuda::compute_capabilities()`) reporting, per output
+  type and policy: supported, route, workspace need, and — under verification — evidence of
+  emulation. This turns calibration from a documentation exercise into something callable on a GPU
+  we have never seen.
+
+Environment caveats for calibration on this machine: `libcutensor` is not installed, and CC 12.0
+cannot validate BF16x9 FP32 emulation.
