@@ -1,6 +1,6 @@
 # GEMM Compute Scheme — Shared Understanding
 
-Date: 2026-12-11 (revision 3: 2026-12-13)
+Date: 2026-12-11 (revision 4: 2026-12-13)
 
 Status: agent-authored discussion record, not a final ADR or implementation specification.
 
@@ -17,6 +17,13 @@ as best practice.
 Revision 3 settles the workspace design in §8: policy shape, the 512 MiB default cap, the two-tier
 heuristic query, two floors, the OOM/shrink ladder with its one retryable failure class, the
 user-facing utilities, and the complex-emulation correction.
+
+Revision 4 folds in the measurement that §8.8 asked for (`probe/RESULTS.md`, RTX 5070 Laptop, CC 12.0,
+CUDA 13.4, cuBLASLt 13.8). It corrects three claims: the 512 MiB cap does **not** reach 4096^3 (that
+needs about 1 GiB), there is **no constant workspace floor** for emulation (availability is
+budget-driven, and below the requirement cuBLAS silently returns native algorithms), and the
+mantissa readback does **not** write `-1` when emulation did not run — it leaves the pointer
+untouched. It also settles that complex FP64 emulation is reachable on both routes.
 
 ## 1. Shared model
 
@@ -207,7 +214,9 @@ sizes.
 
 Three caveats: this is a *sample heuristic*, not documented library behavior; it assumes a mantissa
 count we do not choose, so sizing should assume the upper end; and for cuBLASLt the authoritative
-number is the chosen algorithm's reported `workspaceSize`, which the crate already reads.
+number is the chosen algorithm's reported `workspaceSize`, which the crate already reads. The table
+below is therefore the classic-route estimate only; §8.8 gives the measured cuBLASLt requirements,
+which differ substantially at both ends of the shape range.
 
 Against that, the crate today:
 
@@ -244,12 +253,12 @@ pub enum WorkspaceOom {
 ```
 
 The cap is a **ceiling, not an allocation**: the per-stream buffer grows only to what the resolved
-policy actually needs. The default cap is **512 MiB**, overridable by advanced users. It covers real
-FP64 emulation up to about 4096^3 at 55 mantissa bits (not at 79, which needs 528 MiB), complex up to
-about 2048^3, and batch up to about 4 at 2048^3; beyond that the emulated rule does not fit and the
-fallback vector advances or errors. The footprint is **per stream**, so `streams x cap` is the real
-ceiling. A generous cap is cheap in memory but can inflate heuristic choices, which the two-tier query
-below contains.
+policy actually needs. The default cap is **512 MiB**, overridable by advanced users. As measured in
+§8.8, that covers real FP64 emulation up to 2048^3 (308 MiB), the rectangular 4096x2048x1024 case
+(376 MiB), batch 4 at 2048^3 (481 MiB) and complex 2048^3 (504 MiB). **4096^3 does not fit**: it needs
+about 1 GiB. Beyond the cap the emulated rule does not fit and the fallback vector advances or
+errors. The footprint is **per stream**, so `streams x cap` is the real ceiling. A generous cap is
+cheap in memory but can inflate heuristic choices, which the two-tier query below contains.
 
 ### 8.2 Two-tier heuristic query
 
@@ -262,18 +271,22 @@ for every product. Instead:
    `CUBLASLT_ALGO_CAP_FLOATING_POINT_EMULATION_SUPPORT`, re-query with the cap.
 
 This is the concrete form of "increase the required workspace if emulation": emulation pays for its
-workspace only when it is actually requested.
+workspace only when it is actually requested. Measurement confirms that tier 1 never yields an
+emulation-capable algorithm (nothing at 32 MiB or 128 MiB, §8.8), so an emulated rule always takes the
+second query — which is the intended behaviour, not a fallback.
 
-### 8.3 Two floors
+### 8.3 Floors
 
-- **Policy floor for emulation**, around the helper's 128 MiB constant. Below it, emulation either
-  degrades or pushes cuBLAS onto its internal `cudaMallocAsync` path. It is a sizing hint, not a hard
-  requirement: when the cap is below the floor, the cap wins and the trace says the emulated rule may
-  not fit.
+- **No constant policy floor for emulation.** Revision 3 assumed a ~128 MiB floor taken from the
+  sample helper's constant term. Measurement (§8.8) shows the requirement is budget-driven with no
+  floor: 74.76 MiB at 512^3, and 244 MiB at 2048^3 when the budget is only 256 MiB, while 32 MiB and
+  128 MiB return no emulation-capable algorithm for any probed shape. "Below the requirement" is
+  therefore not "emulation degrades" but **"the rule does not fit"**: cuBLAS returns native algorithms
+  and reports success (§8.8, finding 2), which the adapter must catch through the capability bit.
 - **Growth floor to avoid thrash**: the buffer is grow-only and allocations round up (1.5-2x growth
   factor or power-of-two rounding), so a slightly larger problem does not reallocate on every call.
 
-Neither floor applies to the non-emulated path, which keeps its small default.
+The growth floor does not apply to the non-emulated path, which keeps its small default.
 
 ### 8.4 Sizing per route, and ordering
 
@@ -281,7 +294,9 @@ Neither floor applies to the non-emulated path, which keeps its small default.
   is needed; an algorithm needing more than the cap is a genuine "does not fit", visible in the trace.
 - The classic/`GemmEx` handle gets the same buffer through `cublasSetWorkspace`. There is no vendor
   query for that route, so sizing uses the sample estimate (provenance noted) or the cap itself, and
-  falling back to `cudaMallocAsync` is an explicit, traceable choice.
+  falling back to `cudaMallocAsync` is an explicit, traceable choice. The sample estimate is a **lower
+  bound** at large shapes — it underestimates 4096^3 by about 3x (§8.8, finding 6) — so for an
+  emulated policy the cap itself is the safer sizing.
 - Growing the buffer must be ordered against in-flight work using the crate's existing ordering
   helpers: the old buffer is freed while earlier launches may still read it.
 - The cuBLASLt heuristic cache key must include the workspace cap in force, or an entry planned under
@@ -323,21 +338,69 @@ retries thrash. A bounded ladder with a floor keeps it predictable.
 
 ### 8.7 Complex emulation
 
-cuBLAS does support complex FP64 emulation: the local samples include `zgemm_fixed` and
-`zgemm_dynamic`, and the DGEMM sample states that `CUBLAS_EMULATE_DOUBLE_PRECISION` covers "double
-precision **and double complex** precision routines". The current crate silently downgrades
-`c64 + EmulatedFixedPoint` to native, which may leave a capability unused — at a 2-3x larger
-workspace bill. Whether `cublasGemmEx` accepts compute type 79 with `CUDA_C_64F` storage is
-unverified; the classic route through math mode is confirmed by the sample. To be probed before the
-`c64` row is decided.
+Complex FP64 emulation is reachable on **both** routes, now measured (§8.8, finding 5):
+`cublasGemmEx` with `CUDA_C_64F` storage and compute type 79 succeeds and engages (62 retained
+mantissa bits, relative difference 4.3e-16 against native `cublasZgemm`), and cuBLASLt returns an
+emulation-capable algorithm for `CUDA_C_64F` (504 MiB at 2048^3, 15.5 ms against 161.4 ms native
+complex). There is no complex-specific emulated compute type: complex reuses compute type 79 with a
+`CUDA_C_64F` scale type. The local samples (`zgemm_fixed`, `zgemm_dynamic`) and the DGEMM sample's
+"double precision **and double complex** precision routines" are consistent with this. The current
+crate silently downgrades `c64 + EmulatedFixedPoint` to native, which leaves a measured 10x
+capability unused at a roughly 1.6x larger workspace bill.
 
-### 8.8 Measurement before implementation
+### 8.8 Measured cuBLASLt requirements (2026-12-13)
 
-The estimate only matters for the classic route. For the preferred route it can be measured on this
-machine: for a matrix of shapes, run cuBLASLt with the fixed-point compute type and an emulation
-descriptor, and record the chosen algorithm's `workspaceSize` and whether it advertises emulation
-support. That yields an exact requirement table for the Lt route and tests whether the 128 MiB floor
-is real.
+Done; raw output and the full report are in `probe/RESULTS.md` and `probe/results.txt`. Environment:
+RTX 5070 Laptop (CC 12.0, 36 SMs, 7683 MiB), driver 595.112.07, CUDA runtime 13.4, cuBLAS and
+cuBLASLt 13.8, no emulation-related environment variable set. Eager emulation descriptor,
+`requestedAlgoCount = 16`, every call `CUBLAS_STATUS_SUCCESS`.
+
+| shape (m x n x k, batch) | 32 MiB budget | 512 MiB budget |
+|---|---|---|
+| 512^3, b1 | 4 algos, 0 emu-capable, ws 0 | 1 algo, emu-capable, 74.76 MiB |
+| 1024^3, b1 | 4, 0, 0 | 1, emu-capable, 91.01 MiB |
+| 2048^3, b1 | 4, 0, 0 | 1, emu-capable, 308.01 MiB |
+| 4096^3, b1 | 4, 0, 0 | 4, **0 emu-capable**, 0 |
+| 4096 x 2048 x 1024, b1 | 4, 0, 0 | 1, emu-capable, 376.01 MiB |
+| 2048^3, b4 | 3, 0, 0 | 1, emu-capable, 481.06 MiB |
+| 2048^3 complex (`CUDA_C_64F`) | not probed | 1, emu-capable, 504.01 MiB |
+
+Budget sweep: 2048^3 needs 244.01 MiB under a 256 MiB budget and 308.01 MiB under 512 MiB or more;
+4096^3 needs 976.02 MiB under 1 GiB and 1232.02 MiB under 2 GiB or more. **No emulation-capable
+algorithm is returned at 32 MiB or 128 MiB for any probed shape.**
+
+Findings:
+
+1. **Availability is budget-driven, and so is the requirement.** A tighter budget yields a
+   smaller-workspace algorithm rather than a refusal, so "the requirement" is a function of the cap,
+   not a constant per shape.
+2. **Silent native fallback.** With the emulated compute type and an insufficient budget the
+   heuristic returns native algorithms with the emulation capability bit clear, `cublasLtMatmul`
+   returns success, and the result is bit-identical to native FP64 at native speed (50.8 ms against
+   52.9 ms native at 2048^3). Nothing errors. This is the concrete hazard §10 exists for, and the
+   capability bit on the selected algorithm is the only production-side signal.
+3. **Descriptor semantics.** The emulated compute type alone already offers an emulation-capable
+   algorithm ranked first (5 algos, 1 emu-capable); an **eager** descriptor narrows the list to
+   emulation algorithms only (1 algo). A **plain** compute type with an emulation descriptor is
+   rejected by the heuristic with `CUBLAS_STATUS_INVALID_VALUE`.
+4. **Readback semantics.** `CUBLASLT_EMULATION_DESC_FIXEDPOINT_MANTISSA_BIT_COUNT_POINTER` takes an
+   8-byte **device** pointer; the handle setter `cublasSetFixedPointEmulationMantissaBitCountPointer`
+   works too. Values observed when emulation ran are positive counts (61 and 62 under dynamic
+   control; 55, 40, 8 and 31 under fixed control or an offset). The documented `-1` was **never**
+   produced: when no emulation algorithm runs the pointer is left **untouched**, so a caller must
+   pre-initialize a sentinel and treat "unchanged" as "emulation did not run". Under **dynamic**
+   control a max-bit cap is silently ignored (8 and 20 bits still wrote 61 and ran at native speed).
+5. **Complex FP64 emulation engages on both routes** (see §8.7).
+6. **The sample sizing helper is unreliable at large shapes.** It overestimates at 512^3 (137 MiB
+   against 74.76 MiB measured) and underestimates at 4096^3 (408 MiB against 976-1232 MiB).
+7. **FP32 emulation is not exercisable here.** `CUDA_C_32F` with
+   `CUBLAS_COMPUTE_32F_EMULATED_16BFX9` returns three algorithms, none emulation-capable, while
+   `cublasGemmEx` accepts compute type 78 without error — acceptance is not engagement.
+
+Not measured: other architectures, other routines (GEMV/SYRK/TRSM/HERK), `cublasGemmBatchedEx`,
+cuSOLVER, CUDA 12 headers, execution of the 4096^3 and batched emulated algorithms, and any accuracy
+figure against an independent CPU reference (differences are against native cuBLAS). Timings are
+single-shot and indicative, not benchmarks.
 
 ## 9. Runtime capability detection, not compile-time cfg
 
@@ -367,10 +430,15 @@ therefore cannot validate FP32 emulation at all.
 
 - **Production (cheap, every call):** capability checks — cuBLASLt's
   `CUBLASLT_ALGO_CAP_FLOATING_POINT_EMULATION_SUPPORT` on the selected algorithm, symbol presence,
-  loaded version, compute capability, and an explicitly set eager strategy.
+  loaded version, compute capability, and an explicitly set eager strategy. Measurement makes this
+  tier non-negotiable rather than defensive: an emulated compute type with an insufficient workspace
+  returns success with native arithmetic and no other signal (§8.8, finding 2).
 - **Verification (opt-in, one synchronization per call):** read back the retained mantissa count
   through `cublasSetFixedPointEmulationMantissaBitCountPointer` or the cuBLASLt emulation
-  descriptor's mantissa-count pointer, which NVIDIA documents as `-1` when emulation was not used.
+  descriptor's mantissa-count pointer (an 8-byte device pointer). NVIDIA documents `-1` for
+  "emulation not used", but measurement never produced it: when no emulation algorithm runs the
+  pointer is left **untouched** (§8.8, finding 4). The caller must therefore pre-initialize a
+  sentinel and treat "unchanged" as "emulation did not run"; a positive count is the evidence.
 
 The crate already accepts exactly this trade for `linalg_check_info`, so a `verify_compute` flag is
 consistent rather than novel. In addition, a resolve/trace entry that reports the selected policy,
@@ -524,7 +592,10 @@ Discussion context, not immutable conclusions:
 
 Settled since revision 1: precision is not exposed in v1; the built-in fallback is pinned (below);
 route requirement is out of v1. Settled in revision 2: the workspace design (§8), including the
-512 MiB default cap and the opt-in shrink ladder.
+512 MiB default cap and the opt-in shrink ladder. Settled by measurement in revision 4 (§8.8):
+complex FP64 emulation is reachable on both routes, so item 9 is a cost-and-coverage decision rather
+than a feasibility one; FP32 emulation cannot be exercised on this GPU; and a max-mantissa cap is
+silently ignored under dynamic control, which is direct evidence for keeping precision out of v1.
 
 1. Public names: `Effective` / `Performant` / `Pedantic` / `Reduced` / `Emulated`.
 2. Whether `Reduced` is one variant with a parameter or several named variants.
@@ -532,11 +603,12 @@ route requirement is out of v1. Settled in revision 2: the workspace design (§8
    and advance — CuPy warns, this design errors.
 4. Name and placement of the verification flag and of the resolve/trace entry.
 5. Whether special-value support needs public control in v1.
-6. The exact mapping of shared emulated FP32 policy to BF16x9 or other backend-specific methods.
+6. The exact mapping of a shared emulated FP32 policy to BF16x9 or other backend-specific methods —
+   unexercisable on this GPU (§8.8, finding 7).
 7. Per-call ergonomics: single policy, policy list, or both.
 8. Whether to keep a pending-output builder (`a.matmul_with_policy(&b, p).out::<f32>()`) now that the
    type-level pairing is gone.
-9. Whether `c64` emulation is offered at all, given the workspace cost (§8.7).
+9. Whether `c64` emulation is offered at all, given a measured 504 MiB workspace at 2048^3 (§8.7).
 
 Pinned: the built-in fallback is `[Effective]` for every supported output type. It is the one default
 that keeps the crate from silently emulating on an unknown GPU. The workspace default is

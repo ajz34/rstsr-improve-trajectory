@@ -1,0 +1,94 @@
+ENV|device=NVIDIA GeForce RTX 5070 Laptop GPU|cc=12.0|SMs=36|mem=7683 MiB|driver=13020|runtime=13040|cublas=130800|cublasLt=130800
+ENV|var CUBLAS_EMULATION_STRATEGY=<unset>
+ENV|var CUBLAS_WORKSPACE_CONFIG=<unset>
+ENV|var CUBLASLT_HEURISTICS_CACHE_CAPACITY=<unset>
+ENV|var CUBLAS_VERBOSE=<unset>
+
+== (a) cublasLtMatmulAlgoGetHeuristic, real CUDA_R_64F ==
+A|requestedAlgoCount=16 for every row
+A|sq512             |512x512x512 b1|emu-eager-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=1.778|state0=0|ws_max=2048 (0.00 MiB)
+A|sq512             |512x512x512 b1|emu-eager-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=78387584 (74.76 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=78387584 (74.76 MiB)
+A|sq512             |512x512x512 b1|plain-64F-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=3|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=1.778|state0=0|ws_max=0 (0.00 MiB)
+A|sq512             |512x512x512 b1|emu-ct-only-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=3|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=1.778|state0=0|ws_max=0 (0.00 MiB)
+A|sq1024            |1024x1024x1024 b1|emu-eager-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=7.111|state0=0|ws_max=8192 (0.01 MiB)
+A|sq1024            |1024x1024x1024 b1|emu-eager-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=95428992 (91.01 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=95428992 (91.01 MiB)
+A|sq1024            |1024x1024x1024 b1|plain-64F-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=3|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=7.111|state0=0|ws_max=0 (0.00 MiB)
+A|sq1024            |1024x1024x1024 b1|emu-ct-only-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=7.111|state0=0|ws_max=8192 (0.01 MiB)
+A|sq2048            |2048x2048x2048 b1|emu-eager-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=28.444|state0=0|ws_max=32768 (0.03 MiB)
+A|sq2048            |2048x2048x2048 b1|emu-eager-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=322969984 (308.01 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=322969984 (308.01 MiB)
+A|sq2048            |2048x2048x2048 b1|plain-64F-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=14.222|state0=0|ws_max=0 (0.00 MiB)
+A|sq2048            |2048x2048x2048 b1|emu-ct-only-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=28.444|state0=0|ws_max=32768 (0.03 MiB)
+A|sq4096            |4096x4096x4096 b1|emu-eager-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=113.778|state0=0|ws_max=131072 (0.12 MiB)
+A|sq4096            |4096x4096x4096 b1|emu-eager-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=113.778|state0=0|ws_max=131072 (0.12 MiB)
+A|sq4096            |4096x4096x4096 b1|plain-64F-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=113.778|state0=0|ws_max=0 (0.00 MiB)
+A|sq4096            |4096x4096x4096 b1|emu-ct-only-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=113.778|state0=0|ws_max=131072 (0.12 MiB)
+A|rect4096x2048x1024|4096x2048x1024 b1|emu-eager-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=56.889|state0=0|ws_max=65536 (0.06 MiB)
+A|rect4096x2048x1024|4096x2048x1024 b1|emu-eager-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=394277248 (376.01 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=394277248 (376.01 MiB)
+A|rect4096x2048x1024|4096x2048x1024 b1|plain-64F-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=28.444|state0=0|ws_max=0 (0.00 MiB)
+A|rect4096x2048x1024|4096x2048x1024 b1|emu-ct-only-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=56.889|state0=0|ws_max=65536 (0.06 MiB)
+A|sq2048_b4         |2048x2048x2048 b4|emu-eager-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=3|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=113.778|state0=0|ws_max=0 (0.00 MiB)
+A|sq2048_b4         |2048x2048x2048 b4|emu-eager-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=504430976 (481.06 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=504430976 (481.06 MiB)
+A|sq2048_b4         |2048x2048x2048 b4|plain-64F-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=3|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=113.778|state0=0|ws_max=0 (0.00 MiB)
+A|sq2048_b4         |2048x2048x2048 b4|emu-ct-only-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=3|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=113.778|state0=0|ws_max=0 (0.00 MiB)
+
+== (b) executed emulated DGEMM 2048^3 through cuBLASLt ==
+B|native CUBLAS_COMPUTE_64F|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|cap0=0|ws0=0|run=0(CUBLAS_STATUS_SUCCESS)|ms=52.868
+B|emu eager, dynamic mantissa             |heur=0(CUBLAS_STATUS_SUCCESS)|n=1|cap0=1|ws0=322969984|run=0(CUBLAS_STATUS_SUCCESS)|ms=24.095|mantissa_bits=61|vs_native_rel=1.509e-15|maxabs=3.268e-13|identical=156651/4194304
+B|emu eager, fixed maxbits=40             |heur=0(CUBLAS_STATUS_SUCCESS)|n=1|cap0=1|ws0=251666688|run=0(CUBLAS_STATUS_SUCCESS)|ms=4.576|mantissa_bits=40|vs_native_rel=1.222e-12|maxabs=1.053e-10|identical=190/4194304
+B|emu eager, fixed maxbits=55             |heur=0(CUBLAS_STATUS_SUCCESS)|n=1|cap0=1|ws0=268443904|run=0(CUBLAS_STATUS_SUCCESS)|ms=3.431|mantissa_bits=55|vs_native_rel=1.509e-15|maxabs=3.268e-13|identical=156563/4194304
+B|emu performant, dynamic mantissa        |heur=0(CUBLAS_STATUS_SUCCESS)|n=4|cap0=1|ws0=322969984|run=0(CUBLAS_STATUS_SUCCESS)|ms=6.311|mantissa_bits=61|vs_native_rel=1.509e-15|maxabs=3.268e-13|identical=156651/4194304
+B|CONTROL plain 64F + eager emu desc      |heur=7(CUBLAS_STATUS_INVALID_VALUE)|n=0|cap0=-1|ws0=0|run=1(CUBLAS_STATUS_NOT_INITIALIZED)|ms=0.000|mantissa_bits=-12345|vs_native_rel=1.000e+00|maxabs=7.654e+01|identical=0/4194304
+B|emu eager, 32 MiB ws budget             |heur=0(CUBLAS_STATUS_SUCCESS)|n=4|cap0=0|ws0=0|run=0(CUBLAS_STATUS_SUCCESS)|ms=50.797|mantissa_bits=-12345|vs_native_rel=0.000e+00|identical=4194304/4194304
+B|dynamic ctrl, max bits=8                |heur=0(CUBLAS_STATUS_SUCCESS)|n=1|cap0=1|ws0=234889516|run=0(CUBLAS_STATUS_SUCCESS)|ms=51.091|mantissa_bits=61|vs_native_rel=4.796e-16|identical=3653177/4194304
+B|dynamic ctrl, max bits=20               |heur=0(CUBLAS_STATUS_SUCCESS)|n=1|cap0=1|ws0=234889516|run=0(CUBLAS_STATUS_SUCCESS)|ms=51.089|mantissa_bits=61|vs_native_rel=4.796e-16|identical=3653177/4194304
+B|fixed ctrl, max bits=8                  |heur=0(CUBLAS_STATUS_SUCCESS)|n=1|cap0=1|ws0=83902468|run=0(CUBLAS_STATUS_SUCCESS)|ms=97.577|mantissa_bits=8|vs_native_rel=1.381e-02|identical=0/4194304
+B|dynamic ctrl, bit offset=-30            |heur=0(CUBLAS_STATUS_SUCCESS)|n=1|cap0=1|ws0=322969984|run=0(CUBLAS_STATUS_SUCCESS)|ms=3.925|mantissa_bits=31|vs_native_rel=6.252e-10|identical=0/4194304
+B|emulation descriptor defaults|create=0(CUBLAS_STATUS_SUCCESS)|ptr_attr_needed_bytes=8(get=0)|strategy=0|mantissa_control=0|max_mantissa_bits=0|special_values=0xffff
+B|handle route cublasGemmEx emu 2048^3|setStrategy=0|setMantPtr=0|setWorkspace=0|gemmex=0(CUBLAS_STATUS_SUCCESS)|ms=6.575|mantissa_bits=61
+B|handle getter cublasGetFixedPointEmulationMantissaBitCountPointer|status=0(CUBLAS_STATUS_SUCCESS)|ptr=same as set
+
+== (c) cublasGemmEx acceptance of the emulated FP64 compute type ==
+C|baseline real: COMPUTE_64F                    |dt=1|computeType=70|status=0 name=CUBLAS_STATUS_SUCCESS string="success"
+C|emu real: COMPUTE_64F_EMULATED_FIXEDPOINT     |dt=1|computeType=79|status=0 name=CUBLAS_STATUS_SUCCESS string="success"
+C|control complex: COMPUTE_64F                  |dt=5|computeType=70|status=0 name=CUBLAS_STATUS_SUCCESS string="success"
+C|emu complex: COMPUTE_64F_EMULATED_FIXEDPOINT  |dt=5|computeType=79|status=0 name=CUBLAS_STATUS_SUCCESS string="success"
+C|emu complex fp32: COMPUTE_32F_EMULATED_16BFX9 |dt=4|computeType=78|status=0 name=CUBLAS_STATUS_SUCCESS string="success"
+C|control complex fp32: COMPUTE_32F             |dt=4|computeType=68|status=0 name=CUBLAS_STATUS_SUCCESS string="success"
+C|emu real, handle strategy DEFAULT             |dt=1|computeType=79|status=0 name=CUBLAS_STATUS_SUCCESS string="success"
+C|emu complex, handle strategy DEFAULT          |dt=5|computeType=79|status=0 name=CUBLAS_STATUS_SUCCESS string="success"
+C|classic route: math mode FP64_EMULATED_FIXEDPOINT|setMathMode=0|dgemm=0(CUBLAS_STATUS_SUCCESS)|zgemm=0(CUBLAS_STATUS_SUCCESS)
+
+== (d) cuBLASLt heuristic with complex CUDA_C_64F operands ==
+A|sq2048            |2048x2048x2048 b1|cplx-emu-eager-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=528490884 (504.01 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=528490884 (504.01 MiB)
+A|sq2048            |2048x2048x2048 b1|cplx-plain-64F-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=2|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=33|waves0=113.778|state0=0|ws_max=16384 (0.02 MiB)
+A|sq2048            |2048x2048x2048 b1|cplx-f32-emu-16BFX9-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=3|n_emu=0|ws0=131072 (0.12 MiB)|cap0=0|algo_id0=10|waves0=101.136|state0=0|ws_max=131072 (0.12 MiB)
+A|sq2048            |2048x2048x2048 b1|cplx-f32-plain-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=3|n_emu=0|ws0=131072 (0.12 MiB)|cap0=0|algo_id0=10|waves0=101.136|state0=0|ws_max=131072 (0.12 MiB)
+A|sq2048            |2048x2048x2048 b1|real-emu-eager-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=322969984 (308.01 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=322969984 (308.01 MiB)
+
+== (e) extras: workspace sweep, descriptor dependence, complex execution ==
+A|sq4096            |4096x4096x4096 b1|emu-eager-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=113.778|state0=0|ws_max=131072 (0.12 MiB)
+A|sq4096            |4096x4096x4096 b1|emu-eager-128MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=113.778|state0=0|ws_max=131072 (0.12 MiB)
+A|sq4096            |4096x4096x4096 b1|emu-eager-256MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=113.778|state0=0|ws_max=131072 (0.12 MiB)
+A|sq4096            |4096x4096x4096 b1|emu-eager-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=113.778|state0=0|ws_max=131072 (0.12 MiB)
+A|sq4096            |4096x4096x4096 b1|emu-eager-1024MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=1023426944 (976.02 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=1023426944 (976.02 MiB)
+A|sq4096            |4096x4096x4096 b1|emu-eager-2048MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=1291862400 (1232.02 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=1291862400 (1232.02 MiB)
+A|sq4096            |4096x4096x4096 b1|emu-eager-4096MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=1291862400 (1232.02 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=1291862400 (1232.02 MiB)
+A|sq2048            |2048x2048x2048 b1|emu-eager-32MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=28.444|state0=0|ws_max=32768 (0.03 MiB)
+A|sq2048            |2048x2048x2048 b1|emu-eager-128MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=4|n_emu=0|ws0=0 (0.00 MiB)|cap0=0|algo_id0=22|waves0=28.444|state0=0|ws_max=32768 (0.03 MiB)
+A|sq2048            |2048x2048x2048 b1|emu-eager-256MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=255861120 (244.01 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=255861120 (244.01 MiB)
+A|sq2048            |2048x2048x2048 b1|emu-eager-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=322969984 (308.01 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=322969984 (308.01 MiB)
+A|sq2048            |2048x2048x2048 b1|emu-eager-1024MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=322969984 (308.01 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=322969984 (308.01 MiB)
+A|sq2048            |2048x2048x2048 b1|emu-eager-2048MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=322969984 (308.01 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=322969984 (308.01 MiB)
+A|sq2048            |2048x2048x2048 b1|emu-eager-4096MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=1|n_emu=1|ws0=322969984 (308.01 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=322969984 (308.01 MiB)
+A|sq2048            |2048x2048x2048 b1|emu-ct-only-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=5|n_emu=1|ws0=322969984 (308.01 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=322969984 (308.01 MiB)
+A|sq4096            |4096x4096x4096 b1|emu-ct-only-4096MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=1|heur=0(CUBLAS_STATUS_SUCCESS)|n=5|n_emu=1|ws0=1291862400 (1232.02 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=1291862400 (1232.02 MiB)
+A|sq2048            |2048x2048x2048 b1|emu-performant-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=5|n_emu=1|ws0=322969984 (308.01 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=322969984 (308.01 MiB)
+A|sq2048            |2048x2048x2048 b1|emu-default-strategy-512MiB|desc=0(CUBLAS_STATUS_SUCCESS)|attach=0|heur=0(CUBLAS_STATUS_SUCCESS)|n=5|n_emu=1|ws0=322969984 (308.01 MiB)|cap0=1|algo_id0=65|waves0=1.000|state0=0|ws_max=322969984 (308.01 MiB)
+E|cublasGemmEx CUDA_C_64F + COMPUTE_64F_EMULATED_FIXEDPOINT|status=0 name=CUBLAS_STATUS_SUCCESS string="success"
+E|complex emu via cublasGemmEx (eager)        |status=0(CUBLAS_STATUS_SUCCESS)|ms=1.048|mantissa_bits=62|vs_zgemm_rel=4.335e-16|maxabs=3.178e-14
+E|real emu via cublasGemmEx (eager)           |dgemm_ref=0|status=0(CUBLAS_STATUS_SUCCESS)|mantissa_bits=62|vs_dgemm_rel=7.581e-16|maxabs=7.105e-14
+E|complex native Lt 2048^3                    |heur=0(CUBLAS_STATUS_SUCCESS)|n=2|cap0=0|ws0=0|run=0(CUBLAS_STATUS_SUCCESS)|ms=161.370
+E|complex emu Lt 2048^3, dynamic              |heur=0(CUBLAS_STATUS_SUCCESS)|n=1|cap0=1|ws0=528490884|run=0(CUBLAS_STATUS_SUCCESS)|ms=15.504|mantissa_bits=61|vs_native_rel=2.137e-15|maxabs=6.727e-13
+E|complex emu Lt 2048^3, fixed 40             |heur=0(CUBLAS_STATUS_SUCCESS)|n=1|cap0=1|ws0=377495808|run=0(CUBLAS_STATUS_SUCCESS)|ms=7.927|mantissa_bits=40|vs_native_rel=1.276e-12|maxabs=1.512e-10
+
+DONE

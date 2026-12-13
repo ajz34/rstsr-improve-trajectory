@@ -1,0 +1,2 @@
+# Ignore the compiled probe binary (source, Makefile and results are tracked).
+/probe
