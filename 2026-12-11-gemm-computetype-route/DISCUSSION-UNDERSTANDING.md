@@ -1,6 +1,6 @@
 # GEMM Compute Scheme — Shared Understanding
 
-Date: 2026-12-11 (revision 4: 2026-12-13)
+Date: 2026-12-11 (revision 5: 2026-12-13)
 
 Status: agent-authored discussion record, not a final ADR or implementation specification.
 
@@ -25,27 +25,35 @@ budget-driven, and below the requirement cuBLAS silently returns native algorith
 mantissa readback does **not** write `-1` when emulation did not run — it leaves the pointer
 untouched. It also settles that complex FP64 emulation is reachable on both routes.
 
+Revision 5 records that the grilling rounds are closed and that [`DECISIONS.md`](DECISIONS.md) is now
+the authoritative decision list. Four statements in this document are superseded by it: §4 (precision
+is exposed in v1 after all, as an optional fixed-control field), §8.4 (the sample-estimate sizing path
+is deleted), §5's neighbour in §18 (no warnings anywhere; exhaustion of a declared vector is an
+explicit failure), and the naming in §1/§13 (the value a rule carries is a `ComputeMode` in
+`rstsr_cuda::compute_mode`, not a bare policy).
+
 ## 1. Shared model
 
-Two types, not one:
+Three types, not one:
 
 ```text
 ComputePolicy            // dtype-agnostic request: what arithmetic is permitted
-ComputeRule              // where it applies: (output storage type, policy)
+ComputeMode              // what a rule and a per-call entry carry: policy + optional precision
+ComputeRule              // where it applies: (output storage type, mode)
 
 CudaFallbackPolicy = Vec<ComputeRule>
 ```
 
-The split matters for a concrete reason: **a per-call entry takes a policy, not a rule**, because
-the call already fixes the output type. With storage type inside the policy, every per-call entry
+The split matters for a concrete reason: **a per-call entry takes a mode, not a rule**, because
+the call already fixes the output type. With storage type inside the mode, every per-call entry
 would have to restate the output type the call already determines.
 
 - **Output storage type** (`ComputeRule` scope): `f32`, `f64`, `c32`, `c64`, halves. It selects
   which rules apply; it is a filter, not part of the numeric request.
 - **Numeric policy** (`ComputePolicy`): effective, performant, pedantic, reduced-precision, or
   emulated arithmetic.
-- **Precision**: folded into the policy for now (see §4). Not a sibling field.
-- **Route**: not part of the policy in v1 (see §6).
+- **Precision**: a sibling field of the mode, not of the policy (see §4, and `DECISIONS.md` D5).
+- **Route**: not part of the mode in v1 (see §6).
 
 Resolution happens at launch; the selected route is known only afterwards and must be recorded
 separately from the requested policy.
@@ -127,17 +135,26 @@ Emulated     // eager emulation, or error
 
 ## 4. Emulation precision
 
-`Emulated` does not expose `Fixed(bits)` or `MaxBits(bits)` in v1; there is no precision field in
-the v1 policy.
+**Superseded by `DECISIONS.md` D5.** Precision *is* exposed in v1, as an optional field of the mode a
+rule carries: `precision: Option<FixedMantissaBits>`, valid only together with `Emulated`.
+
+- `None` leaves the vendor's **dynamic** control in charge (measured 61 retained bits for real `f64`,
+  62 for complex).
+- `Some(n)` switches to **fixed** control with `n` retained bits, because the dynamic control silently
+  ignores a cap; under `verify_compute` the readback is asserted to equal `n`.
+- A rule carrying precision on an `f32` output does not fit (BF16x9 has no mantissa control), and
+  precision combined with any policy other than `Emulated` is a configuration error at resolution.
+- The mantissa bit offset is not exposed.
 
 NVIDIA's fixed-point controls concern *retained mantissa bits* and quantization, not "N significant
 bits", and the retained count may be rounded upward. IEEE binary64 has 52 stored mantissa bits, or
 53 bits of significand precision including the implicit leading bit; documentation must not equate
-the two. Since approximate vendor-controlled emulation is acceptable, CUDA chooses the precision
-under its emulation rules.
+the two. Without `verify_compute` the count remains a request rather than a guarantee, and a low
+fixed count is not a speed knob (8 bits measured at 97.6 ms and 1.4e-2 relative error, against 3.4 ms
+and 1.5e-15 at 55 bits).
 
-The current `fixedpoint_mantissa_bits` field should be removed rather than preserved as an unusable
-knob. Advanced control can be added later as a widening of `Emulated`, if a concrete need appears.
+The old `fixedpoint_mantissa_bits` flag field is still removed: it was a device-wide side field that
+the vendor bindings could not honour, and the new field replaces it with a per-rule, verifiable one.
 
 ## 5. Explicit emulation and fallback
 
@@ -292,11 +309,12 @@ The growth floor does not apply to the non-emulated path, which keeps its small 
 
 - cuBLASLt reports its requirement exactly (`workspaceSize` of the chosen algorithm), so no estimate
   is needed; an algorithm needing more than the cap is a genuine "does not fit", visible in the trace.
-- The classic/`GemmEx` handle gets the same buffer through `cublasSetWorkspace`. There is no vendor
-  query for that route, so sizing uses the sample estimate (provenance noted) or the cap itself, and
-  falling back to `cudaMallocAsync` is an explicit, traceable choice. The sample estimate is a **lower
-  bound** at large shapes — it underestimates 4096^3 by about 3x (§8.8, finding 6) — so for an
-  emulated policy the cap itself is the safer sizing.
+- The classic/`GemmEx` handle gets the same buffer through `cublasSetWorkspace`. **Superseded by
+  `DECISIONS.md` D7: the sample-estimate sizing path is deleted** — it overestimates at 512^3,
+  underestimates at 4096^3 by about 3x (§8.8, finding 6), needs a provenance note, and fails
+  invisibly by pushing the call onto `cudaMallocAsync`. An emulated policy gives the handle the whole
+  cap; non-emulated policies get the same modest 32 MiB buffer the cuBLASLt route uses, instead of
+  today's nothing. The trace records which sizing was used.
 - Growing the buffer must be ordered against in-flight work using the crate's existing ordering
   helpers: the old buffer is freed while earlier launches may still read it.
 - The cuBLASLt heuristic cache key must include the workspace cap in force, or an entry planned under
@@ -588,27 +606,23 @@ Discussion context, not immutable conclusions:
 - cuSOLVER and TRSM do not consume a shared numeric policy;
 - binding support differs across cuBLAS, cuBLASLt, cuTENSOR and cuSOLVER.
 
-## 18. Open questions for grilling
+## 18. Open questions — closed
 
-Settled since revision 1: precision is not exposed in v1; the built-in fallback is pinned (below);
-route requirement is out of v1. Settled in revision 2: the workspace design (§8), including the
-512 MiB default cap and the opt-in shrink ladder. Settled by measurement in revision 4 (§8.8):
-complex FP64 emulation is reachable on both routes, so item 9 is a cost-and-coverage decision rather
-than a feasibility one; FP32 emulation cannot be exercised on this GPU; and a max-mantissa cap is
-silently ignored under dynamic control, which is direct evidence for keeping precision out of v1.
+The grilling rounds (three rounds, 2026-12-13) closed every question below; `DECISIONS.md` is the
+authoritative record. Where each one landed:
 
-1. Public names: `Effective` / `Performant` / `Pedantic` / `Reduced` / `Emulated`.
-2. Whether `Reduced` is one variant with a parameter or several named variants.
-3. Whether a hardware-inapplicable policy (as opposed to an unsupported one) should error or warn
-   and advance — CuPy warns, this design errors.
-4. Name and placement of the verification flag and of the resolve/trace entry.
-5. Whether special-value support needs public control in v1.
-6. The exact mapping of a shared emulated FP32 policy to BF16x9 or other backend-specific methods —
-   unexercisable on this GPU (§8.8, finding 7).
-7. Per-call ergonomics: single policy, policy list, or both.
-8. Whether to keep a pending-output builder (`a.matmul_with_policy(&b, p).out::<f32>()`) now that the
-   type-level pairing is gone.
-9. Whether `c64` emulation is offered at all, given a measured 504 MiB workspace at 2048^3 (§8.7).
+| question | settled as |
+|---|---|
+| public names | `Effective` / `Performant` / `Pedantic` / `Reduced(Reduction)` / `Emulated`, in `rstsr_cuda::compute_mode` (D2) |
+| shape of `Reduced` | one variant with an `#[non_exhaustive]` payload and documented applicability (D2) |
+| hardware-inapplicable policy | advance silently; no warnings anywhere; exhausting a declared vector is an explicit failure (D3, D9) |
+| verification flag and resolve entry | `verify_compute` plus `resolve_matmul` returning a `MatMulResolution` (D8) |
+| special-value support | no public control in v1 (D5 neighbours; documented and calibrated instead) |
+| emulated FP32 mapping | BF16x9 row shipped, production-checked only, no verification tier (D6) |
+| per-call ergonomics | single mode and mode list, both completed by `out::<TC>()` (D11) |
+| pending-output builder | kept (D11) |
+| `c64` emulation | offered; measured reachable on both routes (D6) |
+| precision | **reversed**: exposed in v1 as `Option<FixedMantissaBits>`, fixed control only, valid only with `Emulated` (D5) |
 
 Pinned: the built-in fallback is `[Effective]` for every supported output type. It is the one default
 that keeps the crate from silently emulating on an unknown GPU. The workspace default is
