@@ -1,0 +1,44 @@
+cuBLAS=131000, cuBLASLt=131000
+
+=== C64 FIXED-MANTISSA ERRATUM PROBE ===
+c64 Zgemm    N=512  DYNAMIC( 0) | st=0 | bits=61     | max_rel_err=6.444e-16
+c64 GemmEx   N=512  DYNAMIC( 0) | st=0 | bits=61     | max_rel_err=6.444e-16
+c64 cuBLASLt N=512  DYNAMIC( 0) | st=0 | bits=61     | max_rel_err=6.444e-16
+c64 Zgemm    N=512  FIXED  (40) | st=0 | bits=40     | max_rel_err=7.105e-13
+c64 GemmEx   N=512  FIXED  (40) | st=0 | bits=40     | max_rel_err=7.105e-13
+c64 cuBLASLt N=512  FIXED  (40) | st=0 | bits=40     | max_rel_err=7.105e-13
+c64 Zgemm    N=512  FIXED  (53) | st=0 | bits=53     | max_rel_err=5.748e-16
+c64 GemmEx   N=512  FIXED  (53) | st=0 | bits=53     | max_rel_err=5.748e-16
+c64 cuBLASLt N=512  FIXED  (53) | st=0 | bits=53     | max_rel_err=5.748e-16
+c64 Zgemm    N=512  FIXED  (55) | st=0 | bits=55     | max_rel_err=5.748e-16
+c64 GemmEx   N=512  FIXED  (55) | st=0 | bits=55     | max_rel_err=5.748e-16
+c64 cuBLASLt N=512  FIXED  (55) | st=0 | bits=55     | max_rel_err=5.748e-16
+c64 Zgemm    N=512  FIXED  (61) | st=0 | bits=61     | max_rel_err=6.444e-16
+c64 GemmEx   N=512  FIXED  (61) | st=0 | bits=61     | max_rel_err=6.444e-16
+c64 cuBLASLt N=512  FIXED  (61) | st=0 | bits=61     | max_rel_err=6.444e-16
+
+c64 Zgemm    N=1024 DYNAMIC( 0) | st=0 | bits=60     | max_rel_err=4.887e-15
+c64 GemmEx   N=1024 DYNAMIC( 0) | st=0 | bits=60     | max_rel_err=4.887e-15
+c64 cuBLASLt N=1024 DYNAMIC( 0) | st=0 | bits=60     | max_rel_err=4.887e-15
+c64 Zgemm    N=1024 FIXED  (40) | st=0 | bits=40     | max_rel_err=7.002e-13
+c64 GemmEx   N=1024 FIXED  (40) | st=0 | bits=40     | max_rel_err=7.002e-13
+c64 cuBLASLt N=1024 FIXED  (40) | st=0 | bits=40     | max_rel_err=7.002e-13
+c64 Zgemm    N=1024 FIXED  (53) | st=0 | bits=53     | max_rel_err=4.887e-15
+c64 GemmEx   N=1024 FIXED  (53) | st=0 | bits=53     | max_rel_err=4.887e-15
+c64 cuBLASLt N=1024 FIXED  (53) | st=0 | bits=53     | max_rel_err=4.887e-15
+c64 Zgemm    N=1024 FIXED  (55) | st=0 | bits=55     | max_rel_err=4.887e-15
+c64 GemmEx   N=1024 FIXED  (55) | st=0 | bits=55     | max_rel_err=4.887e-15
+c64 cuBLASLt N=1024 FIXED  (55) | st=0 | bits=55     | max_rel_err=4.887e-15
+c64 Zgemm    N=1024 FIXED  (61) | st=0 | bits=61     | max_rel_err=4.887e-15
+c64 GemmEx   N=1024 FIXED  (61) | st=0 | bits=61     | max_rel_err=4.887e-15
+c64 cuBLASLt N=1024 FIXED  (61) | st=0 | bits=61     | max_rel_err=4.887e-15
+
+=== SPECIAL VALUES CALIBRATION (F64 EMULATED) ===
+Special NaN_single       sv=0xffff | st=0 bits=-1     | NaN 64/64 Inf 0/0 | finite_rel=0.000e+00 | c0 ref=nan emu=nan
+Special NaN_single       sv=0x0000 | st=0 bits=-1     | NaN 64/64 Inf 0/0 | finite_rel=0.000e+00 | c0 ref=nan emu=nan
+Special Inf_single       sv=0xffff | st=0 bits=-1     | NaN 0/0 Inf 64/64 | finite_rel=0.000e+00 | c0 ref=inf emu=inf
+Special Inf_single       sv=0x0000 | st=0 bits=-1     | NaN 0/0 Inf 64/64 | finite_rel=0.000e+00 | c0 ref=inf emu=inf
+Special Inf_times_zero   sv=0xffff | st=0 bits=-1     | NaN 64/64 Inf 0/0 | finite_rel=0.000e+00 | c0 ref=-nan emu=nan
+Special Subnormal        sv=0xffff | st=0 bits=54     | NaN 0/0 Inf 0/0 | finite_rel=0.000e+00 | c0 ref=6.400e-309 emu=6.400e-309
+Special NearOverflow     sv=0xffff | st=0 bits=54     | NaN 0/0 Inf 0/0 | finite_rel=7.796e-16 | c0 ref=6.400e+307 emu=6.400e+307
+Special Cancel_1e12      sv=0xffff | st=0 bits=54     | NaN 0/0 Inf 0/0 | finite_rel=0.000e+00 | c0 ref=1.000e+00 emu=1.000e+00

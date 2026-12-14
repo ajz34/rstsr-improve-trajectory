@@ -1,0 +1,44 @@
+GPU: NVIDIA GeForce RTX 5070 Laptop GPU (CC 12.0), cuTENSOR version=20800
+
+=== CUTENSOR 2D (N=2048) ===
+f32    2D   N=2048 | 32F      | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   1.150 ms | diff=0.000e+00
+f32    2D   N=2048 | TF32     | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   0.749 ms | diff=2.377e-04
+f32    2D   N=2048 | 3XTF32   | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   1.144 ms | diff=0.000e+00
+f32    2D   N=2048 | 16F      | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   0.768 ms | diff=2.377e-04
+f32    2D   N=2048 | 16BF     | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   0.742 ms | diff=2.377e-04
+f32    2D   N=2048 | 4X16F    | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   0.745 ms | diff=2.377e-04
+f32    2D   N=2048 | 9X16BF   | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   0.746 ms | diff=2.377e-04
+
+c32    2D   N=2048 | 32F      | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.1 MiB |   7.310 ms | diff=0.000e+00
+c32    2D   N=2048 | TF32     | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   2.897 ms | diff=2.560e-04
+c32    2D   N=2048 | 3XTF32   | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.1 MiB |   7.327 ms | diff=0.000e+00
+c32    2D   N=2048 | 16F      | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   3.029 ms | diff=2.560e-04
+c32    2D   N=2048 | 16BF     | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   2.933 ms | diff=2.560e-04
+c32    2D   N=2048 | 4X16F    | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   3.143 ms | diff=2.560e-04
+c32    2D   N=2048 | 9X16BF   | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   2.904 ms | diff=2.560e-04
+
+f64    2D   N=2048 | 64F      | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |  52.267 ms | diff=0.000e+00
+f64    2D   N=2048 | 32F      | st=0 | ws(min/def/act)= 32.0/ 64.0/ 32.0 MiB |  63.688 ms | diff=0.000e+00
+f64    2D   N=2048 | 8XINT8   | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |  54.821 ms | diff=0.000e+00
+
+c64    2D   N=2048 | 64F      | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB | 159.906 ms | diff=0.000e+00
+c64    2D   N=2048 | 32F      | st=0 | ws(min/def/act)= 32.0/ 64.0/ 32.0 MiB | 211.440 ms | diff=5.788e-15
+c64    2D   N=2048 | 8XINT8   | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB | 175.916 ms | diff=0.000e+00
+
+=== CUTENSOR 4D (32^4 = 1024x1024 equiv) ===
+f32    4D   N=1024 | 32F      | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   0.176 ms | diff=0.000e+00
+f32    4D   N=1024 | TF32     | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   0.113 ms | diff=2.667e-04
+f32    4D   N=1024 | 3XTF32   | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   0.175 ms | diff=0.000e+00
+f32    4D   N=1024 | 16F      | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   0.109 ms | diff=2.667e-04
+f32    4D   N=1024 | 16BF     | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   0.108 ms | diff=2.667e-04
+f32    4D   N=1024 | 4X16F    | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   0.108 ms | diff=2.667e-04
+f32    4D   N=1024 | 9X16BF   | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   0.108 ms | diff=2.667e-04
+
+f64    4D   N=1024 | 64F      | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   6.870 ms | diff=0.000e+00
+f64    4D   N=1024 | 32F      | st=0 | ws(min/def/act)= 32.0/ 64.0/ 32.0 MiB |   6.893 ms | diff=0.000e+00
+f64    4D   N=1024 | 8XINT8   | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |   6.870 ms | diff=0.000e+00
+
+c64    4D   N=1024 | 64F      | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |  20.310 ms | diff=0.000e+00
+c64    4D   N=1024 | 32F      | st=0 | ws(min/def/act)= 32.0/ 64.0/ 32.0 MiB |  27.910 ms | diff=3.989e-15
+c64    4D   N=1024 | 8XINT8   | st=0 | ws(min/def/act)= 32.0/ 32.0/  0.0 MiB |  26.479 ms | diff=0.000e+00
+

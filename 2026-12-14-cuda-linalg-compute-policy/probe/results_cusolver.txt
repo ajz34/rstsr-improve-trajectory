@@ -1,0 +1,179 @@
+GPU: NVIDIA GeForce RTX 5070 Laptop GPU (CC 12.0), cuSOLVER=12304
+
+=== XPOTRF ===
+Xpotrf_f64   N=512  | DEFAULT     | st=0/0 info=0 | d_ws=    0.00 MiB h_ws=  0.00 KiB |    1.25 ms | diff=0.000e+00
+Xpotrf_f64   N=512  | FP64_PERF   | st=0/0 info=0 | d_ws=    0.00 MiB h_ws=  0.00 KiB |    1.36 ms | diff=0.000e+00
+Xpotrf_f64   N=512  | FP64_EAGER  | st=0/0 info=0 | d_ws=    0.00 MiB h_ws=  0.00 KiB |    1.25 ms | diff=0.000e+00
+Xpotrf_f64   N=512  | FP64_FIX40  | st=0/0 info=0 | d_ws=    0.00 MiB h_ws=  0.00 KiB |    1.25 ms | diff=0.000e+00
+Xpotrf_f64   N=512  | FP64_FIX55  | st=0/0 info=0 | d_ws=    0.00 MiB h_ws=  0.00 KiB |    1.25 ms | diff=0.000e+00
+
+Xpotrf_f64   N=2048 | DEFAULT     | st=0/0 info=0 | d_ws=    0.02 MiB h_ws=  0.00 KiB |   10.58 ms | diff=0.000e+00
+Xpotrf_f64   N=2048 | FP64_PERF   | st=0/0 info=0 | d_ws=    0.02 MiB h_ws=  0.00 KiB |    9.95 ms | diff=0.000e+00
+Xpotrf_f64   N=2048 | FP64_EAGER  | st=0/0 info=0 | d_ws=    0.02 MiB h_ws=  0.00 KiB |    9.97 ms | diff=0.000e+00
+Xpotrf_f64   N=2048 | FP64_FIX40  | st=0/0 info=0 | d_ws=    0.02 MiB h_ws=  0.00 KiB |    9.97 ms | diff=0.000e+00
+Xpotrf_f64   N=2048 | FP64_FIX55  | st=0/0 info=0 | d_ws=    0.02 MiB h_ws=  0.00 KiB |   10.19 ms | diff=0.000e+00
+
+Xpotrf_f64   N=4096 | DEFAULT     | st=0/0 info=0 | d_ws=    0.06 MiB h_ws=  0.00 KiB |   76.73 ms | diff=0.000e+00
+Xpotrf_f64   N=4096 | FP64_PERF   | st=0/0 info=0 | d_ws=    0.06 MiB h_ws=  0.00 KiB |   77.74 ms | diff=0.000e+00
+Xpotrf_f64   N=4096 | FP64_EAGER  | st=0/0 info=0 | d_ws=    0.06 MiB h_ws=  0.00 KiB |   70.80 ms | diff=0.000e+00
+Xpotrf_f64   N=4096 | FP64_FIX40  | st=0/0 info=0 | d_ws=    0.06 MiB h_ws=  0.00 KiB |   76.14 ms | diff=0.000e+00
+Xpotrf_f64   N=4096 | FP64_FIX55  | st=0/0 info=0 | d_ws=    0.06 MiB h_ws=  0.00 KiB |   70.87 ms | diff=0.000e+00
+
+Xpotrf_c64   N=2048 | DEFAULT     | st=0/0 info=0 | d_ws=    0.02 MiB h_ws=  0.00 KiB |   35.82 ms | diff=0.000e+00
+Xpotrf_c64   N=2048 | FP64_PERF   | st=0/0 info=0 | d_ws=    0.02 MiB h_ws=  0.00 KiB |   46.13 ms | diff=0.000e+00
+Xpotrf_c64   N=2048 | FP64_EAGER  | st=0/0 info=0 | d_ws=    0.02 MiB h_ws=  0.00 KiB |   35.66 ms | diff=0.000e+00
+Xpotrf_c64   N=2048 | FP64_FIX40  | st=0/0 info=0 | d_ws=    0.02 MiB h_ws=  0.00 KiB |   35.81 ms | diff=0.000e+00
+Xpotrf_c64   N=2048 | FP64_FIX55  | st=0/0 info=0 | d_ws=    0.02 MiB h_ws=  0.00 KiB |   35.72 ms | diff=0.000e+00
+
+=== XGETRF + XGETRS ===
+Xgetrf_f64   N=512  | DEFAULT     | st=0/0 info=0 | d_ws=    0.01 MiB h_ws=  0.00 KiB |    1.82 ms | diff=0.000e+00
+Xgetrs_f64   N=512  | DEFAULT     | st=0          | d_ws=     n/a    h_ws=    n/a    |   31.47 ms | diff=0.000e+00
+Xgetrf_f64   N=512  | FP64_PERF   | st=0/0 info=0 | d_ws=    0.03 MiB h_ws=  0.00 KiB |    1.40 ms | diff=0.000e+00
+Xgetrs_f64   N=512  | FP64_PERF   | st=0          | d_ws=     n/a    h_ws=    n/a    |    1.23 ms | diff=0.000e+00
+Xgetrf_f64   N=512  | FP64_EAGER  | st=0/0 info=0 | d_ws=    0.03 MiB h_ws=  0.00 KiB |    1.42 ms | diff=0.000e+00
+Xgetrs_f64   N=512  | FP64_EAGER  | st=0          | d_ws=     n/a    h_ws=    n/a    |   29.14 ms | diff=2.115e-16
+Xgetrf_f64   N=512  | FP64_FIX40  | st=0/0 info=0 | d_ws=    0.03 MiB h_ws=  0.00 KiB |    1.43 ms | diff=0.000e+00
+Xgetrs_f64   N=512  | FP64_FIX40  | st=0          | d_ws=     n/a    h_ws=    n/a    |    3.71 ms | diff=5.203e-13
+Xgetrf_f64   N=512  | FP64_FIX55  | st=0/0 info=0 | d_ws=    0.03 MiB h_ws=  0.00 KiB |    1.42 ms | diff=0.000e+00
+Xgetrs_f64   N=512  | FP64_FIX55  | st=0          | d_ws=     n/a    h_ws=    n/a    |    1.72 ms | diff=2.115e-16
+
+Xgetrf_f64   N=2048 | DEFAULT     | st=0/0 info=0 | d_ws=    0.15 MiB h_ws=  0.00 KiB |   26.46 ms | diff=0.000e+00
+Xgetrs_f64   N=2048 | DEFAULT     | st=0          | d_ws=     n/a    h_ws=    n/a    |   61.90 ms | diff=0.000e+00
+Xgetrf_f64   N=2048 | FP64_PERF   | st=0/0 info=0 | d_ws=    0.15 MiB h_ws=  0.00 KiB |   22.48 ms | diff=2.479e-15
+Xgetrs_f64   N=2048 | FP64_PERF   | st=0          | d_ws=     n/a    h_ws=    n/a    |   37.21 ms | diff=5.415e-16
+Xgetrf_f64   N=2048 | FP64_EAGER  | st=0/0 info=0 | d_ws=    0.15 MiB h_ws=  0.00 KiB |   24.87 ms | diff=2.479e-15
+Xgetrs_f64   N=2048 | FP64_EAGER  | st=0          | d_ws=     n/a    h_ws=    n/a    |   33.50 ms | diff=4.332e-16
+Xgetrf_f64   N=2048 | FP64_FIX40  | st=0/0 info=0 | d_ws=    0.15 MiB h_ws=  0.00 KiB |   20.17 ms | diff=9.429e-15
+Xgetrs_f64   N=2048 | FP64_FIX40  | st=0          | d_ws=     n/a    h_ws=    n/a    |   20.65 ms | diff=5.126e-13
+Xgetrf_f64   N=2048 | FP64_FIX55  | st=0/0 info=0 | d_ws=    0.15 MiB h_ws=  0.00 KiB |   27.53 ms | diff=2.479e-15
+Xgetrs_f64   N=2048 | FP64_FIX55  | st=0          | d_ws=     n/a    h_ws=    n/a    |   21.39 ms | diff=4.332e-16
+
+Xgetrf_f64   N=4096 | DEFAULT     | st=0/0 info=0 | d_ws=    0.17 MiB h_ws=  0.00 KiB |  168.23 ms | diff=0.000e+00
+Xgetrs_f64   N=4096 | DEFAULT     | st=0          | d_ws=     n/a    h_ws=    n/a    |  441.85 ms | diff=0.000e+00
+Xgetrf_f64   N=4096 | FP64_PERF   | st=0/0 info=0 | d_ws=    0.17 MiB h_ws=  0.00 KiB |   77.70 ms | diff=3.954e-15
+Xgetrs_f64   N=4096 | FP64_PERF   | st=0          | d_ws=     n/a    h_ws=    n/a    |  139.85 ms | diff=2.179e-16
+Xgetrf_f64   N=4096 | FP64_EAGER  | st=0/0 info=0 | d_ws=    0.17 MiB h_ws=  0.00 KiB |   86.31 ms | diff=3.954e-15
+Xgetrs_f64   N=4096 | FP64_EAGER  | st=0          | d_ws=     n/a    h_ws=    n/a    |  125.43 ms | diff=2.179e-16
+Xgetrf_f64   N=4096 | FP64_FIX40  | st=0/0 info=0 | d_ws=    0.17 MiB h_ws=  0.00 KiB |   65.11 ms | diff=7.472e-15
+Xgetrs_f64   N=4096 | FP64_FIX40  | st=0          | d_ws=     n/a    h_ws=    n/a    |   90.12 ms | diff=5.790e-13
+Xgetrf_f64   N=4096 | FP64_FIX55  | st=0/0 info=0 | d_ws=    0.17 MiB h_ws=  0.00 KiB |   74.12 ms | diff=3.954e-15
+Xgetrs_f64   N=4096 | FP64_FIX55  | st=0          | d_ws=     n/a    h_ws=    n/a    |  145.26 ms | diff=2.179e-16
+
+Xgetrf_c64   N=2048 | DEFAULT     | st=0/0 info=0 | d_ws=    0.27 MiB h_ws=  0.00 KiB |   83.06 ms | diff=0.000e+00
+Xgetrf_c64   N=2048 | FP64_PERF   | st=0/0 info=0 | d_ws=    0.27 MiB h_ws=  0.00 KiB |   48.66 ms | diff=3.553e-15
+Xgetrf_c64   N=2048 | FP64_EAGER  | st=0/0 info=0 | d_ws=    0.27 MiB h_ws=  0.00 KiB |   52.51 ms | diff=3.553e-15
+Xgetrf_c64   N=2048 | FP64_FIX40  | st=0/0 info=0 | d_ws=    0.27 MiB h_ws=  0.00 KiB |   39.50 ms | diff=1.569e-14
+Xgetrf_c64   N=2048 | FP64_FIX55  | st=0/0 info=0 | d_ws=    0.27 MiB h_ws=  0.00 KiB |   42.04 ms | diff=3.553e-15
+
+=== XGEQRF + LEGACY DORGQR ===
+Xgeqrf_f64   N=512  | DEFAULT     | st=0/0 info=0 | d_ws=    2.00 MiB h_ws=  0.00 KiB |    4.54 ms | diff=0.000e+00
+Dorgqr_f64   N=512  | DEFAULT     | st=0          | d_ws=    1.63 MiB h_ws=    n/a    |    2.04 ms | diff=0.000e+00
+Xgeqrf_f64   N=512  | FP64_PERF   | st=0/0 info=0 | d_ws=   10.00 MiB h_ws=  0.00 KiB |    3.69 ms | diff=2.516e-15
+Dorgqr_f64   N=512  | FP64_PERF   | st=0          | d_ws=    1.63 MiB h_ws=    n/a    |    1.86 ms | diff=0.000e+00
+Xgeqrf_f64   N=512  | FP64_EAGER  | st=0/0 info=0 | d_ws=   10.00 MiB h_ws=  0.00 KiB |    3.57 ms | diff=2.516e-15
+Dorgqr_f64   N=512  | FP64_EAGER  | st=0          | d_ws=    1.63 MiB h_ws=    n/a    |    9.26 ms | diff=2.303e-16
+Xgeqrf_f64   N=512  | FP64_FIX40  | st=0/0 info=0 | d_ws=   10.00 MiB h_ws=  0.00 KiB |    3.83 ms | diff=2.516e-15
+Dorgqr_f64   N=512  | FP64_FIX40  | st=0          | d_ws=    1.63 MiB h_ws=    n/a    |    1.66 ms | diff=4.344e-12
+Xgeqrf_f64   N=512  | FP64_FIX55  | st=0/0 info=0 | d_ws=   10.00 MiB h_ws=  0.00 KiB |    3.79 ms | diff=2.516e-15
+Dorgqr_f64   N=512  | FP64_FIX55  | st=0          | d_ws=    1.63 MiB h_ws=    n/a    |    1.72 ms | diff=6.910e-16
+
+Xgeqrf_f64   N=2048 | DEFAULT     | st=0/0 info=0 | d_ws=    8.00 MiB h_ws=  0.00 KiB |   71.31 ms | diff=0.000e+00
+Dorgqr_f64   N=2048 | DEFAULT     | st=0          | d_ws=    6.13 MiB h_ws=    n/a    |   50.35 ms | diff=0.000e+00
+Xgeqrf_f64   N=2048 | FP64_PERF   | st=0/0 info=0 | d_ws=   16.00 MiB h_ws=  0.00 KiB |   55.17 ms | diff=2.242e-15
+Dorgqr_f64   N=2048 | FP64_PERF   | st=0          | d_ws=    6.13 MiB h_ws=    n/a    |   49.09 ms | diff=0.000e+00
+Xgeqrf_f64   N=2048 | FP64_EAGER  | st=0/0 info=0 | d_ws=   16.00 MiB h_ws=  0.00 KiB |   60.15 ms | diff=2.242e-15
+Dorgqr_f64   N=2048 | FP64_EAGER  | st=0          | d_ws=    6.13 MiB h_ws=    n/a    |   65.02 ms | diff=3.458e-16
+Xgeqrf_f64   N=2048 | FP64_FIX40  | st=0/0 info=0 | d_ws=   16.00 MiB h_ws=  0.00 KiB |   47.60 ms | diff=3.858e-12
+Dorgqr_f64   N=2048 | FP64_FIX40  | st=0          | d_ws=    6.13 MiB h_ws=    n/a    |   16.08 ms | diff=4.425e-12
+Xgeqrf_f64   N=2048 | FP64_FIX55  | st=0/0 info=0 | d_ws=   16.00 MiB h_ws=  0.00 KiB |   48.20 ms | diff=2.242e-15
+Dorgqr_f64   N=2048 | FP64_FIX55  | st=0          | d_ws=    6.13 MiB h_ws=    n/a    |   17.51 ms | diff=6.915e-16
+
+Xgeqrf_f64   N=4096 | DEFAULT     | st=0/0 info=0 | d_ws=   16.00 MiB h_ws=  0.00 KiB |  375.34 ms | diff=0.000e+00
+Dorgqr_f64   N=4096 | DEFAULT     | st=0          | d_ws=   12.13 MiB h_ws=    n/a    |  335.04 ms | diff=0.000e+00
+Xgeqrf_f64   N=4096 | FP64_PERF   | st=0/0 info=0 | d_ws=   32.00 MiB h_ws=  0.00 KiB |  181.43 ms | diff=3.180e-15
+Dorgqr_f64   N=4096 | FP64_PERF   | st=0          | d_ws=   12.13 MiB h_ws=    n/a    |  340.24 ms | diff=0.000e+00
+Xgeqrf_f64   N=4096 | FP64_EAGER  | st=0/0 info=0 | d_ws=   32.00 MiB h_ws=  0.00 KiB |  191.02 ms | diff=3.180e-15
+Dorgqr_f64   N=4096 | FP64_EAGER  | st=0          | d_ws=   12.13 MiB h_ws=    n/a    |  254.45 ms | diff=3.462e-16
+Xgeqrf_f64   N=4096 | FP64_FIX40  | st=0/0 info=0 | d_ws=   32.00 MiB h_ws=  0.00 KiB |  142.36 ms | diff=4.575e-12
+Dorgqr_f64   N=4096 | FP64_FIX40  | st=0          | d_ws=   12.13 MiB h_ws=    n/a    |   88.53 ms | diff=4.366e-12
+Xgeqrf_f64   N=4096 | FP64_FIX55  | st=0/0 info=0 | d_ws=   32.00 MiB h_ws=  0.00 KiB |  143.49 ms | diff=3.180e-15
+Dorgqr_f64   N=4096 | FP64_FIX55  | st=0          | d_ws=   12.13 MiB h_ws=    n/a    |  100.63 ms | diff=6.923e-16
+
+=== XSYEVD ===
+Xsyevd_f64   N=512  | DEFAULT     | st=0/0 info=0 | d_ws=    7.01 MiB h_ws=  0.00 KiB |   14.79 ms | diffW=0.000e+00
+Xsyevd_f64   N=512  | FP64_PERF   | st=0/0 info=0 | d_ws=    7.01 MiB h_ws=  0.00 KiB |   14.83 ms | diffW=0.000e+00
+Xsyevd_f64   N=512  | FP64_EAGER  | st=0/0 info=0 | d_ws=    7.01 MiB h_ws=  0.00 KiB |   16.70 ms | diffW=0.000e+00
+Xsyevd_f64   N=512  | FP64_FIX40  | st=0/0 info=0 | d_ws=    7.01 MiB h_ws=  0.00 KiB |   13.58 ms | diffW=0.000e+00
+Xsyevd_f64   N=512  | FP64_FIX55  | st=0/0 info=0 | d_ws=    7.01 MiB h_ws=  0.00 KiB |   13.45 ms | diffW=0.000e+00
+
+Xsyevd_f64   N=2048 | DEFAULT     | st=0/0 info=0 | d_ws=   96.15 MiB h_ws=  0.00 KiB |  229.07 ms | diffW=0.000e+00
+Xsyevd_f64   N=2048 | FP64_PERF   | st=0/0 info=0 | d_ws=   96.15 MiB h_ws=  0.00 KiB |  206.34 ms | diffW=0.000e+00
+Xsyevd_f64   N=2048 | FP64_EAGER  | st=0/0 info=0 | d_ws=   96.15 MiB h_ws=  0.00 KiB |  186.54 ms | diffW=0.000e+00
+Xsyevd_f64   N=2048 | FP64_FIX40  | st=0/0 info=0 | d_ws=   96.15 MiB h_ws=  0.00 KiB |  134.73 ms | diffW=1.110e-16
+Xsyevd_f64   N=2048 | FP64_FIX55  | st=0/0 info=0 | d_ws=   96.15 MiB h_ws=  0.00 KiB |  135.89 ms | diffW=0.000e+00
+
+=== XSYGVD + LEGACY DSYGVD ===
+Xsygvd_f64   N=512  | DEFAULT     | st=0/0 info=0 | d_ws=    7.01 MiB h_ws=  0.00 KiB |   17.69 ms | diffW=0.000e+00
+Xsygvd_f64   N=512  | FP64_PERF   | st=0/0 info=0 | d_ws=    7.01 MiB h_ws=  0.00 KiB |   20.22 ms | diffW=0.000e+00
+Xsygvd_f64   N=512  | FP64_EAGER  | st=0/0 info=0 | d_ws=    7.01 MiB h_ws=  0.00 KiB |   23.12 ms | diffW=7.765e-16
+Xsygvd_f64   N=512  | FP64_FIX40  | st=0/0 info=0 | d_ws=    7.01 MiB h_ws=  0.00 KiB |   16.48 ms | diffW=1.553e-15
+Xsygvd_f64   N=512  | FP64_FIX55  | st=0/0 info=0 | d_ws=    7.01 MiB h_ws=  0.00 KiB |   16.46 ms | diffW=1.109e-15
+Dsygvd_leg   N=512  | FP64_EAGER  | st=0          | d_ws=    7.01 MiB h_ws=    n/a    |   22.94 ms | diffW=7.765e-16
+
+Xsygvd_f64   N=2048 | DEFAULT     | st=0/0 info=0 | d_ws=   96.15 MiB h_ws=  0.00 KiB |  298.59 ms | diffW=0.000e+00
+Xsygvd_f64   N=2048 | FP64_PERF   | st=0/0 info=0 | d_ws=   96.15 MiB h_ws=  0.00 KiB |  268.18 ms | diffW=1.332e-15
+Xsygvd_f64   N=2048 | FP64_EAGER  | st=0/0 info=0 | d_ws=   96.15 MiB h_ws=  0.00 KiB |  271.36 ms | diffW=8.880e-16
+Xsygvd_f64   N=2048 | FP64_FIX40  | st=0/0 info=0 | d_ws=   96.15 MiB h_ws=  0.00 KiB |  190.60 ms | diffW=8.880e-16
+Xsygvd_f64   N=2048 | FP64_FIX55  | st=0/0 info=0 | d_ws=   96.15 MiB h_ws=  0.00 KiB |  194.23 ms | diffW=1.332e-15
+Dsygvd_leg   N=2048 | FP64_EAGER  | st=0          | d_ws=   96.15 MiB h_ws=    n/a    |  268.65 ms | diffW=8.880e-16
+
+=== XGESVD ===
+Xgesvd_f64   N=512  | DEFAULT     | st=0/0 info=0 | d_ws=    5.26 MiB h_ws=2044.03 KiB |   70.94 ms | diffS=0.000e+00
+Xgesvd_f64   N=512  | FP64_PERF   | st=0/0 info=0 | d_ws=    5.26 MiB h_ws=2044.03 KiB |   69.54 ms | diffS=0.000e+00
+Xgesvd_f64   N=512  | FP64_EAGER  | st=0/0 info=0 | d_ws=    5.26 MiB h_ws=2044.03 KiB |  164.17 ms | diffS=1.473e-14
+Xgesvd_f64   N=512  | FP64_FIX40  | st=0/0 info=0 | d_ws=    5.26 MiB h_ws=2044.03 KiB |   91.39 ms | diffS=1.782e-12
+Xgesvd_f64   N=512  | FP64_FIX55  | st=0/0 info=0 | d_ws=    5.26 MiB h_ws=2044.03 KiB |   92.11 ms | diffS=1.275e-14
+
+Xgesvd_f64   N=1024 | DEFAULT     | st=0/0 info=0 | d_ws=   13.51 MiB h_ws=4092.03 KiB |  240.24 ms | diffS=0.000e+00
+Xgesvd_f64   N=1024 | FP64_PERF   | st=0/0 info=0 | d_ws=   13.51 MiB h_ws=4092.03 KiB |  240.34 ms | diffS=0.000e+00
+Xgesvd_f64   N=1024 | FP64_EAGER  | st=0/0 info=0 | d_ws=   13.51 MiB h_ws=4092.03 KiB |  584.80 ms | diffS=2.036e-14
+Xgesvd_f64   N=1024 | FP64_FIX40  | st=0/0 info=0 | d_ws=   13.51 MiB h_ws=4092.03 KiB |  327.49 ms | diffS=2.132e-12
+Xgesvd_f64   N=1024 | FP64_FIX55  | st=0/0 info=0 | d_ws=   13.51 MiB h_ws=4092.03 KiB |  339.46 ms | diffS=1.943e-14
+
+=== XSYTRF/XSYTRS (f64) + XHETRF/XHETRS (c64) ===
+Xsytrf_f64   N=512  | DEFAULT     | st=0/0 info=0 | d_ws=    0.25 MiB h_ws=  0.00 KiB |    9.54 ms | diff=0.000e+00
+Xsytrs_f64   N=512  | DEFAULT     | st=0          | d_ws=    0.00 MiB h_ws=  4.00 KiB |    6.23 ms | diff=0.000e+00
+Xsytrf_f64   N=512  | FP64_PERF   | st=0/0 info=0 | d_ws=    0.25 MiB h_ws=  0.00 KiB |    9.68 ms | diff=0.000e+00
+Xsytrs_f64   N=512  | FP64_PERF   | st=0          | d_ws=    0.00 MiB h_ws=  4.00 KiB |    3.96 ms | diff=0.000e+00
+Xsytrf_f64   N=512  | FP64_EAGER  | st=0/0 info=0 | d_ws=    0.25 MiB h_ws=  0.00 KiB |    9.17 ms | diff=0.000e+00
+Xsytrs_f64   N=512  | FP64_EAGER  | st=0          | d_ws=    0.00 MiB h_ws=  4.00 KiB |  100.22 ms | diff=2.400e-18
+Xsytrf_f64   N=512  | FP64_FIX40  | st=0/0 info=0 | d_ws=    0.25 MiB h_ws=  0.00 KiB |    9.28 ms | diff=0.000e+00
+Xsytrs_f64   N=512  | FP64_FIX40  | st=0          | d_ws=    0.00 MiB h_ws=  4.00 KiB |   34.59 ms | diff=4.177e-16
+Xsytrf_f64   N=512  | FP64_FIX55  | st=0/0 info=0 | d_ws=    0.25 MiB h_ws=  0.00 KiB |    9.56 ms | diff=0.000e+00
+Xsytrs_f64   N=512  | FP64_FIX55  | st=0          | d_ws=    0.00 MiB h_ws=  4.00 KiB |   35.98 ms | diff=2.400e-18
+
+Xsytrf_f64   N=2048 | DEFAULT     | st=0/0 info=0 | d_ws=    1.01 MiB h_ws=  0.00 KiB |   49.16 ms | diff=0.000e+00
+Xsytrs_f64   N=2048 | DEFAULT     | st=0          | d_ws=    0.00 MiB h_ws= 16.00 KiB |  118.34 ms | diff=0.000e+00
+Xsytrf_f64   N=2048 | FP64_PERF   | st=0/0 info=0 | d_ws=    1.01 MiB h_ws=  0.00 KiB |   49.46 ms | diff=0.000e+00
+Xsytrs_f64   N=2048 | FP64_PERF   | st=0          | d_ws=    0.00 MiB h_ws= 16.00 KiB |  117.49 ms | diff=0.000e+00
+Xsytrf_f64   N=2048 | FP64_EAGER  | st=0/0 info=0 | d_ws=    1.01 MiB h_ws=  0.00 KiB |   49.37 ms | diff=0.000e+00
+Xsytrs_f64   N=2048 | FP64_EAGER  | st=0          | d_ws=    0.00 MiB h_ws= 16.00 KiB | 2809.81 ms | diff=1.213e-18
+Xsytrf_f64   N=2048 | FP64_FIX40  | st=0/0 info=0 | d_ws=    1.01 MiB h_ws=  0.00 KiB |   49.46 ms | diff=0.000e+00
+Xsytrs_f64   N=2048 | FP64_FIX40  | st=0          | d_ws=    0.00 MiB h_ws= 16.00 KiB | 1098.37 ms | diff=1.553e-16
+Xsytrf_f64   N=2048 | FP64_FIX55  | st=0/0 info=0 | d_ws=    1.01 MiB h_ws=  0.00 KiB |   49.18 ms | diff=0.000e+00
+Xsytrs_f64   N=2048 | FP64_FIX55  | st=0          | d_ws=    0.00 MiB h_ws= 16.00 KiB | 1171.66 ms | diff=1.213e-18
+
+Xhetrf_c64   N=2048 | DEFAULT     | st=0/0 info=0 | d_ws=    2.01 MiB h_ws=  0.00 KiB |  103.38 ms | diff=0.000e+00
+Xhetrs_c64   N=2048 | DEFAULT     | st=0          | d_ws=    0.00 MiB h_ws= 16.00 KiB |  557.63 ms | diff=0.000e+00
+Xhetrf_c64   N=2048 | FP64_PERF   | st=0/0 info=0 | d_ws=    2.01 MiB h_ws=  0.00 KiB |  103.44 ms | diff=0.000e+00
+Xhetrs_c64   N=2048 | FP64_PERF   | st=0          | d_ws=    0.00 MiB h_ws= 16.00 KiB |  559.51 ms | diff=0.000e+00
+Xhetrf_c64   N=2048 | FP64_EAGER  | st=0/0 info=0 | d_ws=    2.01 MiB h_ws=  0.00 KiB |  103.20 ms | diff=0.000e+00
+Xhetrs_c64   N=2048 | FP64_EAGER  | st=0          | d_ws=    0.00 MiB h_ws= 16.00 KiB |  556.68 ms | diff=0.000e+00
+Xhetrf_c64   N=2048 | FP64_FIX40  | st=0/0 info=0 | d_ws=    2.01 MiB h_ws=  0.00 KiB |  103.35 ms | diff=0.000e+00
+Xhetrs_c64   N=2048 | FP64_FIX40  | st=0          | d_ws=    0.00 MiB h_ws= 16.00 KiB |  556.43 ms | diff=0.000e+00
+Xhetrf_c64   N=2048 | FP64_FIX55  | st=0/0 info=0 | d_ws=    2.01 MiB h_ws=  0.00 KiB |  106.92 ms | diff=0.000e+00
+Xhetrs_c64   N=2048 | FP64_FIX55  | st=0          | d_ws=    0.00 MiB h_ws= 16.00 KiB |  557.08 ms | diff=0.000e+00
+
+=== F32 BF16X9 ON CC 12.0 ===
+Xpotrf_f32   N=2048 | DEFAULT     | set=0/0 st=0/0 | d_ws=    0.02 MiB |    0.72 ms | diff=0.000e+00
+Xpotrf_f32   N=2048 | BF16X9_EAG  | set=0/0 st=0/0 | d_ws=    0.02 MiB |    0.65 ms | diff=0.000e+00

@@ -1,0 +1,5 @@
+probe_trsm_syrk
+probe_cusolver
+probe_erratum_special
+probe_cutensor
+probe_followup

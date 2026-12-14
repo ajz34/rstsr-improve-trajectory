@@ -1,0 +1,50 @@
+=== CUTENSOR DEEP PROBE (ws=512MiB, 2D & non-GEMM 4D, algos) ===
+f64 2D N=2048 64F/DEF      st=0 ws(min/def/max/act)=32.0/32.0/32.0/0.0MiB |   52.39 ms | diff=0.000e+00
+f64 2D N=2048 8XINT8/DEF   st=0 ws(min/def/max/act)=32.0/32.0/32.0/308.0MiB |    6.43 ms | diff=3.236e-15
+f64 2D N=2048 8XINT8/GETT  st=0 ws(min/def/max/act)=32.0/32.0/32.0/308.0MiB |    6.17 ms | diff=3.236e-15
+f64 2D N=2048 8XINT8/TTGT  st=0 ws(min/def/max/act)=32.0/32.0/32.0/308.0MiB |    6.17 ms | diff=3.236e-15
+f64 2D N=2048 8XINT8/TGETT st=0 ws(min/def/max/act)=32.0/32.0/32.0/308.0MiB |    6.58 ms | diff=3.236e-15
+f64 2D N=2048 32F/DEF      st=0 ws(min/def/max/act)=32.0/64.0/128.0/32.0MiB |   57.42 ms | diff=0.000e+00
+f64 2D N=2048 32F/TTGT     st=0 ws(min/def/max/act)=64.0/64.0/64.0/32.0MiB |   52.37 ms | diff=0.000e+00
+
+f64 2D N=4096 64F/DEF      st=0 ws(min/def/max/act)=32.0/32.0/32.0/0.0MiB |  396.72 ms | diff=0.000e+00
+f64 2D N=4096 8XINT8/DEF   st=0 ws(min/def/max/act)=32.0/32.0/32.0/0.0MiB |  399.85 ms | diff=0.000e+00
+f64 2D N=4096 8XINT8/GETT  st=0 ws(min/def/max/act)=32.0/32.0/32.0/0.0MiB |  397.44 ms | diff=0.000e+00
+f64 2D N=4096 8XINT8/TTGT  st=0 ws(min/def/max/act)=32.0/32.0/32.0/0.0MiB |  399.69 ms | diff=0.000e+00
+f64 2D N=4096 8XINT8/TGETT st=0 ws(min/def/max/act)=32.0/32.0/32.0/0.0MiB |  396.35 ms | diff=0.000e+00
+f64 2D N=4096 32F/DEF      st=0 ws(min/def/max/act)=32.0/64.0/128.0/32.0MiB |  397.27 ms | diff=0.000e+00
+f64 2D N=4096 32F/TTGT     st=0 ws(min/def/max/act)=64.0/64.0/64.0/32.0MiB |  399.85 ms | diff=0.000e+00
+
+f32 2D 32F/DEF      |  1.157 ms | diff_32F=0.000e+00 | diff_TF32=0.000e+00
+f32 2D TF32/DEF     |  0.752 ms | diff_32F=2.433e-04 | diff_TF32=0.000e+00
+f32 2D 3XTF32/DEF   |  1.152 ms | diff_32F=0.000e+00 | diff_TF32=2.433e-04
+f32 2D 3XTF32/GETT  |  1.147 ms | diff_32F=0.000e+00 | diff_TF32=2.433e-04
+f32 2D 16F/DEF      |  0.746 ms | diff_32F=2.433e-04 | diff_TF32=0.000e+00
+f32 2D 16F/GETT     |  0.767 ms | diff_32F=2.433e-04 | diff_TF32=0.000e+00
+f32 2D 16BF/DEF     |  0.745 ms | diff_32F=2.433e-04 | diff_TF32=0.000e+00
+f32 2D 16BF/GETT    |  0.769 ms | diff_32F=2.433e-04 | diff_TF32=0.000e+00
+f32 2D 4X16F/DEF    |  0.745 ms | diff_32F=2.433e-04 | diff_TF32=0.000e+00
+f32 2D 4X16F/GETT   |  0.744 ms | diff_32F=2.433e-04 | diff_TF32=0.000e+00
+f32 2D 9X16BF/DEF   |  0.750 ms | diff_32F=2.433e-04 | diff_TF32=0.000e+00
+f32 2D 9X16BF/GETT  |  0.747 ms | diff_32F=2.433e-04 | diff_TF32=0.000e+00
+
+=== CUTENSOR 4D NON-GEMM (ikjl,lmkn->imjn, 32^4) ===
+f64 4D-NG 64F      | ws_act= 32.0 MiB |    6.88 ms | diff=0.000e+00
+f64 4D-NG 8XINT8   | ws_act=115.0 MiB |    1.44 ms | diff=1.920e-15
+f64 4D-NG 32F      | ws_act= 32.0 MiB |    7.06 ms | diff=0.000e+00
+
+=== XPOTRF (UPPER vs LOWER, general SPD) & XSYEVD EIGENVECTOR CHECK ===
+Xpotrf_f64 LOWER N=4096 | DEFAULT | info=0 d_ws=0.06MiB |  71.48 ms | diff=0.000e+00
+Xpotrf_f64 LOWER N=4096 | PERF    | info=0 d_ws=0.06MiB |  70.96 ms | diff=0.000e+00
+Xpotrf_f64 LOWER N=4096 | EAGER   | info=0 d_ws=0.06MiB |  70.71 ms | diff=0.000e+00
+Xpotrf_f64 LOWER N=4096 | FIX40   | info=0 d_ws=0.06MiB |  69.80 ms | diff=0.000e+00
+
+Xpotrf_f64 UPPER N=4096 | DEFAULT | info=0 d_ws=0.00MiB |  88.23 ms | diff=0.000e+00
+Xpotrf_f64 UPPER N=4096 | PERF    | info=0 d_ws=0.00MiB |  83.07 ms | diff=0.000e+00
+Xpotrf_f64 UPPER N=4096 | EAGER   | info=0 d_ws=0.00MiB |  91.68 ms | diff=1.279e-16
+Xpotrf_f64 UPPER N=4096 | FIX40   | info=0 d_ws=0.00MiB |  77.98 ms | diff=1.094e-15
+
+Xsyevd_f64 N=2048 | DEFAULT | d_ws=96.15MiB | 225.53 ms | diffW=0.000e+00 | diffV=0.000e+00
+Xsyevd_f64 N=2048 | PERF    | d_ws=96.15MiB | 203.11 ms | diffW=1.069e-16 | diffV=1.012e-14
+Xsyevd_f64 N=2048 | EAGER   | d_ws=96.15MiB | 186.15 ms | diffW=0.000e+00 | diffV=1.203e-14
+Xsyevd_f64 N=2048 | FIX40   | d_ws=96.15MiB | 138.14 ms | diffW=1.273e-14 | diffV=1.788e+00
