@@ -260,6 +260,21 @@ pub struct ComputeCapabilities {
   separation. Forward note in ADR-0013; the stale `trsm` claim corrected there and in
   `rstsr-agents/skills/cuda-linalg-translation/SKILL.md`.
 
+## D10 — Confirmation and working mode (2026-12-14)
+
+- The shared understanding (rules, D2–D7) was put to the user after round 2 and **confirmed**:
+  "At least for my first look it good. You can record them in trajectory directory."
+- **A — accepted.** `Reduced(Acc16F)` on cuTENSOR maps to the 16-bit descriptor (`16F` for an
+  `f16` output, `16BF` for a `bf16` output); the only mapping taken from the vendor's table without
+  a probe of its own.
+- **B — accepted.** The upstream cuBLAS `c64` fixed-mantissa advisory is a documentation note
+  only; no version check in code.
+- **Working mode for the implementation** (user's instruction): the main session separates the
+  steps and **tracks and reviews a subagent per step**; the implementation subagents run on model
+  `glm-5.3-flash`. **Auto git commit is allowed in `rstsr` on the new branch created from
+  `main`** (`261214/cuda-linalg-compute-policy`); this is the explicit instruction D1 asked for.
+  Nothing is pushed.
+
 ## Open until the implementation reaches them (not blocking)
 
 - Exact Rust names inside `cusolver_wrap` and the `xsygvd` symbol table.
@@ -267,3 +282,6 @@ pub struct ComputeCapabilities {
 - Whether `Xsytrs`/`Xgesvd` get a note in `linalg/doc.md` naming them as routines measured
   *slower* under `EAGER` on one card (they will be cited as illustrations, labelled with the
   card, never as a rule).
+- `D8` is refined into the subagent step list of `IMPLEMENTATION-LOG.md` (one row per dispatched
+  step: prompt, result, review verdict, commit).
+
