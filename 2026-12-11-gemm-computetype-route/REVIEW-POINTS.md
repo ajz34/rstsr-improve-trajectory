@@ -187,3 +187,21 @@ device and never reaches the library on CI).
 
 The PR's second CI run then went fully green: all 16 checks, including both `host-tests` pins and
 `alloc-trace`. The PR is left unmerged for the human.
+
+### Audit of `de347849` (2026-12-14)
+
+Checked against D1–D15 and the addendum: test-only (all hunks inside `#[cfg(test)] mod tests`), no
+contract change, and each capability predicate is exact for its gate — `emulated()` carries no
+precision, `verify_compute` defaults false, the default workspace is `Auto { cap: 512 MiB }` so
+the workspace gate is inert, and `at_least(None, _) == false` makes a missing library "not ready".
+Asserting the refusal on an incapable library is D13 plus D9, not a workaround: a policy no route
+can honour must decline so the vector advances. Nothing was hollowed out — the cc gate, the version
+gate and the refusal-on-incapability direction still run on CI, and the positive arm is unchanged
+on a capable machine.
+
+Two test-quality nits fixed on `12aba388`: the Ok arms asserted the predicate the gate already
+implies (the R8 class, cannot fail), and the lt test had lost the only assertion pinning the
+version-refusal wording `13.0` — D9's message contract stays covered at assembly level by
+`drivers/mod.rs::configured_rules_that_do_not_fit_name_the_triple_and_output` and
+`exhaustion_message_names_every_rule_and_reason`. The restored wording check is live precisely on
+an incapable library, i.e. on the CI runner.
