@@ -13,6 +13,12 @@ agent-authored background, per the repository convention.
 > probed device. Every revision-1 question was re-examined against that direction. The changes are
 > listed under "What changed in revision 2". Probe timings are kept only as evidence that a rule is
 > needed; no threshold, allowlist or default below is derived from this card's measurements.
+>
+> **Revision 3 (same day).** After revision 2 was shown on screen, the user relayed an analysis
+> from a second session that sharpened the `Performant` question (R2-Q8): `Pedantic`,
+> `Reduced` and `Emulated` name an **arithmetic** (an observable outcome), while `Effective` and
+> `Performant` name a **procedure** (no outcome committed). The change is listed in the table
+> below; only R2-Q8 and the two rules it touches were edited, everything else is as revision 2.
 
 ## Background — round 1 as answered (agent-authored transcription)
 
@@ -42,6 +48,7 @@ agent-authored background, per the repository convention.
 | R2-Q6 | calibration facts | unchanged |
 | R2-Q7 | `ComputeCapabilities` flat entries | shape kept; renamed to make explicit that it reports **resolvable**, not fast |
 | R2-Q8 | (was the documentation question) | new question: **how `Performant` is served without timing data**; documentation moved to R2-Q9 |
+| R2-Q8 (rev 3) | `Performant` faked on cuTENSOR as "try `8XINT8`, keep it if it engages" | `Performant` fits only where the backend has a `PERFORMANT` strategy constant (cuBLAS, cuBLASLt, cuSOLVER); on cuTENSOR it does not fit, and "emulate if possible, else native" is spelled by the user as `[Emulated, Effective]` |
 
 ## Summary of Step 1 hardware probe findings (full tables in `probe/RESULTS.md`)
 
@@ -63,9 +70,9 @@ findings marked **(rule)** hold by API contract and are the only ones used for d
 ## The rules revision 2 is built on
 
 - **R-a (vocabulary is vendor-neutral)**: `ComputePolicy`, `OutputType`, `compute_fallback`, strict exhaustion and `XWorkspace` independence are backend-agnostic. Nothing in `compute_mode.rs` names a vendor symbol, version or architecture.
-- **R-b (fit is a positive vendor fact)**: a non-default policy *fits* an op family only when the vendor proves it for that call: a library capability bit (cuBLASLt `CUBLASLT_ALGO_CAP_FLOATING_POINT_EMULATION_SUPPORT`), a successful control plus a positive engagement signal, or a retained-mantissa readback. Status success alone is not a fit.
+- **R-b (fit is a positive vendor fact)**: an **arithmetic** policy (`Pedantic`, `Reduced`, `Emulated`) fits an op family only when the vendor proves it can deliver that arithmetic for the call: a library capability bit (cuBLASLt `CUBLASLT_ALGO_CAP_FLOATING_POINT_EMULATION_SUPPORT`), a successful control plus a positive engagement signal, or a retained-mantissa readback. Status success alone is not a fit. A **procedure** policy (`Effective`, `Performant`) commits to no arithmetic, so it fits wherever the backend offers the procedure.
 - **R-c (no per-card tables)**: no shape thresholds, per-routine allowlists or `compute capability == (x, y)` lists derived from measurements are shipped in code. A compute-capability check appears only as the *vendor-documented architecture requirement* of a feature (for example fixed-point emulation needs Ampere or newer), and only until the vendor offers a runtime query.
-- **R-d (performance is not a correctness input)**: which kernel is faster is decided by the vendor library, never by rstsr timing. rstsr's `Performant` only *asks* the vendor to use emulation when it estimates a win, and still requires proof of engagement where the policy promises emulation.
+- **R-d (performance is not a correctness input)**: which kernel is faster is decided by the vendor library, never by rstsr timing. rstsr's `Performant` only *asks* the vendor to use emulation when it estimates a win; it promises no arithmetic, so there is nothing to prove and nothing `verify_compute` could check.
 - **R-e (the backend answers through one seam)**: each backend implements one small "what can serve this policy for this call" question. CUDA answers with symbol, version and capability probes; a future HIP backend answers with its own (today nothing beyond `Effective`); the fallback list advances or errors exactly as on CUDA.
 
 ---
@@ -196,22 +203,26 @@ with `supports(op, output, policy) -> bool`, `entry(op, output, policy) -> Optio
 
 ---
 
-❓ **R2-Q8** - **How `Performant` is served without timing data (the rule-vs-timing split)**: `Performant`'s meaning is "vendor may use accuracy-preserving emulation when it estimates a win". On CUDA the vendor's only runtime signals are the capability bit, the control status and the readback, and findings 5 and 6 show that success alone is not engagement. So every (family, policy) pair falls into exactly one of three classes:
+❓ **R2-Q8** - **How `Performant` is served without timing data (the rule-vs-timing split)**: The five policies are exact as *requests*, but not of the same kind. `Pedantic`, `Reduced` and `Emulated` name an **arithmetic**: the outcome is observable (residual, retained-mantissa bits), so a call that cannot deliver it must be refused. `Effective` and `Performant` name a **procedure**: they commit to no outcome by design, which is what makes them useful as defaults and un-rigorous as arithmetic.
 
-1. **provably engaging**: a capability bit or readback exists for the call (cuBLASLt emulation bit; classic `Dtrsm`/`Ztrsm`/`GemmEx` f64 readback). Serve; `verify_compute` can verify it.
-2. **provably native**: the vendor reports no emulation for this call (cuBLASLt heuristic without the bit; cuTENSOR plan whose required workspace is zero for an emulation descriptor). Decline; the fallback list advances.
-3. **unobservable**: the control succeeds and nothing reports engagement (cuSOLVER; classic BLAS-3 under `PERFORMANT`; cuBLAS classic `f32` BF16x9 which has no readback). Serve as *asked*, and **refuse when `verify_compute == true`**, because the flag is a proof contract.
+| Policy | What rstsr sets | Kind |
+|---|---|---|
+| `Pedantic` | `CUBLAS_PEDANTIC_MATH` / `*_PEDANTIC` compute type / `CUSOLVER_DEFAULT_MATH` | arithmetic: no down-conversion |
+| `Reduced(Tf32)` | `CUBLAS_TF32_TENSOR_OP_MATH` / `32F_FAST_TF32` / cuTENSOR `TF32` | arithmetic: named reduced inputs |
+| `Emulated` | `*_FP64_EMULATED_FIXEDPOINT_*` / `*_FP32_EMULATED_BF16X9_*` / cuTENSOR `8XINT8`, strategy `EAGER` | arithmetic: the named emulation, always |
+| `Performant` | an emulated math mode plus strategy `PERFORMANT` | procedure: the vendor decides per shape |
+| `Effective` | nothing | procedure: vendor default, environment included |
 
-Serve `Performant` as:
-- **GEMM (cuBLASLt)**: unchanged.
-- **cuBLAS classic / `trsm`, `f64`/`c64`**: fixed-point math + `PERFORMANT` strategy under the Q2 gate; unobservable, so refused under `verify_compute`; `trace_*` reports `asked`.
-- **cuSOLVER**: emulated math + `PERFORMANT` under the Q3 gate; unobservable, so refused under `verify_compute`; no routine blocked or recommended.
-- **cuTENSOR, `f64`/`c64`**: try an `8XINT8` plan and keep it only if `CUTENSOR_PLAN_REQUIRED_WORKSPACE > 0` (a native plan uses zero), else fall through to the next rule. `Emulated` uses the same proof and is declined when `verify_compute == true` (no readback exists).
-- **cuTENSOR, `f32`/`c32`**: `Performant` and `Emulated` **do not fit**. `9X16BF` and `4X16F` are not mapped from the vocabulary at all: they silently degrade to TF32 on hardware where the feature is absent, and no runtime query exists to tell the cases apart. They stay reachable through the low-level `cutensor_wrap::compute_desc::desc_*` only.
+The `PERFORMANT` constant exists only on cuBLAS, cuBLASLt and cuSOLVER (the header: "use emulation when it provides a performance benefit"). cuTENSOR has no strategy, performant or eager knob at all (verified in the 2.8.1 headers), and neither will HIP. My revision-2 proposal faked one for cuTENSOR ("try `8XINT8`, keep it if it engages"), which is exactly a per-call timing-free guess dressed as a strategy.
 
-With this rule no timing-derived decision remains in the design. The order within `compute_fallback` is entirely the user's.
+Do we adopt the consistent rule:
+1. `Performant` **fits only where the backend has a `PERFORMANT` strategy constant** — cuBLAS, cuBLASLt, cuSOLVER — and is served exactly as that constant (an emulated math mode + strategy `PERFORMANT`, pinned so `CUBLAS_EMULATION_STRATEGY` cannot override it). It is never refused for lack of proof and never inspected by `verify_compute`: both an emulated and a native algorithm satisfy it, so there is nothing to observe.
+2. On cuTENSOR, `Performant` **does not fit**, and the rule is declined with the reason "cuTENSOR has no performant strategy; spell `[Emulated, Effective]` for emulate-if-possible". `Emulated` keeps its engagement proof (an `8XINT8` plan kept only if `CUTENSOR_PLAN_REQUIRED_WORKSPACE > 0`, a native plan uses zero) so the proof obligation sits entirely on the arithmetic policy.
+3. The arithmetic/procedure split is written into `compute_mode.rs` docstrings and ADR-0017 as the definition of the vocabulary, and `compute_capabilities()` reports `Performant` as `resolvable: false` on cuTENSOR with that note?
 
-➡️ Yes — one `Performant` definition for all families, with the three-class rule: provably engaging → served; provably native → declined; unobservable → asked, and refused under `verify_compute`. No shape threshold, no CC list, no routine allowlist, and no descriptor that is known to degrade silently.
+Alternatives: (a) keep a faked `Performant` on cuTENSOR for convenience (one spelling for "fast" across all families, at the cost of a procedure the library does not have and an outcome nobody can name); (b) drop `Performant` from the vocabulary entirely and require `[Emulated, Effective]` everywhere (cleanest on paper, but loses the pinned-strategy control on cuBLAS/cuSOLVER, where it is the only way to stop an environment variable from turning emulation on).
+
+➡️ Yes — `Performant` fits only where a `PERFORMANT` strategy constant exists (cuBLAS, cuBLASLt, cuSOLVER), is never proof-checked, and does not fit on cuTENSOR, where `[Emulated, Effective]` is the rigorous spelling; record the arithmetic/procedure split in the docstrings and ADR-0017.
 
 ---
 
@@ -219,6 +230,6 @@ With this rule no timing-derived decision remains in the design. The order withi
 1. **`linalg/doc.md`**: a full compute-policy section: the vocabulary, the uniform cuSOLVER gate, per-driver-call resolution on composite routines, `XWorkspace` independence from `workspace_policy`, the `verify_compute` matrix, `trace_linalg`, and a short "what the rule does not promise" part (no speed guarantee, no engagement guarantee where the vendor is unobservable, no per-routine list).
 2. **`einsum/doc.md`**: rewrite the compute-mode and workspace sections for the unified `compute_fallback`, `WorkspacePolicy`, the proof rule for `8XINT8`, the workspace sizing examples (`f64 2048²` needed 308 MiB and `c64 2048²` 600 MiB on the probed card), and the new accessors.
 3. **`cusolver_wrap/doc.md`** and **`matmul/doc.md`**: fix the stale "does not use X API / no math mode" note in `cusolver_wrap/doc.md`, add `c32` TF32, and add the calibration notes.
-4. **ADR-0017** (`rstsr-agents/adr/adr-0017-cuda-linalg-cutensor-compute-policy.md` **with** its `book/dev/adr/adr-0017-cuda-linalg-cutensor-compute-policy.mdx` symlink): records the vendor-neutral vocabulary, the proof rule (R-b), the no-per-card-tables rule (R-c) with the HIP backend as the stated reason, and the `XWorkspace` separation. Add a forward note to ADR-0013 and correct the stale P15 "`?trsm` ignores math mode" line in ADR-0013 and `rstsr-agents/skills/cuda-linalg-translation/SKILL.md`.
+4. **ADR-0017** (`rstsr-agents/adr/adr-0017-cuda-linalg-cutensor-compute-policy.md` **with** its `book/dev/adr/adr-0017-cuda-linalg-cutensor-compute-policy.mdx` symlink): records the vendor-neutral vocabulary and its arithmetic/procedure split (`Pedantic`/`Reduced`/`Emulated` name an arithmetic, `Effective`/`Performant` a procedure), the proof rule (R-b), the no-per-card-tables rule (R-c) with the HIP backend as the stated reason, and the `XWorkspace` separation. Add a forward note to ADR-0013 and correct the stale P15 "`?trsm` ignores math mode" line in ADR-0013 and `rstsr-agents/skills/cuda-linalg-translation/SKILL.md`.
 
 ➡️ Yes — update the four crate `doc.md` files, add ADR-0017 with its `book/dev/adr/` symlink, and correct the stale `trsm` claim in ADR-0013 and `cuda-linalg-translation/SKILL.md`.
