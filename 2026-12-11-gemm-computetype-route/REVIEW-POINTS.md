@@ -166,3 +166,21 @@ old pin silently dropped phases the library can serve.
 `cargo test -p rstsr-cuda --doc` (17); `entry_develop` 280 passed under both
 `CUDARC_CUDA_VERSION=12060` and `13000` (276 + 4 failures before the test fix);
 `entry_row_cuda` 249 passed.
+
+### Post-PR CI round one (2026-12-14)
+
+Four CI jobs failed on the PR's first run — `host-tests (12060)`, `host-tests (13000)`,
+`alloc-trace`, all on the same three `--lib` tests: `emulated_64f_needs_sm80_and_13_0`,
+`emulated_64f_sets_the_emulated_compute_type`, `emulation_controls_follow_the_policy`. The CI
+runners have no CUDA toolkit at all, so the symbols probes find no emulation entries and every
+Emulated plan refuses before the synthetic version argument the tests pass can matter. This is the
+R2 class again, one tier up: the review converted the `entry_develop` hardware tests but these
+`--lib` controls tests assert the Run case unconditionally, and locally the loaded 13.8 library
+hides it (the pin env var only changes the build, not the probe).
+
+Fixed on `de347849` by branching on the probed capability, the pattern the lt test's first arm
+already used: with a capable library assert the exact controls, without one assert the refusal.
+Verified locally by forcing both environments — the normal one, and the CI one via
+`LD_PRELOAD` shim that fails every cublas `dlopen` plus `CUDA_VISIBLE_DEVICES=""` (250 passed in
+each; the only other hidden-library failure, `batch_attributes_read_back`, guards on a visible
+device and never reaches the library on CI).
