@@ -20,6 +20,22 @@ facts about CUDA 13.4 only, to be re-probed — never shipped as an allowlist
   **bit-identical to default** (so P15's inert-pin finding is right in
   effect, wrong as "trsm ignores math mode") and made `Ctrsm` slower.
   `FP64 + PERFORMANT` avoided the small-shape `EAGER` slowdowns on this card.
+- **Typed cuBLAS entries = one control surface (handle math mode); engagement
+  is per routine × toolkit** (`probe/results_blas3_family.txt`, cuBLAS 13.8,
+  N=2048): under FP64 fixed-point `EAGER` only `?gemm`, `?trsm` and (BLAS-2)
+  `Dgemv`/`Dgemv^T`/`Zgemv` write the readback (`bits 58..73`); `trmm`,
+  `symm`, `hemm`, `syrk`, `herk`, `syr2k`, `her2k`, `syrkx`, `trsv`, and all
+  `f32`/`c32` entries stay bit-identical to native; TF32 reaches only `Sgemm`,
+  `Strsm`, `Cgemm` (and `Ctrsm` in time only). `Dgemv` emulates to a large
+  LOSS (0.13 → 2.2 ms). The vendor extends the list per minor release
+  (13.2: `syrk`/`syr2k`/`herk`/`her2k`, CC 10.0 only; 13.5u1: `trmm`,
+  Ozaki-II rank-k; 13.4u1: `Zgemv` emulation fix) → never encode a routine
+  table; compute families are keyed by control surface: `Gemm`, `Blas3`,
+  `Cusolver`, `Cutensor` (R2-Q7).
+- **Probe-fixture pitfall**: an in-place `gemv` (`x == y`) and an oversized
+  H2D restore produced garbage/illegal-access that looked like library
+  findings; always give a BLAS-2 vector its own input and output buffers and
+  size the restore to the destination.
 - **`?syrk`**: classic `Ssyrk`/`Dsyrk`/`Zsyrk` are bit-identical under every
   mode up to N = 4096 (readback sentinel untouched), and cuBLASLt with
   `CUBLASLT_MATMUL_DESC_FILL_MODE` returns `NOT_SUPPORTED` from the
