@@ -184,3 +184,6 @@ Verified locally by forcing both environments — the normal one, and the CI one
 `LD_PRELOAD` shim that fails every cublas `dlopen` plus `CUDA_VISIBLE_DEVICES=""` (250 passed in
 each; the only other hidden-library failure, `batch_attributes_read_back`, guards on a visible
 device and never reaches the library on CI).
+
+The PR's second CI run then went fully green: all 16 checks, including both `host-tests` pins and
+`alloc-trace`. The PR is left unmerged for the human.
