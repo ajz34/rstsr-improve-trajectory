@@ -121,3 +121,46 @@ row is the cheaper resolution.
   their `_f` twins; the deletion list of D11; the flag migration of D12; D13's "no per-op entries";
   D14's five test classes including the two-sided accuracy band; D15's ADR + book symlink + this
   directory's README + the `doc.md` configuration section.
+
+## Fix status (2026-12-14)
+
+All twelve points are fixed in `rstsr` on top of `47586112` (uncommitted at the time of writing).
+
+| ID | fix |
+|---|---|
+| R1 | `matmul/doc.md`: the sentence now says `Effective`, `Pedantic`, `Reduced(..)` and `Performant` can use the tiled/naive kernels and that only `Emulated` is limited to the cuBLAS drivers; the policy table's `Performant` cell reads "as the layout fallbacks (and the only route for half and mixed storage)" |
+| R2 | `lib.rs`, `matmul/doc.md` (driver table, policy table, capability paragraph) and `cublas_wrap/doc.md` now say the default build probes the loaded library and the pin gates only under `dynamic-linking`; `with_math_mode`'s missing-entry answer is documented as `CUBLAS_STATUS_NOT_SUPPORTED`. The **tests** were part of the same defect — see below |
+| R3 | `walk_rules` takes an `on_attempt` callback and reports each attempt as it completes; `dispatch` passes the trace formatter, `resolve_layouts` a no-op. New GPU-free regression test `a_hard_error_keeps_the_earlier_attempts_reported` (the failing route itself has no verdict, only the propagated error) |
+| R4 | `naive.rs`: `run`'s doc line is back on `run`, `resolve` keeps its own |
+| R5 | `mod.rs`: the doubled doc comment on `chain_bounds` is one line |
+| R6 | `build.rs`: `cublas_bf16x9_emulation` (the cfg, its helper and its test) is gone; the module doc says the remaining cfgs gate only the `dynamic-linking` declarations and the tests |
+| R7 | `handle.rs`: `raw_handle`'s doc says a version probe needs no guard, every other use does |
+| R8 | `symbols.rs`: both test docstrings say the values are pinned, not cross-checked against the bindings' enums |
+| R9 | `matmul/doc.md`: the tolerance sentence gives `2e-2` for the half outputs under `Effective`/`Pedantic` too |
+| R10 | `cublas_wrap/doc.md`: the API map has a `symbols` row |
+| R11 | recorded in `DECISIONS-ADDENDUM.md`, no code change |
+| R12 | recorded in `DECISIONS-ADDENDUM.md`, no code change |
+
+### R2 on the test side (found while validating)
+
+The tests gated their expectations on the build's cfg (`cfg!(cublas_math_mode)`,
+`cfg!(cublas_fixedpoint_math)`) while the drivers follow the loaded library, so under
+`CUDARC_CUDA_VERSION=12060` — the pin the crate documentation itself prints for
+`entry_develop::test_matmul_policy` — four hardware tests failed on `47586112` before any review
+fix: `policies_32f`, `policies_64f`, `policies_complex` and `fixed_mantissa_count_is_applied`
+asserted a refusal that the loaded 13.8 library does not give ("the matmul should have failed").
+Verified by stashing the fixes and re-running on the committed tree.
+
+They now ask the resolution instead: `classic_math_mode_served()` / `fixedpoint_served()` (and
+`classic_fixedpoint_served()` in `test_matmul_capabilities.rs`) resolve a small `f32`/`f64` product
+under the policy in question and read `is_ran()`. The same substitution was applied to the
+conservative skips in `test_matmul_workspace.rs` and `test_matmul_capabilities.rs`, which under an
+old pin silently dropped phases the library can serve.
+
+### Validation after the fixes
+
+`cargo fmt --all --check`; `cargo clippy -p rstsr-cuda --all-targets -- -D warnings`;
+`cargo test -p rstsr-cuda --lib` (250, one more than before: the R3 regression test);
+`cargo test -p rstsr-cuda --doc` (17); `entry_develop` 280 passed under both
+`CUDARC_CUDA_VERSION=12060` and `13000` (276 + 4 failures before the test fix);
+`entry_row_cuda` 249 passed.

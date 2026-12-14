@@ -197,3 +197,9 @@ emulation-only algorithms, which is what makes the capability check meaningful.
 - Exact spellings beyond those fixed above: constructor helpers on `ComputeMode`, whether `OutputType`
   is `#[non_exhaustive]`, and the final error-message wording.
 - Whether `compute_mode` re-exports the workspace policy types or keeps them in `stream`/`flags`.
+
+## Where the implementation deviates
+
+Two points of this list are narrower or different in the shipped code; both are recorded, with the
+reason, in [`DECISIONS-ADDENDUM.md`](DECISIONS-ADDENDUM.md). This file itself is left as the
+transcription of the answers.
