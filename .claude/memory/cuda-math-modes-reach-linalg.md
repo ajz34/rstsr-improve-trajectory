@@ -1,6 +1,6 @@
 ---
 name: cuda-math-modes-reach-linalg
-description: Measured 2026-12-03 on the RTX 5070 Laptop (CUDA 13.2) — cuBLAS trsm inherits the shared handle's TF32 math mode (11-25% faster, residual 1e-7 -> 1e-4), cuSOLVER 13.x has no TF32 knob and f32 potrf is plain FP32 under CUSOLVER_DEFAULT_MATH, and the legacy cusolverDnDpotrf entry ignores the f64 emulation modes (X API untested); plus the policy the CUDA linalg drivers follow
+description: Measured 2026-12-03 on the RTX 5070 Laptop (CUDA 13.2) — cuBLAS trsm inherits the shared handle's TF32 math mode (11-25% faster, residual 1e-7 -> 1e-4), cuSOLVER 13.x has no TF32 knob and f32 potrf is plain FP32 under CUSOLVER_DEFAULT_MATH, and the legacy cusolverDnDpotrf entry ignores the f64 emulation modes; SUPERSEDED 2026-12-14 — X API emulation engagement IS measured (per-routine, see cuda-cusolver-trsm-emulation-engagement) and the trsm pedantic pin / cuSOLVER-default policy is replaced by the shared compute_fallback wiring
 metadata:
   type: reference
 ---
@@ -34,6 +34,13 @@ Full write-up with tables and scripts: `2026-12-03-cuda-linalg/COMPUTE-MODES.md`
 - **Policy adopted (grill round 2 Q6):** `trsm` pins `CUBLAS_PEDANTIC_MATH`
   inside the handle lock; cuSOLVER handle at `CUSOLVER_DEFAULT_MATH`;
   emulation/TF32 opt-ins are wave-2 items behind P8.
+- **SUPERSEDED 2026-12-14** (`2026-12-14-cuda-linalg-compute-policy/`): the
+  pedantic pin was dropped as inert (P15), `trsm` and the cuSOLVER drivers
+  are being wired to the shared `compute_fallback` instead; X API emulation
+  engagement is per-routine (see
+  `cuda-cusolver-trsm-emulation-engagement`); `Xpotrf(Lower)` staying native
+  explains the earlier "legacy Dpotrf ignores emulation" only in part — on
+  CUDA 13.4 `Xpotrf` engages on `UPPER` but not `LOWER`.
 - **How to measure without bindings:** cuBLAS — PyTorch with
   `torch.backends.cuda.matmul.allow_tf32`; cuSOLVER — `ctypes.CDLL('libcusolver.so').cusolverDnSetMathMode(cupy.cuda.device.get_cusolver_handle(), mode)`
   (CuPy exposes no binding).
