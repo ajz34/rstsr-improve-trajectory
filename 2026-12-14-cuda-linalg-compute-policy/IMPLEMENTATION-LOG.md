@@ -1,0 +1,54 @@
+# Implementation Log — CUDA linalg & cuTENSOR compute policies
+
+Branch: `261214/cuda-linalg-compute-policy` (branched from `main` at `3912c647`).
+Implementation subagents: `zai-coding-cn/glm-5.3-flash`.
+Main session (`lead`, `glm-5.4`): splits steps, writes self-contained step prompts, reviews each diff against `DECISIONS.md` and rules R-a..R-e, runs acceptance checks, and commits on the feature branch.
+
+Baseline (at `3912c647`, `CARGO_TARGET_DIR=debug`):
+- `cargo test -p rstsr-cuda --lib`: 250 passed
+- `RSTSR_DEV=1 cargo test -p rstsr-cuda --test entry_develop -- --test-threads=1`: 280 passed
+- `RSTSR_DEV=1 cargo test -p rstsr-cuda --test entry_linalg_cuda -- --test-threads=1`: 206 passed
+
+## Step Table
+
+| Step | Scope | Subagent | Review Verdict | Commit |
+|---|---|---|---|---|
+| 1 | `compute_mode.rs` docstrings & `ComputeOpFamily`, shared `cublas_wrap::gate`, `C32` `Reduced(Tf32)` in GEMM, `trsm.rs` wired | `step1-trsm-policy` (glm-5.3-flash) | Approved after lead fixes (caught `OUTPUT_TYPE` hardcoded to `F32` in `trsm.rs` duplicate block; tightened `C32+Fp16` in `classic_gemm_controls`, `test_matmul_policy` C32 TF32 driver loop, tautological test assertion) | `692efe3d` |
+| 2 | `cusolver_wrap` handle `Mutex`, compute scope, symbol probes, uniform cuSOLVER gate | `step2-cusolver-wrap` (glm-5.3-flash) | Approved after lead fixes (added `#[cfg(cusolver_emulation_math)]` to `cusolverDnGet/SetMathMode` for CUDA 12.8 `dynamic-linking`; split `ApplyFailure::MissingSymbol` vs `CusolverStatus` in `math.rs`; included status code in `restore` error; strengthened hardware test to actually switch math mode away from default; fixed doc sentence in `gate.rs`) | `27aaee8f` |
+| 3a | Wire all cuSOLVER drivers (X + legacy) + `trace_linalg` | `step3a-cusolver-drivers` (glm-5.3-flash) | Approved after lead fixes (diagnosed & fixed `cublasZtrsm_v2` -> `cublasLtZZZMatmul` `movdqa` SIGSEGV on `Complex<f64>` `alpha` via 16-byte `AlignedScale` in `trsm.rs`, bringing `entry_linalg_cuda` to 206/206; cleaned `trsm.rs` `trace_linalg` `rule=` formatting; replaced `workspace_policy` with `verify_compute` in cuSOLVER exhaustion error; guarded `*lwork` conversion on `SUCCESS` in `sytrf`/`orgqr`/`sygvd`) | `0c84a99b` |
+| 3b | `xsygvd` route (symbol probe + `RSTSR_CUDA_GATE` + legacy fallback) | `step3b-xsygvd` (glm-5.3-flash) | Approved after lead fixes (removed redundant `use` under wrong cfg in `x_symbol.rs`; made `sygvd_available()` honor `Gate::Generic => true`; upgraded complex `sygvd` parity test to use genuinely complex Hermitian matrices with non-zero imaginary off-diagonals) | `0efed211` |
+| 4a | cuTENSOR workspace unification (`workspace_policy`, grow-only slot, cache key, accessors) | `step4a-cutensor-workspace` (glm-5.3-flash) | Approved after lead fix (removed an orphaned docstring in `flags.rs` left above the struct after deleting the const) | `9da6d58d` |
+| 4b | cuTENSOR compute-policy unification (`compute_fallback`, remove standalone knobs, `8XINT8` plan-workspace proof) | `step4b-cutensor-policy` (glm-5.3-flash) | Approved after lead fixes (added `flags: &CudaRuntimeFlags` to `cutensor_controls` so `verify_compute == true` and `WorkspacePolicy::None` refuse `Emulated`; moved `CUTENSOR_PLAN_REQUIRED_WORKSPACE > 0` check BEFORE `plan.contract(...)` in `cache::execute` and inside `WorkspaceOom::Shrink` so zero-workspace fallback declines without enqueuing or overwriting `d`) | `26e4014f` |
+| 5a | `DeviceCuda::compute_capabilities()` / `_f` built from shared gate helpers | `step5a-capabilities` (glm-5.3-flash) | Approved after lead fixes (restored a doc comment the subagent's insert had orphaned from `syrk_applies` in `matmul/drivers/mod.rs`; cached `cutensor_raw_version()` in a `OnceLock`) | `6d410888` |
+| 5b | Hardware policy tests (`trsm`, cuSOLVER, `pinv`/`matrix_power`, `C32` TF32, cuTENSOR, `xsygvd`) | `step5b-policy-tests` (glm-5.3-flash), finished by lead after a harness restart interrupted the subagent | Approved after lead fixes (the subagent's Cholesky reconstruction used the generic `A Bᴴ` product, which indexes the right factor by row, where `L Lᴴ` needs it by column — added a `gram` helper; two `assign_op_pattern` clippy errors). 16 tests; emulated `f64`/`c64` branch exercised for real on this GPU (residuals 1e-16) | `f0627a6c` |
+| 5c | Update `linalg/doc.md`, `einsum/doc.md`, `cusolver_wrap/doc.md`, `matmul/doc.md`, `lib.rs` | lead (written directly; `einsum/doc.md` was already rewritten in 4b) | Done: a full compute-policy section in `linalg/doc.md` (families, per-policy table, verify_compute/workspace asymmetry, per-driver-call resolution, engagement caveat, exhaustion, trace, two trsm facts, `compute_capabilities` doctest); stale "trsm ignores math mode" and "sygvd stays legacy" claims replaced in `cublas_wrap`/`cusolver_wrap`/`linalg` docs; `matmul` matrix corrected (c32 Tf32) + `compute_capabilities` section; `lib.rs` row. Found with `RUSTDOCFLAGS=-D warnings` (not a house gate; 21 such errors exist on `main`) that this branch had added 3 private-item links and 3 column-overflow rows — all fixed; no branch-introduced rustdoc error remains | `e1e5ffa4` |
+| 5d | ADR-0017 + `book/dev/adr/` symlink, ADR-0013 update, `cuda-linalg-translation/SKILL.md` update, full verification | lead (ADR written directly) | Done: ADR-0017 (one vocabulary; arithmetic vs procedure policies; one gate per family, rule-based with the HIP backend as the stated reason; locked cuSOLVER scope; verify_compute/workspace asymmetry; plan-workspace proof; `compute_capabilities()`; engagement caveat; Considered incl. the rejected performance-derived policy and per-routine engagement table); book symlink (book build green, `adr-0017-*.html` generated); ADR-0013 forward note + corrected §5 machine-layer paragraph; skill §6 handle/math-mode paragraphs corrected | `d975c024` |
+
+## Step Notes
+
+(Appended after each step completes.)
+
+## Final state (2026-12-14)
+
+Branch `261214/cuda-linalg-compute-policy`, ten commits on `3912c647`, working tree clean, **nothing pushed**:
+
+`692efe3d` → `27aaee8f` → `0c84a99b` → `0efed211` → `9da6d58d` → `26e4014f` → `6d410888` → `f0627a6c` → `e1e5ffa4` → `d975c024`
+
+Final gate (RTX 5070 Laptop, CC 12.0, CUDA 13.4, cuTENSOR 2.8.1, `CARGO_TARGET_DIR=debug`):
+- `cargo test -p rstsr-cuda --lib`: **304 passed** (baseline 250)
+- `RSTSR_DEV=1 cargo test -p rstsr-cuda --test entry_develop -- --test-threads=1`: **299 passed** (baseline 280; +3 capabilities, +16 policy, rest gate-unit tests moved/deduped)
+- `RSTSR_DEV=1 cargo test -p rstsr-cuda --test entry_linalg_cuda -- --test-threads=1`: **206 passed** (unchanged)
+- `cargo test -p rstsr-cuda --features docs --doc`: 19 passed (two new `compute_capabilities` examples run on hardware)
+- clippy `-D warnings` under `alloc_trace,launch_trace,faer,cutensor` and under `dynamic-linking`: clean
+- `cargo check -p rstsr-cuda --features docs`: clean; `cargo fmt --check`: clean
+- `RUSTDOCFLAGS=-D warnings cargo doc`: no error introduced by the branch (21 pre-exist on `main`, recorded in memory)
+- book `npm run build`: green
+
+### What was deliberately not done
+- No per-card or per-routine engagement table; no performance input to any gate (owner requirement; HIP portability).
+- The 15 pre-existing rustdoc `-D warnings` errors on `main` (private-item links in `driver_impl/cusolver/*`, `ref_impl_blas.rs`, `cutensor_wrap/workspace.rs`, one `[GEQRF_]` link) — a separate chore.
+- `eig`/`expm`/`lstsq`/`gemv`/`syhemm`/batched tier (out of scope), the `book/` user chapter (deferred by the owner).
+- Open wording detail: whether `Xsytrs`/`Xgesvd` `EAGER` slowdowns get a labelled illustration in `linalg/doc.md` (currently only the cuBLAS `trsm` engagement facts are cited there).
+
+### Review pattern that paid off
+Every flash-model step needed a lead fix before commit; the recurring classes were (1) a behaviour change hidden under `[Effective]`, (2) a proof checked *after* the side effect instead of before, (3) an orphaned/misplaced doc comment after an insert, (4) a test oracle with its own arithmetic bug (the `L Lᴴ` Gram index). Verifying each step with the full `entry_develop` + `entry_linalg_cuda` + clippy-under-`dynamic-linking` set caught all but the rustdoc ones, which need the separate `-D warnings` doc build.
