@@ -124,7 +124,9 @@ row is the cheaper resolution.
 
 ## Fix status (2026-12-14)
 
-All twelve points are fixed in `rstsr` on top of `47586112` (uncommitted at the time of writing).
+All twelve points are fixed in `rstsr` on top of `47586112`, committed as `8d507b6b`
+("rstsr-cuda (fix): report attempts as they complete; align docs and tests with the probed
+library").
 
 | ID | fix |
 |---|---|
