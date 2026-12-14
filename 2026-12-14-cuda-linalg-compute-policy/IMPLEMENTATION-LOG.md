@@ -22,6 +22,7 @@ Baseline (at `3912c647`, `CARGO_TARGET_DIR=debug`):
 | 5a | `DeviceCuda::compute_capabilities()` / `_f` built from shared gate helpers | `step5a-capabilities` (glm-5.3-flash) | Approved after lead fixes (restored a doc comment the subagent's insert had orphaned from `syrk_applies` in `matmul/drivers/mod.rs`; cached `cutensor_raw_version()` in a `OnceLock`) | `6d410888` |
 | 5b | Hardware policy tests (`trsm`, cuSOLVER, `pinv`/`matrix_power`, `C32` TF32, cuTENSOR, `xsygvd`) | `step5b-policy-tests` (glm-5.3-flash), finished by lead after a harness restart interrupted the subagent | Approved after lead fixes (the subagent's Cholesky reconstruction used the generic `A Bᴴ` product, which indexes the right factor by row, where `L Lᴴ` needs it by column — added a `gram` helper; two `assign_op_pattern` clippy errors). 16 tests; emulated `f64`/`c64` branch exercised for real on this GPU (residuals 1e-16) | `f0627a6c` |
 | 5c | Update `linalg/doc.md`, `einsum/doc.md`, `cusolver_wrap/doc.md`, `matmul/doc.md`, `lib.rs` | lead (written directly; `einsum/doc.md` was already rewritten in 4b) | Done: a full compute-policy section in `linalg/doc.md` (families, per-policy table, verify_compute/workspace asymmetry, per-driver-call resolution, engagement caveat, exhaustion, trace, two trsm facts, `compute_capabilities` doctest); stale "trsm ignores math mode" and "sygvd stays legacy" claims replaced in `cublas_wrap`/`cusolver_wrap`/`linalg` docs; `matmul` matrix corrected (c32 Tf32) + `compute_capabilities` section; `lib.rs` row. Found with `RUSTDOCFLAGS=-D warnings` (not a house gate; 21 such errors exist on `main`) that this branch had added 3 private-item links and 3 column-overflow rows — all fixed; no branch-introduced rustdoc error remains | `e1e5ffa4` |
+| 5e | Clear the 15 pre-existing rustdoc `-D warnings` errors on `main` (owner-approved follow-up) | lead | Done, fully mechanical: 14 private-item links → plain code spans (two `CutensorWorkspace` comments marked crate-visible), one `[GEQRF_]` → code span; 16 doc-comment lines in 9 files, zero code changes; `RUSTDOCFLAGS=-D warnings cargo doc --no-deps` now 0 errors / 0 link warnings; lib 304, doctests 19, clippy both feature sets clean | `79b5f071` |
 | 5d | ADR-0017 + `book/dev/adr/` symlink, ADR-0013 update, `cuda-linalg-translation/SKILL.md` update, full verification | lead (ADR written directly) | Done: ADR-0017 (one vocabulary; arithmetic vs procedure policies; one gate per family, rule-based with the HIP backend as the stated reason; locked cuSOLVER scope; verify_compute/workspace asymmetry; plan-workspace proof; `compute_capabilities()`; engagement caveat; Considered incl. the rejected performance-derived policy and per-routine engagement table); book symlink (book build green, `adr-0017-*.html` generated); ADR-0013 forward note + corrected §5 machine-layer paragraph; skill §6 handle/math-mode paragraphs corrected | `d975c024` |
 
 ## Step Notes
@@ -41,12 +42,11 @@ Final gate (RTX 5070 Laptop, CC 12.0, CUDA 13.4, cuTENSOR 2.8.1, `CARGO_TARGET_D
 - `cargo test -p rstsr-cuda --features docs --doc`: 19 passed (two new `compute_capabilities` examples run on hardware)
 - clippy `-D warnings` under `alloc_trace,launch_trace,faer,cutensor` and under `dynamic-linking`: clean
 - `cargo check -p rstsr-cuda --features docs`: clean; `cargo fmt --check`: clean
-- `RUSTDOCFLAGS=-D warnings cargo doc`: no error introduced by the branch (21 pre-exist on `main`, recorded in memory)
+- `RUSTDOCFLAGS=-D warnings cargo doc`: **clean** (the 21 pre-existing errors were cleared in `79b5f071` after the owner approved the follow-up)
 - book `npm run build`: green
 
 ### What was deliberately not done
 - No per-card or per-routine engagement table; no performance input to any gate (owner requirement; HIP portability).
-- The 15 pre-existing rustdoc `-D warnings` errors on `main` (private-item links in `driver_impl/cusolver/*`, `ref_impl_blas.rs`, `cutensor_wrap/workspace.rs`, one `[GEQRF_]` link) — a separate chore.
 - `eig`/`expm`/`lstsq`/`gemv`/`syhemm`/batched tier (out of scope), the `book/` user chapter (deferred by the owner).
 - Open wording detail: whether `Xsytrs`/`Xgesvd` `EAGER` slowdowns get a labelled illustration in `linalg/doc.md` (currently only the cuBLAS `trsm` engagement facts are cited there).
 
