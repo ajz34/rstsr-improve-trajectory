@@ -3,3 +3,4 @@ probe_cusolver
 probe_erratum_special
 probe_cutensor
 probe_followup
+probe_blas3_family

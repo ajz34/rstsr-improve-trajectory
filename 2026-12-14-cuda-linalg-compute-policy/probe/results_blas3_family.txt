@@ -1,0 +1,202 @@
+GPU: NVIDIA GeForce RTX 5070 Laptop GPU (CC 12.0), cuBLAS=130800; N=2048
+
+=== BLAS-3 typed entries (handle math mode), f64 ===
+Dgemm              DEFAULT  |   53.159 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dgemm              F64_EAGR |    6.471 ms | bits=59     | diff_vs_default=3.334e-15
+Dgemm              F64_PERF |    6.270 ms | bits=59     | diff_vs_default=3.334e-15
+Dgemm              TF32     |   53.429 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dgemm              BF16X9E  |   53.609 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dgemm              PEDANTIC |   53.623 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Dtrmm              DEFAULT  |   31.544 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dtrmm              F64_EAGR |   26.362 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dtrmm              F64_PERF |   26.428 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dtrmm              TF32     |   31.530 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dtrmm              BF16X9E  |   30.975 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dtrmm              PEDANTIC |   31.588 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Dtrsm              DEFAULT  |   28.393 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dtrsm              F64_EAGR |   10.852 ms | bits=62     | diff_vs_default=4.140e-16
+Dtrsm              F64_PERF |   11.997 ms | bits=61     | diff_vs_default=4.140e-16
+Dtrsm              TF32     |   27.633 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dtrsm              BF16X9E  |   28.027 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dtrsm              PEDANTIC |   28.405 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Dsymm              DEFAULT  |   60.462 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsymm              F64_EAGR |   53.474 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsymm              F64_PERF |   53.284 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsymm              TF32     |   60.995 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsymm              BF16X9E  |   60.388 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsymm              PEDANTIC |   60.491 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Dsyrk              DEFAULT  |   28.982 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyrk              F64_EAGR |   26.837 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyrk              F64_PERF |   26.421 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyrk              TF32     |   28.210 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyrk              BF16X9E  |   28.649 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyrk              PEDANTIC |   28.214 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Dsyr2k             DEFAULT  |   47.268 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyr2k             F64_EAGR |   47.138 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyr2k             F64_PERF |   46.979 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyr2k             TF32     |   47.085 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyr2k             BF16X9E  |   47.614 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyr2k             PEDANTIC |   47.045 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Dsyrkx             DEFAULT  |   23.684 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyrkx             F64_EAGR |   24.564 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyrkx             F64_PERF |   23.392 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyrkx             TF32     |   23.347 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyrkx             BF16X9E  |   23.797 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dsyrkx             PEDANTIC |   23.411 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+=== BLAS-3 typed entries, c64 ===
+Zgemm              DEFAULT  |  203.265 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zgemm              F64_EAGR |   18.722 ms | bits=73     | diff_vs_default=7.595e-15
+Zgemm              F64_PERF |   18.737 ms | bits=73     | diff_vs_default=7.595e-15
+Zgemm              TF32     |  203.733 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zgemm              BF16X9E  |  203.633 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zgemm              PEDANTIC |  203.452 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Ztrmm              DEFAULT  |  108.890 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ztrmm              F64_EAGR |  104.144 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ztrmm              F64_PERF |  103.808 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ztrmm              TF32     |  108.549 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ztrmm              BF16X9E  |  109.032 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ztrmm              PEDANTIC |  109.187 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Zhemm              DEFAULT  |  214.783 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zhemm              F64_EAGR |  206.560 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zhemm              F64_PERF |  206.266 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zhemm              TF32     |  213.721 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zhemm              BF16X9E  |  213.972 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zhemm              PEDANTIC |  213.970 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Zherk              DEFAULT  |  107.822 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zherk              F64_EAGR |  103.556 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zherk              F64_PERF |  103.711 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zherk              TF32     |  107.804 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zherk              BF16X9E  |  107.334 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zherk              PEDANTIC |  107.955 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Zher2k             DEFAULT  |  199.451 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zher2k             F64_EAGR |  197.862 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zher2k             F64_PERF |  197.620 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zher2k             TF32     |  197.625 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zher2k             BF16X9E  |  197.369 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zher2k             PEDANTIC |  197.842 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Zsyrk              DEFAULT  |  107.647 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zsyrk              F64_EAGR |  103.302 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zsyrk              F64_PERF |  103.263 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zsyrk              TF32     |  106.934 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zsyrk              BF16X9E  |  106.854 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zsyrk              PEDANTIC |  107.698 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+=== BLAS-2 boundary (matrix-vector), f64 / c64 ===
+Dtrsv              DEFAULT  |    0.138 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dtrsv              F64_EAGR |    0.138 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dtrsv              F64_PERF |    0.135 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dtrsv              TF32     |    0.135 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dtrsv              BF16X9E  |    0.136 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dtrsv              PEDANTIC |    0.135 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Dgemv              DEFAULT  |    0.126 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dgemv              F64_EAGR |    2.232 ms | bits=58     | diff_vs_default=2.883e-16
+Dgemv              F64_PERF |    0.069 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dgemv              TF32     |    0.042 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dgemv              BF16X9E  |    0.042 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dgemv              PEDANTIC |    0.042 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Dgemv_T            DEFAULT  |    0.044 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dgemv_T            F64_EAGR |    2.441 ms | bits=58     | diff_vs_default=2.040e-16
+Dgemv_T            F64_PERF |    0.106 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dgemv_T            TF32     |    0.080 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dgemv_T            BF16X9E  |    0.043 ms | bits=-12345 | diff_vs_default=0.000e+00
+Dgemv_T            PEDANTIC |    0.044 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Zgemv              DEFAULT  |    0.199 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zgemv              F64_EAGR |    6.576 ms | bits=58     | diff_vs_default=4.246e-16
+Zgemv              F64_PERF |    0.203 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zgemv              TF32     |    0.200 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zgemv              BF16X9E  |    0.198 ms | bits=-12345 | diff_vs_default=0.000e+00
+Zgemv              PEDANTIC |    0.197 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+=== BLAS-3 typed entries, f32 / c32 ===
+Sgemm              DEFAULT  |    1.236 ms | bits=-12345 | diff_vs_default=0.000e+00
+Sgemm              F64_EAGR |    1.244 ms | bits=-12345 | diff_vs_default=0.000e+00
+Sgemm              F64_PERF |    1.168 ms | bits=-12345 | diff_vs_default=0.000e+00
+Sgemm              TF32     |    0.806 ms | bits=-12345 | diff_vs_default=2.546e-04
+Sgemm              BF16X9E  |    1.186 ms | bits=-12345 | diff_vs_default=0.000e+00
+Sgemm              PEDANTIC |    1.210 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Strmm              DEFAULT  |    0.985 ms | bits=-12345 | diff_vs_default=0.000e+00
+Strmm              F64_EAGR |    0.915 ms | bits=-12345 | diff_vs_default=0.000e+00
+Strmm              F64_PERF |    0.912 ms | bits=-12345 | diff_vs_default=0.000e+00
+Strmm              TF32     |    0.917 ms | bits=-12345 | diff_vs_default=0.000e+00
+Strmm              BF16X9E  |    0.973 ms | bits=-12345 | diff_vs_default=0.000e+00
+Strmm              PEDANTIC |    0.962 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Strsm              DEFAULT  |    1.701 ms | bits=-12345 | diff_vs_default=0.000e+00
+Strsm              F64_EAGR |    1.696 ms | bits=-12345 | diff_vs_default=0.000e+00
+Strsm              F64_PERF |    1.720 ms | bits=-12345 | diff_vs_default=0.000e+00
+Strsm              TF32     |    1.471 ms | bits=-12345 | diff_vs_default=1.630e-03
+Strsm              BF16X9E  |    1.655 ms | bits=-12345 | diff_vs_default=0.000e+00
+Strsm              PEDANTIC |    1.693 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Ssymm              DEFAULT  |    1.964 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssymm              F64_EAGR |    1.881 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssymm              F64_PERF |    1.887 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssymm              TF32     |    1.888 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssymm              BF16X9E  |    1.887 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssymm              PEDANTIC |    1.882 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Ssyrk              DEFAULT  |    0.674 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssyrk              F64_EAGR |    0.656 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssyrk              F64_PERF |    0.689 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssyrk              TF32     |    0.677 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssyrk              BF16X9E  |    0.653 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssyrk              PEDANTIC |    0.654 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Ssyr2k             DEFAULT  |    1.352 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssyr2k             F64_EAGR |    1.278 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssyr2k             F64_PERF |    1.346 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssyr2k             TF32     |    1.339 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssyr2k             BF16X9E  |    1.278 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ssyr2k             PEDANTIC |    1.281 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Sgemv              DEFAULT  |    0.027 ms | bits=-12345 | diff_vs_default=0.000e+00
+Sgemv              F64_EAGR |    0.024 ms | bits=-12345 | diff_vs_default=0.000e+00
+Sgemv              F64_PERF |    0.024 ms | bits=-12345 | diff_vs_default=0.000e+00
+Sgemv              TF32     |    0.024 ms | bits=-12345 | diff_vs_default=0.000e+00
+Sgemv              BF16X9E  |    0.026 ms | bits=-12345 | diff_vs_default=0.000e+00
+Sgemv              PEDANTIC |    0.026 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Cgemm              DEFAULT  |    7.506 ms | bits=-12345 | diff_vs_default=0.000e+00
+Cgemm              F64_EAGR |    7.587 ms | bits=-12345 | diff_vs_default=0.000e+00
+Cgemm              F64_PERF |    7.655 ms | bits=-12345 | diff_vs_default=0.000e+00
+Cgemm              TF32     |    3.008 ms | bits=-12345 | diff_vs_default=0.000e+00
+Cgemm              BF16X9E  |    7.633 ms | bits=-12345 | diff_vs_default=0.000e+00
+Cgemm              PEDANTIC |    7.527 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Csyrk              DEFAULT  |    2.594 ms | bits=-12345 | diff_vs_default=0.000e+00
+Csyrk              F64_EAGR |    2.648 ms | bits=-12345 | diff_vs_default=0.000e+00
+Csyrk              F64_PERF |    2.378 ms | bits=-12345 | diff_vs_default=0.000e+00
+Csyrk              TF32     |    2.357 ms | bits=-12345 | diff_vs_default=0.000e+00
+Csyrk              BF16X9E  |    2.662 ms | bits=-12345 | diff_vs_default=0.000e+00
+Csyrk              PEDANTIC |    2.385 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Ctrsm              DEFAULT  |    4.764 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ctrsm              F64_EAGR |    4.721 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ctrsm              F64_PERF |    4.748 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ctrsm              TF32     |    2.263 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ctrsm              BF16X9E  |    4.520 ms | bits=-12345 | diff_vs_default=0.000e+00
+Ctrsm              PEDANTIC |    4.830 ms | bits=-12345 | diff_vs_default=0.000e+00
+
+Cgemv              DEFAULT  |    0.127 ms | bits=-12345 | diff_vs_default=0.000e+00
+Cgemv              F64_EAGR |    0.101 ms | bits=-12345 | diff_vs_default=0.000e+00
+Cgemv              F64_PERF |    0.060 ms | bits=-12345 | diff_vs_default=0.000e+00
+Cgemv              TF32     |    0.059 ms | bits=-12345 | diff_vs_default=0.000e+00
+Cgemv              BF16X9E  |    0.059 ms | bits=-12345 | diff_vs_default=0.000e+00
+Cgemv              PEDANTIC |    0.059 ms | bits=-12345 | diff_vs_default=0.000e+00
+

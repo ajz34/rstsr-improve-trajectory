@@ -19,6 +19,13 @@ agent-authored background, per the repository convention.
 > `Reduced` and `Emulated` name an **arithmetic** (an observable outcome), while `Effective` and
 > `Performant` name a **procedure** (no outcome committed). The change is listed in the table
 > below; only R2-Q8 and the two rules it touches were edited, everything else is as revision 2.
+>
+> **Revision 4 (same day).** Round 2 was answered **on screen**: "Other questions follow your
+> recommendation", plus a direction on R2-Q7 (GEMM is special; categorize the other cuBLAS routines
+> by compute family). R2-Q7 was re-asked on screen with that categorization and accepted ("Okay. I
+> think round 2 settled."). Since there is no round 3, the answers are transcribed in
+> `DECISIONS.md` (agent-authored); this file only carries the re-asked R2-Q7 and a supersession
+> note on R2-Q3. Evidence: `probe/RESULTS.md` section 6 and `probe/results_blas3_family.txt`.
 
 ## Background — round 1 as answered (agent-authored transcription)
 
@@ -49,6 +56,8 @@ agent-authored background, per the repository convention.
 | R2-Q7 | `ComputeCapabilities` flat entries | shape kept; renamed to make explicit that it reports **resolvable**, not fast |
 | R2-Q8 | (was the documentation question) | new question: **how `Performant` is served without timing data**; documentation moved to R2-Q9 |
 | R2-Q8 (rev 3) | `Performant` faked on cuTENSOR as "try `8XINT8`, keep it if it engages" | `Performant` fits only where the backend has a `PERFORMANT` strategy constant (cuBLAS, cuBLASLt, cuSOLVER); on cuTENSOR it does not fit, and "emulate if possible, else native" is spelled by the user as `[Emulated, Effective]` |
+| R2-Q3 (rev 4) | `Performant` on cuSOLVER "declined when `verify_compute == true`" | superseded by R2-Q8 rev 3: `Performant` is a procedure, never proof-checked; only `Emulated` is declined under `verify_compute` |
+| R2-Q7 (rev 4) | op family `Trsm`, i.e. one family per imported routine | families by **control surface**: `Gemm` (per-call descriptor/compute type), `Blas3` (typed entries under the handle math mode: `trsm`, `trmm`, `symm`, `hemm`, `syrk`, `herk`, `syr2k`, `her2k`, ...), `Cusolver`, `Cutensor`; `trsm` is the first imported `Blas3` member |
 
 ## Summary of Step 1 hardware probe findings (full tables in `probe/RESULTS.md`)
 
@@ -66,6 +75,7 @@ findings marked **(rule)** hold by API contract and are the only ones used for d
 8. **(calibration)** `c64` with fixed mantissa was accurate on cuBLAS 13.8 and 13.10 in this probe. `NaN`/`Inf` operands make emulated GEMM fall back internally and write `bits = -1`, which `verify_compute` reports as a failure.
 9. **(rule, found while re-examining the questions)** On this card `CUBLAS_PEDANTIC_MATH` leaves `cublasStrsm`/`cublasDtrsm` **bit-identical to `CUBLAS_DEFAULT_MATH`** at every probed size, and makes `cublasCtrsm` slower (`2048²`: 5.6 vs 4.7 ms). So P15's "`?trsm` ignores math mode" is wrong for TF32 (`N ≥ 1024`) and for FP64 emulation (all sizes), but right that pedantic does not change the result: pinning pedantic on BLAS-3 buys no accuracy. One card only; recorded as a reason not to hardcode.
 10. **(rule) HIP**: `hipBLASLt`/`hipSOLVER` do not export the cuBLAS/cuSOLVER emulation controls (`cublasSetEmulationStrategy`, `cusolverDnSetFixedPointEmulation*`, the cuBLASLt emulation descriptor). The shared vocabulary has to live at the `ComputePolicy` level, with a per-backend "ask" that may be empty.
+11. **(rule) the typed cuBLAS entries are one control surface, and engagement is per routine and per toolkit** (`probe/results_blas3_family.txt`, cuBLAS 13.8, `N = 2048`): the handle math modes are honoured by every typed entry — there is no per-routine API — but under FP64 fixed-point `EAGER` only `?gemm` and `?trsm` (and, since 13.5u1, `?trmm` on Ampere+) write the mantissa readback; `?symm`, `?hemm`, `?syr2k`, `?her2k`, `?syrkx`, `?herkx` and (on this card) `?syrk`/`?herk` stay bit-identical to native. The vendor extends the list routine by routine across minor releases (13.2: `syrk`/`syr2k`/`herk`/`her2k`, CC 10.0 only; 13.5u1: `trmm`, Ozaki-II for the rank-k family; 13.4 fixed an emulation bug in `cublasZgemv`). `Dgemv`/`Dgemv^T`/`Zgemv` (`f64`/`c64`, BLAS-2) do emulate under `EAGER` with a working readback, so BLAS-2 cannot be declared emulation-free by rule.
 
 ## The rules revision 2 is built on
 
@@ -120,6 +130,10 @@ Apply **one uniform gate to every cuSOLVER driver** (X and legacy):
 
 ➡️ Yes — uniform gate; `verify_compute` refuses cuSOLVER `Emulated`; CC checks only where the vendor documents them and gives no query; no allowlist; no device-derived recommendation.
 
+> *Revision 4:* the sentence "and **refuse when `verify_compute == true`**" for cuSOLVER `Performant` is
+> superseded by R2-Q8 revision 3 — `Performant` is a procedure and is never proof-checked; only
+> `Emulated` is declined under `verify_compute`.
+
 ---
 
 ❓ **R2-Q4** - **Unifying cuTENSOR (`einsum`/`tensordot`) onto `compute_fallback`: API part**: `cutensor_compute_32f`/`64f` are two more standalone knobs keyed by dtype that silently downgrade to strict. That duplicates `compute_fallback` and contradicts ADR-0016.
@@ -149,57 +163,31 @@ Remove `cutensor_workspace_bytes` and `DEFAULT_CUTENSOR_WORKSPACE_BYTES`. Govern
 
 ---
 
-❓ **R2-Q7** - **`compute_capabilities()` reports what is resolvable, not what is fast**: A pure host/symbol query (no GPU launch, no allocation) that calls the **same gate helpers** the drivers call, so the report cannot disagree with what a call would do:
+❓ **R2-Q7** - **`compute_capabilities()` and the compute families (re-asked in revision 4)**: The query is a pure host/symbol check (no GPU launch, no allocation) that calls the **same gate helpers** the drivers call, so the report cannot disagree with what a call would do. The open part was the op-family list: GEMM is special (known); for the other cuBLAS routines the question is whether `syrk`/`trsm`/`symm`/... share one family type or must be separated per routine.
+
+Evidence (finding 11): the typed entries share one control surface (the handle math mode; there is no per-routine API), one gate and one proof signal (the `f64`/`c64` mantissa readback); which members engage is the vendor's per-routine, per-toolkit decision and changes across minor releases. A family per routine would be the per-routine allowlist rule R-c forbids, and stale on the next toolkit.
 
 ```rust
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ComputeOpFamily {
+    /// Per-call descriptor (cuBLASLt) or compute type (`cublasGemmEx`): the only family with an
+    /// algorithm capability bit.
     Gemm,
-    Trsm,
+    /// Typed entries governed by the handle math mode: `trsm`, `trmm`, `symm`, `hemm`, `syrk`, `herk`,
+    /// `syr2k`, `her2k`, ...; which members engage is the vendor's decision.
+    Blas3,
+    /// cuSOLVER LAPACK drivers.
     Cusolver,
+    /// cuTENSOR contractions.
     Cutensor,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct CapabilityEntry {
-    /// Op family the entry describes.
-    pub op: ComputeOpFamily,
-    /// Output storage type the rule would be keyed on.
-    pub output: OutputType,
-    /// Policy in question (a fixed mantissa count does not change the verdict).
-    pub policy: ComputePolicy,
-    /// The rule admits the call: it would not be declined for capability reasons.
-    /// Not a promise that emulation engages or that the call is faster.
-    pub resolvable: bool,
-    /// Why not, or which vendor control serves it.
-    pub note: &'static str,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct ComputeCapabilities {
-    /// Device name as the driver reports it.
-    pub device_name: String,
-    /// Compute capability `(major, minor)`.
-    pub compute_capability: (i32, i32),
-    /// `cublasGetVersion_v2` of the loaded library, if any.
-    pub cublas_version: Option<i32>,
-    /// `cublasLtGetVersion` of the loaded library, if any.
-    pub cublaslt_version: Option<usize>,
-    /// `cusolverGetVersion` of the loaded library, if any.
-    pub cusolver_version: Option<i32>,
-    /// `cutensorGetVersion` of the loaded library, if any.
-    pub cutensor_version: Option<usize>,
-    /// One entry per (`op`, `output`, `policy`) with every policy except `Reduced` variants that fit nowhere.
-    pub entries: Vec<CapabilityEntry>,
 }
 ```
 
-with `supports(op, output, policy) -> bool`, `entry(op, output, policy) -> Option<&CapabilityEntry>` and a table `Display`.
+1. `ComputeOpFamily::Trsm` is replaced by `Blas3`; `trsm.rs` is wired as its first imported member (R2-Q2 unchanged), and a future BLAS-2 or by-function batched entry joins `Blas3` by the same rule.
+2. `compute_capabilities()` reports the family, never the routine; each `CapabilityEntry { op, output, policy, resolvable, note }` states that `resolvable` means "the controls exist", not that emulation engages.
+3. `matmul/drivers/syrk.rs` is unchanged: inside the matmul chain a route without a pre-launch proof yields to one with it (cuBLASLt).
 
-➡️ Yes — a rule-level `ComputeCapabilities` built from the shared gate helpers, documented as "resolvable, not fast".
+➡️ Yes — families by control surface: `Gemm`, `Blas3`, `Cusolver`, `Cutensor`, with `trsm` as the first imported `Blas3` member.
 
 ---
 

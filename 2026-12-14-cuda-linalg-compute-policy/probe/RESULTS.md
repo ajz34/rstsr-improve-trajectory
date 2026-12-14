@@ -10,7 +10,14 @@ Environment:
 
 Raw logs: [`results_trsm_syrk.txt`](results_trsm_syrk.txt), [`results_cusolver.txt`](results_cusolver.txt),
 [`results_erratum_13_4.txt`](results_erratum_13_4.txt), [`results_erratum_13_5.txt`](results_erratum_13_5.txt),
-[`results_cutensor.txt`](results_cutensor.txt), [`results_followup.txt`](results_followup.txt).
+[`results_cutensor.txt`](results_cutensor.txt), [`results_followup.txt`](results_followup.txt),
+[`results_blas3_family.txt`](results_blas3_family.txt).
+
+> **How to read this file.** The card is a consumer GPU. Timings here are illustrations; they are
+> **not** the source of any rule. Every design rule uses only the findings marked *(rule)*, which
+> hold by API contract (the vendor's headers and release notes) or by the existence of a control.
+> Which routine engages emulation is a per-routine, per-toolkit vendor decision and is **never**
+> encoded in rstsr as a table (see `GRILL-R2-QUESTIONS.md`, rules R-a to R-e).
 
 ---
 
@@ -119,3 +126,62 @@ Notes:
 | `c32` `diff_32F` | `0` | `2.56e-4` | **`0`** | `2.56e-4` | `2.56e-4` | `2.56e-4` | `2.56e-4` |
 
 **Critical finding**: On CC 12.0, cuTENSOR 2.8.1 accepts `9X16BF` and `4X16F` (documented as 23-bit mantissa emulation) with status 0 and **silently executes bit-identical 10-bit `TF32`** (`diff_TF32 = 0.000e+00`, `diff_32F = 2.43e-4`). `Emulated` / `Performant` on `f32`/`c32` **must** gate `9X16BF` to CC `10.0 | 10.3` (or decline off supported CC) so full-precision emulation never silently degrades to 10-bit TF32.
+
+---
+
+## 6. Typed cuBLAS entries by compute family (cuBLAS 13.8, `N = 2048`)
+
+Probe: [`probe_blas3_family.cu`](probe_blas3_family.cu). For every (routine, mode): the call runs
+twice on restored inputs, `bits` is the retained-mantissa readback (`-12345` = sentinel untouched,
+i.e. the vendor ran native arithmetic), and `diff` is the relative difference against `DEFAULT`.
+
+**Rule facts**
+
+- The handle math modes apply to **every typed entry**; there is no per-routine control surface
+  ([`cublasMath_t`](https://docs.nvidia.com/cuda/cublas/index.html.md): "allow accelerating double
+  precision routines").
+- Support is extended **routine by routine across minor releases** (NVIDIA
+  [release notes](https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html)): 13.2 added
+  `cublas[D|Z]syrk`, `[D|Z]syr2k`, `Zherk`, `Zher2k` ("sufficiently large problems", CC 10.0 only);
+  13.5 Update 1 added Ozaki-II for `DTRMM` and for `{D,Z}SYR{K,2K,KX}` / `ZHER{K,2K,KX}` on
+  Ampere+; 13.4 Update 1 fixed an emulation bug in `cublasZgemv` (`CUBLAS_FP64_EMULATED_FIXEDPOINT_MATH`
+  + `EAGER`); 13.5u1 added BF16/FP16 SYRK to cuBLASLt (`FILL_MODE`). A per-routine table in rstsr
+  would be stale on the next toolkit.
+- cuBLASLt is the only surface with an algorithm capability bit; `syrk` has no FP64 path there.
+
+**Measured engagement on this card / toolkit** (illustrative; `Emulated` = FP64 fixed-point + `EAGER`)
+
+| Routine | `Emulated` | `Performant` | `Reduced(Tf32)` | `Pedantic` |
+|---|---|---|---|---|
+| `Dgemm`, `Zgemm` | engaged (`bits 59` / `73`), `3.3e-15` / `7.6e-15` | engaged | native | native |
+| `Dtrsm` | engaged (`bits 62`), `4.1e-16` | engaged | native | native |
+| `Dtrmm`, `Ztrmm` | native | native | native | native |
+| `Dsymm`, `Zhemm`, `Dsyr2k`, `Zher2k`, `Dsyrkx` | native | native | native | native |
+| `Dsyrk`, `Zsyrk`, `Zherk` | native | native | native | native |
+| `Sgemm` | native | native | TF32 (`2.6e-4`) | native |
+| `Strsm` | native | native | TF32 (`1.6e-3`) | native |
+| `Strmm`, `Ssymm`, `Ssyrk`, `Ssyr2k` | native | native | native | native |
+| `Cgemm`, `Csyrk`, `Ctrsm` | native | native | native | native |
+| BLAS-2: `Dtrsv` | native | native | native | native |
+| BLAS-2: `Dgemv`, `Dgemv^T`, `Zgemv` | **engaged** (`bits 58`), `2.0e-16`…`4.3e-16` | native | native | native |
+| BLAS-2: `Sgemv`, `Cgemv` | native | native | native | native |
+
+- `Pedantic` is bit-identical to `DEFAULT` for every typed entry above (including `gemm`).
+- BF16x9 `EAGER` on `f32`/`c32` is bit-identical to `DEFAULT` everywhere (no Blackwell here).
+- `Pedantic`, `TF32` and BF16x9 leave the readback sentinel untouched, as expected: those modes
+  have no fixed-point stage.
+
+**Illustrative timings on this card (not a rule)**: `Dgemv` `0.126 → 2.23 ms`, `Dgemv^T` `0.044 →
+2.44 ms`, `Zgemv` `0.20 → 6.58 ms` under `EAGER` (the vendor emulates GEMV when asked eagerly, to a
+large loss here); `Dtrsm` `28.4 → 10.9 ms`, `Dgemm` `53.2 → 6.5 ms`, `Zgemm` `203 → 18.7 ms`.
+
+**Consequence for the design**: the compute family is keyed by the **control surface** — `Gemm`
+(per-call descriptor / compute type; capability bit), `Blas3` (typed entries under the handle math
+mode; `f64`/`c64` readback), `Cusolver`, `Cutensor` — never by routine. `trsm` is the first imported
+`Blas3` member; `syrk` stays as PR #198 left it because, inside the matmul chain, a route without a
+pre-launch proof yields to one with it.
+
+Fixture notes (so the raw log is not misread): an earlier run of this probe aliased the GEMV
+input and output vectors and over-copied the `Ctrsm` right-hand side; both fixtures were repaired
+and the whole probe rerun. The committed log is the clean run (exit 0).
+
