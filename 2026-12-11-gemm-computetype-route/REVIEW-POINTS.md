@@ -205,3 +205,6 @@ version-refusal wording `13.0` — D9's message contract stays covered at assemb
 `drivers/mod.rs::configured_rules_that_do_not_fit_name_the_triple_and_output` and
 `exhaustion_message_names_every_rule_and_reason`. The restored wording check is live precisely on
 an incapable library, i.e. on the CI runner.
+
+The third CI run, on `12aba388`, is green again: all 16 checks. The PR is open and mergeable,
+left for the human to merge.
