@@ -25,15 +25,17 @@ Baseline (at `3912c647`, `CARGO_TARGET_DIR=debug`):
 | 5e | Clear the 15 pre-existing rustdoc `-D warnings` errors on `main` (owner-approved follow-up) | lead | Done, fully mechanical: 14 private-item links → plain code spans (two `CutensorWorkspace` comments marked crate-visible), one `[GEQRF_]` → code span; 16 doc-comment lines in 9 files, zero code changes; `RUSTDOCFLAGS=-D warnings cargo doc --no-deps` now 0 errors / 0 link warnings; lib 304, doctests 19, clippy both feature sets clean | `79b5f071` |
 | 5d | ADR-0017 + `book/dev/adr/` symlink, ADR-0013 update, `cuda-linalg-translation/SKILL.md` update, full verification | lead (ADR written directly) | Done: ADR-0017 (one vocabulary; arithmetic vs procedure policies; one gate per family, rule-based with the HIP backend as the stated reason; locked cuSOLVER scope; verify_compute/workspace asymmetry; plan-workspace proof; `compute_capabilities()`; engagement caveat; Considered incl. the rejected performance-derived policy and per-routine engagement table); book symlink (book build green, `adr-0017-*.html` generated); ADR-0013 forward note + corrected §5 machine-layer paragraph; skill §6 handle/math-mode paragraphs corrected | `d975c024` |
 
+| 5f | Code-review pass over the 11 commits: a `glm-5.4` reviewer subagent on both axes (standards, spec); the lead re-verified every point against the code and fixed what survived | `reviewer` (glm-5.4), lead re-review and fixes | 17 points fixed (assertions on the three composite-entry failures whose messages were discarded; the misplaced `with_compute_scope` doc; a 5-line comment; the doc and rustdoc claims about `Performant` and `Pedantic` on the handle-mode families; the trace samples; `cusolver_emulation_math` cfg 13.1 -> 13.0, the entries being new in cuSOLVER 13.0 and declared by cudarc from `cuda-13000`; the cuSOLVER version refusals naming the toolkit, 12.0.7 being CUDA 13.1 and 12.2.0 CUDA 13.2; `gemm_capability` mirroring the cuBLAS handle mantissa pointer for a cuBLASLt candidate that wires its readback through the emulation descriptor; `cutensor_raw_version` never short-circuiting its `OnceLock`; `as usize` -> `try_from` in `one_shot`; a stale test name; ADR-0016/0017 and skill declarations). One reviewer point was reverted after this log showed it was the deliberate step-3b decision (`sygvd_available` honoring `Gate::Generic`). Three left for the owner (below) | `2d8c06a4` |
+
 ## Step Notes
 
 (Appended after each step completes.)
 
 ## Final state (2026-12-14)
 
-Branch `261214/cuda-linalg-compute-policy`, ten commits on `3912c647`, working tree clean, **nothing pushed**:
+Branch `261214/cuda-linalg-compute-policy`, twelve commits on `3912c647`, working tree clean, **nothing pushed**:
 
-`692efe3d` → `27aaee8f` → `0c84a99b` → `0efed211` → `9da6d58d` → `26e4014f` → `6d410888` → `f0627a6c` → `e1e5ffa4` → `d975c024`
+`692efe3d` → `27aaee8f` → `0c84a99b` → `0efed211` → `9da6d58d` → `26e4014f` → `6d410888` → `f0627a6c` → `e1e5ffa4` → `d975c024` → `79b5f071` → `2d8c06a4`
 
 Final gate (RTX 5070 Laptop, CC 12.0, CUDA 13.4, cuTENSOR 2.8.1, `CARGO_TARGET_DIR=debug`):
 - `cargo test -p rstsr-cuda --lib`: **304 passed** (baseline 250)
@@ -45,10 +47,18 @@ Final gate (RTX 5070 Laptop, CC 12.0, CUDA 13.4, cuTENSOR 2.8.1, `CARGO_TARGET_D
 - `RUSTDOCFLAGS=-D warnings cargo doc`: **clean** (the 21 pre-existing errors were cleared in `79b5f071` after the owner approved the follow-up)
 - book `npm run build`: green
 
+Re-verified unchanged after the 5f review fixes (`2d8c06a4`): 304 / 299 / 206 / 19, clippy both feature sets, fmt, `--features docs`, and the `-D warnings` doc build.
+
 ### What was deliberately not done
 - No per-card or per-routine engagement table; no performance input to any gate (owner requirement; HIP portability).
 - `eig`/`expm`/`lstsq`/`gemv`/`syhemm`/batched tier (out of scope), the `book/` user chapter (deferred by the owner).
 - Open wording detail: whether `Xsytrs`/`Xgesvd` `EAGER` slowdowns get a labelled illustration in `linalg/doc.md` (currently only the cuBLAS `trsm` engagement facts are cited there).
+
+### Open for the owner (from the 5f review)
+- `Performant` means different things per family: the GEMM routes fit it always (a native answer is allowed, `cublas_lt::controls` falls back to `plain()`), while BLAS-3 and cuSOLVER need the emulation capability and raise otherwise. On this CC 12.0 card `compute_fallback = [Performant]` runs an f32 matmul but fails an f32 `cholesky` / `solve_triangular`. Either fit it on the two handle-mode families or keep the refusal and say so in the PR body.
+- BLAS-3 `Pedantic` is a no-op although `cublas_api.h` documents `CUBLAS_PEDANTIC_MATH` for typed routine calls; setting it would make `[Pedantic]` environment-proof on `trsm` as it is on matmul, at the price of a numeric behaviour change.
+- `RSTSR_CUDA_GATE=generic` is honored by `sygvd_available()` (a missing entry fails) but not by `indefinite_available()` / `hermitian_solve_available()` (they fall back to legacy). Deliberate in step 3b; the siblings were not aligned.
+- Judgement-call smells left alone: the rule-walk skeleton written three times (`trsm.rs`, `cusolver_wrap/gate.rs`, `einsum/engine.rs`), the capability predicates duplicated across the cuBLAS and cuSOLVER gates, a third `AlignedScale`, `blas3_controls` vs `classic_gemm_controls` as the same cascade with quiet divergences, and two pure delegations.
 
 ### Review pattern that paid off
 Every flash-model step needed a lead fix before commit; the recurring classes were (1) a behaviour change hidden under `[Effective]`, (2) a proof checked *after* the side effect instead of before, (3) an orphaned/misplaced doc comment after an insert, (4) a test oracle with its own arithmetic bug (the `L Lᴴ` Gram index). Verifying each step with the full `entry_develop` + `entry_linalg_cuda` + clippy-under-`dynamic-linking` set caught all but the rustdoc ones, which need the separate `-D warnings` doc build.
