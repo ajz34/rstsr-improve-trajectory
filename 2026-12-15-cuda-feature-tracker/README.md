@@ -19,7 +19,7 @@ Audit of the current CUDA device implementation in `rstsr`, answering:
 | [EVIDENCE.md](EVIDENCE.md) | Reproduction: commands, environment, baseline tests, probe recipes/results, file:line index |
 | [findings/](findings/) | Raw audit reports: `01` trackers, `02` shape/stride core, `03` shape/stride linalg+matmul, `04` feature gaps, `05` dtype/form |
 | [data/](data/) | Generated trait diff, raw trait lists, baseline test logs, runtime/compile probe logs |
-| [probes/](probes/) | `shape_stride` runtime probe (CUDA vs OpenBLAS), `compile_forms` compile probe, and `xgeev` vendor-contract probe |
+| [probes/](probes/) | `shape_stride` runtime probe (CUDA vs OpenBLAS), `compile_forms` compile probe, `xgeev` vendor-contract probe, and the stopped `lstsq` scaling feasibility probe |
 | [scripts/](scripts/) | `trait_inventory.py` (rustdoc-JSON trait diff), `run-compile-probe.sh` |
 
 ---

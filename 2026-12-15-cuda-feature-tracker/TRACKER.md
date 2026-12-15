@@ -27,6 +27,9 @@ Implementation status (2026-12-16): C1/C2/C4 and F1–F12 are implemented in
 hardware tests in the same change. The PR is open; an unrelated pre-existing intermittent SYSV
 numerical failure (C7) remains a merge blocker. `probes/xgeev/` validates the mixed-interface
 Xgeev route for F30/F31, but those boxes stay open until the implementation is delivered.
+F32 remains open: `probes/lstsq/` stopped the pre-implementation route after the separately reviewed
+power-of-two scaling prototype retained eight wrong-finite complex subnormal rank-deficient cases
+(293/301 checks passed). No tracked implementation or tolerance narrowing was made.
 
 ---
 
