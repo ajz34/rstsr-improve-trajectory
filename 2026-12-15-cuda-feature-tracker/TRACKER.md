@@ -23,10 +23,10 @@ How to maintain:
 Generated data: [data/trait-diff.md](data/trait-diff.md) · [data/probe-shape-stride.log](data/probe-shape-stride.log) · [data/probe-compile-forms.log](data/probe-compile-forms.log) · baseline logs in `data/`.
 
 Implementation status (2026-12-16): C1/C2/C4 and F1–F12 are implemented in
-[RESTGroup/rstsr#201](https://github.com/RESTGroup/rstsr/pull/201), with shared CPU/CUDA and
-hardware tests in the same change. The PR is open; an unrelated pre-existing intermittent SYSV
-numerical failure (C7) remains a merge blocker. `probes/xgeev/` validates the mixed-interface
-Xgeev route for F30/F31, but those boxes stay open until the implementation is delivered.
+[RESTGroup/rstsr#201](https://github.com/RESTGroup/rstsr/pull/201); standard-form F30/F31 are
+implemented in [RESTGroup/rstsr#202](https://github.com/RESTGroup/rstsr/pull/202), with shared
+CPU/CUDA and hardware tests in each change. Both PRs are open with all required checks green; the
+unrelated pre-existing intermittent SYSV numerical failure (C7) remains a merge blocker.
 F32 remains open: `probes/lstsq/` stopped the pre-implementation route after the separately reviewed
 power-of-two scaling prototype retained eight wrong-finite complex subnormal rank-deficient cases
 (293/301 checks passed). No tracked implementation or tolerance narrowing was made.
@@ -67,8 +67,8 @@ Borrowed forms already work (`&a % &b`, `1 % &a`, `1 << &a`, `a << &b`). `OpShl`
 
 ### F-P0 — linalg entries the user called important
 
-- [ ] **F30 `EigAPI`** (P0, user-important): standard-form `eig` via `cusolverDnXgeev` (CUDA ≥ 12.6; dlsym-gated like `Xhetrf`). Start with F31. Decide and record generalized `eig((a,b))` scope (no `ggev` in cuSOLVER → refuse by name or QZ) and `Homogeneous`. Real input: complex copy (simplest) or LAPACK paired-column recombination; GEEV normalization/phase/left-vector parity; compare spectra as multisets/residuals. Route detail: findings/04 §3.2.
-- [ ] **F31 `EigvalsAPI`** (P0): values-only via `Xgeev`; no eigenvector conventions; natural first increment.
+- [x] **F30 `EigAPI`** (P0, user-important): standard-form `eig` via `cusolverDnXgeev` (CUDA ≥ 12.6; dlsym-gated like `Xhetrf`). Start with F31. Decide and record generalized `eig((a,b))` scope (no `ggev` in cuSOLVER → refuse by name or QZ) and `Homogeneous`. Real input: complex copy (simplest) or LAPACK paired-column recombination; GEEV normalization/phase/left-vector parity; compare spectra as multisets/residuals. Route detail: findings/04 §3.2.
+- [x] **F31 `EigvalsAPI`** (P0): values-only via `Xgeev`; no eigenvector conventions; natural first increment.
 
 ### F-P1 — Array API surface and reachable linalg
 
