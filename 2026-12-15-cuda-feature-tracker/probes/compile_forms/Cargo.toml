@@ -1,0 +1,12 @@
+[package]
+name = "cuda-compile-forms-probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Standalone compile probes against the rstsr workspace checkout at 2026-12-15 (main a73ec1cd).
+# Each bin lives in src/bin/; run scripts/run-compile-probe.sh to check each one.
+[dependencies]
+rstsr = { path = "../../../../rstsr/rstsr", default-features = false, features = ["std", "openblas", "linalg", "cuda-13040", "cutensor"] }
+num = { version = "0.4", default-features = false, features = ["alloc", "libm"] }
+half = { version = "2.7", default-features = false, features = ["alloc", "num-traits"] }

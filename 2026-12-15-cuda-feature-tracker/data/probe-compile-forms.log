@@ -1,0 +1,34 @@
+clip_i32_blas | OK
+clip_i32_cuda | OK
+clip_mixed_blas | OK
+clip_mixed_cuda | FAIL | error[E0271]: type mismatch resolving `<f64 as ClipSideArg<i32, DeviceCuda, Vec<usize>>>::TD == i32` | --> src/bin/clip_mixed_cuda.rs:7:23
+complex_cumsum_blas | OK
+complex_cumsum_cuda | FAIL | error[E0277]: the trait bound `num::Complex<f64>: rstsr_cuda::dtype::CudaReal` is not satisfied | --> src/bin/complex_cumsum_cuda.rs:8:13
+complex_minmax_blas | FAIL | error[E0599]: the method `min` exists for struct `TensorBase<Storage<DataOwned<Vec<Complex<f64>>>, Complex<f64>, _>, _>`, but its trait bounds were not satisfied | --> src/bin/complex_minmax_blas.rs:7:15
+complex_minmax_cuda | FAIL | error[E0599]: the method `min` exists for struct `TensorBase<Storage<DataOwned<CudaBuffer<Complex<f64>>>, _, _>, _>`, but its trait bounds were not satisfied | --> src/bin/complex_minmax_cuda.rs:8:15
+cumsum_dtype_blas | OK
+cumsum_dtype_cuda | FAIL | error[E0277]: the trait bound `DeviceCuda: OpCumSumDtypeAPI<i32, f64, Vec<usize>>` is not satisfied | --> src/bin/cumsum_dtype_cuda.rs:7:55
+diff_i32_blas | OK
+diff_i32_cuda | OK
+half_add_blas | OK
+half_add_cuda | FAIL | error[E0369]: cannot add `&TensorBase<Storage<DataOwned<CudaBuffer<f16>>, f16, DeviceCuda>, _>` to `&TensorBase<Storage<DataOwned<CudaBuffer<f16>>, f16, DeviceCuda>, _>` | --> src/bin/half_add_cuda.rs:8:16
+half_sin_blas | OK
+half_sin_cuda | FAIL | error[E0277]: the trait bound `half::f16: rstsr_cuda::dtype::CudaTranscend` is not satisfied | --> src/bin/half_sin_cuda.rs:8:22
+half_sum_blas | OK
+half_sum_cuda | FAIL | error[E0599]: the method `sum` exists for struct `TensorBase<Storage<DataOwned<CudaBuffer<f16>>, f16, DeviceCuda>, _>`, but its trait bounds were not satisfied | --> src/bin/half_sum_cuda.rs:8:15
+i128_add_blas | OK
+i128_add_cuda | FAIL | error[E0369]: cannot add `&TensorBase<Storage<DataOwned<CudaBuffer<i128>>, i128, DeviceCuda>, _>` to `&TensorBase<Storage<DataOwned<CudaBuffer<i128>>, i128, DeviceCuda>, _>` | --> src/bin/i128_add_cuda.rs:7:16
+int_minmax_blas | OK
+int_minmax_cuda | FAIL | error[E0599]: the method `min` exists for struct `TensorBase<Storage<DataOwned<CudaBuffer<i32>>, i32, DeviceCuda>, _>`, but its trait bounds were not satisfied | --> src/bin/int_minmax_cuda.rs:7:15
+int_sum_blas | OK
+int_sum_cuda | FAIL | error[E0599]: the method `sum` exists for struct `TensorBase<Storage<DataOwned<CudaBuffer<i32>>, i32, DeviceCuda>, _>`, but its trait bounds were not satisfied | --> src/bin/int_sum_cuda.rs:7:15
+int_trace_blas | OK
+int_trace_cuda | FAIL | error[E0277]: the trait bound `i32: rstsr_cuda::kernels::reduce_unary::ReduceAcc` is not satisfied | --> src/bin/int_trace_cuda.rs:7:13
+neg_blas | OK
+neg_cuda | FAIL | error[E0600]: cannot apply unary operator `-` to type `&TensorBase<Storage<DataOwned<CudaBuffer<{float}>>, {float}, _>, _>` | --> src/bin/neg_cuda.rs:7:13
+promote_add_blas | OK
+promote_add_cuda | OK
+where_mixed_blas | OK
+where_mixed_cuda | FAIL | error[E0277]: the trait bound `&TensorBase<Storage<DataOwned<_>, bool, _>, _>: TensorWhereAPI<_, _>` is not satisfied | --> src/bin/where_mixed_cuda.rs:9:25
+where_same_blas | OK
+where_same_cuda | OK

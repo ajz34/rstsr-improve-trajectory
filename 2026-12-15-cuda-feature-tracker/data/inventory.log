@@ -1,0 +1,52 @@
++ cargo doc -p rstsr-openblas --no-deps
+   Compiling rstsr-openblas v0.10.4 (/scratch/rstsr_pack/rstsr/crates-device/rstsr-openblas)
+    Checking rstsr-native-impl v0.10.4 (/scratch/rstsr_pack/rstsr/rstsr-native-impl)
+    Checking rstsr-core v0.10.4 (/scratch/rstsr_pack/rstsr/rstsr-core)
+    Checking rstsr-blas-traits v0.10.4 (/scratch/rstsr_pack/rstsr/rstsr-blas-traits)
+    Checking rstsr-linalg-traits v0.10.4 (/scratch/rstsr_pack/rstsr/rstsr-linalg-traits)
+ Documenting rstsr-openblas v0.10.4 (/scratch/rstsr_pack/rstsr/crates-device/rstsr-openblas)
+warning: unresolved link to `DeviceFaer`
+ --> crates-device/rstsr-openblas/src/rayon_auto_impl/nonzero.rs:2:12
+  |
+2 | //! also [`DeviceFaer`]'s impl through the `rayon_auto_impl` symlink).
+  |            ^^^^^^^^^^ no item named `DeviceFaer` in scope
+  |
+  = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+  = help: if you intended to link to external documentation, add a link reference definition: `[`DeviceFaer`]: https://...`
+  = note: `#[warn(rustdoc::broken_intra_doc_links)]` on by default
+
+warning: unresolved link to `DeviceFaer`
+ --> crates-device/rstsr-openblas/src/rayon_auto_impl/searching.rs:2:20
+  |
+2 | //! device; also [`DeviceFaer`]'s impl through the `rayon_auto_impl` symlink).
+  |                    ^^^^^^^^^^ no item named `DeviceFaer` in scope
+  |
+  = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+  = help: if you intended to link to external documentation, add a link reference definition: `[`DeviceFaer`]: https://...`
+
+warning: unresolved link to `DeviceFaer`
+ --> crates-device/rstsr-openblas/src/rayon_auto_impl/set.rs:2:20
+  |
+2 | //! device; also [`DeviceFaer`]'s impl through the `rayon_auto_impl`
+  |                    ^^^^^^^^^^ no item named `DeviceFaer` in scope
+  |
+  = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+  = help: if you intended to link to external documentation, add a link reference definition: `[`DeviceFaer`]: https://...`
+
+warning: unresolved link to `DeviceFaer`
+ --> crates-device/rstsr-openblas/src/rayon_auto_impl/sorting.rs:2:12
+  |
+2 | //! also [`DeviceFaer`]'s impl through the `rayon_auto_impl` symlink).
+  |            ^^^^^^^^^^ no item named `DeviceFaer` in scope
+  |
+  = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+  = help: if you intended to link to external documentation, add a link reference definition: `[`DeviceFaer`]: https://...`
+
+warning: `rstsr-openblas` (lib doc) generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.61s
++ cargo doc -p rstsr-cuda --no-deps
+   Compiling cudarc v0.19.10
+   Compiling rstsr-cuda v0.10.4 (/scratch/rstsr_pack/rstsr/crates-device/rstsr-cuda)
+ Documenting rstsr-cuda v0.10.4 (/scratch/rstsr_pack/rstsr/crates-device/rstsr-cuda)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.48s
+wrote /scratch/rstsr_pack/rstsr-improve-trajectory/2026-12-15-cuda-feature-tracker/data/trait-diff.md

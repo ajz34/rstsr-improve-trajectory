@@ -1,0 +1,188 @@
+# CUDA device implementation tracker — snapshot 2026-12-15
+
+**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15, working tree clean. No `rstsr` file was modified by this audit.
+
+How to maintain:
+- Tick an item only when the implementation and its hardware/shared test are in the same change; update the References/notes.
+- Re-run `python3 scripts/trait_inventory.py --repo /scratch/rstsr_pack/rstsr` when traits move and refresh `data/trait-diff.md` / `data/trait-impls-*.txt`; re-run the probes in `probes/` if their target behaviour changes.
+- Item IDs are stable (`C` correctness, `F` feature, `S` shape/stride, `D` dtype/form, `T` tests/docs, `X` excluded/no action). Priorities: **P0** next, **P1** standard-surface, **P2** heavy/blocked/optional.
+- Treat facts here as dated 2026-12-15; `lib.rs`, `tests/README.md` and old trajectory trackers contain stale statements (see [EXISTING-TRACKERS.md](EXISTING-TRACKERS.md) and [T1–T2](#t--tests-and-docs)).
+
+## Snapshot
+
+| Metric | Value |
+|---|---|
+| Trait names (OpenBLAS / CUDA / both / OpenBLAS-only / CUDA-only) | **272 / 208 / 166 / 81 / 14** |
+| Real feature gaps among 81 OpenBLAS-only | **44** = 27 core + 15 `rt::linalg` + 2 aliases (not gaps: 26 driver + 2 CPU-only + 9 host-closure) |
+| `rt::linalg` entries implemented | **23** of 38 (`func_impl/mod.rs:5-28`); 15 missing: 10 reachable (`eig`/`eigvals` via `Xgeev`, `lstsq` via SVD composition, 7 matrix functions via non-Schur `matfun`), 5 Schur-blocked |
+| Baseline tests | `--lib` **307**, `entry_develop` **299**, `entry_linalg_cuda` **206** passed; doctests record 20 ([EVIDENCE.md](EVIDENCE.md)) |
+| Correctness/behaviour items found | `C1` empty `vecdot` uninitialised; `C2` complex `vecdot` NVRTC/no conjugation; `C3` `index_put` duplicate-index divergence; `C4` vecdot bool/half policy; `C5` defensive NVRTC-invalid-C guards |
+| Shape/stride CUDA-only refusal classes | reduction block rule, arg C-order rule, vecdot planner, cross generic plan, cuTENSOR negative stride + limits, naive matmul batch rank >16 |
+| Dtype/form gaps | half arithmetic/transcend/reductions/scans, integer reductions + `count_nonzero`, complex/half scans, promoting forms (`where`/`clip`/`pow`/`maximum`…), integer `_dtype` accumulators, half tolerance, integer tensordot, i128/u128, linalg driver options |
+
+Generated data: [data/trait-diff.md](data/trait-diff.md) · [data/probe-shape-stride.log](data/probe-shape-stride.log) · [data/probe-compile-forms.log](data/probe-compile-forms.log) · baseline logs in `data/`.
+
+---
+
+## C — Correctness bugs (P0)
+
+- [ ] **C1 (P0)** Empty `vecdot` does not write the zero identity. `rt::vecdot(zeros([0]), zeros([0]))` returns uninitialised storage (`1` observed in three runs) where BLAS/CPU returns `0`; `[2,0] x [2,0] -> [2]` returns `InvalidLayout` because the zero-extent output layout has stride 0 (`reduce_plan.rs:487-499`). Cause: `vecdot_launch` early-returns for `n_contract == 0` (`kernels/reduce.rs:194-196`) before touching the fresh output (`rstsr-core/src/tensor/linalg/vecdot.rs:296-305`). Fix: fill the identity (or short-circuit in the core entry for zero contraction); `vecdot_from` also leaves the destination untouched when `n_contract == 0` (findings/05 §5 C1). Add tests for scalar/vector output and the `_from` form. Evidence: probe `vecdot_shared_empty_i32`, `vecdot_zero_contract_2d`; shared `test_vecdot_empty` (currently compile-excluded).
+- [ ] **C2 (P0)** Complex `vecdot` is admitted by the type system but cannot run. `DeviceVecdotAPI` is bound on `T: CudaDType` (`operators.rs:848-892`), which includes complex; NVRTC fails at runtime compiling `(@T@)0` (no `int -> rstsr_complex<double>` constructor) and `__shfl_down_sync` (no complex overload) for `rstsr_vecdot` (probe `vecdot_complex_conj`, panic caught). Even if the zero/shuffle issue is fixed, the kernel computes `a*b` without conjugating the first operand; CPU/BLAS uses `conj(a)·b` (`cpu_serial/vecdot.rs:96,134,151,159`). Fix: either implement conjugation + complex-safe shuffle/identity (or route complex through cuTENSOR), or narrow the bound to real types and refuse complex by name; add shared `test_vecdot_complex` to a CUDA target. Evidence: `kernels/reduce.rs:66-160`; findings/02 §3.5.
+- [ ] **C3 (P1)** `index_put` refuses duplicate indices by name (`adv_index_ops.rs:20-28`) where CPU/NumPy use last-write-wins; `test_put_along_axis::test_index_put` expects last-write-wins (`[2,2]` duplicate → `[0,1,2,3,3,4]`). Decide: implement last-write-wins (serialize conflicting writes) or document as a hard divergence; align `put_along_axis` scatter policy when F18 lands. Evidence: findings/05 §2.8, §3 row 23.
+- [ ] **C4 (P1)** Decide the CUDA-only `vecdot` bool extension and half accumulation. `T: CudaDType` admits `bool` (C++ bool ops → OR/AND) while the CPU bound excludes bool; f16/bf16 work but accumulate in half precision. Align the bound (refuse or document) and add tests; probe confirms f16/bf16 long contraction = `200.0` on both devices. Evidence: probe `vecdot_long_f16`, `vecdot_long_bf16`; findings/02 §3.5, findings/05 §6.
+- [ ] **C5 (P2, defensive)** `DeviceMatMulAPI` bound is too loose for direct device calls: any `NaiveScalar` triple (including complex operand → real output) compiles in Rust and can emit invalid C at NVRTC (inferred; `matmul/inner.rs:53-67`); `OpRem` mixed complex→real deliberately emits NVRTC-invalid C (`exprs.rs:75-79`). Add a bound/runtime guard and a real error instead of invalid C; add a direct-device test. Evidence: findings/05 §5 C5.
+
+## F — Feature gaps (BLAS has, CUDA lacks)
+
+### F-P0 — cheap compile holes (12 traits; ~1 day)
+
+| ID | Trait | User-facing surface | Route / acceptance |
+|---|---|---|---|
+| [ ] | **F1** `OpNegAPI` | `-a`, `rt::neg`, `.neg()` | impl next to `OpExtNegAPI` (`operators.rs:702-725`); `unary_launch`; test |
+| [ ] | **F2** `OpExtBitAndAPI` | `ext_bitand` | mirror ext-arith macro in `kernels/ops_binary_extra.rs`; `CudaBitwise` |
+| [ ] | **F3** `OpExtBitOrAPI` | `ext_bitor` | same |
+| [ ] | **F4** `OpExtBitXorAPI` | `ext_bitxor` | same |
+| [ ] | **F5** `OpExtShlAPI` | `ext_shl` | `CudaInt` + width rules; shl out-of-range → 0 |
+| [ ] | **F6** `OpExtShrAPI` | `ext_shr` | same; shr count clamped |
+| [ ] | **F7** `OpLConsumeRemAPI` | owned-left `a % b`, `a % x` | mirror consuming arith rows; keep `rem` expression |
+| [ ] | **F8** `OpRConsumeRemAPI` | `x % owned_b`, scalar-left `x % a` | same |
+| [ ] | **F9** `OpRConsumeShlAPI` | `&a << owned_b`, `1 << a` | mirror `impl_rconsume_int_cuda!` with roles swapped |
+| [ ] | **F10** `OpRConsumeShrAPI` | `&a >> owned_b`, `1 >> a` | same |
+| [ ] | **F11** `DeviceNumAPI` | generic bound on combined marker | marker impl in `device.rs` (no runtime code) |
+| [ ] | **F12** `DeviceComplexFloatAPI` | generic bound on combined marker | marker impl; all components present; old `DeviceCreationTriAPI` blocker is gone |
+
+Borrowed forms already work (`&a % &b`, `1 % &a`, `1 << &a`, `a << &b`). `OpShl`/`OpShr` mask counts to width (documented divergence); keep consuming rows consistent. `rt::ext_add/sub/mul/div` and `ext_neg` already work on both devices (probe `promote_add` = `ext_add`).
+
+### F-P0 — linalg entries the user called important
+
+- [ ] **F30 `EigAPI`** (P0, user-important): standard-form `eig` via `cusolverDnXgeev` (CUDA ≥ 12.6; dlsym-gated like `Xhetrf`). Start with F31. Decide and record generalized `eig((a,b))` scope (no `ggev` in cuSOLVER → refuse by name or QZ) and `Homogeneous`. Real input: complex copy (simplest) or LAPACK paired-column recombination; GEEV normalization/phase/left-vector parity; compare spectra as multisets/residuals. Route detail: findings/04 §3.2.
+- [ ] **F31 `EigvalsAPI`** (P0): values-only via `Xgeev`; no eigenvector conventions; natural first increment.
+
+### F-P1 — Array API surface and reachable linalg
+
+| ID | Trait / entry | Surface | Note |
+|---|---|---|---|
+| [ ] | **F13** `OpNonzeroAPI` | `nonzero`, mask expansion | shared prerequisite for F14–F16; count + coordinate fill in row-major order |
+| [ ] | **F14** `DeviceArrayIndexAPI` | `array_index`; integer-array indexing | also needs F13; index arrays on device |
+| [ ] | **F15** `DeviceArrayIndexAssignAPI` | `array_index_assign`; `x[int_array]=...`; `mask_assign` | also needs F13; duplicate-index policy to define |
+| [ ] | **F16** `DeviceMaskIndexAPI` | `mask_select`, `mask_fill`; `x[mask]`, `x[mask]=scalar` | also needs F13; `mask_fill` is where-like scatter |
+| [ ] | **F17** `DeviceTakeAlongAxisAPI` | `take_along_axis` | core currently requires `Raw = Vec<usize>` (`adv_indexing.rs:508`); resolve gate |
+| [ ] | **F18** `DevicePutAlongAxisAPI` | `put_along_axis` | same core gate; define duplicate policy |
+| [ ] | **F19** `OpCumSumDtypeAPI` | `cumulative_sum_with_dtype` | extend scan kernel to accumulate in `TOut`; plain scans exist for real |
+| [ ] | **F20** `OpCumProdDtypeAPI` | `cumulative_prod_with_dtype` | same |
+| [ ] | **F21** `OpUnraveledArgMaxAPI` | `unraveled_argmax` family | raveled arg kernel is base; multi-index output |
+| [ ] | **F22** `OpUnraveledArgMinAPI` | `unraveled_argmin` family | same |
+| [ ] | **F23** `OpPackTriAPI` | `pack_tri`, `pack_tril`, `pack_triu` | `tril`/`triu` zeroing exists; triangular index math |
+| [ ] | **F24** `OpUnpackTriAPI` | `unpack_tri`, `unpack_tril`, `unpack_triu` | same |
+| [ ] | **F32** `LstsqAPI` | `lstsq` | compose existing SVD/pinv (`python` route in findings/04 §3.3); rank/residual/rcond parity; M–L |
+| [ ] | **F33** `ExpmAPI` | `expm` | non-Schur SciPy scaling-squaring Padé; port `matfun` kernel to CUDA buffers or a matmul/solve seam; M–L |
+| [ ] | **F34** `CosmAPI` | `cosm` | expm composition at `iA`; after F33 |
+| [ ] | **F35** `SinmAPI` | `sinm` | expm composition at `iA`; after F33 |
+| [ ] | **F36** `TanmAPI` | `tanm` | expm/sinm/cosm + GESV solve |
+| [ ] | **F37** `CoshmAPI` | `coshm` | expm at `A` |
+| [ ] | **F38** `SinhmAPI` | `sinhm` | expm at `A` |
+| [ ] | **F39** `TanhmAPI` | `tanhm` | expm at `A` + GESV solve |
+| [ ] | **F45** scope decision | generalized `eig`/`eigvals` | no cuSOLVER `ggev`; record refusal-by-name vs QZ before promising the generalized form |
+
+`index_select`/`index_put` (host index slices), scalar `get_index`, `bool_select` already work. `allclose_axes` is `unimplemented!` on CPU too — not a CUDA gap.
+
+### F-P2 — heavy, blocked, optional
+
+| ID | Trait / feature | Route / blocker |
+|---|---|---|
+| [ ] | **F25** `OpSortAPI` | sort kernel (stable/argsort variants); no internal linalg caller |
+| [ ] | **F26** `OpArgSortAPI` | argsort; independent of sort |
+| [ ] | **F27** `OpSearchSortedAPI` | binary search on sorted input; can land independently |
+| [ ] | **F28** `OpUniqueAPI` | `unique_values`/`all`/`counts`/`inverse`; sort-dependent |
+| [ ] | **F29** `OpIsinAPI` | `isin`; sort/search-dependent |
+| [ ] | **F40** `SchurAPI` | **blocked**: no `gees`/`gehrd`/`trsyl` in cuSOLVER; needs device/host-staged QR/QZ; research-scale |
+| [ ] | **F41** `LogmAPI` | blocked on Schur |
+| [ ] | **F42** `SqrtmAPI` | blocked on Schur + `TRSYL` |
+| [ ] | **F43** `FractionalMatrixPowerAPI` | blocked on Schur |
+| [ ] | **F44** `FunmAPI` | blocked on Schur; host closure still needs eigenvalues |
+| [ ] | **F46** optional `sci` | `CDistAPI` (kernel family) / `LebedevRuleAPI` (trivial host+upload); not in the 81, P2/on-demand |
+
+`eig`/`eigvals` generalized, Schur family and `funm` are research/scope decisions, not missing bindings; seven matrix functions (`expm`, `cosm`, `sinm`, `tanm`, `coshm`, `sinhm`, `tanhm`) do **not** wait on Schur (correcting the old "all 11 matrix functions are Schur-based" shorthand).
+
+## S — Shape and stride restrictions (Q3)
+
+Full conditions, literals and BLAS comparison: [SHAPE-STRIDE.md](SHAPE-STRIDE.md), [findings/02](findings/02-shape-stride-core.md) (core ops), [findings/03](findings/03-shape-stride-linalg.md) (linalg + matmul).
+
+- [ ] **S1 (P1)** Unary/pair reductions refuse contracted axes that are not one contiguous arithmetic block (`reduce_plan.rs:342-356`; probe [2,3,4] axes [0,2]). Allowed: any axis order, any/negative step, single broadcast contracted axis, arbitrary keep layouts. BLAS accepts gapped contractions. Workaround: `to_contig` / reshape-merge contracted axes / reduce in stages. Fix: generic reduction fallback or copy-in; add tests. **Not a refusal:** stacked `trace`/diagonal-view reductions work on both devices (probes `trace_stacked_f64`, `trace_stacked_c64` match BLAS); the `no unit-stride run` check at `reduce_plan.rs:596-605` is vecdot-only, so a static inference in findings/05 §3 row 5 that `test_trace` has a stacked-layout blocker is refuted. `test_trace` is blocked only by all four tests being i32 (integer `sum`).
+- [ ] **S2 (P2)** Reduction planner limits: `MAX_KEEP_AXES = 32` (`reduce_plan.rs:124,235-241`) and u32 grid caps (`reduce_unary.rs:514,549`, etc.) refuse enormous ranks/outputs; BLAS has no such caps. Low practical priority; document or chunk.
+- [ ] **S3 (P1)** Arg reductions (`argmax`/`argmin`/`nanarg*`) require the contracted axes to be enumerated in C-order; a transposed contracted block is refused (`reduce_arg.rs:298-308,342-351`; probe [3,2] strides [1,3]; `to_contig` workaround). Single contracted axis with any stride works. Two shared NaN tests are runtime-skipped because of this (`entry_row_cuda.rs:8-13`). Fix: generic C-order contraction path or fallback; add tests. Positive C-order multi-axis acceptance is inferred, not pinned.
+- [ ] **S4 (P1)** `vecdot` planner refusals (`reduce_plan.rs:459-617`): (a) broadcast keep axes / output part not row-major in shape order — shared `test_vecdot_broadcast` fails; (b) stepped both axes / no unit-stride run — shared `test_vecdot_non_contiguous` fails; (c) gapped contracted block; (d) operands enumerate contracted axes in different memory orders; (e) `vecdot_from` destination must be a dense unit-step row-major run (non-contiguous destination refused; BLAS writes arbitrary destinations); conservative `output_step` over-refusal for size-1 kept axes. Workaround: `to_contig` and/or materialize operands; fix: generic contraction kernel/cuTENSOR route or fallback. Probes `vecdot_*`.
+- [ ] **S5 (P2)** `cross` has no rank-generic plan walk: a high-rank scattered operand (>4 unsquashable axes) is refused (`elementwise.rs:500-551`; probe rank-6 permuted view; infallible `rt::cross` panics, `cross_f` returns `UnImplemented`). BLAS works. Fix: generic fallback like `where`/`clip`, or a classifier test + documented refusal. Negative-stride cross untested.
+- [ ] **S6 (P1)** `tensordot`/`einsum` refuse **negative strides** on any operand or output (`cutensor_wrap/descriptor.rs:31-45`; probe flipped operand; BLAS accepts) and require loadable `libcutensor` with no fallback (`einsum/tensordot.rs:46-51`, `einsum/tensor.rs:53-62`) — BLAS tensordot always works via naive fallback. Docs wrongly say "any strides". Fix: materialize negative-stride operands/output before the descriptor; optionally CPU/naive fallback for small/no-cutensor cases; fix docs/comments (`einsum/parse.rs:182-184`, `doc.md:326-330,385-387`, `tensordot.rs:36`).
+- [ ] **S7 (P2)** `einsum` limits: `NoOptimize` accepts at most 3 operands (`engine.rs:14-16,89`; probe 3 ok, 4 `RuntimeError`); >64 distinct labels per operand/output (`parse.rs:120-155`); default optimizer splits into pairwise/trinary steps. BLAS has no einsum; document or auto-split NoOptimize.
+- [ ] **S8 (P1)** Matmul **naive** route refuses batch rank > 16, counting singleton axes (`matmul/drivers/naive.rs:29,179-186`; probe i32 batch rank 17 fails even with all-singleton batch axes; f64 rank-17 works via cuBLAS; probe). BLAS works. Affects integer/mixed dtypes and non-affine batches that fall through to naive. `matrix_power` inherits it only for non-affine/rank >16 stacks; `pinv` unaffected; an empty output returns early. Fix: loop/chunk batch in the naive kernel or raise the rank; add rank-17 integer matmul and `matrix_power` tests; fix `matmul/doc.md:219,836-844` ("total" claim).
+- [ ] **S9 (P2)** Matmul driver gates and fallbacks: cuBLAS args decline non-affine batch, non-positive matmul-axis strides with extent >1, output n-stride ≠ 1, no unit-stride axis, i32 limits; tiled declines non-f32/f64, non-affine batch, row tiles/`n_batch` >65535, no unit-stride axis (`drivers/cublas_args.rs:105-140`, `drivers/tiled.rs:238-269`). Under default `Effective` and rank ≤16 the chain covers every admitted layout; failures surface under `Emulated`/disabled drivers as route-named `UnImplemented`. Broadcast along matmul axes is a semantic error on both devices. Invalid-empty `matmul_from`/`matmul_with_output` shapes are validated on CUDA but may be ignored by OpenBLAS drivers (CUDA stricter, untested); CUDA legacy i32 paths `try_from`-refuse huge dims while OpenBLAS truncates (theoretical). Add tests for the untested cases; document.
+- [ ] **S10 (P2)** Linalg shape/stride: **no entry-tier shape/stride refusal** on CUDA; all 23 entries are equivalent to BLAS (shared `stack.rs` walker; arbitrary batch rank, broadcast/stepped batches, padded/gapped/offset/doubly-strided views; copy vs in-place vs work buffer, WB/NT classes per findings/03 §2–§3). Remaining linalg items: (a) negative-stride linalg/matmul inputs are unverified and the generic strided-copy packs strides as `u64` (`kernels_ops.rs:25,34`) — probe before documenting (S14); (b) entry-level padded/doubly-strided tests are uneven (missing for `svd`, `svdvals`, `eigh`, `eigvalsh`, `pinv`, `solve_general`, `solve_symmetric`, `solve_triangular`, `cho_solve` factors); (c) off-order mutable "untouched" not asserted for `det`/`qr`/`eigvalsh`; (d) `norm` materializes non-c/f-contig input (declared copy, not refusal); (e) `matrix_rank` `rtol` must broadcast to batch shape (shared rule); (f) `solve_symmetric` mutable `a` growth refusal and never-written `a` (shared; stale test comment); (g) `qr`/`det` docs say input is "destroyed" without the off-order caveat. No code fix needed for shape parity; add tests/docs.
+- [ ] **S11 (P2)** Test coverage for permissive paths: rank>4 generic fallback for elementwise/where/clip/copy; negative strides in reductions/arg/scan/cross; negative-stride keep axes; ColMajor reductions/args/scans; `vecdot` custom destination; arg multi-axis C-order acceptance; `allclose`/`min`/`max` zero-size; negative-stride linalg/matmul. No known wrong values on tested paths; tests are missing.
+- [ ] **S12 (P2)** Zero-size semantics: unary reductions match BLAS (`sum`/`prod` identities; `min`/`max` refuse on both); `allclose` zero-size refuses on both; linalg empty cases return early and are covered by `empty_systems_take_the_early_returns`; `vecdot` is the broken exception (C1). Document intentional parity refusals.
+- [ ] **S13 (P2)** Verify negative-stride linalg/matmul input handling before claiming support (findings/03 §3.6): generic strided copy uses `u64` stride packing (`kernels_ops.rs:25,34`); no linalg or matmul test uses a negative stride. Probe an in-order mutable flipped slice and an immutable flipped operand; add tests if correct.
+- [ ] **S14 (P2)** Shared-test coverage is narrow: 249 enabled tests include `test_matmul` (i32 only), no half/complex/i128/mixed-promotion/bitwise/scan/integer-reduction coverage; those live only in CUDA-specific `entry_develop` tests. Excluded 32 files / 256 tests (29 audit rows: 12 accurate, 6 partial, 6 stale/misleading, 1 partly stale, 4 omitted files). Track enabling as features land (T1, T5).
+
+## D — Dtype and form gaps inside shared traits
+
+Full matrix and capability ladder: [findings/05-dtype-form-gaps.md](findings/05-dtype-form-gaps.md). Root cause: CUDA narrows dtypes through capacity traits (`CudaDType`, `CudaArith`, `CudaReal`, `CudaFloat`, `CudaTranscend`, `CudaCmp`, `CudaQuery`, `ReduceAcc`, `CutensorDType`), while OpenBLAS generic bodies inherit Rust/std/`num` operator impls.
+
+- [ ] **D1 (P1)** Half/bf16 coverage is storage-level, not arithmetic-level: `f16 + f16`, `sin(f16)`, `sum(f16)`, `min`/`max`/`mean`/`var`/`std`/`l2_norm`/`count_nonzero`/scans/`clip`/round/abs/sign/conj fail (`CudaArith`, `CudaTranscend`, `CudaReal`, `CudaFloat`, `ReduceAcc` exclude half); `isclose` half tolerance refused (`kernels/exprs.rs:307`). Half works for storage/creation/transfers/formatting/comparisons/queries/same-dtype `where`/`astype` bool↔half/matmul/tensordot/`vecdot` (probe: 100-elem f16/bf16 = 200.0 both devices, half accumulation). Probes `half_add`, `half_sin`, `half_sum`; BLAS passes. Decide policy: half as first-class elementwise/reduction dtype (promote in kernel or native sm_120 paths) or document as storage/matmul-only; add tests.
+- [ ] **D2 (P1)** Integer reductions: `sum`/`prod`, `min`/`max` (also `Float`-bound), `trace` fail for integers on CUDA (`ReduceAcc` = f32/f64/c32/c64; `min`/`max` = f32/f64), while BLAS supports them; `count_nonzero` excludes complex/half/i128 (CPU `PartialEq+Zero` supports all); arg reductions on ordered integers **do** work (`CudaCmp`). Integer `mean` is unsupported on **both** devices (CPU requires `ComplexFloat`) — not a gap. Probes `int_sum`, `int_minmax`, `int_trace`; `test_sum`/`test_prod`/`test_min`/`test_max`/`test_trace` blocked. Fix: integer + half accumulators/min-max, complex/half count_nonzero; add tests.
+- [ ] **D3 (P1)** Complex and half scans: plain `cumsum`/`cumprod` bound `CudaReal` (ints+f32/f64; no complex/half), BLAS supports complex/half. Probe `complex_cumsum`; `test_cumulative` plain cells blocked by CudaReal only for complex/half? (plain integer scans work per findings/05). `_dtype` scans absent → F19/F20. Fix: extend scan kernel/bounds; add tests.
+- [ ] **D4 (P1)** Reduction `_dtype` accumulators: CUDA implements sum/prod/mean/var/std with `_dtype`, but `TOut` must be `CudaReal + ReduceAcc` = f32/f64 only; integer (`u64`/`i64`) and complex (sum/prod) accumulators are absent on CUDA while CPU supports them; complex→real is rejected at runtime (`check_dtype_accumulator`, `reduce_ops.rs:374-384`); integer→f64/f32 and bool→f64 work. `test_reduce_dtype` and `test_reduce_stride0` blocked; CUDA's own `reduce_dtype_accumulator` covers only f32→f64. Fix: widen `TOut` per CPU rules; document complex→real refusal.
+- [ ] **D5 (P1)** Promoting forms are same-dtype-only (where CPU uses `DTypePromoteAPI`): `where` (probe `where_mixed` fails; same-dtype `where_same` works), `clip` bounds (probe `clip_mixed` fails; same-dtype int `clip_i32` works; half also missing), `pow` (mixed-width; `test_arithmetic` blocker `i8×i16→i16`), `maximum`/`minimum`/`floor_divide` (mixed + half), `atan2`/`copysign`/`hypot`/`nextafter`/`logaddexp` (ints widen to f64, half, mixed; CUDA f32/f64 only). Fix: promotion/cast dispatch mirroring `op_ternary_common`/`op_quaternary_common`; add mixed tests.
+- [ ] **D6 (P2)** Unary dtype gaps: half/i128 for `round`/`ceil`/`floor`/`trunc`/`abs`/`sign`/`signbit`/`conj`/`square`/`ext_neg`; integer transcendentals are not widened to float on CUDA (`dtype.rs:79-83` documented divergence) while BLAS widens; `i128`/`u128` excluded everywhere. Fix: share cast/promotion or document; add explicit unary dtype tests (shared `test_unary_math` doesn't cover these).
+- [ ] **D7 (P2)** i128/u128 policy: no `CudaDType` impl (no portable CUDA C type). Works: `asarray`/`from_vec`/`from_scalar`/`full`/`zeros`/`ones`/`uninit`/`to_scalar`/`get_index`/`to_device`/raw `to_cpu_vec`/view-only manipulation. Fails: arithmetic/comparison/logic/unary/reductions/linalg, `astype`, `to_vec` (needs `OpAssignAPI`), `clone` of owned tensor, `to_owned`, `to_contig`, `tile`/`repeat`/`roll`/`concat`/`stack`, `eye`, `arange`, `tril`/`triu`, `Display`/`Debug` formatting. CPU supports same-type i128/u128 nearly everywhere (mixed promotion lattice excludes them). Decide: (a) make POD-gated basics (`clone`, `to_vec`, `to_contig`, format, `arange`, `eye`, `tril`) work and document storage/transfer-only, or (b) 128-bit emulation kernels (low demand). Recommend (a) + docs; probe `i128_add` fails, BLAS passes.
+- [ ] **D8 (P1)** Integer/bool `tensordot`/`einsum`: `CutensorDType` excludes integers/bool; `tensordot` requires cuTENSOR with no fallback; BLAS integer tensordot works through naive fallback (shared `test_tensordot` blocked, plus f64 cells need libcutensor at runtime with no skip). `DeviceExtTensordotAPI` mixed path still requires `TC: CutensorDType`, so promoted integer pairs fail. Fix: naive fallback for non-CutensorDType/unavailable library; add tests.
+- [ ] **D9 (P2)** Linalg driver options: `eigh` accepts only `"evd"`/`"gvd"` (CPU also `"ev"`/`"gv"`; probe `eigh_driver_ev` → `InvalidValue`), `svd` defaults `"gesvd"` and refuses `"gesdd"` (CPU defaults `"gesdd"`; probe `svd_driver_gesdd` → `UnImplemented`). Vectors accepted only for `"evd"`/`"gvd"` on both; `subset_by_*` refused identically on both (not a gap). Fix: map or refuse by name/document; expose CUDA driver options.
+- [ ] **D10 (P2)** Complex Hermitian `ldl`/`solve_symmetric` depend on cuSOLVER `Xhetrf`/`Xsytrs`; available on CUDA 13.4 (probe `ldl_complex_hermitian` ok), refused by name on libraries without the X symbol; CPU LAPACK supports it. Document toolkit requirement.
+- [ ] **D11 (P2)** Linalg dtype coverage matches on `CudaBlasFloat` (f32/f64/c32/c64) = OpenBLAS `LapackDriverAPI`; new entries should keep the bound.
+- [ ] **D12 (P2)** `isclose`/`allclose`: `allclose_all` matches BLAS (promoting, arbitrary layouts, complex/half where numeric); half tolerance refused (D1); `allclose_axes` `unimplemented!()` on both; `OpIsCloseAPI` CPU-only on both. Add half-tolerance handling or document; add tests.
+- [ ] **D13 (P2)** Device-trait dtype breadth beyond user calls: `DeviceMatMulAPI` lacks i128 (CPU same-type i128/half works); `DeviceOuterAPI`/`DeviceCrossAPI` use `CudaArith` (no half/i128); `DeviceVecdotAPI` is same-dtype (CPU generic mixed via `OpMul`; mixed `ext_vecdot` excluded); `DeviceMatMulAPI` bound-too-loose complex→real is C5. Decide whether to align device-trait breadth or document.
+- [ ] **D14 (P2)** `vecdot` empty/complex are C1/C2; bool/half policy is C4; `OpMeanAPI` half missing (CPU supports half mean; integer mean excluded on both); `OpL2Norm`/`Var`/`Std` half missing (D1).
+- [ ] **D15 (P2)** Shared tests do not exercise `rt::neg`, `ext_add/sub/mul/div` (only `ext_neg`), `ext_bit*`/`ext_shl/shr`, `atan2`/`copysign`/`hypot`/`nextafter`/`logaddexp`, half, i128/u128, integer/`_dtype` scans, complex vecdot conjugation; those live only in CUDA-specific tests. Add core-level parity coverage with the features (D15 overlaps T4).
+
+## T — Tests and docs
+
+- [ ] **T1** Update `crates-device/rstsr-cuda/tests/README.md:116-139` exclusion reasons using the row-by-row audit in findings/05 §3 (29 rows over 32 excluded files / 256 tests: 12 accurate, 6 partial, 6 stale/misleading, 1 partly stale, 4 omitted files). Highest-impact corrections:
+  - `test_diff`: blocker is `.mapv(...)` at `test_diff.rs:84` (host closure), not integer `diff` (probe `diff_i32` matches BLAS).
+  - `test_clip`: same-dtype int/uint clip works; blockers are mixed-promotion bounds (`test_int_out_of_range`, `test_promotion`, `test_scalar`, `test_int_bounds`).
+  - `test_arithmetic`: blocker is mixed-width `pow` (`i8×i16→i16`); no `rt::neg` call in the file; `ext_neg` works.
+  - `test_cumulative`: 9/10 tests should pass; `test_with_dtype` needs `OpCumSum/CumProdDtypeAPI` (F19/F20).
+  - `test_trace`: all four tests are i32 → integer `sum` (D2); stacked/diagonal trace f64 and c64 work on both devices (probe). No layout blocker.
+  - `test_vecdot`: complex NVRTC + no conjugation (C2), empty uninit (C1), broadcast/non-contiguous layout refusals (S4); only basic/broadcast_fails/same_axes are expected to pass as-is.
+  - `test_where`: mixed-dtype is real; "borrowed-input where" is borrowed `asarray` (CPU-only), same-dtype where works incl. half/complex/views.
+  - `test_tensordot`: add runtime libcutensor caveat for f64; `test_indexing` names mask/nonzero it doesn't use; `test_array_index_assign`, `test_take_along_axis`, `test_put_along_axis` are omitted rows; `test_put_along_axis` also depends on C3 duplicate policy; `test_argsort`/`test_take_along_axis` also need `mapv`; `test_searchsorted_with_sorter` needs sort/argsort; `test_associated_methods` also needs integer sum; `test_reduce_dtype`/`test_reduce_stride0`/`test_reduce_args` second blockers.
+- [ ] **T2** Fix current-`main` docs that contradict code: `lib.rs:77` (`allclose` listed absent), `lib.rs:61-64` (take/put device index claim), `lib.rs:53` ("tensordot view-only"), `lib.rs:76` (`min`/`max` "real or integer"), `conversion.rs:187` ("peer copy"), `tests/README.md:133` (`ReduceAcc` only f32/f64), `.github/workflows/tier3-cuda.yml:7` ("216 tests"), `creation.rs:23` stale half/complex host-path comment; `lib.rs` divergence list omissions (`OpNegAPI` absent not narrower; `index_put` duplicates; elementwise integer overflow/pow wrap; `_dtype` accumulator limits; min/max; count_nonzero; scans; arg; vecdot; tensordot/einsum dtype/libcutensor/negative-stride; i128/u128 limits; integer pow host sync); `matmul/doc.md:219,836-844` ("total" ranks); `qr.rs:7-10`/`det.rs:7-12` off-order wording; `solve_symmetric` test comment ("a is destroyed"); `flip_trans` "only conjugated copies" comment.
+- [ ] **T3** Fix `einsum`/`tensordot` docs: negative strides are not accepted; remove "any strides" (probe S6); `einsum/parse.rs:182-184` and `einsum/doc.md:385-387` claim `Layout::new` refuses negative strides (false); stale "tier-0"/view-only wording and `test_kernels.rs:1444-1448` comment.
+- [ ] **T4** Add hardware/classifier tests for permissive and refusing paths (S11, findings/02 §6.2, findings/03 §3.6, findings/05 §5): reduction gapped refusal; arg C-order multi-axis acceptance; stacked trace f64/c64 parity (permissive, already probed); cross generic refusal; negative-stride reduction/arg/scan/cross; rank>4 generic; vecdot empty/complex/half/bool/custom dest; matmul naive rank>16 + matrix_power rank>17; invalid-empty matmul_from; tensordot negative-stride refusal; allclose/min-max zero-size; entry-level padded/doubly-strided `eigh`/`svd`/`pinv`/solve tests; off-order-untouched assertions; `rt::neg`/`ext_bit*`/half/i128/mixed-promotion tests; half `arange`/`linspace` NVRTC outcomes.
+- [ ] **T5** Update `tests/README.md` counts/CI comment and target wiring as blockers land; split multi-blocker files (`test_vecdot`, `test_trace`, `test_reduce_args`, `test_reduce_dtype`, `test_reduce_stride0`, `test_cumulative`, `test_where`, `test_tri` pack/unpack) so CUDA can enable the passing parts and the shared suite begins covering CUDA capability traits.
+- [ ] **T6** Keep old trackers as historical snapshots; note supersession (this tracker) in `.claude/memory/MEMORY.md` and update memory entries as features land; record new durable facts in memory per trajectory convention.
+- [ ] **T7** `ROADMAP.md` P0-1 (`OpNegAPI`) has been open since 2026-11-24; if it lands, tick it in the historical roadmap or note the supersession.
+- [ ] **T8** After D1/D7 policy decisions, document the supported dtype set at user level (half storage-only vs full; i128/u128 storage/transfer-only with exact failures; integer mean unsupported; scan/complex limits; linalg driver names and Xhetrf toolkit gate).
+
+## X — Excluded / not gaps (no action)
+
+| Item | Why not a gap |
+|---|---|
+| 26 BLAS driver traits (`*DriverAPI`, `BlasDriverBaseAPI`) | host-`Vec` driver tier; CUDA has its own driver seam; parallel by design |
+| 2 CPU-only traits (`BlasThreadAPI`, `DeviceRayonAPI`) | no GPU meaning |
+| 9 host-closure traits (`OpReduceCustomAPI`, `OpSortCustomAPI`, `Op_Mut*_Ref*`) | host closures cannot enter a device kernel |
+| 5 `DeviceExt*` linalg traits | instruction exclusion; BLAS implements none; `DeviceExtTensordotAPI` is CUDA-only; mixed ext linalg absent on both |
+| `OpExtAdd/Sub/Mul/Div/Neg` | already common; `ext_*` arithmetic at parity |
+| Complex `min`/`max` | unsupported on both (no ordering); probe both fail |
+| Integer `mean` | unsupported on both (CPU requires `ComplexFloat`; no integer widening) |
+| `allclose_axes` | `unimplemented!` on both devices |
+| `OpIsCloseAPI` | CPU-only on both devices |
+| Borrowed-slice `asarray` (`&[T]`), `mapv` | CPU-only `Raw = Vec<T>` patterns, not CUDA features to import; block shared tests |
+| `eigh` subset by index/value | refused identically on both devices |
+| `ext_tensordot`, `cuda::einsum` | CUDA-only extras; not BLAS features (tracked only under S6/S7 for their own limits) |
+
+## Recommended order
+
+1. **Now:** C1/C2 correctness; C3 duplicate policy; F1–F12 cheap compile holes; F31→F30 `eigvals`/`eig`; T1–T3 docs/test-reason fixes.
+2. **Next:** D5 mixed promotion (`where`/`clip`/`pow`); D2 integer reductions; D1 half arithmetic/reductions; D3/D4 complex and `_dtype` scans; F13–F24; F32/F33–F39; S1/S3/S4/S6/S8.
+3. **Later:** F25–F29; F40–F44 Schur family; generalized eig; `sci`; S2/S5/S7/S9–S12/S13; test-gap hardening T4–T5; D1/D7 policy docs T8.
+
+**Snapshot note:** 2026-12-15, `rstsr` `a73ec1cd`; regenerate data before reuse. See [README.md](README.md) for the overall answer and [EVIDENCE.md](EVIDENCE.md) for reproduction.
