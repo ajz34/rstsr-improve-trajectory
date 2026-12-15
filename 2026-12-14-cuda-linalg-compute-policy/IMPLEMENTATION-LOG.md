@@ -29,15 +29,17 @@ Baseline (at `3912c647`, `CARGO_TARGET_DIR=debug`):
 
 | 5g | Owner decision on D1 (`Performant`): the fallback belongs in the caller's rule vector; `[Performant]` alone failing a linalg driver call is intended | lead (owner-directed) | Done: `linalg/doc.md` gained "The rule vector names the fallback" (with a compiling example) and a "Common issues" block stating the doubt and its resolution; ADR-0017 "Considered" records the rejected native-answer alternative; `cusolver_performant_is_a_procedure` now pins the rescued spelling `[Performant, Effective]` for an f32 cholesky. Gate re-run: 304 / 299 / 206 / 20 doctests, clippy both feature sets, fmt, `--features docs`, `-D warnings` doc build, book build | `b05c7068` |
 
+| 5h | Owner decision on D2 (`Pedantic` on BLAS-3): the exact policy — set `CUBLAS_PEDANTIC_MATH`, decline without `cublasSetMathMode` | lead (owner-directed) | Done: `blas3_controls` routes `Pedantic` through the shared `math_only` helper (which already refuses a missing math-mode entry, as the classic GEMM route does); the gate's unit test pins `Effective` untouched and `Pedantic` carrying the mode or refused by name; `linalg/doc.md` table and paragraph, `cublas_wrap/doc.md`, the `ComputePolicy::Pedantic` rustdoc and ADR-0017 §2 corrected. Gate re-run: 304 / 299 / 206 / 20, clippy both feature sets, fmt, `--features docs`, `-D warnings` doc build, book build | `aaabb7df` |
+
 ## Step Notes
 
 (Appended after each step completes.)
 
 ## Final state (2026-12-14)
 
-Branch `261214/cuda-linalg-compute-policy`, thirteen commits on `3912c647`, working tree clean, **nothing pushed**:
+Branch `261214/cuda-linalg-compute-policy`, fourteen commits on `3912c647`, working tree clean, **nothing pushed**:
 
-`692efe3d` → `27aaee8f` → `0c84a99b` → `0efed211` → `9da6d58d` → `26e4014f` → `6d410888` → `f0627a6c` → `e1e5ffa4` → `d975c024` → `79b5f071` → `2d8c06a4` → `b05c7068`
+`692efe3d` → `27aaee8f` → `0c84a99b` → `0efed211` → `9da6d58d` → `26e4014f` → `6d410888` → `f0627a6c` → `e1e5ffa4` → `d975c024` → `79b5f071` → `2d8c06a4` → `b05c7068` → `aaabb7df`
 
 Final gate (RTX 5070 Laptop, CC 12.0, CUDA 13.4, cuTENSOR 2.8.1, `CARGO_TARGET_DIR=debug`):
 - `cargo test -p rstsr-cuda --lib`: **304 passed** (baseline 250)
@@ -53,6 +55,8 @@ Re-verified unchanged after the 5f review fixes (`2d8c06a4`): 304 / 299 / 206 / 
 
 Re-verified after the 5g documentation pass (`b05c7068`): 304 / 299 / 206 / **20** doctests (the new fallback example), clippy both feature sets, fmt, `--features docs`, the `-D warnings` doc build, and the book build.
 
+Re-verified after the 5h `Pedantic` change (`aaabb7df`): 304 / 299 / 206 / 20, clippy both feature sets, fmt, `--features docs`, the `-D warnings` doc build, and the book build.
+
 ### What was deliberately not done
 - No per-card or per-routine engagement table; no performance input to any gate (owner requirement; HIP portability).
 - `eig`/`expm`/`lstsq`/`gemv`/`syhemm`/batched tier (out of scope), the `book/` user chapter (deferred by the owner).
@@ -60,7 +64,7 @@ Re-verified after the 5g documentation pass (`b05c7068`): 304 / 299 / 206 / **20
 
 ### Open for the owner (from the 5f review)
 - RESOLVED (owner, 2026-12-15): `Performant` keeps its two strengths and the fallback belongs in the caller's rule vector (`[Performant, Effective]` or `[Performant, Pedantic]`); `[Performant]` alone failing a linalg driver call is intended. Documented in `linalg/doc.md` ("The rule vector names the fallback", "Common issues") and ADR-0017 "Considered"; the rescued spelling is pinned by `cusolver_performant_is_a_procedure` (`b05c7068`).
-- BLAS-3 `Pedantic` is a no-op although `cublas_api.h` documents `CUBLAS_PEDANTIC_MATH` for typed routine calls; setting it would make `[Pedantic]` environment-proof on `trsm` as it is on matmul, at the price of a numeric behaviour change.
+- RESOLVED (owner, 2026-12-15): `Pedantic` must be the exact policy — BLAS-3 takes `CUBLAS_PEDANTIC_MATH` and declines without `cublasSetMathMode`, never a silent default (`aaabb7df`).
 - `RSTSR_CUDA_GATE=generic` is honored by `sygvd_available()` (a missing entry fails) but not by `indefinite_available()` / `hermitian_solve_available()` (they fall back to legacy). Deliberate in step 3b; the siblings were not aligned.
 - Judgement-call smells left alone: the rule-walk skeleton written three times (`trsm.rs`, `cusolver_wrap/gate.rs`, `einsum/engine.rs`), the capability predicates duplicated across the cuBLAS and cuSOLVER gates, a third `AlignedScale`, `blas3_controls` vs `classic_gemm_controls` as the same cascade with quiet divergences, and two pure delegations.
 

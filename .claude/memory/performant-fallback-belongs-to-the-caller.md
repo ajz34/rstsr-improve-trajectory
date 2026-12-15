@@ -31,8 +31,9 @@ downgrade the vocabulary exists to prevent.
 Precision worth keeping when writing about this: the refusal is a **capability**
 fact ("does not fit on this device"), not "cuSOLVER has no `Performant`" — the
 strategy constant exists there. And on cuSOLVER `Pedantic` needs
-`cusolverDnSetMathMode` (declines without it) while on BLAS-3 it runs the same
-controls as `Effective`, so `Effective` is the fallback that always serves.
+`cusolverDnSetMathMode` (declines without it), so `Effective` is the fallback that
+always serves; BLAS-3 `Pedantic` now takes `CUBLAS_PEDANTIC_MATH` and declines
+without `cublasSetMathMode` (see `pedantic-must-be-the-exact-policy.md`).
 
 Docs: `crates-device/rstsr-cuda/src/linalg/doc.md` sections "The rule vector names
 the fallback" and "Common issues" (the doubt and its resolution, `b05c7068`).
