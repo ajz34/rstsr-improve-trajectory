@@ -1,0 +1,139 @@
+# rstsr-hip symlink manifest (Task 2 prototype)
+
+## Directory symlinks (git mode 120000, target relative to the link)
+
+- `crates-device/rstsr-hip/src/adv_index_ops.rs` -> `../../rstsr-cuda/src/adv_index_ops.rs`
+- `crates-device/rstsr-hip/src/arg_ops.rs` -> `../../rstsr-cuda/src/arg_ops.rs`
+- `crates-device/rstsr-hip/src/assignment.rs` -> `../../rstsr-cuda/src/assignment.rs`
+- `crates-device/rstsr-hip/src/buffer.rs` -> `../../rstsr-cuda/src/buffer.rs`
+- `crates-device/rstsr-hip/src/conversion.rs` -> `../../rstsr-cuda/src/conversion.rs`
+- `crates-device/rstsr-hip/src/cpu.rs` -> `../../rstsr-cuda/src/cpu.rs`
+- `crates-device/rstsr-hip/src/creation.rs` -> `../../rstsr-cuda/src/creation.rs`
+- `crates-device/rstsr-hip/src/cublas_wrap` -> `../../rstsr-cuda/src/cublas_wrap`
+- `crates-device/rstsr-hip/src/cusolver_wrap` -> `../../rstsr-cuda/src/cusolver_wrap`
+- `crates-device/rstsr-hip/src/cutensor_wrap` -> `../../rstsr-cuda/src/cutensor_wrap`
+- `crates-device/rstsr-hip/src/device.rs` -> `../../rstsr-cuda/src/device.rs`
+- `crates-device/rstsr-hip/src/driver_impl` -> `../../rstsr-cuda/src/driver_impl`
+- `crates-device/rstsr-hip/src/dtype.rs` -> `../../rstsr-cuda/src/dtype.rs`
+- `crates-device/rstsr-hip/src/einsum` -> `../../rstsr-cuda/src/einsum`
+- `crates-device/rstsr-hip/src/error.rs` -> `../../rstsr-cuda/src/error.rs`
+- `crates-device/rstsr-hip/src/event.rs` -> `../../rstsr-cuda/src/event.rs`
+- `crates-device/rstsr-hip/src/flags.rs` -> `../../rstsr-cuda/src/flags.rs`
+- `crates-device/rstsr-hip/src/format.rs` -> `../../rstsr-cuda/src/format.rs`
+- `crates-device/rstsr-hip/src/kernel` -> `../../rstsr-cuda/src/kernel`
+- `crates-device/rstsr-hip/src/kernel.rs` -> `../../rstsr-cuda/src/kernel.rs`
+- `crates-device/rstsr-hip/src/kernels` -> `../../rstsr-cuda/src/kernels`
+- `crates-device/rstsr-hip/src/kernels_ops.rs` -> `../../rstsr-cuda/src/kernels_ops.rs`
+- `crates-device/rstsr-hip/src/linalg` -> `../../rstsr-cuda/src/linalg`
+- `crates-device/rstsr-hip/src/matmul` -> `../../rstsr-cuda/src/matmul`
+- `crates-device/rstsr-hip/src/operators.rs` -> `../../rstsr-cuda/src/operators.rs`
+- `crates-device/rstsr-hip/src/pinned` -> `../../rstsr-cuda/src/pinned`
+- `crates-device/rstsr-hip/src/prelude.rs` -> `../../rstsr-cuda/src/prelude.rs`
+- `crates-device/rstsr-hip/src/prelude_dev.rs` -> `../../rstsr-cuda/src/prelude_dev.rs`
+- `crates-device/rstsr-hip/src/reduce_ops.rs` -> `../../rstsr-cuda/src/reduce_ops.rs`
+- `crates-device/rstsr-hip/src/registry.rs` -> `../../rstsr-cuda/src/registry.rs`
+- `crates-device/rstsr-hip/src/scan_ops.rs` -> `../../rstsr-cuda/src/scan_ops.rs`
+- `crates-device/rstsr-hip/src/stream.rs` -> `../../rstsr-cuda/src/stream.rs`
+- `crates-device/rstsr-hip/src/sync.rs` -> `../../rstsr-cuda/src/sync.rs`
+- `crates-device/rstsr-hip/src/transfer.rs` -> `../../rstsr-cuda/src/transfer.rs`
+
+## File symlinks
+
+- `crates-device/rstsr-hip/src/adv_index_ops.rs` -> `../../rstsr-cuda/src/adv_index_ops.rs`
+- `crates-device/rstsr-hip/src/arg_ops.rs` -> `../../rstsr-cuda/src/arg_ops.rs`
+- `crates-device/rstsr-hip/src/assignment.rs` -> `../../rstsr-cuda/src/assignment.rs`
+- `crates-device/rstsr-hip/src/buffer.rs` -> `../../rstsr-cuda/src/buffer.rs`
+- `crates-device/rstsr-hip/src/conversion.rs` -> `../../rstsr-cuda/src/conversion.rs`
+- `crates-device/rstsr-hip/src/cpu.rs` -> `../../rstsr-cuda/src/cpu.rs`
+- `crates-device/rstsr-hip/src/creation.rs` -> `../../rstsr-cuda/src/creation.rs`
+- `crates-device/rstsr-hip/src/cublas_wrap` -> `../../rstsr-cuda/src/cublas_wrap`
+- `crates-device/rstsr-hip/src/cusolver_wrap` -> `../../rstsr-cuda/src/cusolver_wrap`
+- `crates-device/rstsr-hip/src/cutensor_wrap` -> `../../rstsr-cuda/src/cutensor_wrap`
+- `crates-device/rstsr-hip/src/device.rs` -> `../../rstsr-cuda/src/device.rs`
+- `crates-device/rstsr-hip/src/driver_impl` -> `../../rstsr-cuda/src/driver_impl`
+- `crates-device/rstsr-hip/src/dtype.rs` -> `../../rstsr-cuda/src/dtype.rs`
+- `crates-device/rstsr-hip/src/einsum` -> `../../rstsr-cuda/src/einsum`
+- `crates-device/rstsr-hip/src/error.rs` -> `../../rstsr-cuda/src/error.rs`
+- `crates-device/rstsr-hip/src/event.rs` -> `../../rstsr-cuda/src/event.rs`
+- `crates-device/rstsr-hip/src/flags.rs` -> `../../rstsr-cuda/src/flags.rs`
+- `crates-device/rstsr-hip/src/format.rs` -> `../../rstsr-cuda/src/format.rs`
+- `crates-device/rstsr-hip/src/kernel` -> `../../rstsr-cuda/src/kernel`
+- `crates-device/rstsr-hip/src/kernel.rs` -> `../../rstsr-cuda/src/kernel.rs`
+- `crates-device/rstsr-hip/src/kernels` -> `../../rstsr-cuda/src/kernels`
+- `crates-device/rstsr-hip/src/kernels_ops.rs` -> `../../rstsr-cuda/src/kernels_ops.rs`
+- `crates-device/rstsr-hip/src/linalg` -> `../../rstsr-cuda/src/linalg`
+- `crates-device/rstsr-hip/src/matmul` -> `../../rstsr-cuda/src/matmul`
+- `crates-device/rstsr-hip/src/operators.rs` -> `../../rstsr-cuda/src/operators.rs`
+- `crates-device/rstsr-hip/src/pinned` -> `../../rstsr-cuda/src/pinned`
+- `crates-device/rstsr-hip/src/prelude.rs` -> `../../rstsr-cuda/src/prelude.rs`
+- `crates-device/rstsr-hip/src/prelude_dev.rs` -> `../../rstsr-cuda/src/prelude_dev.rs`
+- `crates-device/rstsr-hip/src/reduce_ops.rs` -> `../../rstsr-cuda/src/reduce_ops.rs`
+- `crates-device/rstsr-hip/src/registry.rs` -> `../../rstsr-cuda/src/registry.rs`
+- `crates-device/rstsr-hip/src/scan_ops.rs` -> `../../rstsr-cuda/src/scan_ops.rs`
+- `crates-device/rstsr-hip/src/stream.rs` -> `../../rstsr-cuda/src/stream.rs`
+- `crates-device/rstsr-hip/src/sync.rs` -> `../../rstsr-cuda/src/sync.rs`
+- `crates-device/rstsr-hip/src/transfer.rs` -> `../../rstsr-cuda/src/transfer.rs`
+- `crates-device/rstsr-hip/tests/core_func` -> `../../../rstsr-core/tests/core_func`
+- `crates-device/rstsr-hip/tests/issues/mod.rs` -> `../../../rstsr-cuda/tests/issues/mod.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/cho_factor.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/cho_factor.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/cho_solve.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/cho_solve.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/cholesky.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/cholesky.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/det.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/det.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/eigh.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/eigh.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/eigvalsh.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/eigvalsh.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/generalized_eigh.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/generalized_eigh.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/inv.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/inv.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/ldl.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/ldl.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/lu.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/lu.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/lu_factor.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/lu_factor.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/lu_solve.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/lu_solve.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/matrix_power.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/matrix_power.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/matrix_rank.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/matrix_rank.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/norm.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/norm.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/pinv.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/pinv.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/qr.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/qr.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/slogdet.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/slogdet.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/solve_general.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/solve_general.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/solve_symmetric.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/solve_symmetric.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/solve_triangular.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/solve_triangular.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/svd.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/svd.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/svdvals.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_c64/svdvals.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/cho_factor.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/cho_factor.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/cho_solve.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/cho_solve.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/cholesky.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/cholesky.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/det.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/det.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/eigh.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/eigh.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/eigvalsh.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/eigvalsh.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/inv.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/inv.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/ldl.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/ldl.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/lu.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/lu.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/lu_factor.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/lu_factor.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/lu_solve.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/lu_solve.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/matrix_power.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/matrix_power.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/matrix_rank.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/matrix_rank.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/norm.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/norm.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/pinv.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/pinv.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/qr.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/qr.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/slogdet.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/slogdet.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/solve_general.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/solve_general.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/solve_symmetric.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/solve_symmetric.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/solve_triangular.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/solve_triangular.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/svd.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/svd.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/svdvals.rs` -> `../../../../rstsr-cuda/tests/linalg_func/func_f64/svdvals.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/mod.rs` -> `../../../rstsr-cuda/tests/linalg_func/mod.rs`
+- `crates-device/rstsr-hip/tests/test_issues` -> `../../../rstsr-core/tests/test_issues`
+- `crates-device/rstsr-hip/tests/test_utils` -> `../../../rstsr-core/tests/test_utils`
+
+## Dedicated (real) files
+
+- `crates-device/rstsr-hip/Cargo.toml`
+- `crates-device/rstsr-hip/build.rs`
+- `crates-device/rstsr-hip/src/lib.rs`
+- `crates-device/rstsr-hip/tests/entry_linalg_hip.rs`
+- `crates-device/rstsr-hip/tests/entry_row_hip.rs`
+- `crates-device/rstsr-hip/tests/issues/issue_189.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_c64/mod.rs`
+- `crates-device/rstsr-hip/tests/linalg_func/func_f64/mod.rs`
+- `crates-device/rstsr-hip/tests/tests_issues.rs`
+
+Totals: 10 directory symlinks, 74 file symlinks, 9 dedicated files.

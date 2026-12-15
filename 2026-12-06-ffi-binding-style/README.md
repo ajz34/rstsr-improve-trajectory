@@ -39,7 +39,7 @@ hiprc `ef28fc6`. No code in any repository was changed by this grill so
 far.
 
 References: hiprc design decisions
-(`~/Git-Repo/hiprc/.agents/logs/261019-grill-init/hiprc-design-decisions.md`),
+(`~/rstsr_pack/hiprc/docs/decisions/2026-10-19-initial-design.md`),
 the earlier dlpack-ffi grill (`../2026-10-03-dlpack-ffi/`), skills
 `update-ffi-blas` / `update-ffi-dlpack` (rstsr-agents), memories
 `libloading-symbol-deref`, `rstsr-no-decision-ids-in-code`.

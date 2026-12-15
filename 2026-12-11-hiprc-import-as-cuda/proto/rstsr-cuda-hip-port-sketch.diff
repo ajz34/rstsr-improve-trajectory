@@ -1,0 +1,234 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index c18d9aca..3eac135c 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -149,3 +149,7 @@ debug = false
+ opt-level = 0
+ debug = false
+ 
++
++# PROTOTYPE (import_as_cuda study): resolve `cudarc` to the hiprc shim
++[patch.crates-io]
++cudarc = { path = "../shim" }
+diff --git a/crates-device/rstsr-cuda/src/assignment.rs b/crates-device/rstsr-cuda/src/assignment.rs
+index 9e0352af..4deb7885 100644
+--- a/crates-device/rstsr-cuda/src/assignment.rs
++++ b/crates-device/rstsr-cuda/src/assignment.rs
+@@ -20,7 +20,7 @@ fn memcpy_fast<TC, TA>(c: &mut CudaBuffer<TC>, a: &CudaBuffer<TA>) -> Result<()>
+     // held past the enqueue so the source's free waits for this copy
+     let _guard = crate::kernel::order_input_raw(a, &stream)?;
+     let (sptr, _read) = a.read_ptr_raw_on(&stream);
+-    let sptr = sptr as u64;
++    let sptr = sptr as cudarc::driver::sys::CUdeviceptr;
+     let dptr = {
+         let c_bytes = c.as_mut_bytes();
+         let (ptr, _record) = DevicePtrMut::<u8>::device_ptr_mut(c_bytes, &stream);
+diff --git a/crates-device/rstsr-cuda/src/driver_impl/cusolver/svd/xgesvd.rs b/crates-device/rstsr-cuda/src/driver_impl/cusolver/svd/xgesvd.rs
+index c494e7bb..3260ff06 100644
+--- a/crates-device/rstsr-cuda/src/driver_impl/cusolver/svd/xgesvd.rs
++++ b/crates-device/rstsr-cuda/src/driver_impl/cusolver/svd/xgesvd.rs
+@@ -30,7 +30,65 @@ use crate::linalg::info::InfoSlot;
+ use crate::linalg::lapack_svd::gesvd::CusolverGesvdDriverAPI;
+ use crate::linalg::layout::{output_scratch, pack_r2c, unpack_c2r, Packed};
+ use crate::prelude_dev::*;
+-use cudarc::cusolver::sys::{cusolverDnXgesvd, cusolverDnXgesvd_bufferSize};
++use cudarc::cusolver::sys::{cudaDataType, cusolverDnHandle_t, cusolverDnParams_t, cusolverStatus_t};
++
++// HIP PORT SKETCH: hipSOLVER exports neither `hipsolverDnXgesvd` nor its
++// buffer-size query. The legacy `?gesvd` fallback is still to be written; these
++// stubs only restore the cudarc signatures so that the crate compiles.
++unsafe fn cusolverDnXgesvd(
++    _handle: cusolverDnHandle_t,
++    _params: cusolverDnParams_t,
++    _jobu: core::ffi::c_schar,
++    _jobvt: core::ffi::c_schar,
++    _m: i64,
++    _n: i64,
++    _dataTypeA: cudaDataType,
++    _A: *mut core::ffi::c_void,
++    _lda: i64,
++    _dataTypeS: cudaDataType,
++    _S: *mut core::ffi::c_void,
++    _dataTypeU: cudaDataType,
++    _U: *mut core::ffi::c_void,
++    _ldu: i64,
++    _dataTypeVT: cudaDataType,
++    _VT: *mut core::ffi::c_void,
++    _ldvt: i64,
++    _computeType: cudaDataType,
++    _bufferOnDevice: *mut core::ffi::c_void,
++    _workspaceInBytesOnDevice: usize,
++    _bufferOnHost: *mut core::ffi::c_void,
++    _workspaceInBytesOnHost: usize,
++    _info: *mut core::ffi::c_int,
++) -> cusolverStatus_t {
++    cusolverStatus_t::CUSOLVER_STATUS_NOT_SUPPORTED
++}
++
++unsafe fn cusolverDnXgesvd_bufferSize(
++    _handle: cusolverDnHandle_t,
++    _params: cusolverDnParams_t,
++    _jobu: core::ffi::c_schar,
++    _jobvt: core::ffi::c_schar,
++    _m: i64,
++    _n: i64,
++    _dataTypeA: cudaDataType,
++    _A: *const core::ffi::c_void,
++    _lda: i64,
++    _dataTypeS: cudaDataType,
++    _S: *const core::ffi::c_void,
++    _dataTypeU: cudaDataType,
++    _U: *const core::ffi::c_void,
++    _ldu: i64,
++    _dataTypeVT: cudaDataType,
++    _VT: *const core::ffi::c_void,
++    _ldvt: i64,
++    _computeType: cudaDataType,
++    workspaceInBytesOnDevice: *mut usize,
++    workspaceInBytesOnHost: *mut usize,
++) -> cusolverStatus_t {
++    *workspaceInBytesOnDevice = 0;
++    *workspaceInBytesOnHost = 0;
++    cusolverStatus_t::CUSOLVER_STATUS_NOT_SUPPORTED
++}
+ 
+ /// The generic `?gesvd` call: `a` is destroyed, `s` gets the `min(m, n)`
+ /// singular values, `u`/`vt` are written where the flags ask for them.
+diff --git a/crates-device/rstsr-cuda/src/einsum/flags.rs b/crates-device/rstsr-cuda/src/einsum/flags.rs
+index 0ad20ecb..7410b7e0 100644
+--- a/crates-device/rstsr-cuda/src/einsum/flags.rs
++++ b/crates-device/rstsr-cuda/src/einsum/flags.rs
+@@ -51,7 +51,7 @@ pub enum CutensorCompute32F {
+ pub(crate) fn descriptor_name(compute: sys::cutensorComputeDescriptor_t) -> &'static str {
+     use crate::cutensor_wrap::compute_desc as cd;
+     let same =
+-        |f: fn() -> Result<sys::cutensorComputeDescriptor_t>| f().map(|d| std::ptr::eq(d, compute)).unwrap_or(false);
++        |f: fn() -> Result<sys::cutensorComputeDescriptor_t>| f().map(|d| d == compute).unwrap_or(false);
+     if same(cd::desc_32f) {
+         "32F"
+     } else if same(cd::desc_tf32) {
+diff --git a/crates-device/rstsr-cuda/src/event.rs b/crates-device/rstsr-cuda/src/event.rs
+index fe06f755..55723b0d 100644
+--- a/crates-device/rstsr-cuda/src/event.rs
++++ b/crates-device/rstsr-cuda/src/event.rs
+@@ -28,7 +28,7 @@ impl CudaEvent {
+         device
+             .ordinal_obj()
+             .context()
+-            .new_event(Some(sys::CUevent_flags::CU_EVENT_DISABLE_TIMING))
++            .new_event(Some(sys::CUevent_flags::CU_EVENT_DISABLE_TIMING as u32))
+             .map(|inner| Self { inner })
+             .map_err(map_driver_error)
+     }
+diff --git a/crates-device/rstsr-cuda/src/kernel.rs b/crates-device/rstsr-cuda/src/kernel.rs
+index af0eccca..92f630dd 100644
+--- a/crates-device/rstsr-cuda/src/kernel.rs
++++ b/crates-device/rstsr-cuda/src/kernel.rs
+@@ -511,11 +511,7 @@ impl CudaOrdinalObj {
+         }
+         let image = self.load_or_compile_image(key)?;
+         let module = self.context().load_module(image.into_module_image()).map_err(|e| {
+-            if e.0 == CUresult::CUDA_ERROR_UNSUPPORTED_PTX_VERSION {
+-                self.unsupported_ptx_error(key)
+-            } else {
+-                map_driver_error(e)
+-            }
++            map_driver_error(e)
+         })?;
+         let function = Arc::new(module.load_function(&key.name).map_err(map_driver_error)?);
+         let cache = self.kernel_cache();
+diff --git a/crates-device/rstsr-cuda/src/kernels_ops.rs b/crates-device/rstsr-cuda/src/kernels_ops.rs
+index a60beba7..4abc25b4 100644
+--- a/crates-device/rstsr-cuda/src/kernels_ops.rs
++++ b/crates-device/rstsr-cuda/src/kernels_ops.rs
+@@ -632,7 +632,7 @@ pub(crate) fn gather_to_host<T: Copy>(device: &DeviceCuda, raw: &CudaBuffer<T>,
+     // SAFETY: upload of `idx_bytes` (host slice, len matches) into the
+     // freshly allocated scratch on the launch stream
+     unsafe {
+-        let ptr = scratch.device_ptr_mut() as u64;
++        let ptr = scratch.device_ptr_mut().cast();
+         map_driver_result(cudarc::driver::result::memcpy_htod_async(ptr, &idx_bytes, exec.inner().cu_stream()))?;
+     }
+     let out_len = indices.len() * esz;
+@@ -673,7 +673,7 @@ impl KernelScratch {
+         let mut buf = CudaBuffer::<u8>::new_f(exec, bytes.len().max(1))?;
+         if !bytes.is_empty() {
+             let stream = buf.as_bytes().stream().clone();
+-            let ptr = buf.device_ptr_mut() as u64;
++            let ptr = buf.device_ptr_mut().cast();
+             // SAFETY: plain byte upload into the fresh scratch allocation
+             // async upload on the launch stream (same-stream ordering with
+             // the subsequent kernel launch is guaranteed)
+@@ -686,7 +686,7 @@ impl KernelScratch {
+ 
+     /// Device pointer to byte `offset` inside the scratch (8-aligned).
+     pub(crate) fn ptr_at(&self, offset: usize) -> u64 {
+-        (self.buf.device_ptr() as u64) + offset as u64
++        self.buf.device_ptr().wrapping_byte_add(offset) as u64
+     }
+ }
+ 
+diff --git a/crates-device/rstsr-cuda/src/matmul/drivers/cublas_lt.rs b/crates-device/rstsr-cuda/src/matmul/drivers/cublas_lt.rs
+index 65095dbb..31ed85ff 100644
+--- a/crates-device/rstsr-cuda/src/matmul/drivers/cublas_lt.rs
++++ b/crates-device/rstsr-cuda/src/matmul/drivers/cublas_lt.rs
+@@ -340,12 +340,9 @@ unsafe fn build<T: ExScalar>(
+         return Err(r);
+     }
+     // The algorithm's configuration for exactly these descriptors (workspace, tiles, ...).
+-    let mut checked: lt::cublasLtMatmulHeuristicResult_t = core::mem::zeroed();
+-    let status =
+-        unsafe { lt::cublasLtMatmulAlgoCheck(handle, entry.desc, l_a, l_b, l_c, l_d, &heuristic.algo, &mut checked) };
+-    if let Some(r) = refused(status) {
+-        return Err(r);
+-    }
++    // HIP PORT SKETCH: hipBLASLt exports no `hipblasLtMatmulAlgoCheck`; the
++    // heuristic result carries the same state and workspace size.
++    let checked: lt::cublasLtMatmulHeuristicResult_t = heuristic;
+     if let Some(r) = refused(checked.state) {
+         return Err(r);
+     }
+diff --git a/crates-device/rstsr-cuda/src/pinned/buffer.rs b/crates-device/rstsr-cuda/src/pinned/buffer.rs
+index fbe1ec97..2c966c47 100644
+--- a/crates-device/rstsr-cuda/src/pinned/buffer.rs
++++ b/crates-device/rstsr-cuda/src/pinned/buffer.rs
+@@ -69,7 +69,7 @@ impl<T> PinnedBuffer<T> {
+         ctx.bind_to_thread().map_err(map_driver_error)?;
+         // BLOCKING_SYNC: a waiting host thread sleeps instead of spinning; the wake-up latency is
+         // negligible against a chunk-sized copy.
+-        let event = ctx.new_event(Some(sys::CUevent_flags::CU_EVENT_BLOCKING_SYNC)).map_err(map_driver_error)?;
++        let event = ctx.new_event(Some(sys::CUevent_flags::CU_EVENT_BLOCKING_SYNC as u32)).map_err(map_driver_error)?;
+         // Empty buffers keep a T-aligned dangling pointer (a null pointer is not a valid slice
+         // base).
+         let ptr = if byte_len == 0 {
+diff --git a/crates-device/rstsr-cuda/src/transfer.rs b/crates-device/rstsr-cuda/src/transfer.rs
+index 8dfe24d0..8b9a4f85 100644
+--- a/crates-device/rstsr-cuda/src/transfer.rs
++++ b/crates-device/rstsr-cuda/src/transfer.rs
+@@ -37,7 +37,7 @@ pub(crate) fn d2h_scalar<T: Copy>(raw: &CudaBuffer<T>, index: usize) -> T {
+     unsafe {
+         map_driver_result(result::memcpy_dtoh_async(
+             host_bytes,
+-            base_ptr(raw) + (index * esz) as u64,
++            base_ptr(raw).wrapping_byte_add(index * esz),
+             stream.cu_stream(),
+         ))
+         .rstsr_unwrap();
+@@ -59,7 +59,7 @@ pub(crate) fn h2d_scalar<T: Copy>(raw: &mut CudaBuffer<T>, index: usize, value:
+     let stream = raw.slice.stream().clone();
+     let ptr = base_ptr_mut(raw);
+     unsafe {
+-        map_driver_result(result::memcpy_htod_async(ptr + (index * esz) as u64, &host, stream.cu_stream()))
++        map_driver_result(result::memcpy_htod_async(ptr.wrapping_byte_add(index * esz), &host, stream.cu_stream()))
+             .rstsr_unwrap();
+         map_driver_result(stream.synchronize()).rstsr_unwrap();
+     }
+@@ -158,7 +158,7 @@ pub(crate) fn fill_naive<T: Copy>(raw: &mut CudaBuffer<T>, fill: &T) -> Result<(
+         let count = done.min(n - done);
+         unsafe {
+             map_driver_result(result::memcpy_dtod_async(
+-                ptr + (done * esz) as u64,
++                ptr.wrapping_byte_add(done * esz),
+                 ptr,
+                 count * esz,
+                 stream.cu_stream(),

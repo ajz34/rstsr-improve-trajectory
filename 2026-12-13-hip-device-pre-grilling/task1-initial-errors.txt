@@ -1,0 +1,64 @@
+# Task 1 - initial errors of the mechanical cudarc -> hiprc::import_as_cuda swap
+
+Baseline: rstsr `03c3af30` (`crates-device/rstsr-cuda`), hiprc `ed18fe6` (0.2.0,
+`import-as-cuda` feature), local path dependency `../../../hiprc`.
+
+## What "the mechanical swap" was
+
+1. `rstsr-cuda/Cargo.toml`: the `cudarc` dependency (features `std, driver,
+   nvrtc, cublas, cublaslt, cusolver, cutensor, fallback-dynamic-loading`)
+   replaced by `hiprc` (features `hip, hiprtc, hipblas, hipblaslt, hipsolver,
+   hiptensor, import-as-cuda, fallback-dynamic-loading`). Every `cuda-XXXXX`
+   version feature becomes a no-op (`[]`) - HIP has no version axis (recorded
+   as a design finding, not a fix).
+2. One mechanical path rewrite over `src/ tests/ benches/ examples/`:
+   `s/\bcudarc::/hiprc::import_as_cuda::/g` - 64 files. Plus
+   `pub use cudarc;` -> `pub use hiprc::import_as_cuda as cudarc;` in
+   `lib.rs` (keeps the public path `rstsr_cuda::cudarc`).
+3. `cargo check -p rstsr-cuda --tests --features cutensor` with the build
+   script forced to the maximal cfg surface (`CUDARC_CUDA_VERSION=13040`),
+   so the cutensor/einsum/math-mode/x-symbol code paths all compile.
+
+## Result: 14 errors (lib), 0 warnings - full catalog
+
+| # | error | site | root cause |
+|---|---|---|---|
+| 1 | E0432 | `driver_impl/cusolver/svd/xgesvd.rs:33` | `cusolverDnXgesvd`/`_bufferSize` do not exist in hipSOLVER (the DTK-only aliases are cfg'd out on ROCm; `nm -D libhipsolver.so.1` confirms no export) |
+| 2 | E0425 | `kernel/compile.rs:31` | `nvrtcGetNumSupportedArchs`: no hipRTC counterpart (no supported-arch query) |
+| 3 | E0425 | `kernel/compile.rs:36` | `nvrtcGetSupportedArchs`: same |
+| 4 | E0425 | `kernel/compile.rs:67` | `nvrtcGetCUBINSize`: hipRTC has one `hiprtcGetCode*` (ELF code objects, no PTX/CUBIN split) |
+| 5 | E0425 | `kernel/compile.rs:75` | `nvrtcGetCUBIN`: same |
+| 6 | E0425 | `matmul/drivers/cublas_lt.rs:345` | `cublasLtMatmulAlgoCheck` is not exported by ROCm's hipBLASLt (DTK-only in hiprc) |
+| 7 | E0308 | `buffer.rs:167` | hiprc's safe `HipSlice::leak()` stays pointer-typed (`*mut c_void`); rstsr expects the translated integer `CUdeviceptr` (= u64) |
+| 8 | E0308 | `creation.rs:65` | same shape for `HipStream::upgrade_device_ptr` (pointer vs integer) |
+| 9 | E0308 | `pinned/buffer.rs:72` | `new_event(Option<u32>)` takes raw bits, rstsr passes the `CUevent_flags` enum |
+| 10 | E0308 | `event.rs:31` | same (`CU_EVENT_DISABLE_TIMING`) |
+| 11 | E0308 | `einsum/flags.rs:54` | `std::ptr::eq` on a cuTENSOR compute descriptor: on HIP the descriptor is an enum value, not a pointer |
+| 12 | E0599 | `kernel.rs:514` | `CUresult::CUDA_ERROR_UNSUPPORTED_PTX_VERSION` does not exist (HIP has no PTX JIT) |
+| 13 | E0599 | `cublas_wrap/math.rs:31` | `CUBLAS_FP64_EMULATED_FIXEDPOINT_MATH`: CUDA 13-only, no hipBLAS counterpart (only compiled because the build script pinned 13.0+) |
+| 14 | E0599 | `matmul/mode.rs:129` | `CUBLAS_COMPUTE_64F_EMULATED_FIXEDPOINT`: same (same reason) |
+
+Errors 13/14 are behind `cfg(cublas_fixedpoint_math)` and disappear once the
+build script stops claiming CUDA >= 13.0; errors 2-5 and 12 are behind the
+kernel module's NVRTC code. The cutensor/einsum modules compile (the compat
+layer maps cuTENSOR -> hipTensor) with only the descriptor-value fix.
+
+Cross-check against the 2026-12-11 feasibility study (rstsr-cuda with the
+prototype shim, 12 residual errors): the 6 `CUdeviceptr` pointer-shape sites
+shrank to 2 (hiprc 0.2.0 translated `CUdeviceptr` to an integer and added the
+`DevicePtr`/`DevicePtrMut` bridge traits, so only the inherent `leak()` /
+`upgrade_device_ptr()` pair remains pointer-typed - by design).
+
+## Fix placement (hiprc vs rstsr)
+
+Every fix landed in rstsr; **hiprc needed no edit**. The hiprc-shaped gaps that
+remain upstream questions (not blockers):
+- safe-tier `leak()`/`upgrade_device_ptr()` could grow cudarc-shaped integer
+  wrappers in `import_as_cuda::driver::safe` (rstsr works around in 2 lines);
+- `nvrtcGetCUBIN*` -> `hiprtcGetCode*` aliases fit the module's "cudarc names,
+  HIP behavior" contract and would spare the consumer the PTX/CUBIN merge;
+  ditto an `nvrtcGet(Supported|NumSupported)Archs` stub or documented absence.
+- `cublasLtMatmulAlgoCheck` cannot be aliased (not exported): a documented
+  absence is all hiprc can do.
+
+Raw compiler output of the first pass: `logs/task1-check-pass-1.cfgson.txt`.

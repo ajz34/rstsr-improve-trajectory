@@ -162,7 +162,7 @@ from the binding crate) overlaps existing logic.
 
 **Q5 — hiprc is the precedent, not a target.** `hiprc` (`RESTGroup/hiprc`)
 is yours and already in the current cudarc style, with your own three-round
-design grill on record (`hiprc/.agents/logs/261019-grill-init/hiprc-design-decisions.md`:
+design grill on record (`hiprc/docs/decisions/2026-10-19-initial-design.md`:
 `fallback-dynamic-loading` default, per-library SONAME tables, explicit-path
 load API, static-linking dropped). `dlpack-ffi` is a types-only crate with a
 72-line generator and nothing to load or link — and no crate in rstsr
