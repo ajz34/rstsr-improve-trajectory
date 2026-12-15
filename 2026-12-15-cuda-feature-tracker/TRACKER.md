@@ -22,15 +22,24 @@ How to maintain:
 
 Generated data: [data/trait-diff.md](data/trait-diff.md) · [data/probe-shape-stride.log](data/probe-shape-stride.log) · [data/probe-compile-forms.log](data/probe-compile-forms.log) · baseline logs in `data/`.
 
+Implementation status (2026-12-16): C1/C2/C4 and F1–F12 are implemented in
+[RESTGroup/rstsr#201](https://github.com/RESTGroup/rstsr/pull/201), with shared CPU/CUDA and
+hardware tests in the same change. The PR is open; an unrelated pre-existing intermittent SYSV
+numerical failure (C7) remains a merge blocker. `probes/xgeev/` validates the mixed-interface
+Xgeev route for F30/F31, but those boxes stay open until the implementation is delivered.
+
 ---
 
 ## C — Correctness bugs (P0)
 
-- [ ] **C1 (P0)** Empty `vecdot` does not write the zero identity. `rt::vecdot(zeros([0]), zeros([0]))` returns uninitialised storage (`1` observed in three runs) where BLAS/CPU returns `0`; `[2,0] x [2,0] -> [2]` returns `InvalidLayout` because the zero-extent output layout has stride 0 (`reduce_plan.rs:487-499`). Cause: `vecdot_launch` early-returns for `n_contract == 0` (`kernels/reduce.rs:194-196`) before touching the fresh output (`rstsr-core/src/tensor/linalg/vecdot.rs:296-305`). Fix: fill the identity (or short-circuit in the core entry for zero contraction); `vecdot_from` also leaves the destination untouched when `n_contract == 0` (findings/05 §5 C1). Add tests for scalar/vector output and the `_from` form. Evidence: probe `vecdot_shared_empty_i32`, `vecdot_zero_contract_2d`; shared `test_vecdot_empty` (currently compile-excluded).
-- [ ] **C2 (P0)** Complex `vecdot` is admitted by the type system but cannot run. `DeviceVecdotAPI` is bound on `T: CudaDType` (`operators.rs:848-892`), which includes complex; NVRTC fails at runtime compiling `(@T@)0` (no `int -> rstsr_complex<double>` constructor) and `__shfl_down_sync` (no complex overload) for `rstsr_vecdot` (probe `vecdot_complex_conj`, panic caught). Even if the zero/shuffle issue is fixed, the kernel computes `a*b` without conjugating the first operand; CPU/BLAS uses `conj(a)·b` (`cpu_serial/vecdot.rs:96,134,151,159`). Fix: either implement conjugation + complex-safe shuffle/identity (or route complex through cuTENSOR), or narrow the bound to real types and refuse complex by name; add shared `test_vecdot_complex` to a CUDA target. Evidence: `kernels/reduce.rs:66-160`; findings/02 §3.5.
+- [x] **C1 (P0)** Empty `vecdot` does not write the zero identity. `rt::vecdot(zeros([0]), zeros([0]))` returns uninitialised storage (`1` observed in three runs) where BLAS/CPU returns `0`; `[2,0] x [2,0] -> [2]` returns `InvalidLayout` because the zero-extent output layout has stride 0 (`reduce_plan.rs:487-499`). Cause: `vecdot_launch` early-returns for `n_contract == 0` (`kernels/reduce.rs:194-196`) before touching the fresh output (`rstsr-core/src/tensor/linalg/vecdot.rs:296-305`). Fix: fill the identity (or short-circuit in the core entry for zero contraction); `vecdot_from` also leaves the destination untouched when `n_contract == 0` (findings/05 §5 C1). Add tests for scalar/vector output and the `_from` form. Evidence: probe `vecdot_shared_empty_i32`, `vecdot_zero_contract_2d`; shared `test_vecdot_empty` (currently compile-excluded).
+- [x] **C2 (P0)** Complex `vecdot` is admitted by the type system but cannot run. `DeviceVecdotAPI` is bound on `T: CudaDType` (`operators.rs:848-892`), which includes complex; NVRTC fails at runtime compiling `(@T@)0` (no `int -> rstsr_complex<double>` constructor) and `__shfl_down_sync` (no complex overload) for `rstsr_vecdot` (probe `vecdot_complex_conj`, panic caught). Even if the zero/shuffle issue is fixed, the kernel computes `a*b` without conjugating the first operand; CPU/BLAS uses `conj(a)·b` (`cpu_serial/vecdot.rs:96,134,151,159`). Fix: either implement conjugation + complex-safe shuffle/identity (or route complex through cuTENSOR), or narrow the bound to real types and refuse complex by name; add shared `test_vecdot_complex` to a CUDA target. Evidence: `kernels/reduce.rs:66-160`; findings/02 §3.5.
 - [ ] **C3 (P1)** `index_put` refuses duplicate indices by name (`adv_index_ops.rs:20-28`) where CPU/NumPy use last-write-wins; `test_put_along_axis::test_index_put` expects last-write-wins (`[2,2]` duplicate → `[0,1,2,3,3,4]`). Decide: implement last-write-wins (serialize conflicting writes) or document as a hard divergence; align `put_along_axis` scatter policy when F18 lands. Evidence: findings/05 §2.8, §3 row 23.
-- [ ] **C4 (P1)** Decide the CUDA-only `vecdot` bool extension and half accumulation. `T: CudaDType` admits `bool` (C++ bool ops → OR/AND) while the CPU bound excludes bool; f16/bf16 work but accumulate in half precision. Align the bound (refuse or document) and add tests; probe confirms f16/bf16 long contraction = `200.0` on both devices. Evidence: probe `vecdot_long_f16`, `vecdot_long_bf16`; findings/02 §3.5, findings/05 §6.
+- [x] **C4 (P1)** Decide the CUDA-only `vecdot` bool extension and half accumulation. `T: CudaDType` admits `bool` (C++ bool ops → OR/AND) while the CPU bound excludes bool; f16/bf16 work but accumulate in half precision. Align the bound (refuse or document) and add tests; probe confirms f16/bf16 long contraction = `200.0` on both devices. Evidence: probe `vecdot_long_f16`, `vecdot_long_bf16`; findings/02 §3.5, findings/05 §6.
 - [ ] **C5 (P2, defensive)** `DeviceMatMulAPI` bound is too loose for direct device calls: any `NaiveScalar` triple (including complex operand → real output) compiles in Rust and can emit invalid C at NVRTC (inferred; `matmul/inner.rs:53-67`); `OpRem` mixed complex→real deliberately emits NVRTC-invalid C (`exprs.rs:75-79`). Add a bound/runtime guard and a real error instead of invalid C; add a direct-device test. Evidence: findings/05 §5 C5.
+
+- [ ] **C6 (P1, pre-existing CPU divergence)** Consuming floating remainder uses raw Rust `%` on the CPU devices, while borrowed `rt::rem` uses floored/divisor-sign semantics. CUDA keeps divisor-sign semantics across borrowed and consuming forms and documents this divergence. Decide separately whether the public Rust operator or array-API `rt::rem` owns the CPU consuming contract before changing CPU behavior. Evidence: `device_cpu_serial/operators/op_binary_arithmetic.rs`, `feature_rayon/auto_impl/op_binary_arithmetic.rs`, and #201 regression tests.
+- [ ] **C7 (P0, pre-existing intermittent)** Full `entry_develop` intermittently returns a wrong `solve_symmetric` residual (f64/c64; exact f64 residual `9.235e-1`) while isolated repetitions pass. Module-level reproduction and sanitizer evidence exist; the reported 48-byte freed allocation is the `ipiv64` pivot tensor, but numerically green memcheck cases and contradictory sync results do not establish a root cause. Do not land an unsupported sync/leak workaround. Next decisive work is a non-sanitizer red/green ordering experiment and allocation-address correlation. The detailed diagnostic log lives in the maintainer's local campaign run record.
 
 ## F — Feature gaps (BLAS has, CUDA lacks)
 
@@ -38,18 +47,18 @@ Generated data: [data/trait-diff.md](data/trait-diff.md) · [data/probe-shape-st
 
 | ID | Trait | User-facing surface | Route / acceptance |
 |---|---|---|---|
-| [ ] | **F1** `OpNegAPI` | `-a`, `rt::neg`, `.neg()` | impl next to `OpExtNegAPI` (`operators.rs:702-725`); `unary_launch`; test |
-| [ ] | **F2** `OpExtBitAndAPI` | `ext_bitand` | mirror ext-arith macro in `kernels/ops_binary_extra.rs`; `CudaBitwise` |
-| [ ] | **F3** `OpExtBitOrAPI` | `ext_bitor` | same |
-| [ ] | **F4** `OpExtBitXorAPI` | `ext_bitxor` | same |
-| [ ] | **F5** `OpExtShlAPI` | `ext_shl` | `CudaInt` + width rules; shl out-of-range → 0 |
-| [ ] | **F6** `OpExtShrAPI` | `ext_shr` | same; shr count clamped |
-| [ ] | **F7** `OpLConsumeRemAPI` | owned-left `a % b`, `a % x` | mirror consuming arith rows; keep `rem` expression |
-| [ ] | **F8** `OpRConsumeRemAPI` | `x % owned_b`, scalar-left `x % a` | same |
-| [ ] | **F9** `OpRConsumeShlAPI` | `&a << owned_b`, `1 << a` | mirror `impl_rconsume_int_cuda!` with roles swapped |
-| [ ] | **F10** `OpRConsumeShrAPI` | `&a >> owned_b`, `1 >> a` | same |
-| [ ] | **F11** `DeviceNumAPI` | generic bound on combined marker | marker impl in `device.rs` (no runtime code) |
-| [ ] | **F12** `DeviceComplexFloatAPI` | generic bound on combined marker | marker impl; all components present; old `DeviceCreationTriAPI` blocker is gone |
+| [x] | **F1** `OpNegAPI` | `-a`, `rt::neg`, `.neg()` | impl next to `OpExtNegAPI` (`operators.rs:702-725`); `unary_launch`; test |
+| [x] | **F2** `OpExtBitAndAPI` | `ext_bitand` | mirror ext-arith macro in `kernels/ops_binary_extra.rs`; `CudaBitwise` |
+| [x] | **F3** `OpExtBitOrAPI` | `ext_bitor` | same |
+| [x] | **F4** `OpExtBitXorAPI` | `ext_bitxor` | same |
+| [x] | **F5** `OpExtShlAPI` | `ext_shl` | `CudaInt` + width rules; shl out-of-range → 0 |
+| [x] | **F6** `OpExtShrAPI` | `ext_shr` | same; shr count clamped |
+| [x] | **F7** `OpLConsumeRemAPI` | owned-left `a % b`, `a % x` | mirror consuming arith rows; keep `rem` expression |
+| [x] | **F8** `OpRConsumeRemAPI` | `x % owned_b`, scalar-left `x % a` | same |
+| [x] | **F9** `OpRConsumeShlAPI` | `&a << owned_b`, `1 << a` | mirror `impl_rconsume_int_cuda!` with roles swapped |
+| [x] | **F10** `OpRConsumeShrAPI` | `&a >> owned_b`, `1 >> a` | same |
+| [x] | **F11** `DeviceNumAPI` | generic bound on combined marker | marker impl in `device.rs` (no runtime code) |
+| [x] | **F12** `DeviceComplexFloatAPI` | generic bound on combined marker | marker impl; all components present; old `DeviceCreationTriAPI` blocker is gone |
 
 Borrowed forms already work (`&a % &b`, `1 % &a`, `1 << &a`, `a << &b`). `OpShl`/`OpShr` mask counts to width (documented divergence); keep consuming rows consistent. `rt::ext_add/sub/mul/div` and `ext_neg` already work on both devices (probe `promote_add` = `ext_add`).
 

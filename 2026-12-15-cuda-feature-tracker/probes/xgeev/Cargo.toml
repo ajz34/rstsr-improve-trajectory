@@ -1,0 +1,8 @@
+[package]
+name = "cuda-xgeev-probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+cudarc = { path = "/home/a/Git-Others/cudarc", default-features = false, features = ["std", "runtime", "cusolver", "cuda-13040", "dynamic-loading"] }
