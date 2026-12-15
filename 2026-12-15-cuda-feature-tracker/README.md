@@ -89,7 +89,7 @@ Verified with the compile probe: `neg`, `int_sum`, `int_minmax`, `int_trace`, `c
 
 - This is a **dated snapshot** (`a73ec1cd`); re-run the inventory and probes before relying on it later. It is not a maintained file, though `TRACKER.md` is written to be updated.
 - Old trajectory trackers are historical; current `main` docs also contain stale statements listed in [EXISTING-TRACKERS.md](EXISTING-TRACKERS.md) §2.4.
-- The initial audit made no implementation. Follow-up status is maintained in [TRACKER.md](TRACKER.md): C1/C2/C4 and F1–F12 are in [RESTGroup/rstsr#201](https://github.com/RESTGroup/rstsr/pull/201); standard F30/F31 are in [RESTGroup/rstsr#202](https://github.com/RESTGroup/rstsr/pull/202); F32 was stopped at the probe stage without implementation.
+- The initial audit made no implementation. Follow-up status is maintained in [TRACKER.md](TRACKER.md): C1/C2/C4 and F1–F12 are in [RESTGroup/rstsr#201](https://github.com/RESTGroup/rstsr/pull/201); standard F30/F31 are in [RESTGroup/rstsr#202](https://github.com/RESTGroup/rstsr/pull/202); the D2 integer/count subset is in [RESTGroup/rstsr#203](https://github.com/RESTGroup/rstsr/pull/203); F32 was stopped at the probe stage without implementation.
 - `DeviceFaer`, performance and older CUDA toolkits were not audited (except where the 12.8/13.4 headers and cudarc bindings confirm `Xgeev` availability).
 
 ---
