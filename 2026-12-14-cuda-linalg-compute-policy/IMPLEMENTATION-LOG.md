@@ -33,15 +33,17 @@ Baseline (at `3912c647`, `CARGO_TARGET_DIR=debug`):
 
 | 5i | Owner decisions on the last two review items: a pinned `RSTSR_CUDA_GATE` arm must not fall back; the duplicated gate facts get one home | lead (owner-directed) | Done: all three cuSOLVER availability predicates answer the pin before probing (`Generic` now fails by name where the entry is missing, `a_pinned_arm_answers_without_probing` pins both arms); `cc_serves_bf16x9` / `cc_serves_fixedpoint` in `compute_mode` replace the four copies of the compute-capability checks; `rule_label` and `trace_linalg_line` shared by the three rule walks and the matmul trace; one `AlignedScale` in `dtype` re-exported by the matmul drivers, cuTENSOR and `trsm`. Left alone on purpose: the three control flows, the differing exhaustion messages, the two delegations. Gate: 305 / 299 / 206 / 20, clippy both feature sets, fmt, `--features docs`, `-D warnings` doc build, book build | `37f99448` |
 
+| 5j | Owner's follow-up after the PR opened: an exact-match capability list and a hardcoded pin list are both "a future upgrade should pass but breaks as not available" | lead (owner-directed) | Done: `build.rs` resolves any `cuda-XXXXX` pin from the environment (the list stopped at 13.4) and warns on an unreadable spelling instead of silently disabling every cfg; `cc_serves_bf16x9` keeps the vendor's enumeration (10.0 and 10.3, which PyTorch encodes identically) but quotes the vendor's wording, names the extension point, reads as a documentation fact, and is pinned by a unit test next to the fixed-point threshold; ADR-0017 records the extension rule. Audit of the rest: every library-version gate is `at_least`, the other capability gates are thresholds, and the NVRTC arch range is a runtime query | `9e4b967a` (local, not pushed) |
+
 ## Step Notes
 
 (Appended after each step completes.)
 
 ## Final state (2026-12-14)
 
-Branch `261214/cuda-linalg-compute-policy`, fifteen commits on `3912c647`, working tree clean, **nothing pushed**:
+Branch `261214/cuda-linalg-compute-policy`, sixteen commits on `3912c647` (one not yet pushed), working tree clean, **nothing pushed**:
 
-`692efe3d` → `27aaee8f` → `0c84a99b` → `0efed211` → `9da6d58d` → `26e4014f` → `6d410888` → `f0627a6c` → `e1e5ffa4` → `d975c024` → `79b5f071` → `2d8c06a4` → `b05c7068` → `aaabb7df` → `37f99448`
+`692efe3d` → `27aaee8f` → `0c84a99b` → `0efed211` → `9da6d58d` → `26e4014f` → `6d410888` → `f0627a6c` → `e1e5ffa4` → `d975c024` → `79b5f071` → `2d8c06a4` → `b05c7068` → `aaabb7df` → `37f99448` → `9e4b967a`
 
 Final gate (RTX 5070 Laptop, CC 12.0, CUDA 13.4, cuTENSOR 2.8.1, `CARGO_TARGET_DIR=debug`):
 - `cargo test -p rstsr-cuda --lib`: **304 passed** (baseline 250)
@@ -60,6 +62,8 @@ Re-verified after the 5g documentation pass (`b05c7068`): 304 / 299 / 206 / **20
 Re-verified after the 5h `Pedantic` change (`aaabb7df`): 304 / 299 / 206 / 20, clippy both feature sets, fmt, `--features docs`, the `-D warnings` doc build, and the book build.
 
 Re-verified after the 5i pin and duplication pass (`37f99448`): **305** / 299 / 206 / 20 (the new pin test), clippy both feature sets, fmt, `--features docs`, the `-D warnings` doc build, and the book build.
+
+Re-verified after the 5j follow-up (`9e4b967a`): **307** / 299 / 206 / 20 (the new pin-resolution and enumeration tests), clippy both feature sets, fmt (workspace), `--features docs`, the `-D warnings` doc build, and the book build.
 
 ### What was deliberately not done
 - No per-card or per-routine engagement table; no performance input to any gate (owner requirement; HIP portability).
