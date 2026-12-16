@@ -1,6 +1,6 @@
 # CUDA device implementation tracker — snapshot 2026-12-15
 
-**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Original audit baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15. Current fixed point: `main @ 00977b77`, 2026-12-17, including the HIP backend and all feature PRs below. No `rstsr` file was modified by the original audit.
+**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Original audit baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15. Current fixed point: `main @ 1034c73e`, 2026-12-17, including the HIP backend and all feature PRs below. No `rstsr` file was modified by the original audit.
 
 How to maintain:
 - Tick an item only when the implementation and its hardware/shared test are in the same change; update the References/notes.
@@ -12,13 +12,13 @@ How to maintain:
 
 | Metric | Value |
 |---|---|
-| Trait names (OpenBLAS / CUDA / both / OpenBLAS-only / CUDA-only) | **272 / 227 / 184 / 63 / 15** at `00977b77` |
-| Real feature gaps among 63 OpenBLAS-only | **26** = 13 core + 13 `rt::linalg` (not gaps: 26 driver + 2 CPU-only + 9 host-closure) |
+| Trait names (OpenBLAS / CUDA / both / OpenBLAS-only / CUDA-only) | **272 / 231 / 188 / 59 / 15** at `1034c73e` |
+| Real feature gaps among 59 OpenBLAS-only | **22** = 9 core + 13 `rt::linalg` (not gaps: 26 driver + 2 CPU-only + 9 host-closure) |
 | `rt::linalg` entries implemented | **25** of 38; 13 missing: `lstsq` (stopped at its numerical NO-GO), 7 non-Schur matrix functions, and 5 indefinitely deferred Schur-dependent entries |
-| Tests at current fixed point | CUDA `--lib` **347**, `entry_develop` **411**, `entry_row_cuda` **348**, doctests **27** passed; HIP hardware 337/324/348/14 on the same categories. Original audit: 307/299/206 on lib/develop/linalg ([EVIDENCE.md](EVIDENCE.md)) |
+| Tests at current fixed point | CUDA `--lib` **360**, `entry_develop` **434**, `entry_row_cuda` **422**, doctests **27** passed; HIP hardware 350/347/422/14 on the same categories. Original audit: 307/299/206 on lib/develop/linalg ([EVIDENCE.md](EVIDENCE.md)) |
 | Correctness/behaviour items found | `C1` empty `vecdot` uninitialised; `C2` complex `vecdot` NVRTC/no conjugation; `C3` `index_put` duplicate-index divergence; `C4` vecdot bool/half policy; `C5` defensive NVRTC-invalid-C guards |
 | Shape/stride CUDA-only refusal classes | reduction block rule, arg C-order rule, vecdot planner, cross generic plan, cuTENSOR negative stride + limits, naive matmul batch rank >16 |
-| Dtype/form gaps | half arithmetic/transcend/reductions/scans, five promoting special functions, half tolerance, integer tensordot, i128/u128, linalg driver options |
+| Dtype/form gaps | half arithmetic/transcend/reductions/scans, deferred `logaddexp` mixed/complex design, half tolerance, integer tensordot, i128/u128, linalg driver options |
 
 Generated data: [data/trait-diff.md](data/trait-diff.md) · [data/probe-shape-stride.log](data/probe-shape-stride.log) · [data/probe-compile-forms.log](data/probe-compile-forms.log) · baseline logs in `data/`.
 
@@ -54,8 +54,12 @@ corrections. D5b promoting `atan2`/`copysign`/`hypot`/`nextafter` merged in
 [RESTGroup/rstsr#215](https://github.com/RESTGroup/rstsr/pull/215) (squash `00977b77`), including the
 mixed-width CUDA copysign NaN-sign bit fix, exact CUDA/HIP gates and disclosed f64 `hypot` frontier.
 `logaddexp` remains same-dtype pending its separate formula/complex contract. S3 is deferred after
-grilling; the whole-tensor C-copy shortcut is explicitly rejected. The active larger batch is
-F13–F16 plus C3: nonzero, integer-array indexing/assignment, mask selection/fill and duplicate policy.
+grilling; the whole-tensor C-copy shortcut is explicitly rejected. The larger indexing family F13–F16
+plus C3 merged in [RESTGroup/rstsr#216](https://github.com/RESTGroup/rstsr/pull/216) (squash `1034c73e`):
+nonzero, integer-array indexing/assignment, mask selection/fill and host last-occurrence index_put,
+plus CPU ColMajor mask_select and strict-shape/broadcast fixes. Every milestone passed combined
+Standards/Spec review, independent re-review and CUDA+AMD hardware validation; the full diff passed
+final review and all 19 CI checks. No active implementation batch follows yet.
 
 ---
 
@@ -63,7 +67,7 @@ F13–F16 plus C3: nonzero, integer-array indexing/assignment, mask selection/fi
 
 - [x] **C1 (P0)** Empty `vecdot` does not write the zero identity. `rt::vecdot(zeros([0]), zeros([0]))` returns uninitialised storage (`1` observed in three runs) where BLAS/CPU returns `0`; `[2,0] x [2,0] -> [2]` returns `InvalidLayout` because the zero-extent output layout has stride 0 (`reduce_plan.rs:487-499`). Cause: `vecdot_launch` early-returns for `n_contract == 0` (`kernels/reduce.rs:194-196`) before touching the fresh output (`rstsr-core/src/tensor/linalg/vecdot.rs:296-305`). Fix: fill the identity (or short-circuit in the core entry for zero contraction); `vecdot_from` also leaves the destination untouched when `n_contract == 0` (findings/05 §5 C1). Add tests for scalar/vector output and the `_from` form. Evidence: probe `vecdot_shared_empty_i32`, `vecdot_zero_contract_2d`; shared `test_vecdot_empty` (currently compile-excluded).
 - [x] **C2 (P0)** Complex `vecdot` is admitted by the type system but cannot run. `DeviceVecdotAPI` is bound on `T: CudaDType` (`operators.rs:848-892`), which includes complex; NVRTC fails at runtime compiling `(@T@)0` (no `int -> rstsr_complex<double>` constructor) and `__shfl_down_sync` (no complex overload) for `rstsr_vecdot` (probe `vecdot_complex_conj`, panic caught). Even if the zero/shuffle issue is fixed, the kernel computes `a*b` without conjugating the first operand; CPU/BLAS uses `conj(a)·b` (`cpu_serial/vecdot.rs:96,134,151,159`). Fix: either implement conjugation + complex-safe shuffle/identity (or route complex through cuTENSOR), or narrow the bound to real types and refuse complex by name; add shared `test_vecdot_complex` to a CUDA target. Evidence: `kernels/reduce.rs:66-160`; findings/02 §3.5.
-- [ ] **C3 (P1)** `index_put` refuses duplicate indices by name (`adv_index_ops.rs:20-28`) where CPU/NumPy use last-write-wins; `test_put_along_axis::test_index_put` expects last-write-wins (`[2,2]` duplicate → `[0,1,2,3,3,4]`). Decide: implement last-write-wins (serialize conflicting writes) or document as a hard divergence; align `put_along_axis` scatter policy when F18 lands. Evidence: findings/05 §2.8, §3 row 23. **Active with F13–F16:** define and test deterministic last-write-wins without weakening the existing refusal or changing mask uniqueness semantics.
+- [x] **C3 (P1)** `index_put` previously refused duplicate indices where CPU/NumPy use last-write-wins. **Fixed in #216:** the host builds a deterministic sorted `(destination, last source occurrence)` table and one paired scatter gives every destination slot one writer. Validation/error ordering, casts, exact bits, negative/offset layouts, empty cases and foreign streams are covered on CUDA/HIP; shared duplicate tests and a 20k-case randomized review check pass. `put_along_axis` remains outside scope.
 - [x] **C4 (P1)** Decide the CUDA-only `vecdot` bool extension and half accumulation. `T: CudaDType` admits `bool` (C++ bool ops → OR/AND) while the CPU bound excludes bool; f16/bf16 work but accumulate in half precision. Align the bound (refuse or document) and add tests; probe confirms f16/bf16 long contraction = `200.0` on both devices. Evidence: probe `vecdot_long_f16`, `vecdot_long_bf16`; findings/02 §3.5, findings/05 §6.
 - [ ] **C5 (P2, defensive)** `DeviceMatMulAPI` bound is too loose for direct device calls: any `NaiveScalar` triple (including complex operand → real output) compiles in Rust and can emit invalid C at NVRTC (inferred; `matmul/inner.rs:53-67`); `OpRem` mixed complex→real deliberately emits NVRTC-invalid C (`exprs.rs:75-79`). Add a bound/runtime guard and a real error instead of invalid C; add a direct-device test. Evidence: findings/05 §5 C5.
 
@@ -102,10 +106,10 @@ Borrowed forms already work (`&a % &b`, `1 % &a`, `1 << &a`, `a << &b`). `OpShl`
 
 | ID | Trait / entry | Surface | Note |
 |---|---|---|---|
-| [ ] | **F13** `OpNonzeroAPI` | `nonzero`, mask expansion | active batch; shared prerequisite for F14–F16; count + coordinate fill in row-major order |
-| [ ] | **F14** `DeviceArrayIndexAPI` | `array_index`; integer-array indexing | active batch; also needs F13; index arrays on device |
-| [ ] | **F15** `DeviceArrayIndexAssignAPI` | `array_index_assign`; `x[int_array]=...`; `mask_assign` | active batch; also needs F13; duplicate-index policy to define |
-| [ ] | **F16** `DeviceMaskIndexAPI` | `mask_select`, `mask_fill`; `x[mask]`, `x[mask]=scalar` | active batch; also needs F13; `mask_fill` is where-like scatter |
+| [x] | **F13** `OpNonzeroAPI` | `nonzero`, mask expansion | #216: deterministic fixed-grid count/scan/emit; device-default order, arbitrary layouts/dtypes and direct/stream tests on CUDA/HIP |
+| [x] | **F14** `DeviceArrayIndexAPI` | `array_index`; integer-array indexing | #216: descriptor-table gather with arbitrary indexers/base/output, empty-broadcast and NumPy/ColMajor coverage |
+| [x] | **F15** `DeviceArrayIndexAssignAPI` | `array_index_assign`; `x[int_array]=...`; `mask_assign` | #216: shared address plan; per-base parallel/bulk-serial exact last-wins, strict value shapes, casts and direct/stream coverage |
+| [x] | **F16** `DeviceMaskIndexAPI` | `mask_select`, `mask_fill`; `x[mask]`, `x[mask]=scalar` | #216: shared compaction/canonical output and separate masked fill; CPU ColMajor placement and broadcast-target guard fixed; both vendors tested |
 | [ ] | **F17** `DeviceTakeAlongAxisAPI` | `take_along_axis` | core currently requires `Raw = Vec<usize>` (`adv_indexing.rs:508`); resolve gate |
 | [ ] | **F18** `DevicePutAlongAxisAPI` | `put_along_axis` | same core gate; define duplicate policy |
 | [x] | **F19** `OpCumSumDtypeAPI` | `cumulative_sum_with_dtype` | #209: in-kernel TOut casts, identities/carry/layouts, CUDA/HIP hardware tests |
@@ -222,8 +226,8 @@ Full matrix and capability ladder: [findings/05-dtype-form-gaps.md](findings/05-
 
 ## Recommended order
 
-1. **Now:** F13–F16 plus C3 as one larger indexing family; keep F17/F18 behind the separate `Vec<usize>` gate and F21/F22 deferred.
-2. **Next:** D1 half arithmetic/reductions; F32/F33–F39; S1/S3/S4/S6/S8; sort/search/unique family F25–F29 after indexing semantics settle.
-3. **Later:** F25–F29; generalized eig; S2/S5/S9–S12/S13; test-gap hardening T4–T5; D1/D7 policy docs T8. S7 is documentation-only. F40–F44/F46 are deferred indefinitely.
+1. **Now:** F13–F16 plus C3 merged in #216; no active implementation batch.
+2. **Next candidate:** F25–F29 as a larger coherent sort/search/unique/isin family, or D1 half arithmetic/transcend/reductions/scans as another shared-dtype batch. Keep F17/F18 behind the separate `Vec<usize>` gate and F21/F22 deferred.
+3. **Later:** F32/F33–F39; generalized eig; S1/S3/S4/S6/S8 and S2/S5/S9–S12/S13; test-gap hardening T4–T5; D1/D7 policy docs T8. S7 is documentation-only. F40–F44/F46 are deferred indefinitely.
 
 **Snapshot note:** 2026-12-15, `rstsr` `a73ec1cd`; regenerate data before reuse. See [README.md](README.md) for the overall answer and [EVIDENCE.md](EVIDENCE.md) for reproduction.

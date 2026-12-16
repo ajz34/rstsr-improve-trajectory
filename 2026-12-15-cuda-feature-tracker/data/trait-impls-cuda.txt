@@ -27,6 +27,8 @@ Debug
 Default
 DetAPI
 DeviceAPI
+DeviceArrayIndexAPI
+DeviceArrayIndexAssignAPI
 DeviceBaseAPI
 DeviceChangeAPI
 DeviceComplexFloatAPI
@@ -40,6 +42,7 @@ DeviceExtTensordotAPI
 DeviceFormatAPI
 DeviceIndexPutAPI
 DeviceIndexSelectAPI
+DeviceMaskIndexAPI
 DeviceMatMulAPI
 DeviceNumAPI
 DeviceOuterAPI
@@ -156,6 +159,7 @@ OpNanArgMaxAPI
 OpNanArgMinAPI
 OpNegAPI
 OpNextAfterAPI
+OpNonzeroAPI
 OpNotAPI
 OpNotEqualAPI
 OpPackTriAPI
