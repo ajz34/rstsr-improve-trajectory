@@ -1,6 +1,6 @@
 # CUDA device implementation tracker — snapshot 2026-12-15
 
-**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Original audit baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15. Current fixed point: `main @ f68986bd`, 2026-12-16, including the HIP backend and all feature PRs below. No `rstsr` file was modified by the original audit.
+**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Original audit baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15. Current fixed point: `main @ 78c4c311`, 2026-12-16, including the HIP backend and all feature PRs below. No `rstsr` file was modified by the original audit.
 
 How to maintain:
 - Tick an item only when the implementation and its hardware/shared test are in the same change; update the References/notes.
@@ -12,13 +12,13 @@ How to maintain:
 
 | Metric | Value |
 |---|---|
-| Trait names (OpenBLAS / CUDA / both / OpenBLAS-only / CUDA-only) | **272 / 227 / 184 / 63 / 15** at `f68986bd` |
+| Trait names (OpenBLAS / CUDA / both / OpenBLAS-only / CUDA-only) | **272 / 227 / 184 / 63 / 15** at `78c4c311` |
 | Real feature gaps among 63 OpenBLAS-only | **26** = 13 core + 13 `rt::linalg` (not gaps: 26 driver + 2 CPU-only + 9 host-closure) |
 | `rt::linalg` entries implemented | **25** of 38; 13 missing: `lstsq` (stopped at its numerical NO-GO), 7 non-Schur matrix functions, and 5 indefinitely deferred Schur-dependent entries |
-| Tests at current fixed point | CUDA `--lib` **335**, `entry_develop` **392**, `entry_row_cuda` **332**, doctests **27** passed; HIP hardware 325/305/332/14 on the same categories. Original audit: 307/299/206 on lib/develop/linalg ([EVIDENCE.md](EVIDENCE.md)) |
+| Tests at current fixed point | CUDA `--lib` **338**, `entry_develop` **397**, `entry_row_cuda` **338**, doctests **27** passed; HIP hardware 328/310/338/14 on the same categories. Original audit: 307/299/206 on lib/develop/linalg ([EVIDENCE.md](EVIDENCE.md)) |
 | Correctness/behaviour items found | `C1` empty `vecdot` uninitialised; `C2` complex `vecdot` NVRTC/no conjugation; `C3` `index_put` duplicate-index divergence; `C4` vecdot bool/half policy; `C5` defensive NVRTC-invalid-C guards |
 | Shape/stride CUDA-only refusal classes | reduction block rule, arg C-order rule, vecdot planner, cross generic plan, cuTENSOR negative stride + limits, naive matmul batch rank >16 |
-| Dtype/form gaps | half arithmetic/transcend/reductions/scans, remaining promoting forms (`maximum`/…), half tolerance, integer tensordot, i128/u128, linalg driver options |
+| Dtype/form gaps | half arithmetic/transcend/reductions/scans, five promoting special functions, half tolerance, integer tensordot, i128/u128, linalg driver options |
 
 Generated data: [data/trait-diff.md](data/trait-diff.md) · [data/probe-shape-stride.log](data/probe-shape-stride.log) · [data/probe-compile-forms.log](data/probe-compile-forms.log) · baseline logs in `data/`.
 
@@ -34,8 +34,8 @@ All six passed independent review and the required CI gates. The CuPy/PyTorch re
 findings were remediated inside those PRs before merge (vecdot layout/ordering, Xgeev availability
 and seam guards, empty-output min/max, signed-zero determinism, reversed include-initial scans);
 deferred non-blocking follow-ups are recorded in the workflow decisions log. D2 remains open for
-half arithmetic/min/max and other explicitly separate dtype batches; D3 remains open for half and
-explicit-dtype scans; D5 remains open for other promoting arithmetic/transcendental families.
+half arithmetic/min/max and other explicitly separate dtype batches; D3 remains open for half
+scans only; D5 remains open for five promoting special functions.
 F32 remains open: `probes/lstsq/` stopped the pre-implementation route after the separately reviewed
 power-of-two scaling prototype retained eight wrong-finite complex subnormal rank-deficient cases
 (293/301 checks passed). No tracked implementation or tolerance narrowing was made.
@@ -46,7 +46,9 @@ for both CUDA and HIP. F19/F20+D4 merged in [RESTGroup/rstsr#209](https://github
 complex-to-real refusal. F23/F24 merged in [RESTGroup/rstsr#210](https://github.com/RESTGroup/rstsr/pull/210) (squash
 `f68986bd`), including the shared CPU Hermitian-diagonal fix and CUDA/HIP arbitrary-layout,
 reversed-packed, empty, all-dtype-pack and foreign-stream coverage. D5a promoting
-maximum/minimum/floor_divide is the active implementation batch. S3 is deferred after grilling;
+maximum/minimum/floor_divide merged in [RESTGroup/rstsr#211](https://github.com/RESTGroup/rstsr/pull/211)
+(squash `78c4c311`), including the signed `MIN/-1` floor-division guard. C8 ordinary-division
+safety is the active design batch. S3 is deferred after grilling;
 the whole-tensor C-copy shortcut is explicitly rejected.
 
 ---
@@ -164,7 +166,7 @@ Full matrix and capability ladder: [findings/05-dtype-form-gaps.md](findings/05-
 - [ ] **D2 (P1)** Integer reductions: `sum`/`prod`, `min`/`max` (also `Float`-bound), `trace` fail for integers on CUDA (`ReduceAcc` = f32/f64/c32/c64; `min`/`max` = f32/f64), while BLAS supports them; `count_nonzero` excludes complex/half/i128 (CPU `PartialEq+Zero` supports all); arg reductions on ordered integers **do** work (`CudaCmp`). Integer `mean` is unsupported on **both** devices (CPU requires `ComplexFloat`) — not a gap. Probes `int_sum`, `int_minmax`, `int_trace`; `test_sum`/`test_prod`/`test_min`/`test_max`/`test_trace` blocked. Fix: integer + half accumulators/min-max, complex/half count_nonzero; add tests. **Status (2026-12-16): integer sum/prod/min/max/trace and complex/half/integer `count_nonzero` delivered in #203; half arithmetic/min/max remain.**
 - [ ] **D3 (P1)** Complex and half scans: plain `cumsum`/`cumprod` bound `CudaReal` (ints+f32/f64; no complex/half), BLAS supports complex/half. Probe `complex_cumsum`; `test_cumulative` plain cells blocked by CudaReal only for complex/half? (plain integer scans work per findings/05). **Status:** complex plain scans delivered in #206; explicit-dtype scans in #209, with modular integer carry fixes and shared dtype tests. Only half scans remain.
 - [x] **D4 (P1)** Reduction `_dtype` accumulators: #209 widens sum/prod to CPU-compatible integer/real/complex output pairs, retains real-float mean/var/std, casts inside the kernel, and enables `test_reduce_dtype` on CUDA/HIP. Complex→real now matches the CPU's compile-time `DTypeCastAPI` refusal instead of runtime `UnImplemented`. `test_reduce_stride0` remains excluded only for its measured S1 mixed-axis `[1,0]` refusal (2/4).
-- [ ] **D5 (P1)** Promoting forms are same-dtype-only (where CPU uses `DTypePromoteAPI`): `where` (probe `where_mixed` fails; same-dtype `where_same` works), `clip` bounds (probe `clip_mixed` fails; same-dtype int `clip_i32` works; half also missing), `pow` (mixed-width; `test_arithmetic` blocker `i8×i16→i16`), `maximum`/`minimum`/`floor_divide` (mixed + half), `atan2`/`copysign`/`hypot`/`nextafter`/`logaddexp` (ints widen to f64, half, mixed; CUDA f32/f64 only). Fix: promotion/cast dispatch mirroring `op_ternary_common`/`op_quaternary_common`; add mixed tests. **Status (2026-12-16): promoting `where`/`clip`/`pow` delivered in #204; other promoting families remain same-dtype.**
+- [ ] **D5 (P1)** Promoting forms are same-dtype-only (where CPU uses `DTypePromoteAPI`): `where` (probe `where_mixed` fails; same-dtype `where_same` works), `clip` bounds (probe `clip_mixed` fails; same-dtype int `clip_i32` works; half also missing), `pow` (mixed-width; `test_arithmetic` blocker `i8×i16→i16`), `maximum`/`minimum`/`floor_divide` (mixed + half), `atan2`/`copysign`/`hypot`/`nextafter`/`logaddexp` (ints widen to f64, half, mixed; CUDA f32/f64 only). Fix: promotion/cast dispatch mirroring `op_ternary_common`/`op_quaternary_common`; add mixed tests. **Status (2026-12-16): promoting `where`/`clip`/`pow` delivered in #204 and maximum/minimum/floor_divide in #211. Only the five special functions remain in this line; their FloatType/integer/complex policy is a separate batch.**
 - [ ] **D6 (P2)** Unary dtype gaps: half/i128 for `round`/`ceil`/`floor`/`trunc`/`abs`/`sign`/`signbit`/`conj`/`square`/`ext_neg`; integer transcendentals are not widened to float on CUDA (`dtype.rs:79-83` documented divergence) while BLAS widens; `i128`/`u128` excluded everywhere. Fix: share cast/promotion or document; add explicit unary dtype tests (shared `test_unary_math` doesn't cover these).
 - [ ] **D7 (P2)** i128/u128 policy: no `CudaDType` impl (no portable CUDA C type). Works: `asarray`/`from_vec`/`from_scalar`/`full`/`zeros`/`ones`/`uninit`/`to_scalar`/`get_index`/`to_device`/raw `to_cpu_vec`/view-only manipulation. Fails: arithmetic/comparison/logic/unary/reductions/linalg, `astype`, `to_vec` (needs `OpAssignAPI`), `clone` of owned tensor, `to_owned`, `to_contig`, `tile`/`repeat`/`roll`/`concat`/`stack`, `eye`, `arange`, `tril`/`triu`, `Display`/`Debug` formatting. CPU supports same-type i128/u128 nearly everywhere (mixed promotion lattice excludes them). Decide: (a) make POD-gated basics (`clone`, `to_vec`, `to_contig`, format, `arange`, `eye`, `tril`) work and document storage/transfer-only, or (b) 128-bit emulation kernels (low demand). Recommend (a) + docs; probe `i128_add` fails, BLAS passes.
 - [ ] **D8 (P1)** Integer/bool `tensordot`/`einsum`: `CutensorDType` excludes integers/bool; `tensordot` requires cuTENSOR with no fallback; BLAS integer tensordot works through naive fallback (shared `test_tensordot` blocked, plus f64 cells need libcutensor at runtime with no skip). `DeviceExtTensordotAPI` mixed path still requires `TC: CutensorDType`, so promoted integer pairs fail. Fix: naive fallback for non-CutensorDType/unavailable library; add tests.
