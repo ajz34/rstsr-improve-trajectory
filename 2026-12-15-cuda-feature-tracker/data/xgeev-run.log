@@ -1,0 +1,147 @@
+   Compiling cuda-xgeev-probe v0.1.0 (/scratch/rstsr_pack/rstsr-improve-trajectory/2026-12-15-cuda-feature-tracker/probes/xgeev)
+    Finished `release` profile [optimized] target(s) in 0.37s
+     Running `target/release/cuda-xgeev-probe`
+ENV cudarc=0.19.10 cuda_feature=cuda-13040 device=0 name=NVIDIA GeForce RTX 5070 Laptop GPU
+ENV cusolverGetVersion=CUSOLVER_STATUS_SUCCESS version=12304
+QUERY_POINTERS kind=f32 W=Split vectors=false | lda=3,ldvr=1: valid=("CUSOLVER_STATUS_SUCCESS", 3072, 512) null=("CUSOLVER_STATUS_SUCCESS", 3072, 512) | lda=5,ldvr=1: valid=("CUSOLVER_STATUS_SUCCESS", 3072, 512) null=("CUSOLVER_STATUS_SUCCESS", 3072, 512)
+QUERY_POINTERS kind=f32 W=Split vectors=true | lda=3,ldvr=3: valid=("CUSOLVER_STATUS_SUCCESS", 3584, 512) null=("CUSOLVER_STATUS_SUCCESS", 3584, 512) | lda=5,ldvr=5: valid=("CUSOLVER_STATUS_SUCCESS", 4096, 512) null=("CUSOLVER_STATUS_SUCCESS", 4096, 512)
+QUERY_POINTERS kind=f32 W=Complex vectors=false | lda=3,ldvr=1: valid=("CUSOLVER_STATUS_SUCCESS", 3072, 512) null=("CUSOLVER_STATUS_SUCCESS", 3072, 512) | lda=5,ldvr=1: valid=("CUSOLVER_STATUS_SUCCESS", 3072, 512) null=("CUSOLVER_STATUS_SUCCESS", 3072, 512)
+QUERY_POINTERS kind=f32 W=Complex vectors=true | lda=3,ldvr=3: valid=("CUSOLVER_STATUS_SUCCESS", 3584, 512) null=("CUSOLVER_STATUS_SUCCESS", 3584, 512) | lda=5,ldvr=5: valid=("CUSOLVER_STATUS_SUCCESS", 4096, 512) null=("CUSOLVER_STATUS_SUCCESS", 4096, 512)
+NEGATIVE jobvl=V,null_VL | kind=f32 status=CUSOLVER_STATUS_INTERNAL_ERROR d_ws=128 h_ws=888 (query only; no compute)
+NEGATIVE lda<n | kind=f32 status=CUSOLVER_STATUS_INVALID_VALUE d_ws=128 h_ws=888
+CASE f32_tight_V | kind=f32 W=split-W vectors=true lda=3 ldvr=3 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=3584 h_ws=512 padding_ok=true
+  W=[+0.000000+4.000000i, +0.000000-4.000000i, +10.000000+0.000000i]
+  WR=[0.0, 0.0, 10.0] WI=[4.0, -4.0, 0.0] W_is_complex=true
+  VR_col0=[+0.707107+0.000000i, +0.000000+0.000000i, +0.000000+0.000000i]
+  VR_col1=[+0.000000+0.000000i, -0.707107+0.000000i, +0.000000+0.000000i]
+  VR_col2=[+0.000000+0.000000i, +0.000000+0.000000i, +1.000000+0.000000i]
+CASE f32_tight_N | kind=f32 W=split-W vectors=false lda=3 ldvr=1 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=3072 h_ws=512 padding_ok=true
+  W=[+0.000000+4.000000i, +0.000000-4.000000i, +10.000000+0.000000i]
+  WR=[0.0, 0.0, 10.0] WI=[4.0, -4.0, 0.0] W_is_complex=true
+  VR=null
+CASE f32_padded_V | kind=f32 W=split-W vectors=true lda=5 ldvr=5 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=4096 h_ws=512 padding_ok=true
+  W=[+0.000000+4.000000i, +0.000000-4.000000i, +10.000000+0.000000i]
+  WR=[0.0, 0.0, 10.0] WI=[4.0, -4.0, 0.0] W_is_complex=true
+  VR_col0=[+0.707107+0.000000i, +0.000000+0.000000i, +0.000000+0.000000i]
+  VR_col1=[+0.000000+0.000000i, -0.707107+0.000000i, +0.000000+0.000000i]
+  VR_col2=[+0.000000+0.000000i, +0.000000+0.000000i, +1.000000+0.000000i]
+  VR_padding=[-9876.000000+0.000000i, -9876.000000+0.000000i, -9876.000000+0.000000i, -9876.000000+0.000000i, -9876.000000+0.000000i, -9876.000000+0.000000i]
+CASE f32_padded_N | kind=f32 W=split-W vectors=false lda=5 ldvr=1 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=3072 h_ws=512 padding_ok=true
+  W=[+0.000000+4.000000i, +0.000000-4.000000i, +10.000000+0.000000i]
+  WR=[0.0, 0.0, 10.0] WI=[4.0, -4.0, 0.0] W_is_complex=true
+  VR=null
+  RAW_W_REAL_SCALARS=[0.0, 4.0, 0.0, -4.0, 10.0, 0.0]
+  RAW_W_REAL_SCALARS=[0.0, 4.0, 0.0, -4.0, 10.0, 0.0]
+CASE f32_tight_V_complexW | kind=f32 W=complex-W vectors=true lda=3 ldvr=3 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=3584 h_ws=512 padding_ok=true
+  W=[+0.000000+4.000000i, +0.000000-4.000000i, +10.000000+0.000000i]
+  W_is_complex=true WR/WI_separate=false
+  VR_col0=[+0.707107+0.000000i, +0.000000+0.000000i, +0.000000+0.000000i]
+  VR_col1=[+0.000000+0.000000i, -0.707107+0.000000i, +0.000000+0.000000i]
+  VR_col2=[+0.000000+0.000000i, +0.000000+0.000000i, +1.000000+0.000000i]
+CASE f32_tight_N_complexW | kind=f32 W=complex-W vectors=false lda=3 ldvr=1 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=3072 h_ws=512 padding_ok=true
+  W=[+0.000000+4.000000i, +0.000000-4.000000i, +10.000000+0.000000i]
+  W_is_complex=true WR/WI_separate=false
+  VR=null
+CHECK f32_complexW | residual=0.000e0 split_vs_complex_W=0.000e0 N_vs_V_W=0.000e0 known_fixture=true
+CHECK f32 | tight_residual=0.000e0 padded_residual=0.000e0 N_vs_V_W=0.000e0 tight_vs_padded_W=0.000e0 known_fixture=true
+QUERY_POINTERS kind=f64 W=Split vectors=false | lda=3,ldvr=1: valid=("CUSOLVER_STATUS_SUCCESS", 5632, 1024) null=("CUSOLVER_STATUS_SUCCESS", 5632, 1024) | lda=5,ldvr=1: valid=("CUSOLVER_STATUS_SUCCESS", 5632, 1024) null=("CUSOLVER_STATUS_SUCCESS", 5632, 1024)
+QUERY_POINTERS kind=f64 W=Split vectors=true | lda=3,ldvr=3: valid=("CUSOLVER_STATUS_SUCCESS", 6144, 1024) null=("CUSOLVER_STATUS_SUCCESS", 6144, 1024) | lda=5,ldvr=5: valid=("CUSOLVER_STATUS_SUCCESS", 6144, 1024) null=("CUSOLVER_STATUS_SUCCESS", 6144, 1024)
+QUERY_POINTERS kind=f64 W=Complex vectors=false | lda=3,ldvr=1: valid=("CUSOLVER_STATUS_SUCCESS", 5632, 1024) null=("CUSOLVER_STATUS_SUCCESS", 5632, 1024) | lda=5,ldvr=1: valid=("CUSOLVER_STATUS_SUCCESS", 5632, 1024) null=("CUSOLVER_STATUS_SUCCESS", 5632, 1024)
+QUERY_POINTERS kind=f64 W=Complex vectors=true | lda=3,ldvr=3: valid=("CUSOLVER_STATUS_SUCCESS", 6144, 1024) null=("CUSOLVER_STATUS_SUCCESS", 6144, 1024) | lda=5,ldvr=5: valid=("CUSOLVER_STATUS_SUCCESS", 6144, 1024) null=("CUSOLVER_STATUS_SUCCESS", 6144, 1024)
+NEGATIVE jobvl=V,null_VL | kind=f64 status=CUSOLVER_STATUS_INTERNAL_ERROR d_ws=128 h_ws=888 (query only; no compute)
+NEGATIVE lda<n | kind=f64 status=CUSOLVER_STATUS_INVALID_VALUE d_ws=128 h_ws=888
+CASE f64_tight_V | kind=f64 W=split-W vectors=true lda=3 ldvr=3 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=6144 h_ws=1024 padding_ok=true
+  W=[+0.000000+4.000000i, +0.000000-4.000000i, +10.000000+0.000000i]
+  WR=[0.0, 0.0, 10.0] WI=[4.0, -4.0, 0.0] W_is_complex=true
+  VR_col0=[+0.707107+0.000000i, +0.000000+0.000000i, +0.000000+0.000000i]
+  VR_col1=[+0.000000+0.000000i, -0.707107+0.000000i, +0.000000+0.000000i]
+  VR_col2=[+0.000000+0.000000i, +0.000000+0.000000i, +1.000000+0.000000i]
+CASE f64_tight_N | kind=f64 W=split-W vectors=false lda=3 ldvr=1 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=5632 h_ws=1024 padding_ok=true
+  W=[+0.000000+4.000000i, +0.000000-4.000000i, +10.000000+0.000000i]
+  WR=[0.0, 0.0, 10.0] WI=[4.0, -4.0, 0.0] W_is_complex=true
+  VR=null
+CASE f64_padded_V | kind=f64 W=split-W vectors=true lda=5 ldvr=5 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=6144 h_ws=1024 padding_ok=true
+  W=[+0.000000+4.000000i, +0.000000-4.000000i, +10.000000+0.000000i]
+  WR=[0.0, 0.0, 10.0] WI=[4.0, -4.0, 0.0] W_is_complex=true
+  VR_col0=[+0.707107+0.000000i, +0.000000+0.000000i, +0.000000+0.000000i]
+  VR_col1=[+0.000000+0.000000i, -0.707107+0.000000i, +0.000000+0.000000i]
+  VR_col2=[+0.000000+0.000000i, +0.000000+0.000000i, +1.000000+0.000000i]
+  VR_padding=[-9876.000000+0.000000i, -9876.000000+0.000000i, -9876.000000+0.000000i, -9876.000000+0.000000i, -9876.000000+0.000000i, -9876.000000+0.000000i]
+CASE f64_padded_N | kind=f64 W=split-W vectors=false lda=5 ldvr=1 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=5632 h_ws=1024 padding_ok=true
+  W=[+0.000000+4.000000i, +0.000000-4.000000i, +10.000000+0.000000i]
+  WR=[0.0, 0.0, 10.0] WI=[4.0, -4.0, 0.0] W_is_complex=true
+  VR=null
+  RAW_W_REAL_SCALARS=[0.0, 4.0, 0.0, -4.0, 10.0, 0.0]
+  RAW_W_REAL_SCALARS=[0.0, 4.0, 0.0, -4.0, 10.0, 0.0]
+CASE f64_tight_V_complexW | kind=f64 W=complex-W vectors=true lda=3 ldvr=3 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=6144 h_ws=1024 padding_ok=true
+  W=[+0.000000+4.000000i, +0.000000-4.000000i, +10.000000+0.000000i]
+  W_is_complex=true WR/WI_separate=false
+  VR_col0=[+0.707107+0.000000i, +0.000000+0.000000i, +0.000000+0.000000i]
+  VR_col1=[+0.000000+0.000000i, -0.707107+0.000000i, +0.000000+0.000000i]
+  VR_col2=[+0.000000+0.000000i, +0.000000+0.000000i, +1.000000+0.000000i]
+CASE f64_tight_N_complexW | kind=f64 W=complex-W vectors=false lda=3 ldvr=1 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=5632 h_ws=1024 padding_ok=true
+  W=[+0.000000+4.000000i, +0.000000-4.000000i, +10.000000+0.000000i]
+  W_is_complex=true WR/WI_separate=false
+  VR=null
+CHECK f64_complexW | residual=0.000e0 split_vs_complex_W=0.000e0 N_vs_V_W=0.000e0 known_fixture=true
+CHECK f64 | tight_residual=0.000e0 padded_residual=0.000e0 N_vs_V_W=0.000e0 tight_vs_padded_W=0.000e0 known_fixture=true
+QUERY_POINTERS kind=c32 W=Split vectors=false | lda=3,ldvr=1: valid=("CUSOLVER_STATUS_SUCCESS", 5632, 1024) null=("CUSOLVER_STATUS_SUCCESS", 5632, 1024) | lda=5,ldvr=1: valid=("CUSOLVER_STATUS_SUCCESS", 5632, 1024) null=("CUSOLVER_STATUS_SUCCESS", 5632, 1024)
+QUERY_POINTERS kind=c32 W=Split vectors=true | lda=3,ldvr=3: valid=("CUSOLVER_STATUS_SUCCESS", 6144, 1024) null=("CUSOLVER_STATUS_SUCCESS", 6144, 1024) | lda=5,ldvr=5: valid=("CUSOLVER_STATUS_SUCCESS", 6144, 1024) null=("CUSOLVER_STATUS_SUCCESS", 6144, 1024)
+NEGATIVE jobvl=V,null_VL | kind=c32 status=CUSOLVER_STATUS_INTERNAL_ERROR d_ws=128 h_ws=888 (query only; no compute)
+NEGATIVE lda<n | kind=c32 status=CUSOLVER_STATUS_INVALID_VALUE d_ws=128 h_ws=888
+CASE c32_tight_V | kind=c32 W=split-W vectors=true lda=3 ldvr=3 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=6144 h_ws=1024 padding_ok=true
+  W=[+0.143523+3.803128i, +0.222910+0.853652i, -1.366432-1.656780i]
+  W_is_complex=true WR/WI_separate=false
+  VR_col0=[+0.328150-0.198767i, +0.667035+0.000000i, +0.638542+0.011771i]
+  VR_col1=[-0.130525-0.574749i, +0.473990+0.203184i, +0.621833+0.000000i]
+  VR_col2=[-0.326344-0.012401i, -0.355163+0.512239i, +0.710504+0.000000i]
+CASE c32_tight_N | kind=c32 W=split-W vectors=false lda=3 ldvr=1 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=5632 h_ws=1024 padding_ok=true
+  W=[+0.143523+3.803128i, +0.222910+0.853652i, -1.366432-1.656780i]
+  W_is_complex=true WR/WI_separate=false
+  VR=null
+CASE c32_padded_V | kind=c32 W=split-W vectors=true lda=5 ldvr=5 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=6144 h_ws=1024 padding_ok=true
+  W=[+0.143523+3.803128i, +0.222910+0.853652i, -1.366432-1.656780i]
+  W_is_complex=true WR/WI_separate=false
+  VR_col0=[+0.328150-0.198767i, +0.667035+0.000000i, +0.638542+0.011771i]
+  VR_col1=[-0.130525-0.574749i, +0.473990+0.203184i, +0.621833+0.000000i]
+  VR_col2=[-0.326344-0.012401i, -0.355163+0.512239i, +0.710504+0.000000i]
+  VR_padding=[-9876.000000-9876.000000i, -9876.000000-9876.000000i, -9876.000000-9876.000000i, -9876.000000-9876.000000i, -9876.000000-9876.000000i, -9876.000000-9876.000000i]
+CASE c32_padded_N | kind=c32 W=split-W vectors=false lda=5 ldvr=1 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=5632 h_ws=1024 padding_ok=true
+  W=[+0.143523+3.803128i, +0.222910+0.853652i, -1.366432-1.656780i]
+  W_is_complex=true WR/WI_separate=false
+  VR=null
+CHECK c32 | tight_residual=9.881e-7 padded_residual=9.881e-7 N_vs_V_W=0.000e0 tight_vs_padded_W=0.000e0 known_fixture=true
+QUERY_POINTERS kind=c64 W=Split vectors=false | lda=3,ldvr=1: valid=("CUSOLVER_STATUS_SUCCESS", 11264, 1536) null=("CUSOLVER_STATUS_SUCCESS", 11264, 1536) | lda=5,ldvr=1: valid=("CUSOLVER_STATUS_SUCCESS", 11264, 1536) null=("CUSOLVER_STATUS_SUCCESS", 11264, 1536)
+QUERY_POINTERS kind=c64 W=Split vectors=true | lda=3,ldvr=3: valid=("CUSOLVER_STATUS_SUCCESS", 12288, 1536) null=("CUSOLVER_STATUS_SUCCESS", 12288, 1536) | lda=5,ldvr=5: valid=("CUSOLVER_STATUS_SUCCESS", 12288, 2048) null=("CUSOLVER_STATUS_SUCCESS", 12288, 2048)
+NEGATIVE jobvl=V,null_VL | kind=c64 status=CUSOLVER_STATUS_INTERNAL_ERROR d_ws=128 h_ws=888 (query only; no compute)
+NEGATIVE lda<n | kind=c64 status=CUSOLVER_STATUS_INVALID_VALUE d_ws=128 h_ws=888
+CASE c64_tight_V | kind=c64 W=split-W vectors=true lda=3 ldvr=3 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=12288 h_ws=1536 padding_ok=true
+  W=[+0.143523+3.803128i, +0.222910+0.853652i, -1.366432-1.656780i]
+  W_is_complex=true WR/WI_separate=false
+  VR_col0=[+0.328150-0.198767i, +0.667035+0.000000i, +0.638542+0.011771i]
+  VR_col1=[-0.130526-0.574749i, +0.473990+0.203184i, +0.621833+0.000000i]
+  VR_col2=[-0.326344-0.012401i, -0.355163+0.512239i, +0.710504+0.000000i]
+CASE c64_tight_N | kind=c64 W=split-W vectors=false lda=3 ldvr=1 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=11264 h_ws=1536 padding_ok=true
+  W=[+0.143523+3.803128i, +0.222910+0.853652i, -1.366432-1.656780i]
+  W_is_complex=true WR/WI_separate=false
+  VR=null
+CASE c64_padded_V | kind=c64 W=split-W vectors=true lda=5 ldvr=5 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=12288 h_ws=2048 padding_ok=true
+  W=[+0.143523+3.803128i, +0.222910+0.853652i, -1.366432-1.656780i]
+  W_is_complex=true WR/WI_separate=false
+  VR_col0=[+0.328150-0.198767i, +0.667035+0.000000i, +0.638542+0.011771i]
+  VR_col1=[-0.130526-0.574749i, +0.473990+0.203184i, +0.621833+0.000000i]
+  VR_col2=[-0.326344-0.012401i, -0.355163+0.512239i, +0.710504+0.000000i]
+  VR_padding=[-9876.000000-9876.000000i, -9876.000000-9876.000000i, -9876.000000-9876.000000i, -9876.000000-9876.000000i, -9876.000000-9876.000000i, -9876.000000-9876.000000i]
+CASE c64_padded_N | kind=c64 W=split-W vectors=false lda=5 ldvr=1 status=CUSOLVER_STATUS_SUCCESS info=0 d_ws=11264 h_ws=1536 padding_ok=true
+  W=[+0.143523+3.803128i, +0.222910+0.853652i, -1.366432-1.656780i]
+  W_is_complex=true WR/WI_separate=false
+  VR=null
+CHECK c64 | tight_residual=1.448e-15 padded_residual=1.448e-15 N_vs_V_W=0.000e0 tight_vs_padded_W=0.000e0 known_fixture=true
+FAILURE_PROBE invalid_compute_lda=2 | status=CUSOLVER_STATUS_INTERNAL_ERROR info=-12345 info_unchanged=true W_unchanged=true VR_unchanged=true
+HOST_LIFETIME c64_n64 | queried_device_ws=329216 queried_host_ws=207360
+HOST_LIFETIME poison_after_return | info=0 max_W_delta=0.000e0 max_VR_delta=0.000e0
+HOST_LIFETIME same_buffer_two_sequential_calls | info=(0,0) max_W_delta=(0.000e0,0.000e0) max_VR_delta=(0.000e0,0.000e0)
+HOST_LIFETIME overlapping_enqueues | pending_after_first=false pending_after_second=false
+HOST_LIFETIME overlapping_same_host_buffer | info=(0,0) max_W_delta=(0.000e0,0.000e0) max_VR_delta=(0.000e0,0.000e0)
+SUMMARY unexpected_case_failures=0
+SYMBOLS cusolverDnXgeev+cusolverDnXgeev_bufferSize=resolved_by_successful_dynamic_calls

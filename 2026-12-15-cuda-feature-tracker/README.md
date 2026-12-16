@@ -19,7 +19,7 @@ Audit of the current CUDA device implementation in `rstsr`, answering:
 | [EVIDENCE.md](EVIDENCE.md) | Reproduction: commands, environment, baseline tests, probe recipes/results, file:line index |
 | [findings/](findings/) | Raw audit reports: `01` trackers, `02` shape/stride core, `03` shape/stride linalg+matmul, `04` feature gaps, `05` dtype/form |
 | [data/](data/) | Generated trait diff, raw trait lists, baseline test logs, runtime/compile probe logs |
-| [probes/](probes/) | `shape_stride` runtime probe (CUDA vs OpenBLAS) and `compile_forms` compile probe (bins + runner) |
+| [probes/](probes/) | `shape_stride` runtime probe (CUDA vs OpenBLAS), `compile_forms` compile probe, `xgeev` vendor-contract probe, and the stopped `lstsq` scaling feasibility probe |
 | [scripts/](scripts/) | `trait_inventory.py` (rustdoc-JSON trait diff), `run-compile-probe.sh` |
 
 ---
@@ -89,9 +89,9 @@ Verified with the compile probe: `neg`, `int_sum`, `int_minmax`, `int_trace`, `c
 
 - This is a **dated snapshot** (`a73ec1cd`); re-run the inventory and probes before relying on it later. It is not a maintained file, though `TRACKER.md` is written to be updated.
 - Old trajectory trackers are historical; current `main` docs also contain stale statements listed in [EXISTING-TRACKERS.md](EXISTING-TRACKERS.md) §2.4.
-- No implementation was done; routes for `eig`/`lstsq`/matrix functions are design proposals based on installed headers, cudarc bindings and NVIDIA samples, not on rstsr code.
+- The initial audit made no implementation. Follow-up status is maintained in [TRACKER.md](TRACKER.md), and all five feature PRs plus the SYSV fix are merged: C1/C2/C4 and F1–F12 in [RESTGroup/rstsr#201](https://github.com/RESTGroup/rstsr/pull/201) (`f0e87db4`); standard F30/F31 in [RESTGroup/rstsr#202](https://github.com/RESTGroup/rstsr/pull/202) (`12a1a076`); the D2 integer/count subset in [RESTGroup/rstsr#203](https://github.com/RESTGroup/rstsr/pull/203) (`0704889a`); the D5 where/clip/pow subset in [RESTGroup/rstsr#204](https://github.com/RESTGroup/rstsr/pull/204) (`ee3caaab`); the C7 pivot-ordering fix in [RESTGroup/rstsr#205](https://github.com/RESTGroup/rstsr/pull/205) (`2db037e2`); the D3 complex plain-scan subset in [RESTGroup/rstsr#206](https://github.com/RESTGroup/rstsr/pull/206) (`54d48b74`). All passed independent review and required CI; CuPy/PyTorch reference-review findings were folded into the branches before merge, with deferred non-blocking items recorded in the workflow decisions log. F32 was stopped at the probe stage without implementation.
 - `DeviceFaer`, performance and older CUDA toolkits were not audited (except where the 12.8/13.4 headers and cudarc bindings confirm `Xgeev` availability).
 
 ---
 
-*Task directory: `2026-12-15-cuda-feature-tracker/` on branch `261215/cuda-feature-audit`, committed locally (see `git log -1 -- 2026-12-15-cuda-feature-tracker`). No PR, no push, no `rstsr` commit.*
+*Task directory: `2026-12-15-cuda-feature-tracker/` on branch `261215/cuda-feature-audit`. The audit was committed locally; follow-up implementation is delivered separately through the linked `rstsr` PRs.*

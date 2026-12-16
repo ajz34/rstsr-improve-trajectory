@@ -1,0 +1,13 @@
+[package]
+name = "cuda-lstsq-numeric-probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+rstsr = { path = "/scratch/rstsr_pack/rstsr/rstsr", default-features = false, features = ["std", "backtrace", "row_major", "cuda", "linalg"] }
+rstsr-cuda = { path = "/scratch/rstsr_pack/rstsr/crates-device/rstsr-cuda" }
+num = "0.4"
+
+[profile.dev]
+debug = 0
