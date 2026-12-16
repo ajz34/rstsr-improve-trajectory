@@ -25,10 +25,12 @@ Generated data: [data/trait-diff.md](data/trait-diff.md) · [data/probe-shape-st
 Implementation status (2026-12-16): C1/C2/C4 and F1–F12 are implemented in
 [RESTGroup/rstsr#201](https://github.com/RESTGroup/rstsr/pull/201); standard-form F30/F31 are
 implemented in [RESTGroup/rstsr#202](https://github.com/RESTGroup/rstsr/pull/202); the D2
-integer/count subset is in [RESTGroup/rstsr#203](https://github.com/RESTGroup/rstsr/pull/203),
-with shared CPU/CUDA and hardware tests in each change. All three PRs are open with all required
+integer/count subset is in [RESTGroup/rstsr#203](https://github.com/RESTGroup/rstsr/pull/203), and
+the D5 where/clip/pow subset is in [RESTGroup/rstsr#204](https://github.com/RESTGroup/rstsr/pull/204),
+with shared CPU/CUDA and hardware tests in each change. All four PRs are open with all required
 checks green; the unrelated pre-existing intermittent SYSV numerical failure (C7) remains a merge blocker.
-D2 remains open for half arithmetic/min/max and the other explicitly separate dtype batches.
+D2 remains open for half arithmetic/min/max and the other explicitly separate dtype batches. D5 remains
+open for the other promoting arithmetic/transcendental families.
 F32 remains open: `probes/lstsq/` stopped the pre-implementation route after the separately reviewed
 power-of-two scaling prototype retained eight wrong-finite complex subnormal rank-deficient cases
 (293/301 checks passed). No tracked implementation or tolerance narrowing was made.
