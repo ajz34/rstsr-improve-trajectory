@@ -98,7 +98,9 @@ OpCosAPI
 OpCoshAPI
 OpCountNonZeroAPI
 OpCumProdAPI
+OpCumProdDtypeAPI
 OpCumSumAPI
+OpCumSumDtypeAPI
 OpDivAPI
 OpDivAssignAPI
 OpEqualAPI
