@@ -1,6 +1,6 @@
 # CUDA device implementation tracker — snapshot 2026-12-15
 
-**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15, working tree clean. No `rstsr` file was modified by this audit.
+**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Original audit baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15. Current fixed point: `main @ ea675cc4`, 2026-12-16, including the HIP backend and all feature PRs below. No `rstsr` file was modified by the original audit.
 
 How to maintain:
 - Tick an item only when the implementation and its hardware/shared test are in the same change; update the References/notes.
@@ -12,10 +12,10 @@ How to maintain:
 
 | Metric | Value |
 |---|---|
-| Trait names (OpenBLAS / CUDA / both / OpenBLAS-only / CUDA-only) | **272 / 208 / 166 / 81 / 14** |
-| Real feature gaps among 81 OpenBLAS-only | **44** = 27 core + 15 `rt::linalg` + 2 aliases (not gaps: 26 driver + 2 CPU-only + 9 host-closure) |
-| `rt::linalg` entries implemented | **23** of 38 (`func_impl/mod.rs:5-28`); 15 missing: 10 reachable (`eig`/`eigvals` via `Xgeev`, `lstsq` via SVD composition, 7 matrix functions via non-Schur `matfun`), 5 Schur-blocked |
-| Baseline tests | `--lib` **307**, `entry_develop` **299**, `entry_linalg_cuda` **206** passed; doctests record 20 ([EVIDENCE.md](EVIDENCE.md)) |
+| Trait names (OpenBLAS / CUDA / both / OpenBLAS-only / CUDA-only) | **272 / 223 / 180 / 67 / 15** at `ea675cc4` |
+| Real feature gaps among 67 OpenBLAS-only | **30** = 17 core + 13 `rt::linalg` (not gaps: 26 driver + 2 CPU-only + 9 host-closure) |
+| `rt::linalg` entries implemented | **25** of 38; 13 missing: `lstsq` (stopped at its numerical NO-GO), 7 non-Schur matrix functions, and 5 indefinitely deferred Schur-dependent entries |
+| Tests at current fixed point | `--lib` **330**, `entry_develop` **358**, `entry_row_cuda` **322** passed; HIP `cargo check --features docs` passed. Original audit: 307/299/206 on lib/develop/linalg ([EVIDENCE.md](EVIDENCE.md)) |
 | Correctness/behaviour items found | `C1` empty `vecdot` uninitialised; `C2` complex `vecdot` NVRTC/no conjugation; `C3` `index_put` duplicate-index divergence; `C4` vecdot bool/half policy; `C5` defensive NVRTC-invalid-C guards |
 | Shape/stride CUDA-only refusal classes | reduction block rule, arg C-order rule, vecdot planner, cross generic plan, cuTENSOR negative stride + limits, naive matmul batch rank >16 |
 | Dtype/form gaps | half arithmetic/transcend/reductions/scans, integer reductions + `count_nonzero`, complex/half scans, promoting forms (`where`/`clip`/`pow`/`maximum`…), integer `_dtype` accumulators, half tolerance, integer tensordot, i128/u128, linalg driver options |
@@ -39,6 +39,10 @@ explicit-dtype scans; D5 remains open for other promoting arithmetic/transcenden
 F32 remains open: `probes/lstsq/` stopped the pre-implementation route after the separately reviewed
 power-of-two scaling prototype retained eight wrong-finite complex subnormal rank-deficient cases
 (293/301 checks passed). No tracked implementation or tolerance narrowing was made.
+
+HIP PR #208 (`ea675cc4`) is also merged. Subsequent shared-source changes are reviewed and validated
+for both CUDA and HIP. Current implementation batches are F19/F20+D4 (explicit-dtype accumulation)
+and F23/F24 (triangular pack/unpack); their items remain unchecked until their own PRs merge.
 
 ---
 

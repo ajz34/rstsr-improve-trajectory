@@ -9,6 +9,7 @@ Clone
 CloneToUninit
 CublasTrsmDriverAPI
 CudaSyncAPI
+CusolverGeevDriverAPI
 CusolverGeqrfDriverAPI
 CusolverGesvDriverAPI
 CusolverGesvdDriverAPI
@@ -28,6 +29,7 @@ DetAPI
 DeviceAPI
 DeviceBaseAPI
 DeviceChangeAPI
+DeviceComplexFloatAPI
 DeviceCreationAnyAPI
 DeviceCreationArangeAPI
 DeviceCreationComplexFloatAPI
@@ -39,6 +41,7 @@ DeviceFormatAPI
 DeviceIndexPutAPI
 DeviceIndexSelectAPI
 DeviceMatMulAPI
+DeviceNumAPI
 DeviceOuterAPI
 DeviceRawAPI
 DeviceStorageAPI
@@ -46,7 +49,9 @@ DeviceTensordotAPI
 DeviceToCpuAPI
 DeviceVecdotAPI
 Display
+EigAPI
 EighAPI
+EigvalsAPI
 EigvalshAPI
 Forget
 Freeze
@@ -100,9 +105,14 @@ OpEqualAPI
 OpExpAPI
 OpExpm1API
 OpExtAddAPI
+OpExtBitAndAPI
+OpExtBitOrAPI
+OpExtBitXorAPI
 OpExtDivAPI
 OpExtMulAPI
 OpExtNegAPI
+OpExtShlAPI
+OpExtShrAPI
 OpExtSubAPI
 OpFloorAPI
 OpFloorDivideAPI
@@ -121,6 +131,7 @@ OpLConsumeBitOrAPI
 OpLConsumeBitXorAPI
 OpLConsumeDivAPI
 OpLConsumeMulAPI
+OpLConsumeRemAPI
 OpLConsumeShlAPI
 OpLConsumeShrAPI
 OpLConsumeSubAPI
@@ -141,6 +152,7 @@ OpMulAPI
 OpMulAssignAPI
 OpNanArgMaxAPI
 OpNanArgMinAPI
+OpNegAPI
 OpNextAfterAPI
 OpNotAPI
 OpNotEqualAPI
@@ -154,6 +166,9 @@ OpRConsumeBitOrAPI
 OpRConsumeBitXorAPI
 OpRConsumeDivAPI
 OpRConsumeMulAPI
+OpRConsumeRemAPI
+OpRConsumeShlAPI
+OpRConsumeShrAPI
 OpRConsumeSubAPI
 OpRealAPI
 OpReciprocalAPI
