@@ -1,6 +1,6 @@
 # CUDA device implementation tracker — snapshot 2026-12-15
 
-**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Original audit baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15. Current fixed point: `main @ 6545bf8e`, 2026-12-16, including the HIP backend and all feature PRs below. No `rstsr` file was modified by the original audit.
+**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Original audit baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15. Current fixed point: `main @ f68986bd`, 2026-12-16, including the HIP backend and all feature PRs below. No `rstsr` file was modified by the original audit.
 
 How to maintain:
 - Tick an item only when the implementation and its hardware/shared test are in the same change; update the References/notes.
@@ -12,10 +12,10 @@ How to maintain:
 
 | Metric | Value |
 |---|---|
-| Trait names (OpenBLAS / CUDA / both / OpenBLAS-only / CUDA-only) | **272 / 225 / 182 / 65 / 15** at `6545bf8e` |
-| Real feature gaps among 65 OpenBLAS-only | **28** = 15 core + 13 `rt::linalg` (not gaps: 26 driver + 2 CPU-only + 9 host-closure) |
+| Trait names (OpenBLAS / CUDA / both / OpenBLAS-only / CUDA-only) | **272 / 227 / 184 / 63 / 15** at `f68986bd` |
+| Real feature gaps among 63 OpenBLAS-only | **26** = 13 core + 13 `rt::linalg` (not gaps: 26 driver + 2 CPU-only + 9 host-closure) |
 | `rt::linalg` entries implemented | **25** of 38; 13 missing: `lstsq` (stopped at its numerical NO-GO), 7 non-Schur matrix functions, and 5 indefinitely deferred Schur-dependent entries |
-| Tests at current fixed point | CUDA `--lib` **335**, `entry_develop` **383**, `entry_row_cuda` **328**, doctests **27** passed; HIP hardware 325/296/328/14 on the same categories. Original audit: 307/299/206 on lib/develop/linalg ([EVIDENCE.md](EVIDENCE.md)) |
+| Tests at current fixed point | CUDA `--lib` **335**, `entry_develop` **392**, `entry_row_cuda` **332**, doctests **27** passed; HIP hardware 325/305/332/14 on the same categories. Original audit: 307/299/206 on lib/develop/linalg ([EVIDENCE.md](EVIDENCE.md)) |
 | Correctness/behaviour items found | `C1` empty `vecdot` uninitialised; `C2` complex `vecdot` NVRTC/no conjugation; `C3` `index_put` duplicate-index divergence; `C4` vecdot bool/half policy; `C5` defensive NVRTC-invalid-C guards |
 | Shape/stride CUDA-only refusal classes | reduction block rule, arg C-order rule, vecdot planner, cross generic plan, cuTENSOR negative stride + limits, naive matmul batch rank >16 |
 | Dtype/form gaps | half arithmetic/transcend/reductions/scans, remaining promoting forms (`maximum`/…), half tolerance, integer tensordot, i128/u128, linalg driver options |
@@ -43,7 +43,11 @@ power-of-two scaling prototype retained eight wrong-finite complex subnormal ran
 HIP PR #208 (`ea675cc4`) is also merged. Subsequent shared-source changes are reviewed and validated
 for both CUDA and HIP. F19/F20+D4 merged in [RESTGroup/rstsr#209](https://github.com/RESTGroup/rstsr/pull/209)
 (squash `6545bf8e`), including modular integer scan carry fixes and CPU-compatible compile-time
-complex-to-real refusal. F23/F24 (triangular pack/unpack) are still under review.
+complex-to-real refusal. F23/F24 merged in [RESTGroup/rstsr#210](https://github.com/RESTGroup/rstsr/pull/210) (squash
+`f68986bd`), including the shared CPU Hermitian-diagonal fix and CUDA/HIP arbitrary-layout,
+reversed-packed, empty, all-dtype-pack and foreign-stream coverage. D5a promoting
+maximum/minimum/floor_divide is the active implementation batch. S3 is deferred after grilling;
+the whole-tensor C-copy shortcut is explicitly rejected.
 
 ---
 
@@ -57,6 +61,8 @@ complex-to-real refusal. F23/F24 (triangular pack/unpack) are still under review
 
 - [ ] **C6 (P1, pre-existing CPU divergence)** Consuming floating remainder uses raw Rust `%` on the CPU devices, while borrowed `rt::rem` uses floored/divisor-sign semantics. CUDA keeps divisor-sign semantics across borrowed and consuming forms and documents this divergence. Decide separately whether the public Rust operator or array-API `rt::rem` owns the CPU consuming contract before changing CPU behavior. Evidence: `device_cpu_serial/operators/op_binary_arithmetic.rs`, `feature_rayon/auto_impl/op_binary_arithmetic.rs`, and #201 regression tests.
 - [x] **C7 (P0, pre-existing intermittent)** Fixed and merged in [RESTGroup/rstsr#205](https://github.com/RESTGroup/rstsr/pull/205). Generic `Xsytrf`/`Xhetrf` produces pivots on a non-blocking execution stream, while `Xsytrs`/`Xhetrs` synchronously copies them through the legacy stream. Zero-pivot direct probes reproduce the exact wrong-result/out-of-bounds-swap mechanism. Nonempty solves now drain the execution stream before entry and the context-bound legacy stream on both outcomes as an explicit sanitizer-ordering barrier. A/B controls: post-only 10/10 red under sustained load, final 20/20 green and memcheck 0; ADR-0013 records the exception and its limits. No deterministic hog-free numerical regression is claimed.
+
+- [ ] **C8 (P1, potential C UB)** Ordinary signed integer `div` (and the `rem` audit) has the same unguarded `MIN / -1` corner that D5a guards for `floor_divide`. Reproduce on CUDA/HIP, then apply the established output-width guard and divergence tests in a focused fix; D5a deliberately does not change ordinary division.
 
 ## F — Feature gaps (BLAS has, CUDA lacks)
 
@@ -98,8 +104,8 @@ Borrowed forms already work (`&a % &b`, `1 % &a`, `1 << &a`, `a << &b`). `OpShl`
 | [x] | **F20** `OpCumProdDtypeAPI` | `cumulative_prod_with_dtype` | same |
 | [ ] | **F21** `OpUnraveledArgMaxAPI` | `unraveled_argmax` family | raveled arg kernel is base; multi-index output |
 | [ ] | **F22** `OpUnraveledArgMinAPI` | `unraveled_argmin` family | same |
-| [ ] | **F23** `OpPackTriAPI` | `pack_tri`, `pack_tril`, `pack_triu` | `tril`/`triu` zeroing exists; triangular index math |
-| [ ] | **F24** `OpUnpackTriAPI` | `unpack_tri`, `unpack_tril`, `unpack_triu` | same |
+| [x] | **F23** `OpPackTriAPI` | `pack_tri`, `pack_tril`, `pack_triu` | #210: single-writer arbitrary-layout kernel; every CudaDType tested on CUDA/HIP |
+| [x] | **F24** `OpUnpackTriAPI` | `unpack_tri`, `unpack_tril`, `unpack_triu` | #210: all Sy/He/Ay/Ah/N modes and both orders; CPU He selected-diagonal fix included |
 | [ ] | **F32** `LstsqAPI` | `lstsq` | compose existing SVD/pinv (`python` route in findings/04 §3.3); rank/residual/rcond parity; M–L |
 | [ ] | **F33** `ExpmAPI` | `expm` | non-Schur SciPy scaling-squaring Padé; port `matfun` kernel to CUDA buffers or a matmul/solve seam; M–L |
 | [ ] | **F34** `CosmAPI` | `cosm` | expm composition at `iA`; after F33 |
@@ -137,6 +143,7 @@ Full conditions, literals and BLAS comparison: [SHAPE-STRIDE.md](SHAPE-STRIDE.md
 - [ ] **S1 (P1)** Unary/pair reductions refuse contracted axes that are not one contiguous arithmetic block (`reduce_plan.rs:342-356`; probe [2,3,4] axes [0,2]). Allowed: any axis order, any/negative step, a single-axis broadcast contraction, arbitrary keep layouts. A whole/mixed-axis contraction with strides `[1,0]` is also refused: `test_reduce_stride0` remains 2/4 on CUDA and excluded (#209 measurement). BLAS accepts these contractions. Workaround: `to_contig` / reshape-merge contracted axes / reduce in stages. Fix: generic reduction fallback or copy-in; add tests. **Not a refusal:** stacked `trace`/diagonal-view reductions work on both devices (probes `trace_stacked_f64`, `trace_stacked_c64` match BLAS); the `no unit-stride run` check at `reduce_plan.rs:596-605` is vecdot-only, so a static inference in findings/05 §3 row 5 that `test_trace` has a stacked-layout blocker is refuted. `test_trace` is blocked only by all four tests being i32 (integer `sum`).
 - [ ] **S2 (P2)** Reduction planner limits: `MAX_KEEP_AXES = 32` (`reduce_plan.rs:124,235-241`) and u32 grid caps (`reduce_unary.rs:514,549`, etc.) refuse enormous ranks/outputs; BLAS has no such caps. Low practical priority; document or chunk.
 - [ ] **S3 (P1)** Arg reductions (`argmax`/`argmin`/`nanarg*`) require the contracted axes to be enumerated in C-order; a transposed contracted block is refused (`reduce_arg.rs:298-308,342-351`; probe [3,2] strides [1,3]; `to_contig` workaround). Single contracted axis with any stride works. Two shared NaN tests are runtime-skipped because of this (`entry_row_cuda.rs:8-13`). Fix: generic C-order contraction path or fallback; add tests. Positive C-order multi-axis acceptance is inferred, not pinned.
+  **Deferred after design grilling (2026-12-16):** do not use a whole-tensor C-copy shortcut. Caller axis-tuple order affects CPU indices, C densification can introduce gaps or change K-order output strides, and async temporary ownership needs an explicit contract. A real fix needs a pre-allocation layout classifier and input-plan/output-keep-map design; no implementation is currently recommended.
 - [ ] **S4 (P1)** `vecdot` planner refusals (`reduce_plan.rs:459-617`): (a) broadcast keep axes / output part not row-major in shape order — shared `test_vecdot_broadcast` fails; (b) stepped both axes / no unit-stride run — shared `test_vecdot_non_contiguous` fails; (c) gapped contracted block; (d) operands enumerate contracted axes in different memory orders; (e) `vecdot_from` destination must be a dense unit-step row-major run (non-contiguous destination refused; BLAS writes arbitrary destinations); conservative `output_step` over-refusal for size-1 kept axes. Workaround: `to_contig` and/or materialize operands; fix: generic contraction kernel/cuTENSOR route or fallback. Probes `vecdot_*`.
 - [ ] **S5 (P2)** `cross` has no rank-generic plan walk: a high-rank scattered operand (>4 unsquashable axes) is refused (`elementwise.rs:500-551`; probe rank-6 permuted view; infallible `rt::cross` panics, `cross_f` returns `UnImplemented`). BLAS works. Fix: generic fallback like `where`/`clip`, or a classifier test + documented refusal. Negative-stride cross untested.
 - [ ] **S6 (P1)** `tensordot`/`einsum` refuse **negative strides** on any operand or output (`cutensor_wrap/descriptor.rs:31-45`; probe flipped operand; BLAS accepts) and require loadable `libcutensor` with no fallback (`einsum/tensordot.rs:46-51`, `einsum/tensor.rs:53-62`) — BLAS tensordot always works via naive fallback. Docs wrongly say "any strides". Fix: materialize negative-stride operands/output before the descriptor; optionally CPU/naive fallback for small/no-cutensor cases; fix docs/comments (`einsum/parse.rs:182-184`, `doc.md:326-330,385-387`, `tensordot.rs:36`).

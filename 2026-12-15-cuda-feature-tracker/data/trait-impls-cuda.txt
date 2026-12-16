@@ -158,6 +158,7 @@ OpNegAPI
 OpNextAfterAPI
 OpNotAPI
 OpNotEqualAPI
+OpPackTriAPI
 OpPositiveAPI
 OpPowAPI
 OpProdAPI
@@ -197,6 +198,7 @@ OpSumDtypeAPI
 OpTanAPI
 OpTanhAPI
 OpTruncAPI
+OpUnpackTriAPI
 OpVarAPI
 OpVarDtypeAPI
 OpWhereAPI
