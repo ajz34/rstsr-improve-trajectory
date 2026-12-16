@@ -1,6 +1,6 @@
 # CUDA device implementation tracker — snapshot 2026-12-15
 
-**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Original audit baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15. Current fixed point: `main @ 78c4c311`, 2026-12-16, including the HIP backend and all feature PRs below. No `rstsr` file was modified by the original audit.
+**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Original audit baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15. Current fixed point: `main @ 1925daaf`, 2026-12-16, including the HIP backend and all feature PRs below. No `rstsr` file was modified by the original audit.
 
 How to maintain:
 - Tick an item only when the implementation and its hardware/shared test are in the same change; update the References/notes.
@@ -12,10 +12,10 @@ How to maintain:
 
 | Metric | Value |
 |---|---|
-| Trait names (OpenBLAS / CUDA / both / OpenBLAS-only / CUDA-only) | **272 / 227 / 184 / 63 / 15** at `78c4c311` |
+| Trait names (OpenBLAS / CUDA / both / OpenBLAS-only / CUDA-only) | **272 / 227 / 184 / 63 / 15** at `1925daaf` |
 | Real feature gaps among 63 OpenBLAS-only | **26** = 13 core + 13 `rt::linalg` (not gaps: 26 driver + 2 CPU-only + 9 host-closure) |
 | `rt::linalg` entries implemented | **25** of 38; 13 missing: `lstsq` (stopped at its numerical NO-GO), 7 non-Schur matrix functions, and 5 indefinitely deferred Schur-dependent entries |
-| Tests at current fixed point | CUDA `--lib` **338**, `entry_develop` **397**, `entry_row_cuda` **338**, doctests **27** passed; HIP hardware 328/310/338/14 on the same categories. Original audit: 307/299/206 on lib/develop/linalg ([EVIDENCE.md](EVIDENCE.md)) |
+| Tests at current fixed point | CUDA `--lib` **347**, `entry_develop` **405**, `entry_row_cuda` **340**, doctests **27** passed; HIP hardware 337/318/340/14 on the same categories. Original audit: 307/299/206 on lib/develop/linalg ([EVIDENCE.md](EVIDENCE.md)) |
 | Correctness/behaviour items found | `C1` empty `vecdot` uninitialised; `C2` complex `vecdot` NVRTC/no conjugation; `C3` `index_put` duplicate-index divergence; `C4` vecdot bool/half policy; `C5` defensive NVRTC-invalid-C guards |
 | Shape/stride CUDA-only refusal classes | reduction block rule, arg C-order rule, vecdot planner, cross generic plan, cuTENSOR negative stride + limits, naive matmul batch rank >16 |
 | Dtype/form gaps | half arithmetic/transcend/reductions/scans, five promoting special functions, half tolerance, integer tensordot, i128/u128, linalg driver options |
@@ -47,8 +47,10 @@ complex-to-real refusal. F23/F24 merged in [RESTGroup/rstsr#210](https://github.
 `f68986bd`), including the shared CPU Hermitian-diagonal fix and CUDA/HIP arbitrary-layout,
 reversed-packed, empty, all-dtype-pack and foreign-stream coverage. D5a promoting
 maximum/minimum/floor_divide merged in [RESTGroup/rstsr#211](https://github.com/RESTGroup/rstsr/pull/211)
-(squash `78c4c311`), including the signed `MIN/-1` floor-division guard. C8 ordinary-division
-safety is the active design batch. S3 is deferred after grilling;
+(squash `78c4c311`), including the signed `MIN/-1` floor-division guard. C8 merged in
+[RESTGroup/rstsr#212](https://github.com/RESTGroup/rstsr/pull/212) (squash `1925daaf`), with
+operand-computation-type guards, direct mixed-route preservation, remainder audit and CPU/C6 doc
+corrections. D5b promoting special functions are the active design batch. S3 is deferred after grilling;
 the whole-tensor C-copy shortcut is explicitly rejected.
 
 ---
@@ -61,10 +63,10 @@ the whole-tensor C-copy shortcut is explicitly rejected.
 - [x] **C4 (P1)** Decide the CUDA-only `vecdot` bool extension and half accumulation. `T: CudaDType` admits `bool` (C++ bool ops → OR/AND) while the CPU bound excludes bool; f16/bf16 work but accumulate in half precision. Align the bound (refuse or document) and add tests; probe confirms f16/bf16 long contraction = `200.0` on both devices. Evidence: probe `vecdot_long_f16`, `vecdot_long_bf16`; findings/02 §3.5, findings/05 §6.
 - [ ] **C5 (P2, defensive)** `DeviceMatMulAPI` bound is too loose for direct device calls: any `NaiveScalar` triple (including complex operand → real output) compiles in Rust and can emit invalid C at NVRTC (inferred; `matmul/inner.rs:53-67`); `OpRem` mixed complex→real deliberately emits NVRTC-invalid C (`exprs.rs:75-79`). Add a bound/runtime guard and a real error instead of invalid C; add a direct-device test. Evidence: findings/05 §5 C5.
 
-- [ ] **C6 (P1, pre-existing CPU divergence)** Consuming floating remainder uses raw Rust `%` on the CPU devices, while borrowed `rt::rem` uses floored/divisor-sign semantics. CUDA keeps divisor-sign semantics across borrowed and consuming forms and documents this divergence. Decide separately whether the public Rust operator or array-API `rt::rem` owns the CPU consuming contract before changing CPU behavior. Evidence: `device_cpu_serial/operators/op_binary_arithmetic.rs`, `feature_rayon/auto_impl/op_binary_arithmetic.rs`, and #201 regression tests.
+- [ ] **C6 (P1, pre-existing CPU divergence)** Consuming floating remainder uses raw Rust `%` on the CPU devices, while borrowed `rt::rem` uses floored/divisor-sign semantics. CUDA keeps divisor-sign semantics across borrowed and consuming forms and documents this divergence. Decide separately whether the public Rust operator or array-API `rt::rem` owns the CPU consuming contract before changing CPU behavior. Evidence: `device_cpu_serial/operators/op_binary_arithmetic.rs`, `feature_rayon/auto_impl/op_binary_arithmetic.rs`, and #201 regression tests. #212 clarified that this also covers in-place CPU routes and registered the intentional divergence; behavior remains unchanged.
 - [x] **C7 (P0, pre-existing intermittent)** Fixed and merged in [RESTGroup/rstsr#205](https://github.com/RESTGroup/rstsr/pull/205). Generic `Xsytrf`/`Xhetrf` produces pivots on a non-blocking execution stream, while `Xsytrs`/`Xhetrs` synchronously copies them through the legacy stream. Zero-pivot direct probes reproduce the exact wrong-result/out-of-bounds-swap mechanism. Nonempty solves now drain the execution stream before entry and the context-bound legacy stream on both outcomes as an explicit sanitizer-ordering barrier. A/B controls: post-only 10/10 red under sustained load, final 20/20 green and memcheck 0; ADR-0013 records the exception and its limits. No deterministic hog-free numerical regression is claimed.
 
-- [ ] **C8 (P1, potential C UB)** Ordinary signed integer `div` (and the `rem` audit) has the same unguarded `MIN / -1` corner that D5a guards for `floor_divide`. Reproduce on CUDA/HIP, then apply the established output-width guard and divergence tests in a focused fix; D5a deliberately does not change ordinary division.
+- [x] **C8 (P1, C UB)** Fixed in #212 (`1925daaf`). Ordinary `/` now classifies actual operand/output C types, guards zero and computation-width `MIN/-1` before division, and preserves direct mixed, scalar, assignment, consuming and `ext_div` roles without a broad new refusal. The remainder audit found no production gap. Host UBSan/mutation evidence plus CUDA 347/27/340/405 and HIP 337/14/340/318 passed; C6/CPU behavior is unchanged.
 
 ## F — Feature gaps (BLAS has, CUDA lacks)
 
