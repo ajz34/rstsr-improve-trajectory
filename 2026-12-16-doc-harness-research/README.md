@@ -6,20 +6,36 @@ Research date: **2026-12-16**. RSTSR baseline: commit `ee3caaab` (workspace
 
 This directory is the preparation research for a future RSTSR documentation
 harness: a system that generates and validates parts of the Docusaurus user
-book and the rustdoc/docs.rs API documentation. It is **not** a proposal
-draft, a policy change, or an implementation. No tracked file in the `rstsr`
-repository was edited. Reference checkouts under `~/Git-Others` were read-only.
+book and the rustdoc/docs.rs API documentation. The research is **not** itself
+a proposal draft or an implementation; the formal grilling that followed it
+has produced an accepted decision record for the future implementation. No
+tracked file in the `rstsr` repository was edited. Reference checkouts under
+`~/Git-Others` were read-only.
 
 ## Start here
 
 - **[SYNTHESIS.md](SYNTHESIS.md)** — the integrated findings and
   recommendations. This is the main deliverable.
+- **[GRILL-OUTCOME.md](GRILL-OUTCOME.md)** — the accepted decisions from the
+  formal grilling that followed the research.
+- **[GRILL-R3-QUESTIONS.md](GRILL-R3-QUESTIONS.md)** — the closing question
+  round, carrying the round-2 answer transcript.
 - **[BRIEF.md](BRIEF.md)** — the research questions and required finding
   structure used to coordinate the studies.
 - **`findings/`** — one cited study per library and cross-cutting topic.
 - **`scratch/`** — local raw probes and downloaded pages. It is bulky and
   git-ignored; the findings cite it only where useful. The durable report is
   this README, the synthesis, and `findings/`.
+
+## Grilling record
+
+The formal grilling is complete. The decision record is
+[GRILL-OUTCOME.md](GRILL-OUTCOME.md); its starting prompt is
+[GRILL-INIT-PROMPT.md](GRILL-INIT-PROMPT.md). The question rounds are
+[round 1](GRILL-R1-QUESTIONS.md), [round 2](GRILL-R2-QUESTIONS.md), and
+[round 3](GRILL-R3-QUESTIONS.md). Answers were given on screen throughout, so
+no `GRILL-R<N>-ANSWERS.md` exists. The next artifact is the implementation
+plan; no implementation or automated workflow has started.
 
 ## Where each question is answered
 
