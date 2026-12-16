@@ -27,10 +27,11 @@ Implementation status (2026-12-16): C1/C2/C4 and F1–F12 are implemented in
 implemented in [RESTGroup/rstsr#202](https://github.com/RESTGroup/rstsr/pull/202); the D2
 integer/count subset is in [RESTGroup/rstsr#203](https://github.com/RESTGroup/rstsr/pull/203), and
 the D5 where/clip/pow subset is in [RESTGroup/rstsr#204](https://github.com/RESTGroup/rstsr/pull/204),
-with shared CPU/CUDA and hardware tests in each change. All four PRs are open with all required
-checks green; the unrelated pre-existing intermittent SYSV numerical failure (C7) remains a merge blocker.
-D2 remains open for half arithmetic/min/max and the other explicitly separate dtype batches. D5 remains
-open for the other promoting arithmetic/transcendental families.
+with shared CPU/CUDA and hardware tests in each change. Complex plain scans are in
+[RESTGroup/rstsr#206](https://github.com/RESTGroup/rstsr/pull/206). The C7 SYSV/HESV pivot-ordering
+fix is merged in [RESTGroup/rstsr#205](https://github.com/RESTGroup/rstsr/pull/205); the five feature
+PRs are being integrated and rechecked sequentially. D2 remains open for half arithmetic/min/max and
+other explicitly separate dtype batches. D5 remains open for other promoting arithmetic/transcendental families.
 F32 remains open: `probes/lstsq/` stopped the pre-implementation route after the separately reviewed
 power-of-two scaling prototype retained eight wrong-finite complex subnormal rank-deficient cases
 (293/301 checks passed). No tracked implementation or tolerance narrowing was made.
@@ -46,7 +47,7 @@ power-of-two scaling prototype retained eight wrong-finite complex subnormal ran
 - [ ] **C5 (P2, defensive)** `DeviceMatMulAPI` bound is too loose for direct device calls: any `NaiveScalar` triple (including complex operand → real output) compiles in Rust and can emit invalid C at NVRTC (inferred; `matmul/inner.rs:53-67`); `OpRem` mixed complex→real deliberately emits NVRTC-invalid C (`exprs.rs:75-79`). Add a bound/runtime guard and a real error instead of invalid C; add a direct-device test. Evidence: findings/05 §5 C5.
 
 - [ ] **C6 (P1, pre-existing CPU divergence)** Consuming floating remainder uses raw Rust `%` on the CPU devices, while borrowed `rt::rem` uses floored/divisor-sign semantics. CUDA keeps divisor-sign semantics across borrowed and consuming forms and documents this divergence. Decide separately whether the public Rust operator or array-API `rt::rem` owns the CPU consuming contract before changing CPU behavior. Evidence: `device_cpu_serial/operators/op_binary_arithmetic.rs`, `feature_rayon/auto_impl/op_binary_arithmetic.rs`, and #201 regression tests.
-- [ ] **C7 (P0, pre-existing intermittent)** Full `entry_develop` intermittently returns a wrong `solve_symmetric` residual (f64/c64; exact f64 residual `9.235e-1`) while isolated repetitions pass. Module-level reproduction and sanitizer evidence exist; the reported 48-byte freed allocation is the `ipiv64` pivot tensor, but numerically green memcheck cases and contradictory sync results do not establish a root cause. Do not land an unsupported sync/leak workaround. Next decisive work is a non-sanitizer red/green ordering experiment and allocation-address correlation. The detailed diagnostic log lives in the maintainer's local campaign run record.
+- [x] **C7 (P0, pre-existing intermittent)** Fixed and merged in [RESTGroup/rstsr#205](https://github.com/RESTGroup/rstsr/pull/205). Generic `Xsytrf`/`Xhetrf` produces pivots on a non-blocking execution stream, while `Xsytrs`/`Xhetrs` synchronously copies them through the legacy stream. Zero-pivot direct probes reproduce the exact wrong-result/out-of-bounds-swap mechanism. Nonempty solves now drain the execution stream before entry and the context-bound legacy stream on both outcomes as an explicit sanitizer-ordering barrier. A/B controls: post-only 10/10 red under sustained load, final 20/20 green and memcheck 0; ADR-0013 records the exception and its limits. No deterministic hog-free numerical regression is claimed.
 
 ## F — Feature gaps (BLAS has, CUDA lacks)
 
