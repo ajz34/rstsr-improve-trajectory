@@ -1,6 +1,6 @@
 ---
 name: docs-revamp-reset-2026-12-17
-description: Fresh documentation-revamp task, pinned RSTSR branch/base, and future-session handoff.
+description: Documentation-revamp task state; comprehensive cheatsheet implemented and validated but uncommitted; routing override and next action.
 metadata:
   type: project
 ---
@@ -17,22 +17,25 @@ README, FINDINGS, and ROADMAP before implementation.
 - Status at creation: planning only, no RSTSR diff, commits, push, or PR.
 - G0: the maintainer generally accepted the reviewed `CHARTER.md`, with dynamic
   adjustments allowed.
-- Current status: initial package A–J, L, M is implemented, validated, accepted,
-  and committed as `bac97ba6` (`book: repair user documentation trust
-  baseline`). It was originally committed as `ecced772`, then rebased cleanly
-  onto `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e` (`rstsr-core (feat): add
-  device-ready unraveled arg reductions`) with the same 22-path, 421-insertion,
-  132-deletion documentation diff. The reviewed K/metadata follow-up adds
-  `7e88c4fc` (`book: complete cheatsheet and metadata trust repairs`) on top of
-  it. RSTSR is clean on `261217/docs-revamp`, ahead 2 of `origin/main`, with no
-  push. The audit source baseline remains `3be5e4e0`; the current rebase
-  baseline is `bc55b5b4`. G1 implementation is complete, but formal gate
-  closure remains pending maintainer acceptance of the completed work.
-- Next: keep G1 acceptance separate. The comprehensive-cheatsheet
-  implementation direction is approved. Build a complete grouped outline from
-  the 165 core and 38 linalg family maps, then implement comprehensively in
-  English and zh-hans, obtain independent grouped review, apply delta edits,
-  and validate. No book rewrite has occurred yet.
+- Current status: initial package A–J, L, M and the reviewed K/metadata
+  follow-up are committed as `bac97ba6` (`book: repair user documentation trust
+  baseline`) and `7e88c4fc` (`book: complete cheatsheet and metadata trust
+  repairs`). The comprehensive bilingual cheatsheet is implemented, reviewed,
+  and validated in the worktree but **uncommitted pending explicit maintainer
+  commit authorization**: exactly three dirty RSTSR files (English and zh-hans
+  `numpy-cheatsheet.mdx`, and
+  `book/listings/features-default/tests/numpy_cheatsheet.rs`), 1780 insertions
+  and 868 deletions, 980 lines and about 72 KB per language, with
+  `git diff --check` passing. RSTSR branch `261217/docs-revamp` is at `7e88c4fc`,
+  ahead 2 and behind 2 of `origin/main` because origin advanced; do not rebase
+  or pull. No push or PR. The audit source baseline remains `3be5e4e0`; the
+  current rebase baseline is `bc55b5b4`. G1 implementation is complete, but
+  formal gate closure remains pending maintainer acceptance of the completed
+  work.
+- Next: maintainer review of the uncommitted comprehensive cheatsheet package
+  and an explicit instruction whether to commit it (and whether to rebase or
+  pull, only if desired). Keep G1 formal acceptance separate. No push or PR. The
+  package is implementation-complete.
 - Validation: bilingual book build passed, 67 listings tests passed (released
   0.10.4, not main evidence), crate-facing rustdoc passed, and `git diff --check`
   plus the out-of-scope guard passed. The initial package made no runtime/API,
@@ -48,8 +51,12 @@ README, FINDINGS, and ROADMAP before implementation.
 - Reset presentation: function-first capability lookup, conceptual/delta-only
   device pages, concise API device facts, and audit detail outside API pages.
 - Documentation-specific subagent routing and batch-scoped agent reuse are
-  recorded in the task's `SUBAGENT-POLICY.md`; this overrides the general
-  code-implementation routing for this campaign only and remains adjustable.
+  recorded in the task's `SUBAGENT-POLICY.md`. The current `AGENTS.local.md`
+  (2026-12-17) supersedes the earlier MiniMax/Kimi routes; Kimi and MiniMax
+  subagents are disabled, including as fallbacks. The amended policy routes
+  `deepseek-account/deepseek-flash` at `max` for planning, writing,
+  translation, and delta work and prior Kimi/MiniMax roles, `zai-coding-cn/glm-5.4`
+  at `high` for independent review, and DeepSeek `max` for re-review/triage.
 - Delta review is the finishing stage: the delta agent reviews only reviewer
   outputs and their raised findings, rejects false alarms, and applies final
   code/documentation edits. It does not independently re-review the artifact or
@@ -137,8 +144,8 @@ README, FINDINGS, and ROADMAP before implementation.
   Validation uses inventory consistency, semantic spot-checks, i18n/build
   checks, and review. Remaining choices are grouping/TOC, baseline and optional
   backends, `tensor_from_nested!`, concise status style, and old-content/listing
-  handling. No dashboard, new parity harness, initial MDX generation, or book
-  rewrite is authorized.
+  handling. No dashboard, new parity harness, or initial MDX generation is
+  authorized, and no book rewrite had occurred at that time.
 - Inventory/mock completion: core inventory has 1062 export rows, 165 families,
   and 25 candidates; linalg has 388 rows, 38 families, and 20 candidates. The
   inventory README is concise and neutral. The 14-row Creation mock follows the
@@ -164,3 +171,48 @@ README, FINDINGS, and ROADMAP before implementation.
   fences, listing anchors, and extension rows may be freely adapted or replaced.
   Raw inventory and E0-E4 remain internal, with no row cap or per-row
   parity/evidence requirement.
+- Comprehensive cheatsheet implementation (2026-12-17): 17 source-verified
+  fragments from the approved 374-row outline were integrated into
+  `book/docs/numpy-cheatsheet.mdx`; splitting bundled distinct functions
+  produced 453 rows. Four fresh GLM-5.4 (`high`) grouped semantic reviews plus
+  readability review found 13 must-fix items (frombuffer/fromfunction/
+  fill_diagonal/from_scalar; integer division, std, inherent add, remainder,
+  missing device behavior; iterator receivers and orders; PinvResult path) and
+  optional findings. A DeepSeek-V4.1-Flash (`max`) delta pass applied them and
+  concise readability edits, reaching 457 rows; it rejected the generalized
+  SciPy `eig` both-sides suggestion as a false alarm, added 13 explicit stable
+  TOC heading ids, and made the listing snippets self-contained. The real
+  English build then passed clean.
+- Final public page (English and zh-hans): 457 operation rows in 13 groups and
+  65 subgroups; top TOC with 13 explicit stable ids; three columns
+  `NumPy/SciPy | RSTSR | Status`; separate concise Einsum and Miscellaneous
+  groups; group/subgroup device notes only; no global backend baseline,
+  evidence badges, canonical-subset rule, or per-row parity requirement; distinct
+  functions split; `tensor_from_nested!` included with restrained-use guidance.
+  Three listing anchors are retained (`example_asarray_nested_flatten`,
+  `example_reshape_order_f_01`, `example_print_set_max_print`); three old
+  anchors were dropped (nested, second order-F, direct BLAS); test function
+  bodies are retained.
+- ZH pipeline: DeepSeek-V4.1-Flash (`max`) translation preserved exact
+  457-row/call/link/anchor parity. A fresh GLM-5.4 (`high`) translation review
+  found two semantic terminology fixes (`不可失败` and `DLPack 宿主`) plus
+  polish; a DeepSeek (`max`) delta pass applied them. Final ZH has exact
+  call-cell parity and reviewed Chinese prose.
+- Final validation: bilingual `npm run build` in `book/` succeeded for en and
+  zh-hans with no broken-anchor warnings. In `book/`,
+  `RUST_BACKTRACE=1 RUSTUP_TOOLCHAIN=stable RSTSR_DEV=1 cargo test -- --test-threads=1`
+  passed all 67 tests, 0 failed. An initial plain `cargo test` failed at
+  OpenBLAS/LAPACK link time because the validated environment was omitted; the
+  retry with the known environment passed. Listings use released `rstsr` 0.10.4,
+  not current main. No runtime or device tests were run and no runtime code
+  changed.
+- Trajectory artifacts: inventories, design brief, and Creation mock were
+  committed at `1d054368`; the approved outline and design updates at
+  `a724748c`; the 17 fragments and `REVIEW-ISSUES.md` at `c5350538`. The
+  completion status edits are uncommitted in the trajectory worktree.
+  `REVIEW-ISSUES.md` is the pre-grouped-review integration snapshot; final
+  outcomes are in the task README status log.
+- Separate triage: potential runtime/API defects and stale canonical rustdoc
+  claims noted in the cheatsheet inventory and review notes remain separate
+  triage. They were not fixed or asserted as runtime findings in this docs-only
+  workstream.

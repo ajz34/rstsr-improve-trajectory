@@ -1,13 +1,15 @@
 # Documentation-campaign subagent routing
 
 Status: **task-local working heuristic, adjustable by the maintainer**.
-Recorded and live-route checked on 2026-12-17.
+Recorded and live-route checked on 2026-12-17; routing amended the same day
+after the current `AGENTS.local.md` superseded the earlier MiniMax/Kimi routes.
 
-This file records the maintainer's documentation-specific dispatch policy. It
-overrides the general subagent routing in `AGENTS.local.md` for this
-documentation campaign, including its general MiniMax/Kimi prohibition. It does
-not apply to code-implementation campaigns, amend canonical RSTSR policy, start
-an automated workflow, or authorize commits, pushes, PRs, or merges.
+This file records the maintainer's documentation-specific dispatch policy. The
+current `AGENTS.local.md` (2026-12-17) supersedes the earlier MiniMax/Kimi routes
+recorded here and disables Kimi and MiniMax subagents; the remaining routing
+below refines `AGENTS.local.md` for this documentation campaign. It does not
+apply to code-implementation campaigns, amend canonical RSTSR policy, start an
+automated workflow, or authorize commits, pushes, PRs, or merges.
 
 The maintainer may change this routing at any time. The main session may propose
 changes when evidence supports them. Record accepted changes as dated amendments
@@ -35,17 +37,25 @@ here rather than silently treating the table as fixed.
 
 ## Model routing
 
+Amended on 2026-12-17. The current `AGENTS.local.md` supersedes the earlier
+MiniMax/Kimi routes: Kimi and MiniMax subagents are now disabled, including as
+fallbacks. The earlier cheatsheet fragments and Creation mock were produced on
+the old routes before this override arrived; do not dispatch those routes now.
+
 Discover live routes before a new dispatch wave. The exact routes and efforts
-below were available when this policy was recorded.
+below were available when this policy was recorded and amended.
 
 | Role | Preferred route and effort | Fallback route and effort |
 | --- | --- | --- |
+| Planning, architecture, and grill answers | `deepseek-account/deepseek-flash`, `max` | No standing fallback; propose one if needed |
 | Code-comprehension scout | `deepseek-account/deepseek-flash`, `high` | No standing fallback; propose one if needed |
-| Authored API/user-document writing | `minimax-cn/MiniMax-M4`, `medium` for routine batches or `high` for difficult semantics | `kimi-coding/k3.1-pro`, `low` for routine wording or `high` for difficult semantics |
-| Template-driven batch writing for future automation | `zai-coding-cn/glm-5.3-flash`, `max` | `deepseek-account/deepseek-flash`, `high` |
-| Documentation-to-code/spec semantic review | `zai-coding-cn/glm-5.4`, `high` | `minimax-cn/MiniMax-M4`, `high`; then `kimi-coding/k3.1-pro`, `high` |
-| Readability and wording review | `kimi-coding/k3.1-pro`, `low` | No standing fallback; propose one if needed |
-| Delta review of reviewer output and final code/documentation edits | `kimi-coding/k3.1-pro`, `high` | No standing fallback; propose one if needed |
+| Authored API/user-document writing and zh-hans translation | `deepseek-account/deepseek-flash`, `max` | No standing fallback; propose one if needed |
+| Template-driven batch writing for future automation | `deepseek-account/deepseek-flash`, `max` | `zai-coding-cn/glm-5.3-flash`, `max` |
+| Documentation-to-code/spec semantic review | `zai-coding-cn/glm-5.4`, `high` | `deepseek-account/deepseek-flash`, `max` |
+| Translation review | `zai-coding-cn/glm-5.4`, `high` | `deepseek-account/deepseek-flash`, `max` |
+| Readability and wording review | `deepseek-account/deepseek-flash`, `max` | No standing fallback; propose one if needed |
+| Delta review of reviewer output and final code/documentation edits | `deepseek-account/deepseek-flash`, `max` | No standing fallback; propose one if needed |
+| Review re-review and triage | `deepseek-account/deepseek-flash`, `max` | No standing fallback; propose one if needed |
 
 If a preferred route fails operationally, retry once or use the next listed
 fallback. Report repeated failure and do not silently omit the required review.

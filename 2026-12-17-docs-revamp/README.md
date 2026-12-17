@@ -1,11 +1,11 @@
 # RSTSR full documentation revamp
 
 Status: **G1 implementation is complete through initial commit `bac97ba6` and
-K/metadata commit `7e88c4fc`. Formal G1 closure is pending maintainer
-acceptance. Separately, the comprehensive-cheatsheet implementation direction
-is approved. Both inventory efforts and the reviewed 14-row Creation style mock
-are complete; next is the complete grouped outline. No book rewrite has
-occurred**.
+K/metadata commit `7e88c4fc`; formal G1 closure is pending maintainer
+acceptance. Separately, the comprehensive bilingual cheatsheet is implemented,
+reviewed, and validated (457 rows, 13 groups, 65 subgroups) in exactly three
+uncommitted RSTSR worktree files, pending maintainer review and explicit commit
+authorization**.
 
 Created: 2026-12-17.
 
@@ -31,8 +31,15 @@ and this task's findings are decision inputs.
 - Current HEAD: `7e88c4fc` (`book: complete cheatsheet and metadata trust
   repairs`) on top of `bac97ba6`, containing the reviewed two-file K repair and
   six-file metadata-only batch.
-- The branch is clean on `261217/docs-revamp`, ahead 2 of `origin/main`. The
-  maintainer authorized the implementation and commits; no push or PR occurred.
+- Uncommitted comprehensive-cheatsheet work package: exactly three modified
+  files (`book/docs/numpy-cheatsheet.mdx`, its zh-hans counterpart, and
+  `book/listings/features-default/tests/numpy_cheatsheet.rs`), with 1780
+  insertions and 868 deletions, 980 lines and about 72 KB per language.
+  `git diff --check` passed. The package awaits maintainer review and explicit
+  commit authorization for this new work package; no runtime code changed.
+- Branch state on `261217/docs-revamp`: ahead 2 and behind 2 of `origin/main`
+  because `origin/main` advanced. Do not rebase or pull without explicit
+  maintainer instruction. No push or PR occurred.
 - Archived local stub (do not inspect): `261216/docs-revamp`, previously
   reviewed at `3db63496090091c176836ef975bc1e2845ac5f19`.
 
@@ -49,13 +56,23 @@ the branch itself is not a work source.
   translation, CI/evidence, publication, and first-diff inventory audited at
   `3be5e4e0`, with implementation now committed as `bac97ba6` and `7e88c4fc` on
   `bc55b5b4`; formal G1 acceptance is pending.
-- [CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md): proposed book/rustdoc split,
+- [CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md): approved book/rustdoc split,
   comprehensive quick-reference organization, internal evidence aids,
-  maintainer decisions, and staged gates for the separate cheatsheet redesign.
+  maintainer decisions, staged gates, and completed implementation/validation
+  status for the separate cheatsheet redesign.
+- [CHEATSHEET-OUTLINE.md](CHEATSHEET-OUTLINE.md): complete grouped 374-row
+  implementation outline (65 subgroups), committed at `a724748c`; a historical
+  implementation plan, not a public page.
 - [CHEATSHEET-MOCK.md](CHEATSHEET-MOCK.md): reviewed 14-row Creation style
-  example, demonstrating presentation only rather than a coverage target.
+  example, used as presentation input rather than a coverage target.
+- [cheatsheet-drafts/](cheatsheet-drafts/): 17 source-verified English fragments
+  and [REVIEW-ISSUES.md](cheatsheet-drafts/REVIEW-ISSUES.md), the internal
+  integration review notes committed at `c5350538`. Those notes are a snapshot
+  from before grouped review; final counts and outcomes are in the status log
+  below.
 - [Inventory index](cheatsheet-inventory/README.md): neutral index of the
-  completed core and linalg export/functionality evidence artifacts.
+  completed core and linalg export/functionality evidence artifacts, committed
+  at `1d054368`.
 - [FINDINGS.md](FINDINGS.md): what the branch review established, what to
   salvage, and what to change.
 - [ROADMAP.md](ROADMAP.md): the staged program, acceptance gates, and the first
@@ -87,12 +104,14 @@ the branch itself is not a work source.
    ```
 
    Expected branch: `261217/docs-revamp`. Expected current HEAD: `7e88c4fc`,
-   clean and ahead 2 of `origin/main` at `bc55b5b4`. The initial pin remains
+   ahead 2 and behind 2 of `origin/main` because origin advanced. The expected
+   modified paths are the three uncommitted comprehensive-cheatsheet files; any
+   other dirty paths need inspection. The initial pin remains
    `1034c73e618f697f800379491b0f395e35d7ddcf`. If current state differs, inspect
    the intervening session history rather than resetting or switching branches.
-4. Before implementation, fetch `origin main` and compare it with the pinned
-   base. Record upstream movement and re-check affected facts. Do not silently
-   rebase, merge, or update the pin.
+4. Fetch `origin main` only to record upstream movement and re-check affected
+   facts. Do not rebase, merge, or update the pin without an explicit maintainer
+   instruction.
 5. Start at the current **Immediate next action** below. Do not start with the
    capability harness, per-device pages, or an `llms.txt`.
 6. Load the current skills relevant to the actual work. In particular, use the
@@ -102,20 +121,18 @@ the branch itself is not a work source.
 
 ## Immediate next action
 
-Keep G1 acceptance separate: formal closure still requires maintainer
-acceptance of `bac97ba6` and `7e88c4fc`. For the separately approved
-comprehensive-cheatsheet direction, build a complete grouped outline from the
-165 core and 38 linalg family maps, then implement comprehensively in English
-and zh-hans, obtain independent grouped review, apply delta edits, and validate.
-See [CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md),
-[CHEATSHEET-MOCK.md](CHEATSHEET-MOCK.md), and the
-[inventory index](cheatsheet-inventory/README.md). Keep raw inventory and
-E0-E4 internal, with no row cap or per-row parity/evidence requirement. No book
-rewrite has occurred. See [G1-BASELINE.md](G1-BASELINE.md) §14–15 and
-[ROADMAP.md](ROADMAP.md). No push or PR has occurred.
-The maintainer-requested advanced-indexing demos are required in G6 and may be
-pulled forward as a focused book-content follow-up after G1/K if indexing is
-prioritized; see [ROADMAP.md](ROADMAP.md) G6.
+The comprehensive cheatsheet package is implemented, reviewed, and validated in
+the RSTSR worktree but uncommitted. The immediate next action is maintainer
+review of that package and an explicit instruction on whether to commit it. If
+desired, the maintainer may also instruct a rebase or pull onto the advanced
+`origin/main`; do not rebase or pull proactively. Keep formal G1 acceptance
+separate: closure still requires maintainer acceptance of `bac97ba6` and
+`7e88c4fc`. Keep the no-push/no-PR policy. See
+[CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md), the status log below,
+[G1-BASELINE.md](G1-BASELINE.md) §14–15, and [ROADMAP.md](ROADMAP.md).
+The maintainer-requested advanced-indexing demos and tensor/device conversion
+work remain required in G6 and may be pulled forward as focused book-content
+follow-ups if prioritized; see [ROADMAP.md](ROADMAP.md) G6.
 
 ## Working rules
 
@@ -150,10 +167,17 @@ prioritized; see [ROADMAP.md](ROADMAP.md) G6.
 - Do not start an automated workflow, commit or push RSTSR, open a PR, or merge
   without the user's explicit authorization for that action.
 - Do not reference this trajectory repository from tracked RSTSR code or docs.
-- For this documentation campaign, use `SUBAGENT-POLICY.md` instead of the
-  general code-implementation routing in `AGENTS.local.md`. Prefer batch-scoped
-  reuse for useful scouts/writers and fresh reviewers when independence or context
-  freshness matters; do not make every specialist permanent.
+- For this documentation campaign, use `SUBAGENT-POLICY.md` for documentation
+  roles, subject to the current `AGENTS.local.md` (2026-12-17), which supersedes
+  the earlier MiniMax/Kimi routes and disables Kimi and MiniMax subagents,
+  including fallback use. Route planning, writing, translation, and delta work
+  to `deepseek-account/deepseek-flash` at `max`; independent review to
+  `zai-coding-cn/glm-5.4` at `high`; re-review and triage to DeepSeek at `max`.
+  Earlier cheatsheet fragments and the Creation mock were produced on the old
+  routes before this override; do not dispatch those routes now. Prefer
+  batch-scoped reuse for useful scouts/writers and fresh reviewers when
+  independence or context freshness matters; do not make every specialist
+  permanent.
 - The main session coordinates and integrates rather than doing heavy delegated
   work. Keep the charter, templates, first exemplars, and stage gates
   human-adjusted before expanding automation.
@@ -485,3 +509,70 @@ prioritized; see [ROADMAP.md](ROADMAP.md) G6.
   the TOC at the top, cells terse, raw inventory/E0-E4 internal, and no row cap
   or per-row parity/evidence requirement. No book rewrite has occurred, and G1
   acceptance remains separately pending.
+
+### 2026-12-17: Comprehensive cheatsheet implemented, reviewed, and validated
+
+- Trajectory artifacts: inventories and Creation mock were committed at
+  `1d054368`; the approved 374-row outline and design updates at `a724748c`;
+  the 17 English fragments and internal integration notes at `c5350538`. The
+  completion status updates are uncommitted in the trajectory worktree.
+  `REVIEW-ISSUES.md` is a pre-grouped-review integration snapshot; the final
+  outcome is recorded here.
+- English pipeline: 17 source-verified fragments were integrated into
+  `book/docs/numpy-cheatsheet.mdx`. Splitting bundled distinct functions
+  produced 453 rows. Four fresh GLM-5.4 (`high`) grouped semantic reviews plus
+  readability review found 13 must-fix items and optional findings. The
+  must-fix set covered `frombuffer`/`fromfunction`/`fill_diagonal`/`from_scalar`,
+  integer division, `std`, inherent `add`, remainder, missing device behavior,
+  iterator receivers and orders, and the `PinvResult` path. A
+  DeepSeek-V4.1-Flash (`max`) delta pass applied them and concise readability
+  changes, reaching 457 rows. It rejected the generalized SciPy `eig` both-sides
+  suggestion as a false alarm, added the 13 explicit stable TOC heading ids, and
+  made the listing snippets self-contained. The real English build then passed
+  clean.
+- Final public page (English and zh-hans): 457 operation rows in 13 groups and
+  65 subgroups; top TOC with 13 explicit stable ids; three columns
+  `NumPy/SciPy | RSTSR | Status`; separate concise Einsum and Miscellaneous
+  groups; device notes only at group or subgroup level; no global backend
+  baseline, evidence badges, canonical-subset rule, or per-row parity
+  requirement; distinct functions split into distinct rows; `tensor_from_nested!`
+  included with restrained-use guidance.
+- Listings: `book/listings/features-default/tests/numpy_cheatsheet.rs` retains
+  the three used anchors (`example_asarray_nested_flatten`,
+  `example_reshape_order_f_01`, `example_print_set_max_print`) and drops the
+  unused nested, second order-F, and direct-BLAS anchors. Test function bodies
+  are retained.
+- ZH pipeline: DeepSeek-V4.1-Flash (`max`) translated the page with exact
+  457-row/call/link/anchor parity. A fresh GLM-5.4 (`high`) translation review
+  found two semantic terminology fixes (`不可失败` and `DLPack 宿主`) plus polish;
+  a DeepSeek (`max`) delta pass applied them. Final ZH has exact call-cell parity
+  and reviewed Chinese prose.
+- Validation: `npm run build` in `book/` passed for English and zh-hans with no
+  broken-anchor warnings. In `book/`,
+  `RUST_BACKTRACE=1 RUSTUP_TOOLCHAIN=stable RSTSR_DEV=1 cargo test -- --test-threads=1`
+  passed all 67 tests (0 failed). An initial plain `cargo test` failed at
+  OpenBLAS/LAPACK link time because the validated environment was omitted; the
+  retry with the known environment passed. Listings use released `rstsr` 0.10.4,
+  not current main. No runtime or device tests were run and no runtime code
+  changed.
+- RSTSR state: branch `261217/docs-revamp` at HEAD `7e88c4fc`, ahead 2 and behind
+  2 of `origin/main` because origin advanced. Exactly three files are dirty:
+  `book/docs/numpy-cheatsheet.mdx`, its zh-hans current counterpart, and
+  `book/listings/features-default/tests/numpy_cheatsheet.rs`. The diff is 1780
+  insertions and 868 deletions; each language is 980 lines and about 72 KB, not a
+  large-file-policy issue; `git diff --check` passed. The package is uncommitted
+  pending explicit maintainer commit authorization for this new work package. Do
+  not rebase or pull. No push or PR.
+- Separate triage: potential runtime/API defects and stale canonical rustdoc
+  claims noted in the inventory and review notes remain separate work; they were
+  not fixed or asserted as runtime findings in this docs-only workstream.
+- Routing: the current `AGENTS.local.md` supersedes the earlier MiniMax/Kimi
+  routes and disables Kimi and MiniMax subagents. Planning, writing, translation,
+  and delta work use `deepseek-account/deepseek-flash` at `max`; independent
+  review uses `zai-coding-cn/glm-5.4` at `high`; re-review and triage use
+  DeepSeek at `max`. The earlier cheatsheet fragments and mock used the old
+  routes before this override arrived; do not dispatch them now. Formal G1
+  acceptance remains separately pending.
+- Next action: maintainer review and an explicit commit instruction for this
+  package; rebase or pull only if the maintainer also requests it. Keep the
+  no-push/no-PR policy. G1 formal acceptance remains separate.

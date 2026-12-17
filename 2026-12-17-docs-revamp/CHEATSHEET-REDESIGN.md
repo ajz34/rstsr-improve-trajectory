@@ -1,7 +1,12 @@
 # NumPy/SciPy cheatsheet redesign brief
 
-Status: **implementation direction approved by the maintainer, 2026-12-17**. No book rewrite has occurred.
-Completed core and linalg inventory artifacts are stored under `cheatsheet-inventory/`.
+Status: **implementation direction approved by the maintainer, 2026-12-17;
+comprehensive English and zh-hans implementation completed and validated on
+2026-12-17, pending maintainer review and explicit commit authorization.**
+The three RSTSR worktree files are uncommitted. Completed core and linalg
+inventory artifacts are stored under `cheatsheet-inventory/`; the grouped
+outline, source drafts, and integration review notes are under
+`CHEATSHEET-OUTLINE.md` and `cheatsheet-drafts/`.
 
 G1 implementation is complete, but formal G1 acceptance remains a separate pending gate.
 Approval or rejection of this brief must not be recorded as G1 acceptance.
@@ -196,8 +201,40 @@ Non-goals:
 - no claim that export presence establishes semantic support;
 - no comprehensive implementation before the complete grouped outline.
 
-## 11. Immediate next action
+## 11. Implementation status and immediate next action
 
-G1 acceptance remains separately pending. For the redesign, build the complete grouped outline from the 165 core and 38
-linalg family maps, then implement comprehensively in English and zh-hans, obtain independent grouped review, apply delta
-edits, and run validation. The implementation direction is approved; no book rewrite has occurred yet.
+The comprehensive bilingual implementation is complete and validated in the RSTSR worktree on 2026-12-17.
+It is pending maintainer review and explicit commit authorization.
+
+- Public pages: `book/docs/numpy-cheatsheet.mdx` and its zh-hans counterpart contain 457 operation rows in
+  13 groups and 65 subgroups, with a top TOC of 13 explicit stable heading ids and
+  `NumPy/SciPy | RSTSR | Status` columns. Einsum and Miscellaneous remain separate concise groups; device
+  notes appear only at group or subgroup level; there is no global backend baseline, evidence badge,
+  canonical-subset rule, or per-row parity requirement. Distinct functions have distinct rows, and
+  `tensor_from_nested!` is included with restrained-use guidance.
+- Listings: `book/listings/features-default/tests/numpy_cheatsheet.rs` retains the three used anchors
+  (`example_asarray_nested_flatten`, `example_reshape_order_f_01`, `example_print_set_max_print`) and drops
+  the unused nested, second order-F, and direct-BLAS anchors. Test function bodies are retained.
+- Review pipeline: 17 source-verified fragments from the 374-row outline were integrated; splitting bundled
+  functions produced 453 rows. Four fresh GLM-5.4 (`high`) grouped semantic reviews plus readability review
+  found 13 must-fix items and optional findings. A DeepSeek-V4.1-Flash (`max`) delta pass applied them,
+  reached 457 rows, rejected the generalized SciPy `eig` both-sides suggestion as a false alarm, and added
+  the stable TOC ids and self-contained listing snippets. The English build then passed clean. The zh-hans
+  page was translated with exact row/call/link/anchor parity, reviewed by a fresh GLM-5.4 (`high`)
+  translation review, and finished by a DeepSeek (`max`) delta pass; final call-cell parity is exact.
+- Validation: `npm run build` in `book/` passed for English and zh-hans with no broken-anchor warnings.
+  The book listing suite passed 67 tests with 0 failures under
+  `RUST_BACKTRACE=1 RUSTUP_TOOLCHAIN=stable RSTSR_DEV=1 cargo test -- --test-threads=1`. A first plain
+  `cargo test` failed at OpenBLAS/LAPACK link time because the validated environment was omitted; the
+  retry with the known environment passed. Listings use released `rstsr` 0.10.4, not current main. No
+  runtime or device tests were run and no runtime code changed.
+- Worktree state: RSTSR branch `261217/docs-revamp` is at HEAD `7e88c4fc`, ahead 2 and behind 2 of
+  `origin/main` because origin advanced. Do not rebase or pull. Exactly three RSTSR files are dirty (the
+  two pages and the listing test); the diff is 1780 insertions and 868 deletions, 980 lines and about 72 KB
+  per language, with `git diff --check` passing. The package is uncommitted pending explicit maintainer
+  commit authorization for this new work package.
+- Remaining action: maintainer review and an explicit commit instruction; rebase or pull only if the
+  maintainer also requests it. Keep the no-push/no-PR policy. Formal G1 acceptance remains separately
+  pending. Potential runtime/API defects and stale canonical rustdoc claims noted in the inventory and
+  review notes remain separate triage; they were not fixed or asserted as runtime findings in this
+  docs-only workstream.

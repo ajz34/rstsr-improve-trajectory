@@ -255,12 +255,14 @@ inventory work uses:
 - Treat the design scout's research as input to a separately reviewed plan. The
   K commit does not authorize redesign implementation.
 
-Current state: both inventory efforts are complete, with 1062 core export rows
+Current state: the workstream is implementation-complete and validated in
+English and zh-hans, pending maintainer review and explicit commit
+authorization. Both inventory efforts are complete, with 1062 core export rows
 and 388 linalg rows indexed in
-[cheatsheet-inventory/README.md](cheatsheet-inventory/README.md). The reviewed
-14-row [CHEATSHEET-MOCK.md](CHEATSHEET-MOCK.md) demonstrates Creation style
-only, not a coverage target. No builds/tests were needed for this planning
-mock, and no book rewrite has occurred.
+[cheatsheet-inventory/README.md](cheatsheet-inventory/README.md), and the
+374-row grouped outline is in [CHEATSHEET-OUTLINE.md](CHEATSHEET-OUTLINE.md).
+The reviewed 14-row [CHEATSHEET-MOCK.md](CHEATSHEET-MOCK.md) remains a style
+example only, not a coverage target.
 
 The maintainer approved the implementation direction: miscellaneous optional
 surfaces and separate concise `einsum` groups; no global backend presentation
@@ -269,10 +271,26 @@ concise statuses with working line separators and distinct rows for distinct
 functions; useful verified `fromfunction`/`frombuffer` equivalents; and freedom
 to adapt or replace old content and listings.
 
-Next, build a complete grouped outline from the 165 core and 38 linalg family
-maps. Then implement comprehensively in English and zh-hans, obtain independent
-grouped review, apply delta edits, and validate. Keep raw inventory/E0-E4
-internal, with no row cap or per-row parity/evidence requirement.
+The final bilingual pages contain 457 operation rows in 13 groups and 65
+subgroups, a top TOC with 13 explicit stable ids, three columns
+(`NumPy/SciPy | RSTSR | Status`), and only group/subgroup device notes. Grouped
+review and delta passes fixed 13 must-fix semantic items and produced the final
+row count; see the [README status log](README.md) for pipeline and validation
+detail. Bilingual `npm run build` passed with no broken-anchor warnings, and the
+book listing tests passed 67/67 using released `rstsr` 0.10.4, not current main.
+No runtime/device tests were run and no runtime code changed.
+
+RSTSR state: branch `261217/docs-revamp` at `7e88c4fc`, ahead 2 and behind 2 of
+`origin/main`. Exactly three files are modified by this work package
+(`book/docs/numpy-cheatsheet.mdx`, its zh-hans counterpart, and the listing
+test); the diff is 1780 insertions and 868 deletions, 980 lines and about 72 KB
+per language, and `git diff --check` passed. The package is uncommitted pending
+explicit maintainer authorization for this new work package. Do not rebase or
+pull; no push or PR.
+
+Next action: maintainer review and an explicit commit/rebase instruction only if
+desired. Formal G1 acceptance remains separately pending, and potential
+runtime/API defects or stale canonical rustdoc claims remain separate triage.
 
 ## WP0 — the only work package to start next
 
