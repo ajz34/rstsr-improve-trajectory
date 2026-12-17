@@ -1,0 +1,163 @@
+# Documentation-campaign subagent routing
+
+Status: **task-local working heuristic, adjustable by the maintainer**.
+Recorded and live-route checked on 2026-12-17.
+
+This file records the maintainer's documentation-specific dispatch policy. It
+overrides the general subagent routing in `AGENTS.local.md` for this
+documentation campaign, including its general MiniMax/Kimi prohibition. It does
+not apply to code-implementation campaigns, amend canonical RSTSR policy, start
+an automated workflow, or authorize commits, pushes, PRs, or merges.
+
+The maintainer may change this routing at any time. The main session may propose
+changes when evidence supports them. Record accepted changes as dated amendments
+here rather than silently treating the table as fixed.
+
+## Orchestration posture
+
+- The main session coordinates, integrates, validates, and prepares maintainer
+  decisions. It should not perform heavy scouting, drafting, or review work that
+  can be delegated effectively.
+- Early steps remain human-adjusted: the G0 charter, source-of-truth boundaries,
+  API template, first exemplars, and stage-gate acceptance. Automation expands
+  only after those patterns are accepted.
+- Prefer batch-scoped reuse over indefinite agent lifetimes. Continue a useful
+  scout or writer with `send_message` across closely related batches while the
+  source baseline and accepted template remain stable. Do not repeatedly rebuild
+  context that is still current, but do not retain every specialist by default.
+- Reuse is not a substitute for independence. A writer does not perform the
+  final independent semantic review of their own draft. Use a fresh reviewer for
+  a new work package, gate, or independence-sensitive decision when prior-draft
+  familiarity would anchor the review. Refresh or replace any agent when the
+  source baseline, accepted template, or review question changes materially.
+- Give each writer an explicit batch and file-ownership boundary. The main
+  session reviews the integrated diff and runs or coordinates validation.
+
+## Model routing
+
+Discover live routes before a new dispatch wave. The exact routes and efforts
+below were available when this policy was recorded.
+
+| Role | Preferred route and effort | Fallback route and effort |
+| --- | --- | --- |
+| Code-comprehension scout | `deepseek-account/deepseek-flash`, `high` | No standing fallback; propose one if needed |
+| Authored API/user-document writing | `minimax-cn/MiniMax-M4`, `medium` for routine batches or `high` for difficult semantics | `kimi-coding/k3.1-pro`, `low` for routine wording or `high` for difficult semantics |
+| Template-driven batch writing for future automation | `zai-coding-cn/glm-5.3-flash`, `max` | `deepseek-account/deepseek-flash`, `high` |
+| Documentation-to-code/spec semantic review | `zai-coding-cn/glm-5.4`, `high` | `minimax-cn/MiniMax-M4`, `high`; then `kimi-coding/k3.1-pro`, `high` |
+| Readability and wording review | `kimi-coding/k3.1-pro`, `low` | No standing fallback; propose one if needed |
+| Delta review, final revision, and false-alarm triage | `kimi-coding/k3.1-pro`, `high` | No standing fallback; propose one if needed |
+
+If a preferred route fails operationally, retry once or use the next listed
+fallback. Report repeated failure and do not silently omit the required review.
+For roles without a recorded fallback, ask or propose a routing amendment rather
+than silently substituting a model.
+
+## Agent lifetime and context compaction
+
+Adjusted on 2026-12-17 after checking the installed DSH 0.3.0-rc.2 runtime and
+package documentation.
+
+- **Reusable by default:** a code scout working in the same source area and a
+  writer applying the same accepted template to a related batch. A readability
+  reviewer may also be reused when consistent voice across pages is useful.
+- **Fresh by default:** one-off investigations, independent semantic review at a
+  new gate, and delta review of a new work package. Reuse within one work package
+  is fine when the same question and delta remain current.
+- Start fresh after a source/template baseline change, an unrelated task, an
+  operational failure, visible quality drift, or whenever accumulated context is
+  less reliable than a concise current fact pack. A fresh agent with a good handoff
+  is preferable to preserving context for its own sake.
+- Local continuable children can become inactive and later resume through
+  `send_message`; they are not continuously running while inactive. Persisted
+  children remain discoverable, so indiscriminate permanent agents also create
+  catalog and coordination noise.
+- The exposed parent tools have no operation to manually compact a selected
+  child. `/compact` is argument-free and targets its invoking agent; the subagent
+  control surface provides messaging, interruption, listing, and waiting, not
+  compaction. Automatic pressure compaction still applies to each child Session.
+  Do not make parent-controlled manual compaction part of this workflow.
+- Keep durable facts in task documents, source-cited fact packs, and review logs,
+  not only in a child's history. Compaction summaries and old agent memory must
+  not become the sole record of accepted decisions or semantic evidence.
+
+Semantic review is not limited to reviewing code or a code diff. Its central
+question is whether the documentation faithfully describes the behavior
+established by the implementation, tests, and accepted specification. Reviewers
+must inspect implementation evidence where needed and check the documentation's
+semantic claims, examples, preconditions, ownership, order behavior, failure
+modes, and external-library comparisons.
+
+## Standard documentation pipeline
+
+1. **Scope and authority.** The main session identifies the work package, stage
+   gate, current source baseline, canonical policies, accepted templates, and
+   explicit non-goals. Trajectory research is decision input, not current RSTSR
+   policy.
+2. **Scout.** The code-comprehension scout produces a bounded fact pack with
+   source locations: public signature and anchor/variant relationships, actual
+   behavior, ownership, order dependence, panics/errors, device facts when in
+   scope, external counterparts, and existing tests/examples. Trait or test
+   inventories are review seeds, not semantic proof.
+3. **Write.** The writer uses the accepted template and the scout's evidence.
+   For API examples, follow `doc_draft` first and docstring second; never invent
+   output or semantic claims. For book pages, respect page-type voice and update
+   English and mapped zh-hans counterparts together.
+4. **Semantic review.** An independent reviewer checks both the relevant code
+   and whether the draft correctly reflects actual code behavior, tests,
+   specifications, and the work-package boundary. This review owns factual
+   correctness and documentation-to-behavior fidelity, not stylistic preference.
+5. **Readability review.** The wording reviewer improves clarity, flow,
+   progressive disclosure, and consistency without introducing new semantic
+   claims. Semantic disagreements return to the semantic reviewer.
+6. **Delta review and final revision.** The delta reviewer triages the semantic
+   and readability findings and the current delta to prevent over-review and
+   false alarms. Accept, reject, or defer each item with a short reason. The
+   delta reviewer may directly edit the writing and address accepted findings,
+   then run or coordinate the relevant proportionate validation. Do not reopen
+   settled decisions or expand scope without evidence.
+7. **Finish and report.** The task is considered finished when the delta reviewer
+   completes this revision/triage pass; do not start another review cycle by
+   default. The main session only checks that the result stayed within the
+   requested scope and authorization boundaries, inspects validation evidence,
+   and records the project status. Any genuine blocker is reported rather than
+   hidden by another automatic review loop.
+8. **Maintainer gate.** Record human acceptance where the roadmap requires it.
+   Do not generalize a template or scale a batch process before its gate passes.
+
+Not every small edit needs every stage. The main session may proportionally
+combine or skip readability/delta passes for trivial wording, but factual API or
+capability changes retain independent semantic review.
+
+## Promoting API writing to template-driven automation
+
+Use the template-driven writing row only after an accepted exemplar and concrete
+instructions exist. Each batch should receive a structured input pack containing:
+
+- the canonical policy version and accepted exemplar;
+- the anchor, variants, signatures, and intended documentation tier;
+- the scout's verified behavior and source citations;
+- the selected overload presentation and ownership/order statements;
+- device-support input only when that surface and ledger stage are adopted;
+- NumPy/Array API accordance and pinned reference versions;
+- `doc_draft` examples, actual output, assertions, and validation commands;
+- explicit non-goals and details that belong on another surface.
+
+Automation may compose and normalize documentation from those inputs. It must
+not infer unsupported device verification, manufacture examples or output,
+duplicate a second prose API reference, or turn current per-function facts into
+permanent policy.
+
+## Session records
+
+For each non-trivial work package, record the scout/writer/reviewer routes,
+material findings and their disposition, validation performed, and maintainer
+decisions in the work package or this task's status log. Keep bulky logs out of
+the main handoff. Update the README status and next action after every session.
+
+## Archived implementation branch
+
+The maintainer's latest instruction supersedes historical salvage guidance: the
+other documentation implementation branch is an archived local stub. Do not
+inspect, diff, merge, cherry-pick, or dispatch subagents against it. Existing
+review findings may remain as historical decision input, but the branch itself
+is not a work source for this campaign.

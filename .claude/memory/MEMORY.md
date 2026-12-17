@@ -1,4 +1,5 @@
 # Memory Index
+- [Documentation revamp reset 2026-12-17](docs-revamp-reset-2026-12-17.md) — long task handoff in `2026-12-17-docs-revamp/`; RSTSR branch `261217/docs-revamp` pinned at `1034c73e`; G0 accepted, next trajectory-only G1 inventory; batch-scoped agent reuse and delta-final writing; archived implementation branch must not be inspected.
 - [docs.rs JSON and llms](docs-rs-json-and-llms.md) — docs.rs/llms.txt prefers rustdoc JSON; `rstsr` JSON endpoint works (2026-12-16), `format_version` unstable; docs.rs feature set means JSON cannot supply device support beyond docstrings.
 - [RSTSR doc state baseline 2026-12](rstsr-doc-state-2026-12.md) — book says 0.3.5, docs.rs 0.10.4, workspace 0.11.0-alpha.1; no /docs index, top-level API nav or device page; stale CPU-only/CUDA-future/generalized-eigh claims; readme-on-docs.rs contradicts itself.
 - [RSTSR device-support doc model](rstsr-device-support-doc-model.md) — device type vs value, aliases, CUDA-pinned transfer endpoint, same_device state; implementation/route/verification/conditions must be separate; policy only covers rstsr-core and linalg functions lack docstrings.

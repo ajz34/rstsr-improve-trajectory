@@ -1,0 +1,201 @@
+# Documentation-revamp roadmap
+
+## Objective
+
+Build a trustworthy documentation system in which:
+
+- the book teaches and orients;
+- docs.rs states each item's exact contract;
+- a capability ledger supplies structured device facts;
+- generated views are concise, versioned, and freshness-checked;
+- machine entry points route to canonical material instead of duplicating it.
+
+The campaign does not change public API or runtime behavior. Runtime defects
+are separate changes.
+
+## Critical path
+
+`G0 charter -> G1 trust -> G2 IA skeleton -> G3 API template -> G4 device pilot
+-> G5 scaling`
+
+Book concepts and tasks (G6) can proceed in parallel after G2. Machine/agent
+entry points and publication gates (G7) come last.
+
+## G0 — Reset and charter
+
+Deliver a short charter containing:
+
+- book/rustdoc/ledger/machine surface ownership;
+- a detail budget for API pages, book reference pages, concept pages, and the
+  audit/JSON surface;
+- retained grill decisions and the amendments in `FINDINGS.md`;
+- no-runtime-change and defect-splitting rules;
+- review, translation, provenance, and maintainer-acceptance responsibilities;
+- explicit non-goals and proportional implementation limits.
+
+**Gate G0:** the maintainer accepts the charter before RSTSR edits. The charter
+is a few pages, not another documentation platform.
+
+## G1 — Repair the trustworthy baseline
+
+- Re-audit current `origin/main` and record the implementation snapshot.
+- Salvage stale corrections selectively; remove pilot advertisements from
+  unrelated pages.
+- Correct remaining overclaims, including Array API wording.
+- Repair touched-page provenance and translation metadata.
+- Implement the current-main/exact-version/unreleased-link policy deliberately.
+- Inventory URLs and add redirects before moving pages.
+- Record NumPy/Array API pins, CI tiers, and available evidence.
+- Keep GitHub Pages canonical; record maintainer-only Read the Docs cleanup.
+
+**Gate G1:** no known stale capability claims remain in the audited pages;
+metadata and bilingual builds pass; the source baseline is recorded.
+
+## G2 — Establish the information-architecture skeleton
+
+Create the minimum useful structure:
+
+- Start here: fit, limitations, installation, and a tested quickstart.
+- Learn: a short sequential first-hour path.
+- How-to: task-oriented recipes.
+- Explanation: ownership, order, devices, numerics, and execution.
+- Reference: API map, cheat sheet, Array API status, device support, known gaps.
+- Development: existing contributor documentation and ADRs.
+
+Initially add only the `/docs` landing, Reference/API-map landing, top-level API
+navigation, one complete tested quickstart, stable anchors, and redirects.
+
+**Gate G2:** a new user can complete installation -> first result -> next
+concept; a reference reader can reach the full API, not only the pilot. Both
+locales build without broken links or warnings.
+
+## G3 — Validate the API-docstring template
+
+Use `eigh` and `eigvalsh` as the two-anchor template:
+
+- preserve the `include_str!` approach and `doc_draft` discipline;
+- apply the factual corrections in `FINDINGS.md`;
+- consolidate overload presentation;
+- keep ownership in Parameters/Returns and builder detail on `EighArgs`;
+- make `eigvalsh` focus on differences from `eigh`;
+- keep common examples and move advanced material outward;
+- include numerical and behavioral facts callers need;
+- keep `_f` and trait variants minimal.
+
+Run the current policy's `doc_draft`, doctest, and rustdoc checks. Obtain
+independent semantic review of the two pages as a template.
+
+**Gate G3:** both pages are correct, tested, concise enough to read, and
+accepted as the pattern. Do not generalize the template yet.
+
+## G4 — Build the minimal device-capability vertical slice
+
+Implement only:
+
+- the device register and compact capability schema;
+- explicit `eigh`/`eigvalsh` semantic forms and concrete-device records;
+- generated concise API `# Device support` blocks;
+- one function-first public capability page;
+- one evidence/audit page and the expanded capability JSON;
+- deterministic generation and freshness checks.
+
+Constraints:
+
+- no exhaustive per-device page set;
+- no unqualified aggregate runtime-verification claims;
+- no volatile current-device facts in policy or renderer expectations;
+- source/test inventories seed review but do not prove semantic support;
+- no large release-validation layer before it has a demonstrated consumer.
+
+**Gate G4 — hard pause:**
+
+1. Every record receives semantic review against source/tests/evidence.
+2. Generation and all relevant documentation checks pass.
+3. A one-fact maintenance exercise succeeds: change one ledger fact, regenerate,
+   and update every projection without editing policy, renderer expectations,
+   or exact-text tests.
+4. The maintainer accepts the presentation and the maintenance cost.
+
+Do not expand before this gate.
+
+## G5 — Prove scalability with contrasting families
+
+Add two or three different families, for example a mostly uniform linalg
+family, a driver-heavy family such as SVD, and a non-linalg family with
+ownership/layout variation.
+
+Expand authored API docs in independent batches: remaining linalg anchors,
+rstsr-core campaign batches, then device-crate public docs as those surfaces
+adopt the policy. Add per-device pages only when distinct content justifies
+them. Generate known-gaps views from the same records.
+
+**Gate G5:** the schema is stable; a routine family normally needs only data,
+docs, evidence, and review rather than renderer/policy changes; pages remain
+concise; no duplicate prose API reference appears; maintenance is cheaper than
+handwritten mirrors. Redesign rather than scale if these conditions fail.
+
+## G6 — Complete the book's concepts and task paths
+
+After G2, and independently of full ledger coverage:
+
+- Learn: creation, indexing, arithmetic, ownership/views/Cow, dimensions, dtype
+  promotion, eager execution, fallibility, and trait overloads.
+- How-to: choose/configure devices, transfer data, handle failures, migrate from
+  NumPy, use interop/DLPack, and diagnose common ownership/layout errors.
+- Explanation: devices/classes/backend libraries/dispatch, device identity and
+  `same_device`, order semantics, numerical behavior, routes/fallback/emulation.
+- Reference and language: glossary, Usage notes, NumPy-difference mirror, known
+  gaps, and per-page voice/table contracts.
+
+Examples that teach differences must be tested. English and zh-hans land
+together with semantic and translation review.
+
+**Gate G6:** walk through the new-user, NumPy-user, advanced-Rust,
+backend-author, and contributor paths. Each is complete without turning the
+book into a second API reference.
+
+## G7 — Add machine/agent entry points and release gates
+
+After content, data, and versions stabilize:
+
+- publish versioned capability JSON;
+- add a small curated `llms.txt` routing to quickstart, concepts, docs.rs,
+  rustdoc JSON, device support, capability JSON, differences, and version policy;
+- do not add `llms-full` or a second prose corpus;
+- add Markdown siblings only for a real consumer and only from resolved source.
+
+Keep release verification separate:
+
+- pre-merge: deterministic generation, freshness, schema, tests, translations,
+  doctests, listings, and bilingual builds;
+- post-publication: exact docs.rs targets/content, deployed book links, and
+  deployed JSON/checksum;
+- maintainer-only: Read the Docs and external publication settings.
+
+**Gate G7:** an offline release candidate passes, followed by successful
+post-publication verification and explicit maintainer acceptance.
+
+## WP0 — the only work package to start next
+
+Create `CHARTER.md` in this trajectory directory with:
+
+1. the program objective and non-goals;
+2. the surface-ownership/detail-budget table;
+3. retained grill decisions and reset amendments;
+4. the G1 trust-inventory checklist;
+5. acceptance gates G0-G4 and the one-fact maintenance exercise;
+6. the first proposed RSTSR diff boundary after G0 acceptance.
+
+Review WP0 with the maintainer before editing RSTSR. Later work packages must
+be separately reviewable and mergeable; avoid another all-at-once branch.
+
+## Definition of done for every implementation change
+
+- The change stays within its stage and does not alter runtime/API behavior.
+- Factual claims have source/test evidence and independent semantic review.
+- English and zh-hans counterparts change together and receive translation
+  review.
+- Relevant examples, doctests, listings, generation, freshness, and builds pass.
+- Capability changes update ledger data and generated projections together.
+- The diff is proportional to the reader/maintenance problem it solves.
+- This task's README status, validation, and next action are updated.
