@@ -240,15 +240,33 @@ post-publication verification and explicit maintainer acceptance.
 
 ## Separate NumPy-cheatsheet redesign workstream
 
+The proposed surface split, flexible organization, internal evidence aids, and
+staged gates are recorded in [CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md),
+currently pending maintainer approval.
+
 After formal G1 acceptance, continue with the dedicated design and inventory
 phase acknowledged by the maintainer on 2026-12-17:
 
 - Build a full export/functionality inventory and its NumPy/SciPy mapping.
-- Design a concise table format, using xtensor/NumSharp as presentation input.
+- Design an xtensor-like quick reference with broad coverage, terse cells, a
+  TOC, and flexible groups/subgroups, using NumSharp as additional input.
 - Keep this separate from the completed K trust repair and from the G6
   advanced-indexing and tensor/device-conversion teaching items.
 - Treat the design scout's research as input to a separately reviewed plan. The
   K commit does not authorize redesign implementation.
+
+Current state: both inventory efforts are complete, with 1062 core export rows
+and 388 linalg rows indexed in
+[cheatsheet-inventory/README.md](cheatsheet-inventory/README.md). The reviewed
+14-row [CHEATSHEET-MOCK.md](CHEATSHEET-MOCK.md) demonstrates Creation style
+only, not a coverage target. No builds/tests were needed for this planning
+mock, and no book rewrite is authorized.
+
+The next gate is maintainer approval of the mock and the five remaining
+presentation choices: TOC/grouping and optional surfaces; baseline and optional
+backends; `tensor_from_nested!`; useful versus blank status text; and
+old-content/listing/extension-row handling. Comprehensive implementation by
+groups starts only after that approval.
 
 ## WP0 — the only work package to start next
 

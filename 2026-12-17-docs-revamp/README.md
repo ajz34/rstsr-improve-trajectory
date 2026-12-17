@@ -2,8 +2,9 @@
 
 Status: **G1 implementation is complete through initial commit `bac97ba6` and
 K/metadata commit `7e88c4fc`. Formal G1 closure is pending maintainer
-acceptance. Next after acceptance is the separate NumPy-cheatsheet
-design/inventory phase**.
+acceptance. Separately, `CHEATSHEET-REDESIGN.md` is ready for maintainer
+approval. Both inventory efforts and the reviewed 14-row Creation style mock
+are complete; no book rewrite is authorized**.
 
 Created: 2026-12-17.
 
@@ -47,6 +48,13 @@ the branch itself is not a work source.
   translation, CI/evidence, publication, and first-diff inventory audited at
   `3be5e4e0`, with implementation now committed as `bac97ba6` and `7e88c4fc` on
   `bc55b5b4`; formal G1 acceptance is pending.
+- [CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md): proposed book/rustdoc split,
+  comprehensive quick-reference organization, internal evidence aids,
+  maintainer decisions, and staged gates for the separate cheatsheet redesign.
+- [CHEATSHEET-MOCK.md](CHEATSHEET-MOCK.md): reviewed 14-row Creation style
+  example, demonstrating presentation only rather than a coverage target.
+- [Inventory index](cheatsheet-inventory/README.md): neutral index of the
+  completed core and linalg export/functionality evidence artifacts.
 - [FINDINGS.md](FINDINGS.md): what the branch review established, what to
   salvage, and what to change.
 - [ROADMAP.md](ROADMAP.md): the staged program, acceptance gates, and the first
@@ -93,15 +101,24 @@ the branch itself is not a work source.
 
 ## Immediate next action
 
-Obtain maintainer acceptance of the completed G1 work, comprising `bac97ba6`
-and `7e88c4fc`. Implementation is complete, but formal G1 closure remains
-pending that acceptance. Then proceed to the separate NumPy-cheatsheet
-design/inventory phase: full export/functionality inventory, NumPy/SciPy
-mapping, and a concise table format inspired by xtensor/NumSharp. The design
-scout is researching those inputs. This redesign is not part of K, and the K
-commit does not authorize redesign implementation. See
-[G1-BASELINE.md](G1-BASELINE.md) §14–15 and [ROADMAP.md](ROADMAP.md). No push
-or PR has occurred.
+Keep two approvals separate. First, obtain maintainer acceptance of completed
+G1 work (`bac97ba6` and `7e88c4fc`). Second, review
+[CHEATSHEET-MOCK.md](CHEATSHEET-MOCK.md) alongside
+[CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md), and approve the mock plus
+five presentation choices:
+
+1. TOC/grouping/subgroups and optional-surface placement.
+2. Baseline and presentation of BLAS/CUDA/HIP/optional features.
+3. `tensor_from_nested!` as a user-facing feature or development aid.
+4. Where concise status text is useful versus blank.
+5. Reuse, relocation, or removal of old tables, prose, listings, and extension
+   rows.
+
+Both inventory efforts are complete; see the
+[inventory index](cheatsheet-inventory/README.md). Only after mock and
+presentation approval should comprehensive implementation by groups begin. No
+book rewrite is authorized yet. See [G1-BASELINE.md](G1-BASELINE.md) §14–15 and
+[ROADMAP.md](ROADMAP.md). No push or PR has occurred.
 The maintainer-requested advanced-indexing demos are required in G6 and may be
 pulled forward as a focused book-content follow-up after G1/K if indexing is
 prioritized; see [ROADMAP.md](ROADMAP.md) G6.
@@ -406,3 +423,48 @@ prioritized; see [ROADMAP.md](ROADMAP.md) G6.
   export/functionality inventory, NumPy/SciPy mapping, and a concise table
   format inspired by xtensor/NumSharp. It is not part of K, and no redesign
   implementation was authorized by this commit. See ROADMAP.
+
+### 2026-12-17: Cheatsheet design brief ready for approval
+
+- Revised [CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md) from the maintainer's
+  direct corrections. The book is an xtensor-like quick reference with broad
+  function coverage and terse cells, not a lightweight-parity document. The
+  canonical rustdoc test/parity triad is a different document type and a useful
+  reference, not the book's source-of-truth contract. No second prose API
+  reference, dashboard, new parity harness, or initial MDX generation is
+  proposed.
+- Removed the fixed row limit, fixed group count, canonical-subset rule, and
+  canonical-first Markdown/Rust/Python requirements. Use a TOC with flexible
+  groups/subgroups. Status/caveat text is optional and only for meaningful
+  differences. E0-E4 remain internal inventory aids, never public badges;
+  publication requires no per-row test or parity evidence. Validation uses
+  inventory consistency, semantic spot-checks, i18n/build checks, and review.
+- Staged work is inventory, TOC/grouping and one Creation style-mock approval,
+  then comprehensive implementation by groups. The mock demonstrates style
+  only. Remaining maintainer choices are organization, baseline/optional
+  backends, `tensor_from_nested!`, concise status style, and old-content/listing
+  handling. API docs own detailed semantics.
+- Two read-only inventory agents were already asked for core and linalg
+  artifacts under `cheatsheet-inventory/`. No book rewrite is authorized, and
+  pending G1 acceptance remains separate. This planning update did not edit
+  RSTSR or create a commit.
+
+### 2026-12-17: Inventory and Creation style mock reviewed
+
+- Completed both inventory efforts: core has 1062 export rows, 165 families,
+  and 25 candidates; linalg has 388 rows, 38 families, and 20 candidates. The
+  [inventory index](cheatsheet-inventory/README.md) is concise and neutral.
+- [CHEATSHEET-MOCK.md](CHEATSHEET-MOCK.md) now contains a 14-row Creation style
+  example following the corrected comprehensive, terse, xtensor-like model.
+  It has no row cap or fixed grouping contract, no canonical-subset or per-row
+  parity/evidence requirement, and uses optional concise status only where
+  useful.
+- Fresh GLM-5.4 semantic review found all 14 calls valid and five wording
+  corrections. Kimi readability found the mock suitable and suggested baseline
+  and cleanup changes. Fresh Kimi delta applied all findings: blank-status
+  legend, `eye`/`diag`/`tril`/`triu`/`from_scalar`/`arange` caveats, proposed
+  DeviceFaer + linalg + RowMajor baseline, and removal of the distracting defect
+  catalogue. No builds or tests were needed for this planning mock.
+- Next is maintainer approval of the mock and the five presentation choices
+  listed in Immediate next action. No book rewrite is authorized. G1 formal
+  acceptance remains separately pending, and no commit occurred.

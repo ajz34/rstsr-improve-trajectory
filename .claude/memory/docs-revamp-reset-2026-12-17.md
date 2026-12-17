@@ -28,11 +28,13 @@ README, FINDINGS, and ROADMAP before implementation.
   push. The audit source baseline remains `3be5e4e0`; the current rebase
   baseline is `bc55b5b4`. G1 implementation is complete, but formal gate
   closure remains pending maintainer acceptance of the completed work.
-- Next: obtain maintainer acceptance of G1, then continue to the separate
-  NumPy-cheatsheet design/inventory phase. A design scout is researching the
-  full export/functionality inventory, NumPy/SciPy mapping, and a concise table
-  format inspired by xtensor/NumSharp. This is not K, and the K commit does not
-  authorize redesign implementation.
+- Next: keep G1 acceptance separate. Both inventory efforts and the reviewed
+  14-row `CHEATSHEET-MOCK.md` Creation style example are complete. Obtain
+  maintainer approval of the mock and five choices: TOC/grouping/subgroups and
+  optional surfaces; baseline and BLAS/CUDA/HIP/optional-feature presentation;
+  `tensor_from_nested!` user-facing versus development aid; useful versus blank
+  status text; and old tables/prose/listings/extension rows. No book rewrite is
+  authorized before that approval.
 - Validation: bilingual book build passed, 67 listings tests passed (released
   0.10.4, not main evidence), crate-facing rustdoc passed, and `git diff --check`
   plus the out-of-scope guard passed. The initial package made no runtime/API,
@@ -124,3 +126,29 @@ README, FINDINGS, and ROADMAP before implementation.
   result still applies. Commit `7e88c4fc` is on `bac97ba6`; the branch is clean,
   ahead 2, and unpushed. Implementation is complete, but G1 acceptance is not
   yet granted.
+- Cheatsheet redesign brief: the maintainer directly corrected
+  `CHEATSHEET-REDESIGN.md`. The book is an xtensor-like quick reference with
+  broad useful coverage and terse cells, not a lightweight-parity document.
+  Canonical rustdoc test/parity artifacts are different document types and
+  useful references, not the book's source-of-truth contract. Use a TOC and
+  flexible groups/subgroups with no row or group limit. Status/caveat text is
+  optional and only for meaningful differences; API docs own detailed
+  semantics. There is no canonical-subset or canonical-first
+  Markdown/Rust/Python requirement, and no per-row test/parity requirement.
+  E0-E4 labels are internal inventory aids only and never appear to readers.
+  Validation uses inventory consistency, semantic spot-checks, i18n/build
+  checks, and review. Remaining choices are grouping/TOC, baseline and optional
+  backends, `tensor_from_nested!`, concise status style, and old-content/listing
+  handling. No dashboard, new parity harness, initial MDX generation, or book
+  rewrite is authorized.
+- Inventory/mock completion: core inventory has 1062 export rows, 165 families,
+  and 25 candidates; linalg has 388 rows, 38 families, and 20 candidates. The
+  inventory README is concise and neutral. The 14-row Creation mock follows the
+  corrected comprehensive terse model with optional status and no row cap,
+  canonical-subset, or per-row parity/evidence requirement. Fresh GLM-5.4
+  semantic review validated all 14 calls and found five wording corrections;
+  Kimi readability found it suitable. Fresh Kimi delta applied all findings:
+  blank-status legend, `eye`/`diag`/`tril`/`triu`/`from_scalar`/`arange`
+  caveats, proposed DeviceFaer + linalg + RowMajor baseline, and removal of the
+  distracting defect catalogue. No builds/tests were needed. Mock approval and
+  the five presentation choices remain before comprehensive implementation.
