@@ -6,7 +6,9 @@ publish = false
 
 [dependencies]
 rstsr = { path = "/scratch/rstsr_pack/rstsr/rstsr", default-features = false, features = ["std", "backtrace", "row_major", "cuda", "linalg"] }
-rstsr-cuda = { path = "/scratch/rstsr_pack/rstsr/crates-device/rstsr-cuda" }
+rstsr-cuda = { path = "/scratch/rstsr_pack/rstsr/crates-device/rstsr-cuda", features = ["alloc_trace"] }
+rstsr-linalg-traits = { path = "/scratch/rstsr_pack/rstsr/rstsr-linalg-traits" }
+rstsr-test-manifest = { path = "/scratch/rstsr_pack/rstsr/rstsr-test-manifest" }
 num = "0.4"
 
 [profile.dev]
