@@ -242,10 +242,10 @@ post-publication verification and explicit maintainer acceptance.
 
 The proposed surface split, flexible organization, internal evidence aids, and
 staged gates are recorded in [CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md),
-currently pending maintainer approval.
+whose implementation direction is now maintainer-approved.
 
-After formal G1 acceptance, continue with the dedicated design and inventory
-phase acknowledged by the maintainer on 2026-12-17:
+Separately from pending formal G1 acceptance, the dedicated design and
+inventory work uses:
 
 - Build a full export/functionality inventory and its NumPy/SciPy mapping.
 - Design an xtensor-like quick reference with broad coverage, terse cells, a
@@ -260,13 +260,19 @@ and 388 linalg rows indexed in
 [cheatsheet-inventory/README.md](cheatsheet-inventory/README.md). The reviewed
 14-row [CHEATSHEET-MOCK.md](CHEATSHEET-MOCK.md) demonstrates Creation style
 only, not a coverage target. No builds/tests were needed for this planning
-mock, and no book rewrite is authorized.
+mock, and no book rewrite has occurred.
 
-The next gate is maintainer approval of the mock and the five remaining
-presentation choices: TOC/grouping and optional surfaces; baseline and optional
-backends; `tensor_from_nested!`; useful versus blank status text; and
-old-content/listing/extension-row handling. Comprehensive implementation by
-groups starts only after that approval.
+The maintainer approved the implementation direction: miscellaneous optional
+surfaces and separate concise `einsum` groups; no global backend presentation
+or per-row backend tags; limited-use `tensor_from_nested!` guidance; optional
+concise statuses with working line separators and distinct rows for distinct
+functions; useful verified `fromfunction`/`frombuffer` equivalents; and freedom
+to adapt or replace old content and listings.
+
+Next, build a complete grouped outline from the 165 core and 38 linalg family
+maps. Then implement comprehensively in English and zh-hans, obtain independent
+grouped review, apply delta edits, and validate. Keep raw inventory/E0-E4
+internal, with no row cap or per-row parity/evidence requirement.
 
 ## WP0 — the only work package to start next
 

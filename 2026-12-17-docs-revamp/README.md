@@ -2,9 +2,10 @@
 
 Status: **G1 implementation is complete through initial commit `bac97ba6` and
 K/metadata commit `7e88c4fc`. Formal G1 closure is pending maintainer
-acceptance. Separately, `CHEATSHEET-REDESIGN.md` is ready for maintainer
-approval. Both inventory efforts and the reviewed 14-row Creation style mock
-are complete; no book rewrite is authorized**.
+acceptance. Separately, the comprehensive-cheatsheet implementation direction
+is approved. Both inventory efforts and the reviewed 14-row Creation style mock
+are complete; next is the complete grouped outline. No book rewrite has
+occurred**.
 
 Created: 2026-12-17.
 
@@ -101,23 +102,16 @@ the branch itself is not a work source.
 
 ## Immediate next action
 
-Keep two approvals separate. First, obtain maintainer acceptance of completed
-G1 work (`bac97ba6` and `7e88c4fc`). Second, review
-[CHEATSHEET-MOCK.md](CHEATSHEET-MOCK.md) alongside
-[CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md), and approve the mock plus
-five presentation choices:
-
-1. TOC/grouping/subgroups and optional-surface placement.
-2. Baseline and presentation of BLAS/CUDA/HIP/optional features.
-3. `tensor_from_nested!` as a user-facing feature or development aid.
-4. Where concise status text is useful versus blank.
-5. Reuse, relocation, or removal of old tables, prose, listings, and extension
-   rows.
-
-Both inventory efforts are complete; see the
-[inventory index](cheatsheet-inventory/README.md). Only after mock and
-presentation approval should comprehensive implementation by groups begin. No
-book rewrite is authorized yet. See [G1-BASELINE.md](G1-BASELINE.md) §14–15 and
+Keep G1 acceptance separate: formal closure still requires maintainer
+acceptance of `bac97ba6` and `7e88c4fc`. For the separately approved
+comprehensive-cheatsheet direction, build a complete grouped outline from the
+165 core and 38 linalg family maps, then implement comprehensively in English
+and zh-hans, obtain independent grouped review, apply delta edits, and validate.
+See [CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md),
+[CHEATSHEET-MOCK.md](CHEATSHEET-MOCK.md), and the
+[inventory index](cheatsheet-inventory/README.md). Keep raw inventory and
+E0-E4 internal, with no row cap or per-row parity/evidence requirement. No book
+rewrite has occurred. See [G1-BASELINE.md](G1-BASELINE.md) §14–15 and
 [ROADMAP.md](ROADMAP.md). No push or PR has occurred.
 The maintainer-requested advanced-indexing demos are required in G6 and may be
 pulled forward as a focused book-content follow-up after G1/K if indexing is
@@ -468,3 +462,26 @@ prioritized; see [ROADMAP.md](ROADMAP.md) G6.
 - Next is maintainer approval of the mock and the five presentation choices
   listed in Immediate next action. No book rewrite is authorized. G1 formal
   acceptance remains separately pending, and no commit occurred.
+
+### 2026-12-17: Comprehensive-cheatsheet direction approved
+
+- The maintainer approved five presentation decisions: optional `sci`/`dlpack`
+  and similar surfaces belong in a miscellaneous special group, with `einsum`
+  in its own concise group; no global DeviceFaer/backend presentation, per-row
+  backend tags, or backend columns; `tensor_from_nested!` is included with
+  limited-use guidance; optional concise status text and working line
+  separators are accepted; and old tables, prose, fences, listing anchors, and
+  extension rows may be freely adapted or replaced.
+- Device coverage needs no note when a group/subgroup works on all devices.
+  Otherwise use only a short some/mixed group or subgroup note and leave detail
+  to API docs. Distinct functions receive distinct rows, including `zeros` versus
+  `ones` and `fromfunction` versus `frombuffer`. Show useful equivalents for the
+  latter two, using `arange`/`into_shape`/`mapv` composition and
+  `asarray((buf, shape, &device))` respectively, subject to semantic
+  verification rather than claiming `not available`.
+- The implementation direction is approved. Next is a complete grouped outline
+  from the 165 core and 38 linalg family maps, followed by comprehensive EN+ZH
+  implementation, independent grouped review, delta edits, and validation. Keep
+  the TOC at the top, cells terse, raw inventory/E0-E4 internal, and no row cap
+  or per-row parity/evidence requirement. No book rewrite has occurred, and G1
+  acceptance remains separately pending.

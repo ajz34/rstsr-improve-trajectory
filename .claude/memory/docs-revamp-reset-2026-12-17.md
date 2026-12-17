@@ -28,13 +28,11 @@ README, FINDINGS, and ROADMAP before implementation.
   push. The audit source baseline remains `3be5e4e0`; the current rebase
   baseline is `bc55b5b4`. G1 implementation is complete, but formal gate
   closure remains pending maintainer acceptance of the completed work.
-- Next: keep G1 acceptance separate. Both inventory efforts and the reviewed
-  14-row `CHEATSHEET-MOCK.md` Creation style example are complete. Obtain
-  maintainer approval of the mock and five choices: TOC/grouping/subgroups and
-  optional surfaces; baseline and BLAS/CUDA/HIP/optional-feature presentation;
-  `tensor_from_nested!` user-facing versus development aid; useful versus blank
-  status text; and old tables/prose/listings/extension rows. No book rewrite is
-  authorized before that approval.
+- Next: keep G1 acceptance separate. The comprehensive-cheatsheet
+  implementation direction is approved. Build a complete grouped outline from
+  the 165 core and 38 linalg family maps, then implement comprehensively in
+  English and zh-hans, obtain independent grouped review, apply delta edits,
+  and validate. No book rewrite has occurred yet.
 - Validation: bilingual book build passed, 67 listings tests passed (released
   0.10.4, not main evidence), crate-facing rustdoc passed, and `git diff --check`
   plus the out-of-scope guard passed. The initial package made no runtime/API,
@@ -150,5 +148,19 @@ README, FINDINGS, and ROADMAP before implementation.
   Kimi readability found it suitable. Fresh Kimi delta applied all findings:
   blank-status legend, `eye`/`diag`/`tril`/`triu`/`from_scalar`/`arange`
   caveats, proposed DeviceFaer + linalg + RowMajor baseline, and removal of the
-  distracting defect catalogue. No builds/tests were needed. Mock approval and
-  the five presentation choices remain before comprehensive implementation.
+  distracting defect catalogue. No builds/tests were needed. That review stage
+  preceded the maintainer approval recorded below.
+- Approved cheatsheet decisions: miscellaneous special group for optional
+  `sci`/`dlpack`/similar surfaces and separate concise `einsum` group; reject
+  global DeviceFaer/backend presentation, per-row backend tags, and backend
+  columns. Say nothing when a group works on all devices; otherwise use a short
+  some/mixed group/subgroup note and leave details to API docs. Include
+  `tensor_from_nested!` but advise limiting its use unless very necessary.
+  Optional concise status is accepted; use `<br/>` or a working separator for
+  naturally separable wrapping. Give distinct functions distinct rows, including
+  `zeros`/`ones` and `fromfunction`/`frombuffer`. For the latter, provide useful
+  equivalents (`arange`/`into_shape`/`mapv` and `asarray((buf, shape, &device))`)
+  subject to semantic verification, not `not available`. Old tables, prose,
+  fences, listing anchors, and extension rows may be freely adapted or replaced.
+  Raw inventory and E0-E4 remain internal, with no row cap or per-row
+  parity/evidence requirement.

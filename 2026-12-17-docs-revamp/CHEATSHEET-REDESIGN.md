@@ -1,7 +1,7 @@
 # NumPy/SciPy cheatsheet redesign brief
 
-Status: **revised from the maintainer's direct corrections, 2026-12-17**. No book rewrite is authorized yet.
-Two read-only inventory agents have been asked to produce core and linalg evidence artifacts under `cheatsheet-inventory/`.
+Status: **implementation direction approved by the maintainer, 2026-12-17**. No book rewrite has occurred.
+Completed core and linalg inventory artifacts are stored under `cheatsheet-inventory/`.
 
 G1 implementation is complete, but formal G1 acceptance remains a separate pending gate.
 Approval or rejection of this brief must not be recorded as G1 acceptance.
@@ -39,10 +39,16 @@ RSTSR behavior still requires repository documentation, tests, inventories, or r
 - Use terse, exact-call cells. Add a short caveat only when it clarifies a meaningful difference.
 - Link to API documentation for detailed semantics instead of expanding cells into tutorials.
 - Do not require a status or caveat on every row.
+- Give distinct functions distinct rows: `zeros` and `ones` separately, and `fromfunction` and `frombuffer` separately.
+- When a call or status needs wrapping and is naturally separable, use `<br/>` or another working line separator.
+- For `fromfunction`, show a useful composition such as `arange`/`into_shape`/`mapv`, subject to semantic verification.
+  For `frombuffer`, show `asarray((buf, shape, &device))`, also subject to semantic verification. Do not use a shared
+  missing-function row or a `not available` claim for these useful equivalents.
+- Include `tensor_from_nested!`, but guide users to limit its use unless very necessary. It is not the preferred general constructor.
 
 ### Table of contents and groups
 
-Provide a table of contents and use flexible groups and subgroups. There is no fixed group count.
+Put a table of contents at the top and use flexible groups and subgroups. There is no fixed group count.
 Initial candidate areas include:
 
 1. Creation
@@ -53,11 +59,12 @@ Initial candidate areas include:
 6. Dense linear algebra
 7. Conditional extras/boundaries
 
-These candidates are starting points, not a prescribed taxonomy. Grouping and TOC structure remain subject to approval.
+These candidates are starting points, not a prescribed taxonomy. Put optional `sci`, `dlpack`, and similar surfaces in a
+miscellaneous special group. Give `einsum` its own separate concise group.
 
 ### Introductory content
 
-Keep a short assumptions block naming the presentation baseline and linking installation, ownership, order, and API documentation.
+Keep a short assumptions block linking installation, ownership, order, conventions, and API documentation.
 
 Limit the introduction to three surprises for NumPy users:
 
@@ -65,7 +72,7 @@ Limit the introduction to three surprises for NumPy users:
 2. `%` performs matrix multiplication; `rem` performs remainder.
 3. Ownership, layout, and device can change validity, cost, or result behavior.
 
-## 4. Status and baseline model
+## 4. Status and device-coverage model
 
 Short text status is optional. Where it improves scanning, possible labels include:
 
@@ -75,9 +82,11 @@ Short text status is optional. Where it improves scanning, possible labels inclu
 - `not available` when no supported equivalent is established;
 - `RSTSR extra` for a useful RSTSR operation without a selected reference counterpart.
 
-Use compact feature or backend tags where needed. Do not create a coverage dashboard or force rows into a uniform status scheme.
-The proposed presentation baseline is **DeviceFaer + linalg + row-major**. The maintainer should decide its final wording and whether
-BLAS, CUDA, HIP, and other optional cases receive tagged cells, separate rows, or omission.
+Do not create a coverage dashboard or force rows into a uniform status scheme.
+
+Do not use a global DeviceFaer/backend presentation. If a group or subgroup is implemented on all devices, say nothing about
+device coverage. Otherwise, use only a short group/subgroup footnote or content note saying coverage is some/mixed, with details
+left to API docs. Do not add per-row backend tags or backend columns.
 
 Record reference versions used for inventory consistency and semantic spot-checks in the internal artifacts.
 Export presence alone is not semantic support.
@@ -114,64 +123,65 @@ These labels are internal aids only. Readers must not see E0-E4 labels or eviden
 The levels identify available evidence, not automatic subsumption. E0 never proves semantic equivalence.
 Record backend and conditions with E4 rather than generalizing it to all devices.
 
-The two read-only inventory agents are producing core and linalg evidence artifacts under `cheatsheet-inventory/`.
-Their output supports organization, selection, consistency checks, and review; it does not authorize a book rewrite.
+The two read-only inventory agents produced core and linalg evidence artifacts under `cheatsheet-inventory/`.
+Their output supports organization, selection, consistency checks, and review. The complete grouped outline is its next use.
 
 ## 7. Existing content and listings
 
-The current page's 19 tables, prose, 14 fences, and 6 listing anchors need an explicit disposition during design approval.
-Default to the following:
-
-- Reuse accurate content when it fits the quick-reference format.
-- Link detailed call and behavior material to API documentation.
-- Preserve a listing when it teaches an important difference or remains useful executable documentation.
-- Do not silently discard an existing example whose behavior is not represented elsewhere.
-
-The maintainer decides how much old prose and which listings remain. Agents may handle extraction, deduplication,
-cell normalization, and mock mechanics without making that editorial decision.
+The maintainer permits old tables, prose, fences, listing anchors, and extension rows to be freely adapted or replaced for
+the new table-first page. Reuse accurate content when useful, link detailed behavior to API documentation, and prioritize a
+coherent quick reference over preserving the old structure. Agents may handle extraction, deduplication, cell normalization,
+and replacement mechanics within the approved direction.
 
 ## 8. Staged execution and gates
 
-### Stage A: inventory, organization, and style mock
+### Stage A: complete grouped outline
 
-- Complete the core and linalg inventory artifacts.
-- Propose the TOC, groups, and subgroups from the inventory.
-- Prepare one Creation style mock with terse cells and optional status/caveat usage.
-- Inventory, organization, and mock preparation may proceed in parallel after this brief is approved.
-- Keep these outputs in the trajectory task for review.
+- Build a complete grouped outline from the 165 core and 38 linalg family maps.
+- Put the TOC at the top and use flexible groups and subgroups.
+- Include the miscellaneous special group for optional surfaces and the separate concise `einsum` group.
+- Apply the approved device-coverage notes, optional statuses, distinct-row rules, and `tensor_from_nested!` guidance.
+- Keep raw inventories and E0-E4 labels in the internal artifacts.
 
-**Gate A:** the maintainer approves or amends the organization, presentation baseline, status style,
-`tensor_from_nested!` treatment, and old-content/listing approach. The mock demonstrates style only;
-it is not a coverage target or a template for limiting the page.
+The implementation direction and Creation style are approved. The outline turns the family maps into the implementation plan;
+it is not a row-budget or per-row-evidence exercise.
 
-### Stage B: comprehensive implementation by groups
+### Stage B: comprehensive bilingual implementation
 
-- Apply the accepted style across the approved TOC, with broad useful function coverage.
+- Apply the accepted style across the complete TOC, with broad useful function coverage.
 - Work group by group while retaining flexible subgroups and cross-links.
+- Implement the English and zh-hans pages together.
 - Use inventory consistency checks and semantic spot-checks rather than per-row parity work.
-- Review the groups for semantic fidelity, translation parity, useful coverage, and duplication of API detail.
+
+### Stage C: grouped review, delta, and validation
+
+- Obtain independent grouped semantic and readability review.
+- Apply the resulting delta edits without expanding into per-row parity work.
+- Check semantic fidelity, translation parity, useful coverage, and duplication of API detail.
 - Run the required bilingual build and other documentation checks.
 
 Stop and correct the presentation if cells expand into prose documentation or the organization stops supporting quick lookup.
 
-## 9. Maintainer decisions requested
+## 9. Approved maintainer decisions
 
-Approve or amend:
+The maintainer approved:
 
-1. Grouping, subgroups, and TOC organization.
-2. Presentation baseline and optional-backend treatment.
-3. The status and presentation of `tensor_from_nested!`.
-4. Concise optional status/caveat style.
-5. Old-content disposition and retention of existing listing anchors.
+1. A miscellaneous special group for optional `sci`/`dlpack`/similar surfaces, plus a separate concise `einsum` group.
+2. No global backend presentation; silent all-device coverage and short some/mixed group notes otherwise, without per-row
+   backend tags or columns.
+3. Inclusion of `tensor_from_nested!` with guidance to limit its use unless very necessary.
+4. Optional concise status text, working line separators, distinct rows for distinct functions, and useful verified equivalents
+   for `fromfunction` and `frombuffer`.
+5. Freedom to adapt or replace old tables, prose, fences, listing anchors, and extension rows for the table-first page.
 
-Agents may propose grouping and handle extraction, deduplication, cell normalization, and mock mechanics.
-They may not turn the internal evidence system into a public badge or parity contract.
+Agents may organize the family maps and handle extraction, deduplication, and cell normalization. They may not turn the
+internal evidence system into a public badge or parity contract.
 
 ## 10. Validation and non-goals
 
 For the book work, require inventory consistency checks, semantic spot-checks, English and zh-hans parity,
-independent semantic and readability review, and a passing bilingual book build. Check links, baseline tags,
-organization, and coverage against the approved TOC.
+independent semantic and readability review, and a passing bilingual book build. Check links,
+group coverage notes, organization, and coverage against the complete grouped outline.
 
 No per-row Rust test or Python parity evidence is required for publication. Validation is based on the inventory,
 spot-checks, i18n/build checks, and review.
@@ -184,11 +194,10 @@ Non-goals:
 - no initial MDX generation pipeline;
 - no public evidence labels or badges;
 - no claim that export presence establishes semantic support;
-- no comprehensive implementation before the organization and style-mock gate.
+- no comprehensive implementation before the complete grouped outline.
 
 ## 11. Immediate next action
 
-The maintainer should review this revised brief and decide the items in §9 while G1 acceptance remains separately pending.
-The existing read-only core and linalg inventory work may finish its evidence artifacts.
-Next are TOC/grouping and the Creation style mock for approval, followed by comprehensive implementation by groups.
-No book rewrite is authorized yet.
+G1 acceptance remains separately pending. For the redesign, build the complete grouped outline from the 165 core and 38
+linalg family maps, then implement comprehensively in English and zh-hans, obtain independent grouped review, apply delta
+edits, and run validation. The implementation direction is approved; no book rewrite has occurred yet.
