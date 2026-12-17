@@ -22,17 +22,21 @@ README, FINDINGS, and ROADMAP before implementation.
   baseline`). It was originally committed as `ecced772`, then rebased cleanly
   onto `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e` (`rstsr-core (feat): add
   device-ready unraveled arg reductions`) with the same 22-path, 421-insertion,
-  132-deletion documentation diff. RSTSR is clean on `261217/docs-revamp`,
-  ahead 1 of `origin/main`, with no push. The audit source baseline remains
-  `3be5e4e0`; the current rebase baseline is `bc55b5b4`.
-- Next: implement the separate K `numpy-cheatsheet` repair, then a separate
-  small metadata-only batch for `order-issue`, `fundamentals/index`, and
-  `01-tensor_creation`. The lead explicitly reported this sequence to the
-  maintainer. Neither change is done, and G1 stays open until both are accepted.
+  132-deletion documentation diff. The reviewed K/metadata follow-up adds
+  `7e88c4fc` (`book: complete cheatsheet and metadata trust repairs`) on top of
+  it. RSTSR is clean on `261217/docs-revamp`, ahead 2 of `origin/main`, with no
+  push. The audit source baseline remains `3be5e4e0`; the current rebase
+  baseline is `bc55b5b4`. G1 implementation is complete, but formal gate
+  closure remains pending maintainer acceptance of the completed work.
+- Next: obtain maintainer acceptance of G1, then continue to the separate
+  NumPy-cheatsheet design/inventory phase. A design scout is researching the
+  full export/functionality inventory, NumPy/SciPy mapping, and a concise table
+  format inspired by xtensor/NumSharp. This is not K, and the K commit does not
+  authorize redesign implementation.
 - Validation: bilingual book build passed, 67 listings tests passed (released
   0.10.4, not main evidence), crate-facing rustdoc passed, and `git diff --check`
-  plus the out-of-scope guard passed. No runtime/API, manifest, CI, policy, or K
-  edits occurred.
+  plus the out-of-scope guard passed. The initial package made no runtime/API,
+  manifest, CI, policy, or K edits.
 - G1 decisions: use `0.11.0-alpha.1`; assume AI-generated docs and remove
   `ai_generated`/`translated` mappings; introduce a distinct crate-facing
   `rstsr/readme.md`; apply the maintainer's BLAS status wording; allow unversioned
@@ -106,3 +110,17 @@ README, FINDINGS, and ROADMAP before implementation.
   ownership/device-edge lesson remains in G6. Bilingual `npm run build` passed,
   no listing-test rerun was needed because no example code changed, and the
   resulting pre-commit G1 diff was 22 paths, 421 insertions and 132 deletions.
+- K and metadata follow-up: K changed exactly the English/zh-hans
+  `numpy-cheatsheet` files. Fresh GLM-5.4 semantic review found no blocker and
+  minor issues in cumulative-scan family qualification and a nonexistent
+  advanced-indexing-example link; Kimi readability and fresh delta resolved all
+  raised findings only, with C35 rejected as a false alarm and C29 unchanged.
+  The separate six-file metadata batch touched only `rstsr_meta` on
+  `order-issue`, `fundamentals/index`, and `01-tensor_creation` EN+ZH, preserving
+  all content bytes. The combined 8-path diff has 48 insertions and 46
+  deletions; bilingual build and `git diff --check` passed. All 13 EN and 13 ZH
+  pages now have the current date/version, no `ai_generated`/`translated`, and
+  no old `0.3.5` metadata. Listing anchors stayed unchanged, so the 67-test
+  result still applies. Commit `7e88c4fc` is on `bac97ba6`; the branch is clean,
+  ahead 2, and unpushed. Implementation is complete, but G1 acceptance is not
+  yet granted.

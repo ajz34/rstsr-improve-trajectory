@@ -1,9 +1,9 @@
 # RSTSR full documentation revamp
 
-Status: **initial G1 trust-repair package A–J, L, M implemented, validated,
-accepted, and committed as `bac97ba6` after a clean rebase onto `bc55b5b4`.
-Next are the separate K repair and then the small metadata-only batch; G1
-remains open until both are accepted**.
+Status: **G1 implementation is complete through initial commit `bac97ba6` and
+K/metadata commit `7e88c4fc`. Formal G1 closure is pending maintainer
+acceptance. Next after acceptance is the separate NumPy-cheatsheet
+design/inventory phase**.
 
 Created: 2026-12-17.
 
@@ -23,11 +23,14 @@ and this task's findings are decision inputs.
 - Current rebase baseline: `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e`
   (`rstsr-core (feat): add device-ready unraveled arg reductions`), with no
   overlap in the 22 documentation paths.
-- Current HEAD: `bac97ba6` (`book: repair user documentation trust baseline`),
-  rebased from the original commit `ecced772` with the same 22-path diff.
-- The branch is clean on `261217/docs-revamp`, ahead 1 of `origin/main`. The
-  maintainer authorized the initial implementation and commit; no push or PR
-  occurred.
+- Initial package: `bac97ba6` (`book: repair user documentation trust
+  baseline`), rebased from the original commit `ecced772` with the same
+  22-path diff.
+- Current HEAD: `7e88c4fc` (`book: complete cheatsheet and metadata trust
+  repairs`) on top of `bac97ba6`, containing the reviewed two-file K repair and
+  six-file metadata-only batch.
+- The branch is clean on `261217/docs-revamp`, ahead 2 of `origin/main`. The
+  maintainer authorized the implementation and commits; no push or PR occurred.
 - Archived local stub (do not inspect): `261216/docs-revamp`, previously
   reviewed at `3db63496090091c176836ef975bc1e2845ac5f19`.
 
@@ -42,7 +45,8 @@ the branch itself is not a work source.
   the maintainer with dynamic adjustments allowed.
 - [G1-BASELINE.md](G1-BASELINE.md): self-contained source, claim, metadata,
   translation, CI/evidence, publication, and first-diff inventory audited at
-  `3be5e4e0`, with the initial package now committed as `bac97ba6` on `bc55b5b4`.
+  `3be5e4e0`, with implementation now committed as `bac97ba6` and `7e88c4fc` on
+  `bc55b5b4`; formal G1 acceptance is pending.
 - [FINDINGS.md](FINDINGS.md): what the branch review established, what to
   salvage, and what to change.
 - [ROADMAP.md](ROADMAP.md): the staged program, acceptance gates, and the first
@@ -73,8 +77,8 @@ the branch itself is not a work source.
    git rev-parse HEAD
    ```
 
-   Expected branch: `261217/docs-revamp`. Expected current HEAD: `bac97ba6`,
-   clean and ahead 1 of `origin/main` at `bc55b5b4`. The initial pin remains
+   Expected branch: `261217/docs-revamp`. Expected current HEAD: `7e88c4fc`,
+   clean and ahead 2 of `origin/main` at `bc55b5b4`. The initial pin remains
    `1034c73e618f697f800379491b0f395e35d7ddcf`. If current state differs, inspect
    the intervening session history rather than resetting or switching branches.
 4. Before implementation, fetch `origin main` and compare it with the pinned
@@ -89,13 +93,15 @@ the branch itself is not a work source.
 
 ## Immediate next action
 
-Implement the separate K (`numpy-cheatsheet`) repair, then the separate small
-metadata-only batch for `order-issue`, `fundamentals/index`, and
-`01-tensor_creation`. The initial package is accepted and committed as
-`bac97ba6`; its implementation, validation, commit, and rebase are recorded in
-[G1-BASELINE.md](G1-BASELINE.md) §14. Neither K nor the metadata batch is done.
-G1 remains open until both changes and every other in-scope row are accepted or
-the audited scope is explicitly amended. No push or PR has occurred.
+Obtain maintainer acceptance of the completed G1 work, comprising `bac97ba6`
+and `7e88c4fc`. Implementation is complete, but formal G1 closure remains
+pending that acceptance. Then proceed to the separate NumPy-cheatsheet
+design/inventory phase: full export/functionality inventory, NumPy/SciPy
+mapping, and a concise table format inspired by xtensor/NumSharp. The design
+scout is researching those inputs. This redesign is not part of K, and the K
+commit does not authorize redesign implementation. See
+[G1-BASELINE.md](G1-BASELINE.md) §14–15 and [ROADMAP.md](ROADMAP.md). No push
+or PR has occurred.
 The maintainer-requested advanced-indexing demos are required in G6 and may be
 pulled forward as a focused book-content follow-up after G1/K if indexing is
 prioritized; see [ROADMAP.md](ROADMAP.md) G6.
@@ -372,3 +378,31 @@ prioritized; see [ROADMAP.md](ROADMAP.md) G6.
   `numpy-cheatsheet` repair, then a separate small metadata-only batch for
   `order-issue`, `fundamentals/index`, and `01-tensor_creation`. Neither is
   done; G1 remains open until those changes are accepted.
+
+### 2026-12-17: K and metadata repairs committed
+
+- K completed exactly the English and zh-hans `numpy-cheatsheet` files. Fresh
+  GLM-5.4 semantic review found no blocker and two minor wording issues:
+  overbroad `_axes`/`_with_args` coverage for cumulative-scan families and a
+  link to nonexistent advanced-indexing examples. Kimi readability suggested
+  concise positive wording. Fresh Kimi delta applied only those findings,
+  including concise indexing text, positive `EighArgs`/`expm` scopes,
+  reduction-family qualification, and clearer offset endpoints. C35 was a
+  verified false alarm and stayed unchanged, as did C29.
+- The separate metadata batch changed only `rstsr_meta` on `order-issue`,
+  `fundamentals/index`, and `01-tensor_creation` in English and zh-hans, with
+  every content byte preserved.
+- The combined follow-up is 8 paths, 48 insertions, and 46 deletions. Bilingual
+  `npm run build` and `git diff --check` passed. All 13 English and 13 zh-hans
+  user pages now have the current date/version metadata, no
+  `ai_generated`/`translated`, and no old `0.3.5` metadata. No listing anchors
+  changed, so the previous 67-test result remains applicable.
+- Committed as `7e88c4fc` (`book: complete cheatsheet and metadata trust
+  repairs`) on `bac97ba6`. RSTSR is clean, ahead 2 of `origin/main` at
+  `bc55b5b4`, and unpushed. G1 implementation is complete; formal closure is
+  pending maintainer acceptance.
+- The maintainer acknowledged the major NumPy-cheatsheet redesign as a separate
+  dedicated work package. A design scout is researching the full
+  export/functionality inventory, NumPy/SciPy mapping, and a concise table
+  format inspired by xtensor/NumSharp. It is not part of K, and no redesign
+  implementation was authorized by this commit. See ROADMAP.

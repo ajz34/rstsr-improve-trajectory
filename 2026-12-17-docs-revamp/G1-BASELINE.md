@@ -1,11 +1,10 @@
 # G1 baseline and trust inventory — RSTSR documentation revamp
 
-Status: **initial trust-repair package A–J, L, M implemented, validated, accepted, and committed on 2026-12-17 as `bac97ba6`
-(`book: repair user documentation trust baseline`), rebased onto `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e`. RSTSR is clean on
-`261217/docs-revamp`, ahead 1 of `origin/main`; no push or PR occurred.** The separate K `numpy-cheatsheet` repair is next, followed
-by a separate small metadata-only batch for `order-issue`, `fundamentals/index`, and `01-tensor_creation`. Both require acceptance
-before G1 can close. The implementation stayed within the approved 22 paths and made no runtime/API, manifest, CI, policy, or K edits.
-See §14 for the implementation, validation, commit, and rebase record.
+Status: **G1 implementation is complete on 2026-12-17. The accepted initial package is `bac97ba6`; the reviewed K and metadata
+follow-up is `7e88c4fc` (`book: complete cheatsheet and metadata trust repairs`) on top of it. RSTSR is clean on `261217/docs-revamp`,
+ahead 2 of `origin/main` at `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e`; no push or PR occurred. Formal G1 gate closure remains
+pending maintainer acceptance of the completed work.** Next after acceptance is the separate NumPy-cheatsheet design/inventory phase.
+See §14 for the initial package and §15 for the K/metadata follow-up.
 
 Evidence base: three read-only API/linalg, book/README, and infrastructure/publication scout briefs, consolidated here with their
 material source citations and live-host evidence, plus the small verifications in §2.2. This report is self-contained and needs no
@@ -18,7 +17,7 @@ proposed actions and plans, explicit unknowns, and maintainer decisions. The dec
 - **Source.** The audit snapshot was `HEAD == origin/main == 3be5e4e095237fb44b789d3ed0d3520e3e025f1b` (PR #217, merged
   2026-12-17), clean; the audited book, README, policy, and CI paths were unchanged since the earlier `1034c73e` audit, so the scouts'
   file-level findings stand (§2). The accepted initial package is now `bac97ba6`, cleanly rebased onto current baseline `bc55b5b4`;
-  the branch is clean and ahead 1 of `origin/main`, with no push (§14).
+  the completed K/metadata follow-up adds `7e88c4fc`. The branch is clean and ahead 2 of `origin/main`, with no push (§14, §15).
 - **Trust (audit snapshot).** 31 of 37 inventoried claims were stale or unknown at audit time; decisions D1–D8 (§11.1) change
   dispositions, not that evidence count (§5). Load-bearing: README "Full support of Python array API standard" (C01); `v0.3.5`
   labels and `version = "0.3"` snippets, live on both hosts (C11); a cheatsheet "unimplemented" section contradicted by current
@@ -36,10 +35,10 @@ proposed actions and plans, explicit unknowns, and maintainer decisions. The dec
   v0.3.5 · AI usage No", while `book/readme.md:20` says most English pages are AI-translated; per-page truth is not
   reconstructible from git history alone (§6). D2 assumes future documents are AI-generated and removes `ai_generated` and
   `translated` rather than mapping them.
-- **Next.** The initial package is accepted and committed as `bac97ba6`. Next is the separate K `numpy-cheatsheet` repair (D8),
-  followed by the separate metadata-only batch for `order-issue`, `fundamentals/index`, and `01-tensor_creation`. G1 cannot pass until
-  K, that metadata batch, and every other in-scope row are accepted or the audited scope is explicitly amended. This report does not
-  authorize further implementation (§12, §13).
+- **Next.** G1 implementation is complete across `bac97ba6` and `7e88c4fc`, but formal gate closure requires maintainer acceptance
+  of the completed work. After that acceptance, continue to the separate cheatsheet design/inventory phase covering the full export and
+  functionality inventory, NumPy/SciPy mapping, and concise table design. That redesign is not part of K, and the K commit does not
+  authorize its implementation ([ROADMAP.md](ROADMAP.md)).
 
 ## 2. Baseline, method, and boundary
 
@@ -49,7 +48,7 @@ proposed actions and plans, explicit unknowns, and maintainer decisions. The dec
 | --- | --- | --- |
 | Branch / state | `261217/docs-revamp`, clean | `git status --short --branch` |
 | HEAD / `origin/main` | `3be5e4e095237fb44b789d3ed0d3520e3e025f1b` (PR #217 squash) | `git rev-parse HEAD origin/main` |
-| Current implementation state | `bac97ba6` on `261217/docs-revamp`, clean and ahead 1 of `origin/main` at `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e`; no push | authorized commit/rebase record (§14) |
+| Current implementation state | `7e88c4fc` on `261217/docs-revamp`, clean and ahead 2 of `origin/main` at `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e`; no push | authorized commit records (§14, §15) |
 | Earlier audit base | `1034c73e618f697f800379491b0f395e35d7ddcf` (book/API scouts) | task [README.md](README.md) |
 | Movement `1034c73e..3be5e4e0` | 30 files: `crates-device/rstsr-cuda/**`, `crates-device/rstsr-hip/{support.md,tests/README.md}`, `rstsr-blas-traits/device_impl/matmul.rs` | `git diff --name-only` |
 | Path-scope guard | empty for `book`, `readme.md`, `rstsr/readme.md`, `.github`, `rstsr-agents` | same |
@@ -517,12 +516,12 @@ accepted trust-repair change(s), or an explicit audited-scope amendment.
 - **Initial trust-repair package (A–J, L, M)** was explicitly requested, implemented, independently reviewed, delta-finalized, and
   validated (§14); the maintainer accepted it and authorized `git commit and proceed`. The final rebased commit is `bac97ba6`; no push
   or PR followed.
-- **Gate G1** ([CHARTER.md](CHARTER.md) §8) is met only when accepted trust-repair change(s) leave no known stale capability claim in
-  the audited scope; group K (including C35's cheatsheet half), the separate metadata-only batch for `order-issue`,
-  `fundamentals/index`, and `01-tensor_creation`, and every other in-scope row are accepted or removed by an explicit audited-scope
-  amendment; touched-page metadata is truthful; the bilingual book build passes; and the source baseline and current publication/version
-  facts are recorded. C16 (D5) and C37 (D7) need no repair row, while C20 (D4) and C22/C30 (D6) are actionable. Acceptance of the
-  initial commit and the K split does not close G1.
+- **K and metadata follow-up** was implemented, independently reviewed, delta-finalized, validated, and committed as `7e88c4fc` (§15).
+  It has not yet received the maintainer acceptance needed for formal G1 closure.
+- **Gate G1** ([CHARTER.md](CHARTER.md) §8): implementation is complete for the audited scope. All 13 English and 13 zh-hans user
+  pages now carry `date: 2026-12-17` and `rstsr_version: "0.11.0-alpha.1"`, with no `ai_generated` or `translated` fields and no old
+  `0.3.5` metadata. The bilingual book build and `git diff --check` passed. C16 (D5) and C37 (D7) need no repair row. Formal closure
+  remains pending maintainer acceptance; the existence of commits `bac97ba6` and `7e88c4fc` does not itself constitute that acceptance.
 
 ## 14. Initial implementation, validation, commit, and rebase record (2026-12-17)
 
@@ -578,6 +577,30 @@ As intentionally scoped, old metadata remains on `numpy-cheatsheet` (K), `order-
 approved metadata sweep or an explicit audited-scope amendment before G1 can close; this implementation did not silently expand to
 them. The initial implementation's commit and rebase are recorded above; no push, PR, or merge followed.
 
-The next sequence, explicitly reported to the maintainer, is the separate K `numpy-cheatsheet` repair followed by the separate small
-metadata-only batch for `order-issue`, `fundamentals/index`, and `01-tensor_creation`. Neither is done. G1 remains open until those
-changes and every other in-scope row are accepted or the audited scope is explicitly amended.
+At that initial-commit stage, the next sequence was the separate K `numpy-cheatsheet` repair followed by the separate small
+metadata-only batch for `order-issue`, `fundamentals/index`, and `01-tensor_creation`. Their completion is recorded in §15. Formal G1
+acceptance remains pending.
+
+## 15. K and metadata follow-up record (2026-12-17)
+
+The K writer completed exactly the English and zh-hans `numpy-cheatsheet` files. Fresh GLM-5.4 semantic review found no blocking issue
+and two minor wording inaccuracies: cumulative scans were incorrectly covered by `_axes`/`_with_args` for each family, and a link
+promised nonexistent advanced-indexing examples. Kimi readability review suggested concise positive wording. Fresh Kimi delta applied
+only the review findings, including concise indexing text, positive `EighArgs`/`expm` scopes, reduction-family qualification, and
+clearer offset endpoints. C35 was verified as a false alarm and left unchanged; C29 remains unchanged.
+
+The separate review-implementator metadata batch changed only `rstsr_meta` in `order-issue`, `fundamentals/index`, and
+`01-tensor_creation`, in English and zh-hans. All content bytes outside that metadata were preserved.
+
+The combined eight-file follow-up passed bilingual `npm run build` and `git diff --check`. Its exact diff is 8 paths, 48 insertions,
+and 46 deletions. All 13 English and 13 zh-hans user pages now have `date: 2026-12-17`, `rstsr_version: "0.11.0-alpha.1"`, and no
+`ai_generated`/`translated` fields; no old `0.3.5` metadata remains. No listing anchors changed, so the previous 67-test result remains
+applicable without a rerun.
+
+The follow-up was committed as `7e88c4fc` (`book: complete cheatsheet and metadata trust repairs`) on top of `bac97ba6`. RSTSR is clean
+on `261217/docs-revamp`, ahead 2 of `origin/main` at `bc55b5b4`, and unpushed. G1 implementation is complete, but formal gate closure
+remains pending maintainer acceptance of the completed work.
+
+The maintainer acknowledged that the major NumPy-cheatsheet redesign is a separate dedicated work package. A design scout is researching
+a full export/functionality inventory, NumPy/SciPy mapping, and a concise table format inspired by xtensor/NumSharp. This redesign is not
+part of K, and the K commit authorizes no redesign implementation. See [ROADMAP.md](ROADMAP.md) for the separate workstream.

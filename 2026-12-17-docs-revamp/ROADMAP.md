@@ -238,6 +238,18 @@ Keep release verification separate:
 **Gate G7:** an offline release candidate passes, followed by successful
 post-publication verification and explicit maintainer acceptance.
 
+## Separate NumPy-cheatsheet redesign workstream
+
+After formal G1 acceptance, continue with the dedicated design and inventory
+phase acknowledged by the maintainer on 2026-12-17:
+
+- Build a full export/functionality inventory and its NumPy/SciPy mapping.
+- Design a concise table format, using xtensor/NumSharp as presentation input.
+- Keep this separate from the completed K trust repair and from the G6
+  advanced-indexing and tensor/device-conversion teaching items.
+- Treat the design scout's research as input to a separately reviewed plan. The
+  K commit does not authorize redesign implementation.
+
 ## WP0 — the only work package to start next
 
 Create `CHARTER.md` in this trajectory directory with:
