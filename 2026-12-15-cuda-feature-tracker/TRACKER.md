@@ -1,6 +1,6 @@
 # CUDA device implementation tracker — snapshot 2026-12-15
 
-**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Original audit baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15. Current fixed point: `main @ bc55b5b4`, 2026-12-17, including the HIP backend and all feature PRs below. No `rstsr` file was modified by the original audit.
+**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Original audit baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15. Current fixed point: `main @ d93970ee`, 2026-12-17, including the HIP backend and all feature PRs below. No `rstsr` file was modified by the original audit.
 
 How to maintain:
 - Tick an item only when the implementation and its hardware/shared test are in the same change; update the References/notes.
@@ -14,8 +14,8 @@ How to maintain:
 |---|---|
 | Trait names (OpenBLAS / CUDA / both / OpenBLAS-only / CUDA-only) | **272 / 231 / 188 / 59 / 15** at `1034c73e` |
 | Real feature gaps among 59 OpenBLAS-only | **22** = 9 core + 13 `rt::linalg` (not gaps: 26 driver + 2 CPU-only + 9 host-closure) |
-| `rt::linalg` entries implemented | **25** of 38 at `bc55b5b4`; `lstsq` has a normal-range tracked implementation under review but is not merged. Remaining merged-main gaps: 7 non-Schur matrix functions and 5 indefinitely deferred Schur-dependent entries |
-| Tests at current fixed point | CUDA `--lib` **372**, `entry_develop` **452**, `entry_row_cuda` **437**, linalg **244**, doctests **27** passed; HIP hardware 362/365/437/14 on lib/develop/row/doc. OpenBLAS row 579; CPU serial/Faer 747 each. Original audit: 307/299/206 on lib/develop/linalg ([EVIDENCE.md](EVIDENCE.md)) |
+| `rt::linalg` entries implemented | **26** of 38 at `d93970ee`; `lstsq` is implemented under its explicit normal-range thin-GESVD contract. Remaining gaps: 7 non-Schur matrix functions and 5 indefinitely deferred Schur-dependent entries |
+| Tests at current fixed point | CUDA `--lib` **381**, `entry_develop` **473**, `entry_row_cuda` **459**, linalg **256**, doctests **27** passed; HIP hardware 371/385/459/14 on lib/develop/row/doc (395 with allocation trace). OpenBLAS row 586; CPU serial/Faer 754 each. Original audit: 307/299/206 on lib/develop/linalg ([EVIDENCE.md](EVIDENCE.md)) |
 | Correctness/behaviour items found | `C1` empty `vecdot` uninitialised; `C2` complex `vecdot` NVRTC/no conjugation; `C3` `index_put` duplicate-index divergence; `C4` vecdot bool/half policy; `C5` defensive NVRTC-invalid-C guards |
 | Shape/stride CUDA-only refusal classes | reduction block rule, arg C-order rule, vecdot planner, cross generic plan, cuTENSOR negative stride + limits, naive matmul batch rank >16 |
 | Dtype/form gaps | half arithmetic/transcend/reductions/scans, deferred `logaddexp` mixed/complex design, half tolerance, integer tensordot, i128/u128, linalg driver options |
@@ -36,11 +36,11 @@ and seam guards, empty-output min/max, signed-zero determinism, reversed include
 deferred non-blocking follow-ups are recorded in the workflow decisions log. D2 remains open for
 half arithmetic/min/max and other explicitly separate dtype batches; D3 remains open for half
 scans only; D5 remains open only for the deferred `logaddexp` mixed/complex design.
-F32 remains open pending review/AMD/multi-toolkit gates. The maintainer approved an explicit
-normal-range thin-GESVD contract, waiving unrestricted subnormal parity rather than claiming it is
-fixed. Corrected route-neutral P1 evidence is 1169 executable PASS/0 FAIL plus 10 separate ledger
-rows; the tracked implementation has local CUDA 376 lib/461 develop/256 linalg evidence. No scaling,
-vendor GELSD, host fallback or subnormal support claim is included.
+F32 merged under the maintainer-approved normal-range thin-GESVD contract, waiving unrestricted
+subnormal parity rather than claiming it is fixed. Corrected route-neutral P1 evidence is 1169
+executable PASS/0 FAIL plus 10 separate ledger rows. No scaling, vendor GELSD, host fallback or
+subnormal support claim is included. Targeted CUDA 12.8.2/13.1/13.2/13.4 gates pass; native 13.5 is
+outside the pinned cudarc support surface.
 
 HIP PR #208 (`ea675cc4`) is also merged. Subsequent shared-source changes are reviewed and validated
 for both CUDA and HIP. F19/F20+D4 merged in [RESTGroup/rstsr#209](https://github.com/RESTGroup/rstsr/pull/209)
@@ -66,6 +66,10 @@ final review and all 19 CI checks.
 [RESTGroup/rstsr#217](https://github.com/RESTGroup/rstsr/pull/217) merged as squash `3be5e4e0`, covering C5, S5, S8, complex `sign`, the intentional S6 refusal documentation, and a per-backend once-per-process mixed-dtype naive-matmul notice. The verified head was `c9c4bfa5`; the squash tree is byte-identical. Final integrated/package reviews, exact-head local/AMD matrices and all 19 GitHub checks passed. The initial package failure was fixed at the root by replacing the unpublished cross-crate helper with private per-backend gates; standalone HIP package verification remains enforced.
 
 F21/F22 merged in [RESTGroup/rstsr#218](https://github.com/RESTGroup/rstsr/pull/218) (squash `bc55b5b4`). The pre-1.0 unraveled output is now one `usize` tensor per caller axis, with CUDA/HIP decomposition and no result-sized readback. Red/green review also fixed large Rayon caller-order/tie and negative-offset defects shared by raveled and unraveled CPU-BLAS/Faer forms. AMD passed 362 lib/365 develop/437 row/14 doc; all 19 exact-head CI checks passed. Coordinated packaged core+dtype-traits+HIP verification replaces the impossible isolated backend check without patching unchanged registry dependencies.
+
+F17/F18 merged in [RESTGroup/rstsr#220](https://github.com/RESTGroup/rstsr/pull/220) (squash `6c737534`): dedicated CUDA/HIP take/put kernels, one fallible whole-buffer index readback, arbitrary injective layouts and deterministic last-wins. CPU take 0-vs-1 and strict put values shape were fixed without changing general/basic `assign`. AMD passed 365 lib/371 develop/459 row/380 alloc/14 doc; all 19 CI checks passed.
+
+F32 merged in [RESTGroup/rstsr#219](https://github.com/RESTGroup/rstsr/pull/219) (squash `d93970ee`): normal-range thin-GESVD `lstsq`, strict cutoff/rank/S guards, unscaled projection residuals, ownership/sync/no-rollback documentation and shared mutation-tested coverage. Final CUDA 381 lib/473 develop/256 linalg and AMD HIP 371 lib/385 develop/395 alloc/459 row/241 linalg/14 doc passed; all 19 exact-head CI checks passed. HIP's measured nonfinite-A info>0 path is pinned and documented.
 
 ---
 
@@ -116,15 +120,15 @@ Borrowed forms already work (`&a % &b`, `1 % &a`, `1 << &a`, `a << &b`). `OpShl`
 | [x] | **F14** `DeviceArrayIndexAPI` | `array_index`; integer-array indexing | #216: descriptor-table gather with arbitrary indexers/base/output, empty-broadcast and NumPy/ColMajor coverage |
 | [x] | **F15** `DeviceArrayIndexAssignAPI` | `array_index_assign`; `x[int_array]=...`; `mask_assign` | #216: shared address plan; per-base parallel/bulk-serial exact last-wins, strict value shapes, casts and direct/stream coverage |
 | [x] | **F16** `DeviceMaskIndexAPI` | `mask_select`, `mask_fill`; `x[mask]`, `x[mask]=scalar` | #216: shared compaction/canonical output and separate masked fill; CPU ColMajor placement and broadcast-target guard fixed; both vendors tested |
-| [ ] | **F17** `DeviceTakeAlongAxisAPI` | `take_along_axis` | grilled design complete; whole-buffer fallible readback plus dedicated kernel; CPU 0-vs-1 empty fix scoped |
-| [ ] | **F18** `DevicePutAlongAxisAPI` | `put_along_axis` | implementation active; deterministic last-wins; maintainer approved put-only strict values shape |
+| [x] | **F17** `DeviceTakeAlongAxisAPI` | `take_along_axis` | #220: whole-buffer fallible readback plus dedicated kernel; CPU 0-vs-1 empty fix |
+| [x] | **F18** `DevicePutAlongAxisAPI` | `put_along_axis` | #220: deterministic last-wins and maintainer-approved put-only strict values shape |
 | [x] | **F19** `OpCumSumDtypeAPI` | `cumulative_sum_with_dtype` | #209: in-kernel TOut casts, identities/carry/layouts, CUDA/HIP hardware tests |
 | [x] | **F20** `OpCumProdDtypeAPI` | `cumulative_prod_with_dtype` | same |
 | [x] | **F21** `OpUnraveledArgMaxAPI` | `unraveled_argmax` family | #218: `Vec<Tensor<usize>>` per caller axis; CUDA/HIP hardware and large-Rayon bug fix |
 | [x] | **F22** `OpUnraveledArgMinAPI` | `unraveled_argmin` family | same |
 | [x] | **F23** `OpPackTriAPI` | `pack_tri`, `pack_tril`, `pack_triu` | #210: single-writer arbitrary-layout kernel; every CudaDType tested on CUDA/HIP |
 | [x] | **F24** `OpUnpackTriAPI` | `unpack_tri`, `unpack_tril`, `unpack_triu` | #210: all Sy/He/Ay/Ah/N modes and both orders; CPU He selected-diagonal fix included |
-| [ ] | **F32** `LstsqAPI` | `lstsq` | normal-range thin-GESVD tracked implementation under independent review; CUDA green, AMD/multi-toolkit pending |
+| [x] | **F32** `LstsqAPI` | `lstsq` | #219: normal-range thin-GESVD composition; CUDA/HIP/multi-toolkit gates and explicit subnormal exclusion |
 | [ ] | **F33** `ExpmAPI` | `expm` | non-Schur SciPy scaling-squaring Padé; port `matfun` kernel to CUDA buffers or a matmul/solve seam; M–L |
 | [ ] | **F34** `CosmAPI` | `cosm` | expm composition at `iA`; after F33 |
 | [ ] | **F35** `SinmAPI` | `sinm` | expm composition at `iA`; after F33 |
@@ -142,8 +146,8 @@ F17/F18 are not implemented. Grilling fixed generic core whole-buffer index read
 
 | ID | Trait / feature | Route / blocker |
 |---|---|---|
-| [ ] | **F25** `OpSortAPI` | sort kernel (stable/argsort variants); no internal linalg caller |
-| [ ] | **F26** `OpArgSortAPI` | argsort; independent of sort |
+| [ ] | **F25** `OpSortAPI` | implementation active: stable pair bitonic/merge, special-bit and arbitrary-layout contract |
+| [ ] | **F26** `OpArgSortAPI` | same PR: stable original-logical-axis ties; direct complex nuance and public complex refusal |
 | [ ] | **F27** `OpSearchSortedAPI` | binary search on sorted input; can land independently |
 | [ ] | **F28** `OpUniqueAPI` | `unique_values`/`all`/`counts`/`inverse`; sort-dependent |
 | [ ] | **F29** `OpIsinAPI` | `isin`; sort/search-dependent |
@@ -234,8 +238,8 @@ Full matrix and capability ladder: [findings/05-dtype-form-gaps.md](findings/05-
 
 ## Recommended order
 
-1. **Now:** finish F32 independent review, AMD and multi-toolkit validation, then merge if all gates pass.
-2. **Next:** F17/F18 implementation is active with the confirmed put-only strict-values scope; then F25–F29 split as sort/argsort, searchsorted, isin and unique-family batches with coordinated shared-test moves.
+1. **Now:** F25/F26 implementation is active; F32/F17/F18/F21/F22 are merged. Integrate current main before F25 final hardware validation.
+2. **Next:** F27 searchsorted, F29 isin and F28 unique-family designs are resolved or in final design; implement in that dependency order with coordinated shared-test moves.
 3. **Later:** F33–F39; generalized eig; remaining S/T/D policy items. General/basic `assign` oversized broadcasting is a separate confirmed bug candidate. F40–F44/F46 remain deferred indefinitely.
 
 **Snapshot note:** 2026-12-15, `rstsr` `a73ec1cd`; regenerate data before reuse. See [README.md](README.md) for the overall answer and [EVIDENCE.md](EVIDENCE.md) for reproduction.
