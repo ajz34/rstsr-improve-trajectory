@@ -2,6 +2,8 @@
 
 Status: **G0 generally accepted by the maintainer on 2026-12-17; dynamic adjustments remain allowed.
 This acceptance authorizes no RSTSR edit.** Prepared for WP0 / gate G0 of [ROADMAP.md](ROADMAP.md).
+**The G1 inventory (`G1-BASELINE.md`) was accepted on 2026-12-17 with the maintainer adjustments in §5.4; that is
+decision recording only and authorizes no RSTSR implementation.**
 
 Task-local charter, not canonical RSTSR policy: tracked RSTSR code, ADRs, rules, skills, and book pages
 must not cite it, and any change to tracked policy needs its own separately reviewed RSTSR diff.
@@ -46,9 +48,9 @@ documentation is trustworthy.
   re-derive from current source, not code to import.
 - "Salvage" now means only re-verifying the historical findings in [FINDINGS.md](FINDINGS.md) against
   current source and re-applying what holds.
-- Baseline: branch `261217/docs-revamp` at `1034c73e`; upstream movement is checked at G1, not silently
-  rebased. Dispatch follows [SUBAGENT-POLICY.md](SUBAGENT-POLICY.md); a writer never performs the final
-  independent semantic review of their own draft.
+- Baseline: branch `261217/docs-revamp` at `1034c73e`, advanced by the lead to `3be5e4e0` (merged PR #217) for the accepted G1
+  inventory; upstream movement is recorded, not silently rebased. Dispatch follows [SUBAGENT-POLICY.md](SUBAGENT-POLICY.md); a
+  writer never performs the final independent semantic review of their own draft.
 
 ## 4. Surface ownership and detail budgets
 
@@ -89,13 +91,14 @@ All grill decisions not amended in §5.2 remain in force, including those not re
   conditions/failure modes documented and stated runtime evidence; it never replaces the underlying facts.
 - Public classes Serial, Faer, CPU BLAS, CUDA, HIP; HIP's current runtime/platform is ROCm, with no
   DTK/Hygon claim until verified. The register is built and verified in G4.
-- AI-assisted prose allowed with truthful provenance, independent semantic review, and maintainer
-  acceptance; an agent edit counts as an AI edit.
+- AI-assisted prose allowed with independent semantic review and maintainer acceptance; an agent edit counts as an AI edit.
+  Per-page provenance metadata is **superseded by D2 (§5.4)**: documents are assumed AI-generated, and `ai_generated` /
+  `translated` fields are removed rather than mapped.
 - English canonical; changed English pages and mapped zh-hans counterparts land together.
 - One always-main GitHub Pages book, no version archives, and a generated pre-release notice while `main`
-  is ahead; workspace-generated version labels; exact-version docs.rs links, never `/latest`; unreleased
-  targets labelled, not silently redirected; redirects for moves; non-canonical Read the Docs, with maintainer-only
-  settings recorded as manual steps.
+  is ahead; workspace-generated version labels; redirects for moves; non-canonical Read the Docs, with maintainer-only
+  settings recorded as manual steps. The exact-version docs.rs link rule ("never `/latest`", unreleased targets labelled) is
+  **superseded for this campaign by D5 (§5.4)**: unversioned docs.rs links and temporarily broken URLs are allowed.
 - Ledger, schema, generators, and checked-in generated artifacts are co-versioned in `rstsr`; generation
   is deterministic and freshness-checked, and the trajectory remains research only.
 - Machine routing after content, data, and versions stabilize; first delivery is an `eigh`/`eigvalsh`
@@ -108,7 +111,9 @@ All grill decisions not amended in §5.2 remain in force, including those not re
 | Per-device book views primary, function × device index secondary; per-device pages in the first slice | grill outcome, "Book and translation" and "First delivery"; synthesis §7.5 | Function-first capability lookup is the primary public view; device pages are concept-and-delta only and secondary; no exhaustive per-device set in G4 |
 | The API device table carries full route and verification columns | synthesis §6.2 | The block stays concise and caller-facing: availability plus behavior-changing caveats; full routes, evidence, CI tiers, and logs live on the audit page or in JSON. The grill's full relevant public device-list rule remains in §4, not merely docs.rs-built devices |
 | Current device behavior encoded in policy or renderer expectations | first attempt, [FINDINGS.md](FINDINGS.md) §2 | Policy and renderer expectations carry stable semantics only; volatile facts live in ledger data |
-| Concrete publication facts (0.11 line, `0.11.0-alpha.1`, docs.rs `/latest` at 0.10.4, HIP docs availability, Read the Docs state) | grill outcome, "Version and publication" | Decisions retained; the concrete facts are unverified until G1 re-checks them against current source and hosts |
+| Concrete publication facts (0.11 line, `0.11.0-alpha.1`, docs.rs `/latest` at 0.10.4, HIP docs availability, Read the Docs state) | grill outcome, "Version and publication" | Decisions retained; the concrete facts were re-checked in the G1 inventory (2026-12-17) and are recorded in `G1-BASELINE.md` §4 |
+| Exact-version docs.rs links, never `/latest`; labelled unreleased targets | grill outcome, "Version and publication" | Superseded for this campaign by D5 (§5.4): unversioned docs.rs links and broken URLs are allowed on this issue |
+| Truthful per-page provenance in `ai_generated`, `translated`, `reviewed` | grill outcome, "Program, authority, and boundaries"; doc-guide metadata schema | Superseded by D2 (§5.4): documents are assumed AI-generated; `ai_generated` / `translated` are removed, not mapped; `reviewed` stays only when truthful; no new tracking |
 | Add a `book-doc-conventions` skill and automated zh-hans parity-check wiring in this rollout | grill outcome, "Book and translation" | Both deferred: no new tracked skill or check wiring in G0 or the first diff; propose only with separately authorized tracked changes. Translation parity remains mandatory and review-enforced meanwhile |
 | Preserve the old branch's `include_str!` implementation; "salvage" the old commits | [FINDINGS.md](FINDINGS.md) salvage table and guide | Nothing is imported from the archived branch; salvage means re-verifying documented historical findings against current source |
 
@@ -120,6 +125,30 @@ complex-diagonal behavior, SciPy scope and driver differences, the README Array 
 version labels — are re-verified against current source at G1 or G3 and dropped where they no longer hold.
 This supersedes stale "salvage/remove pilot advertisements" wording: current-source inventory, not archived-attempt presence, determines action.
 
+### 5.4 G1 maintainer adjustments (2026-12-17)
+
+Recorded from the maintainer's decisions on the accepted G1 inventory. They govern this campaign only and do not amend tracked
+RSTSR policy; no RSTSR implementation is authorized by them.
+
+- **D1 — Version labels.** Touched-page `rstsr_version` and install text use `0.11.0-alpha.1`, with valid prerelease dependency
+  text; the generated-label policy and the book-listing test target (§11.3) remain later decisions.
+- **D2 — Provenance.** Documents are assumed AI-generated; `ai_generated` and `translated` are removed rather than mapped per page;
+  an existing `reviewed` may stay only when truthful, and agent review is not human review; no new tracking system. The tracked
+  doc-guide amendment stays a separate later change.
+- **D3 — Distinct crate-facing README.** A distinct `rstsr/readme.md` may be introduced so agent-only material need not render on
+  docs.rs; root and crate READMEs need not stay byte-identical, and `PYPI-README.md` synchronization is coordinated in the
+  implementation plan. This records the maintainer's "introduce readme.md" as an interpretation that may be corrected.
+- **D4 — Backend status wording.** Maintainer statement: BLAS backends share very similar code and are under active development;
+  OpenBLAS is the most consistently CI-tested; Accelerate/MKL/AOCL are also well tested; BLIS/KML should work but are lower-tier
+  maintenance. It is not a CI evidence claim.
+- **D5 — docs.rs links.** Unversioned docs.rs links and broken URLs are allowed on this issue, superseding the exact-version /
+  no-`/latest` rule for this campaign.
+- **D6 — Generalized-eigh / `EighArgs` wording.** The corrected wording is accepted, including CUDA and shared HIP for generalized
+  `eigh` with the `EighArgs` builder on BLAS and CUDA/shared HIP but not Faer; the G3 rustdoc sync is planned.
+- **D7 — Performance claims.** Existing performance sentences stay; benchmarks are outside this revamp; no new benchmark claims.
+- **D8 — G1 closure.** The `numpy-cheatsheet` repair ships as a separate follow-up, and G1 does not close until accepted
+  trust-repair change(s), including that package, resolve all in-scope rows or the scope is amended.
+
 ## 6. Capability fact model (retained)
 
 One record per semantic form × concrete device type, fields kept separate: implementation status, route,
@@ -130,7 +159,7 @@ class row never implies that every backend shares the strongest evidence in the 
 inventories are review seeds, not semantic proof; a candidate row is not published until reviewed.
 Records are curated with the affected API/device family and reviewed like code; no separate owner per table.
 
-## 7. G1 — baseline and trust inventory (plan only)
+## 7. G1 — baseline and trust inventory (plan; executed as `G1-BASELINE.md`, accepted 2026-12-17)
 
 Execution starts only after G0 acceptance, remains in this trajectory directory, and authorizes no RSTSR edit. Proposed bounded scope:
 
@@ -138,7 +167,9 @@ Execution starts only after G0 acceptance, remains in this trajectory directory,
   reference pins, CI tiers, and what each tier actually runs.
 - Claims: audited-page claim, evidence, verdict, and action; audited and unaudited scope stated
   explicitly; historical correction leads from §5.3 re-verified against current source.
-- Metadata/provenance on touched pages: `rstsr_version`, `date`, `ai_generated`, `reviewed`, known stale labels.
+- Metadata/provenance on touched pages: `rstsr_version`, `date`, `ai_generated`, `reviewed`, known stale labels. The inventory
+  records the current state of those fields; D2 (§5.4) removes `ai_generated` / `translated` from touched pages rather than mapping
+  them.
 - Translation, URLs, navigation, and publication: zh-hans mapping, existing URLs, redirect needs (none
   expected while no page moves), hosts, and current version and link facts.
 - Evidence and unknowns: levels available per surface, what CI does not run, and unknowns recorded with a
@@ -156,6 +187,8 @@ bounded first-diff plan (§9). No new tracking system, no validator, no ledger.
 - **G1 — trustworthy baseline.** The §7 inventory is complete and reviewed and the trust-repair diff
   (§9) is accepted: no known stale capability claim remains in scope, touched-page metadata is truthful, the
   bilingual book build passes, and the source baseline and current publication/version facts are recorded.
+  The inventory was accepted on 2026-12-17 with the §5.4 adjustments; G1 does not close until accepted trust-repair change(s),
+  including the separate `numpy-cheatsheet` follow-up, resolve every in-scope row or the scope is explicitly amended.
 - **G2 — minimal IA.** `/docs` landing, Reference and API-map landing, top-level API navigation, one
   tested quickstart, stable anchors, redirects for any moved page. A new user can go installation → first
   result → next concept, and a reference reader reaches the full API rather than a pilot. Both locales
@@ -187,14 +220,18 @@ map records intentional omissions; projections are never hand-edited to compensa
 Preconditions: G0 acceptance **and** a separate explicit implementation request from the user. The first
 diff is **G1 trust repair only**, prepared after the trajectory-only baseline inventory of §7.
 
-In scope: bounded corrections to existing book pages and crate-facing README text in the audited scope,
-including Array API overclaims; truthful metadata and interim hand-set version labels on touched pages,
-pending the retained generated-label policy; matching zh-hans updates for touched English pages.
+In scope: bounded corrections to existing book pages and crate-facing README text in the audited scope, including Array API
+overclaims; touched-page `date` and `rstsr_version: "0.11.0-alpha.1"` with valid prerelease install text (D1); removal of
+`ai_generated` / `translated` on touched pages, with `reviewed` kept only when truthful (D2); a distinct crate-facing
+`rstsr/readme.md` so agent-only material need not render on docs.rs, with `PYPI-README.md` synchronization coordinated in the
+implementation plan (D3); unversioned docs.rs links and temporarily broken URLs where useful (D5); and matching zh-hans updates for
+touched English pages.
 
 Out of scope: new IA, new pages, page moves (hence no new redirects unless separately justified),
 harness, ledger, JSON, API template, or machine surface; tracked policy, guide, skill, or CI amendments,
 always split into their own separately reviewed changes; rustdoc/docstring edits except crate-facing
-README text (linalg API corrections belong to G3); and any runtime or public-API change.
+README text (linalg API corrections belong to G3); exact-version link enforcement (D5); per-page provenance mapping or new
+provenance tracking (D2); benchmark work and new performance claims (D7); and any runtime or public-API change.
 
 ## 10. Responsibilities
 
@@ -208,8 +245,9 @@ README text (linalg API corrections belong to G3); and any runtime or public-API
 - **Translation**: English first; the zh-hans counterpart is created or updated in the same change;
   machine-produced Chinese is acceptable but must be in parity and must not lag; semantic translation
   review stays a review duty.
-- **Provenance**: page metadata reflects reality; agent edits count as AI edits; generated tables and AI
-  prose need settled provenance semantics (§11).
+- **Provenance**: documents are assumed AI-generated (D2); touched pages drop `ai_generated` and `translated` rather than carrying a
+  per-page mapping, an existing `reviewed` stays only when truthful, and agent review is never recorded as human review; no new
+  provenance tracking system is built. Version and date metadata on touched pages must still be truthful (D1).
 - **Maintainer**: accepts this charter, the first-diff boundary, each gate, and any tracked policy
   amendment; owns maintainer-only publication settings.
 
@@ -217,14 +255,14 @@ README text (linalg API corrections belong to G3); and any runtime or public-API
 
 Only genuine choices are deferred here; retained rules and required gate verification continue to apply.
 
-1. **Provenance for generated tables versus AI prose.** Whether a deterministically generated table
-   counts as `ai_generated` is unsettled. Proposed: mark projections as ledger-generated and keep prose
-   provenance per-page and truthful. Needed before G4 publishes generated pages.
+1. **Provenance badges (resolved by D2).** Documents are assumed AI-generated and `ai_generated` / `translated` are removed rather
+   than mapped, so no per-page or generated-table badge question remains for this campaign; `reviewed` stays only when truthful.
 2. **AI-prose wording in `book/dev/doc-guide.mdx`.** The guide still says direct AI generation is "not
-   recommended" while the grill outcome allows it. Retained provenance/review rules govern campaign edits
-   now; this is no G0 blocker. Only the tracked guide amendment's wording/timing awaits its own reviewed change.
-   The §7 inventory may propose exact edit-to-`ai_generated` mappings for review before the first diff.
-3. **Book-listing test target.** Current `main` versus the latest released crate; decide before G2.
+   recommended" while the grill outcome allows it. Retained review rules govern campaign edits
+   now; this is no G0 blocker. Only the tracked guide amendment's wording/timing awaits its own reviewed change, and it must
+   accommodate D2 (no per-page `ai_generated` / `translated` mapping).
+3. **Book-listing test target.** Current `main` versus the latest released crate; decide before G2. D1 fixed page labels, not this
+   target.
 4. **PR build-check CI wiring.** Whether and when to wire PR book-build checks is deferred to a separately
    authorized tracked CI change. G1 still runs the full bilingual book build locally.
 5. **Device register contents.** The five public classes are retained; which concrete device types and
@@ -246,6 +284,7 @@ Only genuine choices are deferred here; retained rules and required gate verific
 - [x] The first-diff boundary (§9) bounds the first RSTSR change.
 - [x] The deferred decisions (§11) are acknowledged, and any that must be settled now are named.
 
-Next action: produce the §7 baseline and trust inventory **in this trajectory directory only**, with read-only planning agents
-permitted under SUBAGENT-POLICY. No RSTSR file is edited and no branch is created. The first diff needs a separate explicit implementation
-request; no automated workflow, commit, push, PR, or merge without required authorization.
+Next action: the §7 inventory is accepted (`G1-BASELINE.md`, 2026-12-17) with the §5.4 adjustments; the initial trust-repair package
+(groups A–J, L, M) is ready to request, with the `numpy-cheatsheet` repair as a separate follow-up (D8). No RSTSR file is edited and
+no branch is created until the user separately and explicitly requests implementation; no automated workflow, commit, push, PR, or
+merge without required authorization.

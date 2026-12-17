@@ -1,7 +1,9 @@
 # RSTSR full documentation revamp
 
-Status: **G0 accepted; the trajectory-only G1 baseline/trust inventory is next;
-RSTSR implementation has not started**.
+Status: **initial G1 trust-repair package A–J, L, M implemented, validated,
+accepted, and committed as `bac97ba6` after a clean rebase onto `bc55b5b4`.
+Next are the separate K repair and then the small metadata-only batch; G1
+remains open until both are accepted**.
 
 Created: 2026-12-17.
 
@@ -16,8 +18,16 @@ and this task's findings are decision inputs.
 - RSTSR work branch: `261217/docs-revamp`.
 - Pinned base and initial HEAD: `1034c73e618f697f800379491b0f395e35d7ddcf`.
 - That commit was `origin/main` when fetched on 2026-12-17.
-- The branch currently has no task commits and a clean worktree.
-- No push, PR, or implementation has been authorized by this handoff.
+- Audit source baseline: `3be5e4e095237fb44b789d3ed0d3520e3e025f1b`, reached
+  after PR #217 merged into `origin/main`.
+- Current rebase baseline: `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e`
+  (`rstsr-core (feat): add device-ready unraveled arg reductions`), with no
+  overlap in the 22 documentation paths.
+- Current HEAD: `bac97ba6` (`book: repair user documentation trust baseline`),
+  rebased from the original commit `ecced772` with the same 22-path diff.
+- The branch is clean on `261217/docs-revamp`, ahead 1 of `origin/main`. The
+  maintainer authorized the initial implementation and commit; no push or PR
+  occurred.
 - Archived local stub (do not inspect): `261216/docs-revamp`, previously
   reviewed at `3db63496090091c176836ef975bc1e2845ac5f19`.
 
@@ -30,12 +40,15 @@ the branch itself is not a work source.
 
 - [CHARTER.md](CHARTER.md): the reviewed WP0 / G0 charter, generally accepted by
   the maintainer with dynamic adjustments allowed.
+- [G1-BASELINE.md](G1-BASELINE.md): self-contained source, claim, metadata,
+  translation, CI/evidence, publication, and first-diff inventory audited at
+  `3be5e4e0`, with the initial package now committed as `bac97ba6` on `bc55b5b4`.
 - [FINDINGS.md](FINDINGS.md): what the branch review established, what to
   salvage, and what to change.
 - [ROADMAP.md](ROADMAP.md): the staged program, acceptance gates, and the first
   work package.
 - [SUBAGENT-POLICY.md](SUBAGENT-POLICY.md): adjustable documentation-specific
-  model routing, long-lived agent reuse, review stages, and automation gates.
+  model routing, batch-scoped agent reuse, review stages, and automation gates.
 - [Research synthesis](../2026-12-16-doc-harness-research/SYNTHESIS.md):
   external research and the original target model.
 - [Grill outcome](../2026-12-16-doc-harness-research/GRILL-OUTCOME.md):
@@ -60,16 +73,15 @@ the branch itself is not a work source.
    git rev-parse HEAD
    ```
 
-   Expected branch: `261217/docs-revamp`. Expected initial HEAD:
-   `1034c73e618f697f800379491b0f395e35d7ddcf`. If either differs, inspect the
-   intervening session history rather than resetting or switching branches.
+   Expected branch: `261217/docs-revamp`. Expected current HEAD: `bac97ba6`,
+   clean and ahead 1 of `origin/main` at `bc55b5b4`. The initial pin remains
+   `1034c73e618f697f800379491b0f395e35d7ddcf`. If current state differs, inspect
+   the intervening session history rather than resetting or switching branches.
 4. Before implementation, fetch `origin main` and compare it with the pinned
    base. Record upstream movement and re-check affected facts. Do not silently
    rebase, merge, or update the pin.
-5. Start at the current **Immediate next action** below. After G0 acceptance,
-   produce only the charter §7 baseline/trust inventory in this directory. Do
-   not start with RSTSR edits, the capability harness, per-device pages, or an
-   `llms.txt`.
+5. Start at the current **Immediate next action** below. Do not start with the
+   capability harness, per-device pages, or an `llms.txt`.
 6. Load the current skills relevant to the actual work. In particular, use the
    API-doc policy from the checked-out base, not the expanded policy on the old
    review branch. The old `book-doc-conventions` skill is not current main
@@ -77,11 +89,16 @@ the branch itself is not a work source.
 
 ## Immediate next action
 
-Produce the [CHARTER.md](CHARTER.md) §7 baseline/trust inventory and report in
-this trajectory directory, with read-only planning agents under
-`SUBAGENT-POLICY.md`. G0 acceptance does not authorize RSTSR edits or later-gate
-implementation. The first RSTSR diff still requires a separate explicit
-implementation request.
+Implement the separate K (`numpy-cheatsheet`) repair, then the separate small
+metadata-only batch for `order-issue`, `fundamentals/index`, and
+`01-tensor_creation`. The initial package is accepted and committed as
+`bac97ba6`; its implementation, validation, commit, and rebase are recorded in
+[G1-BASELINE.md](G1-BASELINE.md) §14. Neither K nor the metadata batch is done.
+G1 remains open until both changes and every other in-scope row are accepted or
+the audited scope is explicitly amended. No push or PR has occurred.
+The maintainer-requested advanced-indexing demos are required in G6 and may be
+pulled forward as a focused book-content follow-up after G1/K if indexing is
+prioritized; see [ROADMAP.md](ROADMAP.md) G6.
 
 ## Working rules
 
@@ -99,8 +116,19 @@ implementation request.
   composable checks over a large documentation platform.
 - English is canonical; changed English book pages and their zh-hans
   counterparts land together with independent semantic and translation review.
-- AI-assisted prose is allowed under the grill outcome's provenance,
-  independent-review, and maintainer-acceptance requirements.
+- Documents are assumed AI-generated (D2). Remove `ai_generated` and
+  `translated` from touched pages rather than maintaining per-page mappings;
+  retain `reviewed` only when truthful and never infer human review from agent
+  review. Independent semantic review and maintainer acceptance remain required.
+- Unversioned docs.rs links and temporarily broken URLs are allowed for this
+  campaign (D5), superseding the earlier exact-version / no-`/latest` rule.
+- Limit em dashes (`—`) in new or changed prose; prefer short sentences, commas,
+  colons, or parentheses. Writers apply this and readability reviewers check it.
+- Keep prominent surfaces positive and accurate without amplifying minor
+  weaknesses. Leave detailed limitations in API documentation, while retaining
+  any material qualification needed to avoid an overclaim. `rstsr-faer-py` has
+  near-full Array API conformance, with Rust-specific remaining differences
+  documented there rather than emphasized in the README.
 - Do not add an AI routing surface until content, data, and versions are stable.
 - Do not start an automated workflow, commit or push RSTSR, open a PR, or merge
   without the user's explicit authorization for that action.
@@ -112,10 +140,11 @@ implementation request.
 - The main session coordinates and integrates rather than doing heavy delegated
   work. Keep the charter, templates, first exemplars, and stage gates
   human-adjusted before expanding automation.
-- Delta review is the finishing stage: its agent triages findings and may apply
-  the final writing revisions. The main session then checks only scope and
-  authorization drift, validation evidence, and project status; no further
-  review cycle runs by default.
+- Delta review is the finishing stage: its agent reviews only the reviewers'
+  outputs and raised findings, rejects false alarms, and applies final code or
+  documentation edits. It does not independently re-review the artifact or seek
+  new issues. The main session then checks only scope and authorization drift,
+  validation evidence, and project status; no further review cycle runs by default.
 - Update this README's status and next action after every work session.
 
 ## Current status log
@@ -185,3 +214,161 @@ implementation request.
   batch-scoped reuse. Scouts/writers may retain stable context; fresh reviewers
   are preferred for new gates, independent decisions, stale baselines, or context
   drift. Durable evidence belongs in task artifacts rather than only child history.
+
+### 2026-12-17 — G1 baseline and trust inventory finalized
+
+- Re-fetched `origin/main` and incorporated merged PR #217. Fast-forwarded the
+  clean RSTSR branch from initial `1034c73e` to `3be5e4e0`; no book, README,
+  linalg/core, CI, policy, or manifest paths changed in that merge.
+- Collected disjoint read-only evidence with DeepSeek-V4.1-Flash (`high`) scouts
+  for API/reference pins, book/README claims and translations, and
+  infrastructure/publication/CI. A targeted delta scout re-checked PR #217's
+  documentation and manual-evidence effects at the merged baseline.
+- Reused MiniMax-M4 (`high`) to draft one consolidated report, then ran fresh
+  GLM-5.4 (`high`) semantic review and Kimi K3.1 Pro (`low`) readability review.
+  Fresh Kimi K3.1 Pro (`high`) delta review finalized the report with no further
+  review cycle. One citation suggestion was rejected after source verification;
+  all other material findings were addressed or explicitly retained as decisions.
+- Final `G1-BASELINE.md`: 489 lines and self-contained. It records 37 claims (31
+  stale/unknown), metadata/provenance and translation baselines, CI/evidence
+  distinctions, live publication facts, PR #217 changes, G3 reference leads,
+  D1–D8 dispositions, and bounded trust-repair groups. Temporary scout packs were
+  removed after the report ceased to depend on them.
+- No RSTSR tracked source was edited and no builds or tests were run for this
+  inventory. RSTSR remains clean at `3be5e4e0`, equal to `origin/main`. No commit,
+  push, PR, or automated workflow followed the inventory.
+- Next action: maintainer acceptance/amendment of the inventory and D1–D8
+  dispositions. Trust-repair edits require a separate explicit implementation
+  request; split packages and held rows do not close G1.
+
+### 2026-12-17 — G1 decisions resolved and delta policy clarified
+
+- The maintainer resolved D1–D8: use `0.11.0-alpha.1`; assume future documents
+  are AI-generated and remove `ai_generated`/`translated` rather than mapping
+  them; introduce a distinct crate-facing `rstsr/readme.md` (recorded as the D3
+  interpretation); apply the maintainer's BLAS backend status wording; allow
+  unversioned docs.rs links and broken URLs; accept generalized-eigh corrections;
+  retain performance sentences for later benchmarks; and ship K separately.
+- Updated `G1-BASELINE.md` (509 lines) and `CHARTER.md` (290 lines) to apply all
+  decisions consistently. The initial package is A–J, L, M; K is a separate
+  follow-up. No row waits on a maintainer decision, but no RSTSR implementation
+  is authorized until a separate explicit request.
+- Clarified future delta review: review only the reviewers' outputs and raised
+  findings, reject false alarms, and apply final code/documentation edits. Delta
+  review does not independently re-review the artifact or search for new issues.
+  Updated `SUBAGENT-POLICY.md`, this README, and trajectory memory.
+- No builds/tests, RSTSR edits, commits, pushes, PRs, or automated workflow
+  followed this decision-recording step. RSTSR remains clean at `3be5e4e0`.
+
+### 2026-12-17 — Initial G1 trust-repair implementation validated
+
+- The maintainer explicitly authorized implementation of A–J, L, M. Three
+  MiniMax-M4 (`high`) writers implemented disjoint README, core-book, and
+  fundamentals scopes. The lead replaced `rstsr/readme.md`'s symlink with a
+  regular crate-facing file before writing, preserving the root README.
+- Fresh GLM-5.4 (`high`) semantic review found two introduced regressions
+  (the C35 link and `into_contig` flattening advice) and verified the remaining
+  behavior/source fidelity. Kimi K3.1 Pro (`low`) readability review suggested
+  targeted restructuring. Fresh Kimi K3.1 Pro (`high`) delta review applied all
+  raised findings without an independent re-review or another review cycle.
+- Final scoped diff: 22 paths, 421 insertions, 132 deletions. K, runtime/API,
+  manifests, CI, policy, `01-tensor_creation`, `order-issue`, and
+  `fundamentals/index` are unchanged. `git diff --check` and the out-of-scope
+  guard pass.
+- Validation passed: bilingual Docusaurus production build; 67 book-listing
+  tests with zero failures (released 0.10.4 dependencies, not current-main
+  evidence); and crate-facing rustdoc for workspace 0.11.0-alpha.1. `npm ci`
+  emitted only locked-dependency deprecation warnings.
+- G1 remains open for the separate K follow-up and a disposition for old
+  metadata on `order-issue`, `fundamentals/index`, and `01-tensor_creation`
+  (approved sweep or scope amendment). No RSTSR commit, push, or PR occurred.
+
+### 2026-12-17 — Presentation rules and small follow-up
+
+- The maintainer clarified that `rstsr-faer-py` has near-full Array API
+  conformance, with a few remaining differences including Rust language and
+  type-system constraints. Updated the root/crate/PYPI README statement and
+  removed detailed minor indexing limitations from the prominent feature list.
+- Added writing rules to `SUBAGENT-POLICY.md`, this README, and memory: limit
+  em dashes in changed prose, and do not amplify minor weaknesses on prominent
+  surfaces. Writers apply these rules and readability reviewers check changed
+  content. Detailed constraints remain in API documentation without hiding
+  material caveats.
+- Re-activated the review-implementator for the small edits rather than starting
+  another review cycle. No added line in the final 22-path diff contains an em
+  dash. Root and crate README content stays aligned except for the intentional
+  agent section, and the PYPI body remains synchronized.
+- Re-ran the bilingual book build and crate-facing rustdoc successfully. The 67
+  book-listing tests required no rerun because only prose changed. Final diff:
+  22 paths, 421 insertions, 132 deletions; still uncommitted.
+
+### 2026-12-17 — Advanced-indexing demos deferred to future work
+
+- The maintainer clarified that advanced indexing is already implemented and
+  that `04-indexing` already contains many basic-indexing examples. Because
+  indexing is important and NumPy teaches advanced indexing through examples,
+  the book still needs real advanced-indexing demos rather than rules alone.
+- Recorded a required G6 item for a dedicated `Advanced indexing` section in
+  the English and zh-hans `04-indexing` pages. Deterministic runnable listings
+  must use real output and assertions for `array_index` gather (shape and owned
+  result), mixed basic + advanced broadcast/result placement, a boolean mask,
+  and `array_index_assign` scatter. Helpers are optional only for distinct
+  teaching behavior.
+- Detailed limitations remain in API docs. Order-dependent examples must be
+  tested in each affected mode or left to API docs. The work requires the
+  adopted listings target, listings and bilingual-book validation, independent
+  shape/order/ownership semantic review, and translation parity. Consider a
+  focused follow-up after G1/K if the maintainer prioritizes indexing.
+- Planning records only: no advanced-indexing demo or RSTSR file was changed,
+  and no commit followed.
+
+### 2026-12-17 — Tensor/device conversion deferred to G6
+
+- The maintainer requested a `Tensor and device conversion` subsection in the
+  English and zh-hans `02-structure_and_ownership` pages, placed between the
+  `Vec<T>` and scalar conversion sections. A cross-link from the existing
+  non-CPU-utilities sentence will distinguish host gathers from device moves;
+  no standalone page is planned yet.
+- Recorded future-writer requirements for the extension methods,
+  target-dependent ownership/copy behavior, layout/order qualifications,
+  `same_device` caveat, supported device edges, and distinctions among host
+  `Vec` gathers, backend buffers, pointers, and any-rank device transfers. The
+  existing order-switching example should be reused rather than duplicated.
+- New examples require the adopted listings target, real output, assertions,
+  bilingual parity, and independent semantic review. Prefer CPU-only tested
+  examples and require device-gated evidence for GPU runtime claims. See
+  [ROADMAP.md](ROADMAP.md) G6 for details.
+- Planning records only: no prose/example implementation or RSTSR file change
+  occurred, and no commit followed.
+
+### 2026-12-17 — Device-transfer acknowledgment added
+
+- At the maintainer's request, the English and zh-hans `02` info blocks now
+  acknowledge device transfer without waiting for G6. The lead identifies the
+  existing utilities as host-conversion/raw-buffer utilities. One added bullet
+  names `to_device`, `into_device`, and `change_device` for device-to-device
+  moves, including host-to-device and device-to-host, and states that shape and
+  element type are preserved while ownership and copying depend on the source
+  and target devices. Equivalent ZH wording was added; existing conversion
+  bullets remain unchanged.
+- The full ownership/device-edge lesson remains deferred to G6. Bilingual
+  `npm run build` passed afterward. No listing tests required rerunning because
+  no example code changed. Final diff: 22 paths, 421 insertions, 132 deletions;
+  no commit occurred.
+
+### 2026-12-17 — Initial G1 package committed and rebased
+
+- The maintainer authorized `git commit and proceed`. After the recorded
+  validation, the initial 22-path package was committed as `ecced772` (`book:
+  repair user documentation trust baseline`).
+- Before commit, `origin/main` advanced to `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e`
+  (`rstsr-core (feat): add device-ready unraveled arg reductions`), without
+  overlapping the documentation paths. The commit rebased cleanly onto that
+  baseline; final commit `bac97ba6` retains the same diff of 22 paths, 421
+  insertions, and 132 deletions.
+- RSTSR is clean on `261217/docs-revamp`, ahead 1 of `origin/main`, with no
+  push. The initial package is implemented, validated, accepted, and committed.
+- The lead explicitly told the maintainer the next sequence: separate K
+  `numpy-cheatsheet` repair, then a separate small metadata-only batch for
+  `order-issue`, `fundamentals/index`, and `01-tensor_creation`. Neither is
+  done; G1 remains open until those changes are accepted.

@@ -15,23 +15,94 @@ README, FINDINGS, and ROADMAP before implementation.
 - Pinned base and initial HEAD: `1034c73e618f697f800379491b0f395e35d7ddcf`,
   fetched from `origin/main` on 2026-12-17.
 - Status at creation: planning only, no RSTSR diff, commits, push, or PR.
-- Current status: the maintainer generally accepted the reviewed WP0/G0
-  `CHARTER.md`, with dynamic adjustments allowed. Next is its §7 trajectory-only
-  baseline/trust inventory; any RSTSR diff needs a separate explicit request.
-- Old branch `261216/docs-revamp` at `3db63496` is selective-salvage material,
-  not the new ancestry and not a wholesale cherry-pick source.
+- G0: the maintainer generally accepted the reviewed `CHARTER.md`, with dynamic
+  adjustments allowed.
+- Current status: initial package A–J, L, M is implemented, validated, accepted,
+  and committed as `bac97ba6` (`book: repair user documentation trust
+  baseline`). It was originally committed as `ecced772`, then rebased cleanly
+  onto `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e` (`rstsr-core (feat): add
+  device-ready unraveled arg reductions`) with the same 22-path, 421-insertion,
+  132-deletion documentation diff. RSTSR is clean on `261217/docs-revamp`,
+  ahead 1 of `origin/main`, with no push. The audit source baseline remains
+  `3be5e4e0`; the current rebase baseline is `bc55b5b4`.
+- Next: implement the separate K `numpy-cheatsheet` repair, then a separate
+  small metadata-only batch for `order-issue`, `fundamentals/index`, and
+  `01-tensor_creation`. The lead explicitly reported this sequence to the
+  maintainer. Neither change is done, and G1 stays open until both are accepted.
+- Validation: bilingual book build passed, 67 listings tests passed (released
+  0.10.4, not main evidence), crate-facing rustdoc passed, and `git diff --check`
+  plus the out-of-scope guard passed. No runtime/API, manifest, CI, policy, or K
+  edits occurred.
+- G1 decisions: use `0.11.0-alpha.1`; assume AI-generated docs and remove
+  `ai_generated`/`translated` mappings; introduce a distinct crate-facing
+  `rstsr/readme.md`; apply the maintainer's BLAS status wording; allow unversioned
+  docs.rs links/broken URLs; accept generalized-eigh corrections; retain current
+  performance sentences for later benchmarks; ship the cheatsheet repair as K.
+- Old branch `261216/docs-revamp` at `3db63496` is an archived local stub, not
+  the new ancestry; do not inspect or salvage from it. Historical findings are
+  decision input only.
 - Reset presentation: function-first capability lookup, conceptual/delta-only
   device pages, concise API device facts, and audit detail outside API pages.
-- Documentation-specific subagent routing and long-lived specialist reuse are
+- Documentation-specific subagent routing and batch-scoped agent reuse are
   recorded in the task's `SUBAGENT-POLICY.md`; this overrides the general
   code-implementation routing for this campaign only and remains adjustable.
-- The other documentation implementation branch is an archived local stub. The
-  maintainer's latest instruction is not to inspect or salvage from it.
-- Delta review is the finishing stage: the delta agent triages findings and may
-  apply final revisions; the main session then checks scope/status only rather
-  than starting another review cycle.
+- Delta review is the finishing stage: the delta agent reviews only reviewer
+  outputs and their raised findings, rejects false alarms, and applies final
+  code/documentation edits. It does not independently re-review the artifact or
+  search for new issues; the main session checks scope/status only rather than
+  starting another review cycle.
 - Agent reuse is batch-scoped, not blanket-permanent. Reuse scouts/writers while
   source/template context stays stable; prefer fresh reviewers for new gates or
   independence/context concerns. DSH 0.3.0-rc.2 exposes no parent-targeted child
   compaction control; use concise handoffs and fresh agents rather than relying
   on manual child compaction.
+- Writing feedback: limit em dashes in changed prose. Writers apply this and the
+  readability reviewer checks it. README/prominent content must not amplify
+  minor weaknesses; leave details in API docs without hiding material caveats.
+  `rstsr-faer-py` has near-full Array API conformance, with a few remaining
+  differences due to Rust language/type-system constraints. Small follow-up edits
+  may re-activate the review-implementator directly rather than a review cycle.
+- The presentation follow-up is implemented: near-full Array API wording and
+  concise prominent feature text, no em dashes in added lines, synchronized
+  crate/PYPI README bodies, and successful bilingual book and rustdoc rebuilds.
+- Advanced-indexing demos are maintainer-requested future work (2026-12-17),
+  required in G6 and recorded in the task ROADMAP. Add a dedicated
+  `Advanced indexing` section to `04-indexing` in English and zh-hans, not a new
+  page or exhaustive API reference. Use deterministic runnable listings with
+  real output and assertions for `array_index` gather (shape and owned result),
+  mixed basic + advanced broadcast/result placement, a boolean mask, and
+  `array_index_assign` scatter; helpers are optional only for distinct teaching
+  behavior. Keep limitations in API docs, test each affected order mode or leave
+  order-dependent examples to API docs, use the adopted listings target, and
+  never invent output. Require listings and bilingual-book validation,
+  independent shape/order/ownership semantic review, and translation parity.
+  Consider a focused follow-up after G1/K if indexing is prioritized. Recording
+  this decision did not change RSTSR or implement the demo.
+- Tensor/device conversion is maintainer-requested future work (2026-12-17),
+  required in G6 and detailed in the task ROADMAP. Add a `Tensor and device
+  conversion` subsection to `02-structure_and_ownership` in English and zh-hans,
+  between the `Vec<T>` and scalar sections, with a cross-link from the existing
+  non-CPU-utilities sentence; do not create a standalone page or duplicate it
+  in a later device guide. Teach `to_device`/`into_device`/`change_device` and
+  their `_f` forms as extension methods with target-dependent ownership/copy
+  behavior, not simplistic clone or representation-preserving rules. Preserve
+  shape/dtype/dimension/logical values while documenting layout exceptions and
+  that target default order is metadata, not a transpose. Record the CPU/GPU
+  ownership distinctions, supported edges and CpuSerial/Faer routing, and that
+  `same_device` is not the copy predicate. Distinguish any-rank device transfer
+  from 1-D host `Vec` gathers, backend raw buffers, and possibly-device pointers;
+  host `Vec` to GPU uses `rt::asarray((vec, &gpu))`. Reuse the existing CPU
+  order-switching listing. Require adopted-target listings with real output and
+  assertions, bilingual parity, and independent semantic review; prefer
+  CPU-only examples and do not claim GPU runtime behavior without device-gated
+  evidence. Recording this decision did not change RSTSR or implement content.
+- The maintainer later requested and received a small device-transfer
+  acknowledgment in English/zh-hans `02` without waiting for G6. The lead now
+  identifies host-conversion/raw-buffer utilities, and one bullet names
+  `to_device`, `into_device`, and `change_device` for device-to-device moves,
+  including host-to-device and device-to-host. It states that shape and element
+  type are preserved and that return ownership and copying depend on the source
+  and target devices. Existing conversion bullets are unchanged; the full
+  ownership/device-edge lesson remains in G6. Bilingual `npm run build` passed,
+  no listing-test rerun was needed because no example code changed, and the
+  resulting pre-commit G1 diff was 22 paths, 421 insertions and 132 deletions.

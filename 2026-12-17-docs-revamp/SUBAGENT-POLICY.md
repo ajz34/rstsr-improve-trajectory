@@ -45,7 +45,7 @@ below were available when this policy was recorded.
 | Template-driven batch writing for future automation | `zai-coding-cn/glm-5.3-flash`, `max` | `deepseek-account/deepseek-flash`, `high` |
 | Documentation-to-code/spec semantic review | `zai-coding-cn/glm-5.4`, `high` | `minimax-cn/MiniMax-M4`, `high`; then `kimi-coding/k3.1-pro`, `high` |
 | Readability and wording review | `kimi-coding/k3.1-pro`, `low` | No standing fallback; propose one if needed |
-| Delta review, final revision, and false-alarm triage | `kimi-coding/k3.1-pro`, `high` | No standing fallback; propose one if needed |
+| Delta review of reviewer output and final code/documentation edits | `kimi-coding/k3.1-pro`, `high` | No standing fallback; propose one if needed |
 
 If a preferred route fails operationally, retry once or use the next listed
 fallback. Report repeated failure and do not silently omit the required review.
@@ -87,6 +87,22 @@ must inspect implementation evidence where needed and check the documentation's
 semantic claims, examples, preconditions, ownership, order behavior, failure
 modes, and external-library comparisons.
 
+## Writing and presentation rules
+
+- Limit em dashes (`—`) in new or changed user-facing prose. Prefer short
+  sentences, commas, colons, or parentheses where they read naturally. Do not
+  mechanically rewrite code, quoted external text, or unrelated legacy prose.
+  Writers apply this rule and readability reviewers check it in changed content.
+- On prominent surfaces such as README files, landing pages, and quickstarts,
+  state capabilities positively and accurately without amplifying minor or
+  unimportant weaknesses. Keep detailed limitations in the API documentation.
+  Do not hide a material limitation needed to prevent an overclaim; adjust the
+  level of detail rather than replacing honest documentation with marketing.
+- `rstsr-faer-py` has near-full Array API conformance. Remaining differences are
+  few and include cases that do not map naturally to Rust's language and type
+  system; describe them in the API documentation rather than leading the README
+  with a broad-coverage or substantial-missing-functionality caveat.
+
 ## Standard documentation pipeline
 
 1. **Scope and authority.** The main session identifies the work package, stage
@@ -100,21 +116,25 @@ modes, and external-library comparisons.
    inventories are review seeds, not semantic proof.
 3. **Write.** The writer uses the accepted template and the scout's evidence.
    For API examples, follow `doc_draft` first and docstring second; never invent
-   output or semantic claims. For book pages, respect page-type voice and update
-   English and mapped zh-hans counterparts together.
+   output or semantic claims. For book pages, respect page-type voice and the
+   writing/presentation rules above, and update English and mapped zh-hans
+   counterparts together.
 4. **Semantic review.** An independent reviewer checks both the relevant code
    and whether the draft correctly reflects actual code behavior, tests,
    specifications, and the work-package boundary. This review owns factual
    correctness and documentation-to-behavior fidelity, not stylistic preference.
 5. **Readability review.** The wording reviewer improves clarity, flow,
    progressive disclosure, and consistency without introducing new semantic
-   claims. Semantic disagreements return to the semantic reviewer.
-6. **Delta review and final revision.** The delta reviewer triages the semantic
-   and readability findings and the current delta to prevent over-review and
-   false alarms. Accept, reject, or defer each item with a short reason. The
-   delta reviewer may directly edit the writing and address accepted findings,
-   then run or coordinate the relevant proportionate validation. Do not reopen
-   settled decisions or expand scope without evidence.
+   claims. It also checks the em-dash and prominent-surface detail rules in
+   changed content. Semantic disagreements return to the semantic reviewer.
+6. **Delta review of reviewer output and final edits.** The delta reviewer
+   reviews only the reviewers' outputs and the findings they raised; it does not
+   independently re-review the artifact or code or search for new issues. It may
+   inspect the source and delta only to confirm or reject a raised finding and to
+   locate the requested edits. Accept, reject, or defer each finding with a short
+   reason, apply accepted code or documentation edits, then run or coordinate
+   proportionate validation. Do not reopen settled decisions, manufacture
+   findings, or expand scope without evidence.
 7. **Finish and report.** The task is considered finished when the delta reviewer
    completes this revision/triage pass; do not start another review cycle by
    default. The main session only checks that the result stayed within the

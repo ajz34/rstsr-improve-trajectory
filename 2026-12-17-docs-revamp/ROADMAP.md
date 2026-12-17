@@ -146,6 +146,69 @@ After G2, and independently of full ledger coverage:
   `same_device`, order semantics, numerical behavior, routes/fallback/emulation.
 - Reference and language: glossary, Usage notes, NumPy-difference mirror, known
   gaps, and per-page voice/table contracts.
+- **Advanced indexing (maintainer-requested on 2026-12-17; required):** add a
+  dedicated `Advanced indexing` teaching section inside
+  `book/docs/fundamentals/04-indexing.mdx` and its zh-hans counterpart, not a
+  new page or exhaustive API reference. Advanced indexing is already implemented
+  and basic indexing already has many code examples; teach advanced indexing
+  through real examples, as NumPy does. Add deterministic, runnable
+  book/listings anchors with real output and assertions for:
+  1. per-axis integer-index gather with `array_index`, showing shape and an
+     owned result;
+  2. one mixed basic + advanced indexing example showing broadcast/result
+     placement;
+  3. a boolean-mask example;
+  4. `array_index_assign` scatter.
+  Additional helpers such as `take`/`take_along_axis` are optional only when
+  they teach distinct behavior. Keep detailed limitations in API documentation.
+  Test any ColMajor/order-dependent teaching example in each affected mode or
+  leave it to API docs. Use the adopted book-listing target and never invent
+  output. Validate the listings and bilingual book build, with independent
+  semantic review of shape/order/ownership and translation parity. Consider
+  pulling this forward as a focused book-content follow-up after G1/K if the
+  maintainer prioritizes indexing, rather than losing it in the broader G6
+  backlog.
+- **Tensor and device conversion (maintainer-requested on 2026-12-17;
+  required):** add a `Tensor and device conversion` subsection inside
+  `book/docs/fundamentals/02-structure_and_ownership.mdx` and its zh-hans
+  counterpart, after Tensor and `Vec<T>` and before Tensor and scalar
+  conversion. Do not create a standalone page yet. Cross-link from the existing
+  sentence `The utilities mentioned above are not restricted to CPU devices.`
+  so readers can distinguish host gathers from tensor-to-tensor device moves.
+  A later broader device guide should link to this subsection rather than
+  duplicate it. The future writer must:
+  - Cover `to_device`/`to_device_f`, `into_device`/`into_device_f`, and
+    `change_device`/`change_device_f` as public extension methods, not free
+    functions. Explain that return ownership and copy behavior are
+    target-dependent; do not use oversimplified `to_device = clone` or universal
+    representation-preserving summaries.
+  - State that shape, dtype, dimension, and logical values are preserved, while
+    layout details have exceptions such as CPU-to-CPU `into_device` gathering
+    noncompact inputs. Target default order is metadata, not a transpose.
+  - Describe the required ownership distinctions: CPU-to-CPU `to_device`
+    returns a view, `into_device` returns owned, and `change_device` preserves
+    representation kind. CPU-to/from-GPU returns owned and copies. Same-ordinal
+    GPU `to`/`change` can relabel without data movement; different-ordinal GPU
+    `into`/`to` copies, while `change_device` errors and directs to
+    `into_device`. HIP shares the CUDA implementation.
+  - State explicitly that `same_device` is not the copy predicate.
+  - Explain supported device edges and bounds: there is no direct
+    BLAS-to/from-CUDA/HIP or cross-vendor BLAS-to/from-BLAS implementation;
+    route through CpuSerial/Faer. Keep async pinned-host pipelines out of this
+    basic section.
+  - Distinguish `to_vec`/`into_vec` as 1-D host `Vec` gathers, not device
+    transfers; `to_raw`/`into_raw` return backend buffers (`Vec` on CPU,
+    `CudaBuffer` on CUDA/HIP); and `as_ptr`/`as_mut_ptr` return addresses that
+    may be device addresses. Device transfer is any-rank. Host `Vec` to GPU can
+    use `rt::asarray((vec, &gpu))`; existing host tensors use the transfer
+    methods.
+  - Reuse or link the existing order-issue page/listing that demonstrates CPU
+    `change_device` order switching instead of duplicating it.
+
+  New examples must use the adopted book-listing target, real output,
+  assertions, English/zh-hans parity, and independent semantic review. Prefer
+  CPU-only tested examples; do not assert GPU runtime behavior in a book example
+  without device-gated evidence.
 
 Examples that teach differences must be tested. English and zh-hans land
 together with semantic and translation review.
