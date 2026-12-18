@@ -2,10 +2,11 @@
 
 Status: **G1 implementation is complete through initial commit `bac97ba6` and
 K/metadata commit `7e88c4fc`; formal G1 closure is pending maintainer
-acceptance. Separately, the comprehensive bilingual cheatsheet is implemented,
-reviewed, and validated (457 rows, 13 groups, 65 subgroups) in exactly three
-uncommitted RSTSR worktree files, pending maintainer review and explicit commit
-authorization**.
+acceptance. Separately, the comprehensive bilingual cheatsheet, including the
+seven targeted revisions applied on 2026-12-18, is implemented, reviewed, and
+validated (455 operation rows in 64 operation tables, 13 groups, 65 subgroups)
+in exactly three uncommitted RSTSR worktree files, pending maintainer review
+and explicit commit authorization**.
 
 Created: 2026-12-17.
 
@@ -31,13 +32,14 @@ and this task's findings are decision inputs.
 - Current HEAD: `7e88c4fc` (`book: complete cheatsheet and metadata trust
   repairs`) on top of `bac97ba6`, containing the reviewed two-file K repair and
   six-file metadata-only batch.
-- Uncommitted comprehensive-cheatsheet work package: exactly three modified
-  files (`book/docs/numpy-cheatsheet.mdx`, its zh-hans counterpart, and
-  `book/listings/features-default/tests/numpy_cheatsheet.rs`), with 1780
-  insertions and 868 deletions, 980 lines and about 72 KB per language.
+- Uncommitted comprehensive-cheatsheet work package (including the 2026-12-18
+  targeted revisions): exactly three modified files
+  (`book/docs/numpy-cheatsheet.mdx`, its zh-hans counterpart, and
+  `book/listings/features-default/tests/numpy_cheatsheet.rs`), with 1794
+  insertions and 824 deletions, 1009 lines and about 75-76 KB per language.
   `git diff --check` passed. The package awaits maintainer review and explicit
   commit authorization for this new work package; no runtime code changed.
-- Branch state on `261217/docs-revamp`: ahead 2 and behind 2 of `origin/main`
+- Branch state on `261217/docs-revamp`: ahead 2 and behind 3 of `origin/main`
   because `origin/main` advanced. Do not rebase or pull without explicit
   maintainer instruction. No push or PR occurred.
 - Archived local stub (do not inspect): `261216/docs-revamp`, previously
@@ -104,9 +106,10 @@ the branch itself is not a work source.
    ```
 
    Expected branch: `261217/docs-revamp`. Expected current HEAD: `7e88c4fc`,
-   ahead 2 and behind 2 of `origin/main` because origin advanced. The expected
-   modified paths are the three uncommitted comprehensive-cheatsheet files; any
-   other dirty paths need inspection. The initial pin remains
+   ahead 2 and behind 3 of `origin/main` because origin advanced. The expected
+   modified paths are the three uncommitted comprehensive-cheatsheet files
+   (including the 2026-12-18 targeted revisions); any other dirty paths need
+   inspection. The initial pin remains
    `1034c73e618f697f800379491b0f395e35d7ddcf`. If current state differs, inspect
    the intervening session history rather than resetting or switching branches.
 4. Fetch `origin main` only to record upstream movement and re-check affected
@@ -121,13 +124,14 @@ the branch itself is not a work source.
 
 ## Immediate next action
 
-The comprehensive cheatsheet package is implemented, reviewed, and validated in
-the RSTSR worktree but uncommitted. The immediate next action is maintainer
-review of that package and an explicit instruction on whether to commit it. If
-desired, the maintainer may also instruct a rebase or pull onto the advanced
-`origin/main`; do not rebase or pull proactively. Keep formal G1 acceptance
-separate: closure still requires maintainer acceptance of `bac97ba6` and
-`7e88c4fc`. Keep the no-push/no-PR policy. See
+The comprehensive cheatsheet package, including the 2026-12-18 targeted
+revisions, is implemented, reviewed, and validated in the RSTSR worktree but
+uncommitted. The immediate next action is maintainer review of that package and
+an explicit instruction on whether to commit it. If desired, the maintainer may
+also instruct a rebase or pull onto the advanced `origin/main`; do not rebase or
+pull proactively. Keep formal G1 acceptance separate: closure still requires
+maintainer acceptance of `bac97ba6` and `7e88c4fc`. Keep the no-push/no-PR
+policy. See
 [CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md), the status log below,
 [G1-BASELINE.md](G1-BASELINE.md) §14–15, and [ROADMAP.md](ROADMAP.md).
 The maintainer-requested advanced-indexing demos and tensor/device conversion
@@ -514,10 +518,9 @@ follow-ups if prioritized; see [ROADMAP.md](ROADMAP.md) G6.
 
 - Trajectory artifacts: inventories and Creation mock were committed at
   `1d054368`; the approved 374-row outline and design updates at `a724748c`;
-  the 17 English fragments and internal integration notes at `c5350538`. The
-  completion status updates are uncommitted in the trajectory worktree.
-  `REVIEW-ISSUES.md` is a pre-grouped-review integration snapshot; the final
-  outcome is recorded here.
+  the 17 English fragments and internal integration notes at `c5350538`; this
+  completion status record was committed at `f6d18642`. `REVIEW-ISSUES.md` is
+  a pre-grouped-review integration snapshot; the final outcome is recorded here.
 - English pipeline: 17 source-verified fragments were integrated into
   `book/docs/numpy-cheatsheet.mdx`. Splitting bundled distinct functions
   produced 453 rows. Four fresh GLM-5.4 (`high`) grouped semantic reviews plus
@@ -576,3 +579,81 @@ follow-ups if prioritized; see [ROADMAP.md](ROADMAP.md) G6.
 - Next action: maintainer review and an explicit commit instruction for this
   package; rebase or pull only if the maintainer also requests it. Keep the
   no-push/no-PR policy. G1 formal acceptance remains separate.
+
+### 2026-12-18: Targeted cheatsheet revisions applied and validated
+
+- The maintainer requested seven targeted revisions to the cheatsheet; all seven
+  were applied in English and zh-hans on top of the uncommitted comprehensive
+  rewrite, in the same three dirty RSTSR files. This supersedes the 2026-12-17
+  counts above where they differ.
+- Revisions:
+  1. Clear independent multi-call RSTSR cells now use `<br/>` lines. The pass
+     made 141 separator-only conversions plus later target cells; each file now
+     contains 215 `<br/>` occurrences.
+  2. The slice row prefers `a.i`/`a.i_mut` with `into_slice` as the consuming
+     exception. A post-table note explains the associated/free aliases and that
+     `slice!` constructs an indexer, not the slice function.
+  3. The `mask_select`/`bool_select` rows add source-valid `array_index`
+     alternatives plus axis and carrier caveats (`bool_select` takes a host
+     `bool` array or `Vec`, `mask_select` a `bool` tensor, and `array_index`
+     either).
+  4. The reshape note explains the per-device `RowMajor`/`ColMajor` default and
+     different value orders, and directs NumPy `order` semantics to explicit
+     `reshape_with_args`.
+  5. The Einsum note adds `rt::cuda::einsum`/`rt::hip::einsum`,
+     cuTENSOR/hipTensor availability and linking, the HIP baseline f32 probe,
+     fallible `UnImplemented` behavior, and the trait-in-scope requirement for
+     in-place `einsum_from`.
+  6. The dense-linalg Builders table was replaced by four list items with
+     multiline Rust fences, preserving `eigh`/`eigvalsh`/`svd`/`svdvals` and
+     caveats including the optional `EighArgs` `.b` generalized problem.
+  7. The DLPack code shows direct calls without literal `unsafe` blocks while
+     retaining the unsafe pointer, unique-access, and deleter-exactly-once
+     prose. The ownership `force_mut` row outside DLPack is unchanged in that
+     pass; its status wording is refined in the terminology addendum below.
+- Review and delta: a fresh GLM-5.4 (`high`) targeted review confirmed all call
+  forms and found builder `.b` and mask-carrier clarifications plus optional
+  HIP/einsum_from/DLPack deleter/slice-annotation and zh-hans terminology
+  fixes. A DeepSeek (`max`) delta pass applied all of them.
+- Final pages: 1009 lines each; 64 operation tables with 455 operation rows
+  across 13 groups and 65 subgroups (the former 2-row Builders table was
+  intentionally removed); four builder list items with multiline Rust fences,
+  seven total fences, 13 heading anchors, and 3 listing references; exact
+  English/zh-hans code parity; no em or en dashes; `git diff --check` clean.
+- Validation: `npm run build` in `book/` passed for English and zh-hans with no
+  broken-anchor warnings. The listing file is unchanged since all 67 listing
+  tests previously passed, so no rerun was necessary. No runtime or device tests
+  were run and no runtime code changed.
+- RSTSR state: branch `261217/docs-revamp` at HEAD `7e88c4fc`, ahead 2 and
+  behind 3 of `origin/main`; no pull or rebase. The same three files are dirty
+  only; the diff is 1794 insertions and 824 deletions, and each page is 1009
+  lines (about 75-76 KB). No RSTSR commit, push, or PR; the package remains
+  pending explicit maintainer authorization. Formal G1 acceptance remains
+  separately pending.
+- Trajectory status: the 2026-12-17 status record was committed at `f6d18642`;
+  these 2026-12-18 targeted-revision status updates are uncommitted in the
+  trajectory worktree.
+- Next action: maintainer review and an explicit commit/rebase instruction if
+  desired. Keep the no-push/no-PR policy and the separate G1 acceptance gate.
+
+### 2026-12-18: Ownership and DLPack terminology refinement (addendum)
+
+- The maintainer rejected `逃生舱` as uncommon technical language. The final
+  English ownership status is
+  `conditional: unsafe forced mutable access; the caller must guarantee unique access`;
+  the zh-hans status is
+  `有条件：通过 unsafe 强制获取可变访问；调用者必须保证独占访问`. The DLPack note now
+  says mutating an imported tensor requires `a.force_mut()`, which unsafely
+  provides mutable access, and that the caller must guarantee unique access; the
+  zh-hans note says the equivalent. The pages contain no `escape hatch` or
+  `逃生舱` wording, and the wording deliberately avoids inaccurate lifetime or
+  ownership-transfer framing.
+- Structure and counts are unchanged: 1009 lines each, 64 operation tables, 455
+  operation rows, 13 groups, 65 subgroups, four builder list items, seven total
+  fences, 13 heading anchors, and 3 listing references. The final
+  post-terminology `npm run build` in `book/` completed successfully for EN and
+  zh-hans with no warnings or broken anchors. The listing file and 67-test
+  result are unchanged, and no runtime or device tests were run. RSTSR state is
+  unchanged: ahead 2 and behind 3 of `origin/main`, the same three dirty files,
+  and no commit, push, or PR; next action remains maintainer review and an
+  explicit commit/rebase instruction if desired.

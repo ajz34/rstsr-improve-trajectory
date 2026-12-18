@@ -2,7 +2,8 @@
 
 Status: **implementation direction approved by the maintainer, 2026-12-17;
 comprehensive English and zh-hans implementation completed and validated on
-2026-12-17, pending maintainer review and explicit commit authorization.**
+2026-12-17, with seven targeted revisions applied and validated on 2026-12-18;
+pending maintainer review and explicit commit authorization.**
 The three RSTSR worktree files are uncommitted. Completed core and linalg
 inventory artifacts are stored under `cheatsheet-inventory/`; the grouped
 outline, source drafts, and integration review notes are under
@@ -203,36 +204,44 @@ Non-goals:
 
 ## 11. Implementation status and immediate next action
 
-The comprehensive bilingual implementation is complete and validated in the RSTSR worktree on 2026-12-17.
-It is pending maintainer review and explicit commit authorization.
+The comprehensive bilingual implementation, including the seven targeted revisions requested on 2026-12-18,
+is complete and validated in the RSTSR worktree. It is pending maintainer review and explicit commit
+authorization.
 
-- Public pages: `book/docs/numpy-cheatsheet.mdx` and its zh-hans counterpart contain 457 operation rows in
-  13 groups and 65 subgroups, with a top TOC of 13 explicit stable heading ids and
+- Public pages: `book/docs/numpy-cheatsheet.mdx` and its zh-hans counterpart contain 455 operation rows in
+  64 operation tables across 13 groups and 65 subgroups, with a top TOC of 13 explicit stable heading ids and
   `NumPy/SciPy | RSTSR | Status` columns. Einsum and Miscellaneous remain separate concise groups; device
   notes appear only at group or subgroup level; there is no global backend baseline, evidence badge,
   canonical-subset rule, or per-row parity requirement. Distinct functions have distinct rows, and
-  `tensor_from_nested!` is included with restrained-use guidance.
+  `tensor_from_nested!` is included with restrained-use guidance. The 2026-12-18 revisions added `<br/>`
+  lines for independent multi-call cells (215 per file), slice method aliases and the `slice!` note,
+  `array_index` mask alternatives with carrier and axis caveats, the per-device reshape-order note, expanded
+  Einsum CUDA/HIP notes, four Builders list items with multiline Rust fences, and direct DLPack calls with
+  retained unsafe prose.
 - Listings: `book/listings/features-default/tests/numpy_cheatsheet.rs` retains the three used anchors
   (`example_asarray_nested_flatten`, `example_reshape_order_f_01`, `example_print_set_max_print`) and drops
-  the unused nested, second order-F, and direct-BLAS anchors. Test function bodies are retained.
+  the unused nested, second order-F, and direct-BLAS anchors. Test function bodies are retained. The listing
+  file is unchanged since the 67-test pass, so that result still applies.
 - Review pipeline: 17 source-verified fragments from the 374-row outline were integrated; splitting bundled
   functions produced 453 rows. Four fresh GLM-5.4 (`high`) grouped semantic reviews plus readability review
   found 13 must-fix items and optional findings. A DeepSeek-V4.1-Flash (`max`) delta pass applied them,
-  reached 457 rows, rejected the generalized SciPy `eig` both-sides suggestion as a false alarm, and added
-  the stable TOC ids and self-contained listing snippets. The English build then passed clean. The zh-hans
-  page was translated with exact row/call/link/anchor parity, reviewed by a fresh GLM-5.4 (`high`)
-  translation review, and finished by a DeepSeek (`max`) delta pass; final call-cell parity is exact.
-- Validation: `npm run build` in `book/` passed for English and zh-hans with no broken-anchor warnings.
-  The book listing suite passed 67 tests with 0 failures under
-  `RUST_BACKTRACE=1 RUSTUP_TOOLCHAIN=stable RSTSR_DEV=1 cargo test -- --test-threads=1`. A first plain
-  `cargo test` failed at OpenBLAS/LAPACK link time because the validated environment was omitted; the
-  retry with the known environment passed. Listings use released `rstsr` 0.10.4, not current main. No
-  runtime or device tests were run and no runtime code changed.
-- Worktree state: RSTSR branch `261217/docs-revamp` is at HEAD `7e88c4fc`, ahead 2 and behind 2 of
+  reached 457 rows at that stage, rejected the generalized SciPy `eig` both-sides suggestion as a false
+  alarm, and added the stable TOC ids and self-contained listing snippets. The English build then passed
+  clean. The zh-hans page was translated with exact row/call/link/anchor parity, reviewed by a fresh
+  GLM-5.4 (`high`) translation review, and finished by a DeepSeek (`max`) delta pass. On 2026-12-18, a
+  fresh GLM-5.4 (`high`) targeted review confirmed all revised call forms and found builder `.b` and
+  mask-carrier clarifications plus optional HIP/einsum_from/DLPack/slice-annotation and zh-hans terminology
+  fixes; a DeepSeek (`max`) delta pass applied all of them. Final English/zh-hans code parity is exact.
+- Validation: after the 2026-12-18 targeted revisions, `npm run build` in `book/` passed for English and
+  zh-hans with no broken-anchor warnings. The 2026-12-17 listing run passed all 67 tests under
+  `RUST_BACKTRACE=1 RUSTUP_TOOLCHAIN=stable RSTSR_DEV=1 cargo test -- --test-threads=1` (released `rstsr`
+  0.10.4, not current main); the listing file is unchanged, so no rerun was needed. No runtime or device
+  tests were run and no runtime code changed.
+- Worktree state: RSTSR branch `261217/docs-revamp` is at HEAD `7e88c4fc`, ahead 2 and behind 3 of
   `origin/main` because origin advanced. Do not rebase or pull. Exactly three RSTSR files are dirty (the
-  two pages and the listing test); the diff is 1780 insertions and 868 deletions, 980 lines and about 72 KB
-  per language, with `git diff --check` passing. The package is uncommitted pending explicit maintainer
-  commit authorization for this new work package.
+  two pages and the listing test); the diff is 1794 insertions and 824 deletions, 1009 lines and about
+  75-76 KB per language, with `git diff --check` passing. The package is uncommitted pending explicit
+  maintainer commit authorization for this new work package.
 - Remaining action: maintainer review and an explicit commit instruction; rebase or pull only if the
   maintainer also requests it. Keep the no-push/no-PR policy. Formal G1 acceptance remains separately
   pending. Potential runtime/API defects and stale canonical rustdoc claims noted in the inventory and
