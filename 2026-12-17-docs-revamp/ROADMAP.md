@@ -51,6 +51,25 @@ is a few pages, not another documentation platform.
 **Gate G1:** no known stale capability claims remain in the audited pages;
 metadata and bilingual builds pass; the source baseline is recorded.
 
+**G1 status (2026-12-18):** CLOSED/ACCEPTED by the maintainer with `Accept G1.
+You are going to do the trust repair.` The acceptance covers the audited trust
+baseline through `bac97ba6` and `7e88c4fc`, not the entire documentation
+campaign, which remains open; implementation/validation history and those
+commits are preserved. See [G1-BASELINE.md](G1-BASELINE.md) §13 and §16.
+
+**Pinned next-task state (2026-12-18):** the lightweight bounded canonical
+documentation trust repair is COMPLETE and uncommitted on pinned RSTSR HEAD
+`64150070`: exactly 9 modified files, 21 insertions and 19 deletions, validated
+by the single implementation agent and accepted in scope by the main session
+after full-diff inspection. No RSTSR commit is authorized for it yet. Immediate
+next action is maintainer review of the 9-file trust-repair diff and an explicit
+commit instruction if desired; then G2 (IA skeleton) is the next formal
+documentation package. Required G6 advanced-indexing demos follow G2;
+device-conversion, linalg, and device-capability documentation waits for runtime
+integration as appropriate. The maintainer explicitly wants no current rebase or
+`main` integration because CUDA behavior changes are ongoing; future `main`
+integration and affected doc updates are separate.
+
 ## G2 — Establish the information-architecture skeleton
 
 Create the minimum useful structure:
@@ -136,6 +155,13 @@ handwritten mirrors. Redesign rather than scale if these conditions fail.
 
 ## G6 — Complete the book's concepts and task paths
 
+Sequencing note (2026-12-18): required G6 advanced-indexing demos follow G2,
+after the completed trust repair (uncommitted, pending maintainer review and
+commit instruction); device-conversion, linalg, and device-capability
+documentation waits for runtime integration as appropriate because CUDA behavior
+changes are ongoing. Future `main` integration and affected doc updates are
+separate.
+
 After G2, and independently of full ledger coverage:
 
 - Learn: creation, indexing, arithmetic, ownership/views/Cow, dimensions, dtype
@@ -164,10 +190,9 @@ After G2, and independently of full ledger coverage:
   Test any ColMajor/order-dependent teaching example in each affected mode or
   leave it to API docs. Use the adopted book-listing target and never invent
   output. Validate the listings and bilingual book build, with independent
-  semantic review of shape/order/ownership and translation parity. Consider
-  pulling this forward as a focused book-content follow-up after G1/K if the
-  maintainer prioritizes indexing, rather than losing it in the broader G6
-  backlog.
+  semantic review of shape/order/ownership and translation parity. This
+  required item follows G2, after the completed trust repair, rather than being
+  lost in the broader G6 backlog.
 - **Tensor and device conversion (maintainer-requested on 2026-12-17;
   required):** add a `Tensor and device conversion` subsection inside
   `book/docs/fundamentals/02-structure_and_ownership.mdx` and its zh-hans
@@ -244,8 +269,8 @@ The proposed surface split, flexible organization, internal evidence aids, and
 staged gates are recorded in [CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md),
 whose implementation direction is now maintainer-approved.
 
-Separately from pending formal G1 acceptance, the dedicated design and
-inventory work uses:
+The dedicated design and inventory workstream, separate from the audited G1
+trust baseline, uses:
 
 - Build a full export/functionality inventory and its NumPy/SciPy mapping.
 - Design an xtensor-like quick reference with broad coverage, terse cells, a
@@ -258,10 +283,16 @@ inventory work uses:
 Current state: the workstream is implementation-complete, validated, and
 committed as `64150070` (`book: rebuild NumPy cheatsheet quick reference`) in
 English and zh-hans, including seven targeted revisions and an ownership/DLPack
-terminology refinement applied on 2026-12-18. RSTSR is clean on
-`261217/docs-revamp`; the work awaits maintainer review followed by explicit
-authorization/instruction to rebase the three-commit branch onto the advanced
-`origin/main` (or otherwise integrate it). Both inventory efforts are complete,
+terminology refinement applied on 2026-12-18. At the time of this record,
+RSTSR HEAD is at `64150070` on `261217/docs-revamp`, pinned to local baseline
+`bc55b5b4`, ahead 3 and behind 3 of `origin/main`, with the completed but
+uncommitted 9-file canonical trust repair (21 insertions and 19 deletions) on
+top; the maintainer explicitly wants no current rebase or `main` integration
+because CUDA behavior changes are ongoing, with future integration and affected
+doc updates separate. Formal G1 was accepted on 2026-12-18; no RSTSR commit is
+authorized for the trust repair yet. Immediate next action is maintainer review
+of the 9-file trust-repair diff and an explicit commit instruction if desired;
+then G2 is the next formal roadmap phase. Both inventory efforts are complete,
 with 1062 core export rows and 388 linalg rows indexed in
 [cheatsheet-inventory/README.md](cheatsheet-inventory/README.md), and the
 374-row grouped outline is in [CHEATSHEET-OUTLINE.md](CHEATSHEET-OUTLINE.md).
@@ -295,25 +326,42 @@ environment using released `rstsr` 0.10.4, not current main. No runtime/device
 tests were run and no runtime code changed.
 
 RSTSR state: branch `261217/docs-revamp` at HEAD `64150070` (`book: rebuild
-NumPy cheatsheet quick reference`), worktree clean, with three commits on top of
-the `bc55b5b4` baseline (`bac97ba6`, `7e88c4fc`, `64150070`) and ahead 3 and
-behind 3 of `origin/main`. Commit `64150070` changes exactly the three reviewed
-files (`book/docs/numpy-cheatsheet.mdx`, its zh-hans counterpart, and the listing
+NumPy cheatsheet quick reference`), pinned to local baseline `bc55b5b4`, with
+three commits on top of it (`bac97ba6`, `7e88c4fc`, `64150070`) and ahead 3 and
+behind 3 of `origin/main`. The worktree carries the completed but uncommitted
+9-file canonical documentation trust repair (21 insertions and 19 deletions;
+see the [README status log](README.md) for file list, fixes, and validation).
+Commit `64150070` changes exactly the three reviewed files
+(`book/docs/numpy-cheatsheet.mdx`, its zh-hans counterpart, and the listing
 test), with 1794 insertions and 824 deletions, 1009 lines and about 75-76 KB per
 language; `git diff --check` passed. Initial commit `426ebd30` was immediately
 amended before any push solely to fix a body typo (`multilinear` -> `multiline`);
 `64150070addb0ab4723dec35672a1fcea85c6f1f` is authoritative. No rebase, pull,
-push, or PR occurred. Do not rebase, pull, push, or open a PR without explicit
+push, or PR occurred. No RSTSR commit is authorized for the trust repair yet.
+The maintainer explicitly wants no current rebase or `main` integration because
+CUDA behavior changes are ongoing; future `main` integration and affected doc
+updates are separate. Do not rebase, pull, push, or open a PR without explicit
 maintainer authorization.
 
-Next action: maintainer review of commit `64150070`, then explicit
-authorization/instruction to rebase the three-commit branch onto the advanced
-`origin/main` (or otherwise integrate it). Push to the `ajz34` fork and PR
-creation require separate explicit authorization. Formal G1 acceptance remains
-separately pending, and potential runtime/API defects or stale canonical rustdoc
-claims remain separate triage.
+Next action: G1 remains formally CLOSED/ACCEPTED for the audited trust baseline,
+while the overall documentation campaign stays open. The lightweight bounded
+canonical documentation trust repair is COMPLETE and uncommitted on pinned RSTSR
+HEAD `64150070` (9 modified files, 21 insertions and 19 deletions; validated by
+the single implementation agent and scope-accepted by the main session after
+full-diff inspection). No RSTSR commit is authorized for it yet. Immediate next
+action is maintainer review of the 9-file trust-repair diff and an explicit
+commit instruction if desired; then G2 (IA skeleton) is the next formal
+documentation package. Required G6 advanced-indexing demos follow G2, while
+device-conversion, linalg, and device-capability documentation waits for runtime
+integration as appropriate. Push to the `ajz34` fork and PR creation require
+separate explicit authorization. Potential runtime/API defects remain separate
+triage.
 
-## WP0 — the only work package to start next
+## WP0: initial work package (historical)
+
+This completed planning step is retained for history. The current next-task
+state is the G1 acceptance, trust-repair review/commit step, and G2 sequence
+above and in the README Immediate next action.
 
 Create `CHARTER.md` in this trajectory directory with:
 

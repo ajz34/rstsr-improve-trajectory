@@ -1,6 +1,6 @@
 ---
 name: docs-revamp-reset-2026-12-17
-description: Documentation-revamp task state; comprehensive cheatsheet committed as 64150070, RSTSR clean ahead 3/behind 3, pending maintainer review and rebase/integration authorization; routing override and next action.
+description: Documentation-revamp task state; formal G1 accepted 2026-12-18, canonical documentation trust repair complete but uncommitted (9 files) awaiting maintainer review/commit, then G2; RSTSR pinned 64150070, no current rebase; routing override and next action.
 metadata:
   type: project
 ---
@@ -17,30 +17,39 @@ README, FINDINGS, and ROADMAP before implementation.
 - Status at creation: planning only, no RSTSR diff, commits, push, or PR.
 - G0: the maintainer generally accepted the reviewed `CHARTER.md`, with dynamic
   adjustments allowed.
-- Current status: initial package A–J, L, M and the reviewed K/metadata
-  follow-up are committed as `bac97ba6` (`book: repair user documentation trust
-  baseline`) and `7e88c4fc` (`book: complete cheatsheet and metadata trust
-  repairs`). The comprehensive bilingual cheatsheet, including seven targeted
-  revisions and the ownership/DLPack terminology refinement applied on
-  2026-12-18, is **committed as `64150070`** (`book: rebuild NumPy cheatsheet
-  quick reference`) on `261217/docs-revamp`: exactly three files, 1794 insertions
-  and 824 deletions, 1009 lines and about 75-76 KB per language. Initial commit
-  `426ebd30` was immediately amended before any push solely to fix a body typo
-  (`multilinear` -> `multiline`); `64150070addb0ab4723dec35672a1fcea85c6f1f` is
-  authoritative. RSTSR worktree is clean; the branch has three commits on top of
-  the `bc55b5b4` baseline (`bac97ba6`, `7e88c4fc`, `64150070`) and reports ahead 3
-  and behind 3 of `origin/main` because origin advanced. No rebase, pull, push,
-  or PR. The maintainer authorized the commit with `Good. You can git commit,
-  and tell me on the next step.`; no further action is authorized yet. The
-  audit source baseline remains `3be5e4e0`; the current rebase baseline is
-  `bc55b5b4`. G1 implementation is complete, but formal gate closure remains
-  pending maintainer acceptance of the completed work.
-- Next: maintainer review of commit `64150070`, then explicit
-  authorization/instruction to rebase the three-commit branch onto the advanced
-  `origin/main` (or otherwise integrate it). Push to the `ajz34` fork and PR
-  creation require separate explicit authorization. Keep G1 formal acceptance
-  separate. Do not rebase, pull, push, or open a PR proactively. The cheatsheet
-  package is implementation-complete and committed.
+- Current status: formal G1 gate is **CLOSED/ACCEPTED by the maintainer on
+  2026-12-18**: `Accept G1. You are going to do the trust repair.` Acceptance
+  covers the audited trust baseline through initial package `bac97ba6` (`book:
+  repair user documentation trust baseline`) and K/metadata follow-up
+  `7e88c4fc` (`book: complete cheatsheet and metadata trust repairs`), not the
+  entire documentation campaign, which remains open; implementation/validation
+  history and both commits are preserved. The comprehensive bilingual
+  cheatsheet, including seven targeted revisions and the ownership/DLPack
+  terminology refinement applied on 2026-12-18, is **committed as `64150070`**
+  (`book: rebuild NumPy cheatsheet quick reference`) on `261217/docs-revamp`:
+  exactly three files,
+  1794 insertions and 824 deletions, 1009 lines and about 75-76 KB per language.
+  Initial commit `426ebd30` was immediately amended before any push solely to fix
+  a body typo (`multilinear` -> `multiline`); `64150070addb0ab4723dec35672a1fcea85c6f1f`
+  is authoritative. RSTSR HEAD remains at `64150070` on `261217/docs-revamp`, with
+  three commits on top of pinned local baseline `bc55b5b4` (`bac97ba6`,
+  `7e88c4fc`, `64150070`) and ahead 3 and behind 3 of `origin/main`. The
+  lightweight bounded canonical documentation trust repair is now COMPLETE and
+  uncommitted on top of `64150070`: exactly 9 modified files, 21 insertions and
+  19 deletions; no RSTSR commit is authorized for this trust repair yet. No
+  rebase, pull, push, or PR. The maintainer explicitly wants no current rebase or
+  `main` integration because CUDA behavior changes are ongoing; future `main`
+  integration and affected doc updates are separate. The audit source baseline
+  remains `3be5e4e0`; the pinned local baseline is `bc55b5b4`.
+- Next: maintainer review of the 9-file trust-repair diff and an explicit commit
+  instruction if desired; no RSTSR commit is authorized for the trust repair
+  yet. After that, the next formal documentation package is G2 (IA skeleton).
+  Required G6 advanced-indexing demos follow G2, while device-conversion,
+  linalg, and device-capability documentation waits for runtime integration as
+  appropriate. Push to the `ajz34` fork and PR creation require separate
+  explicit authorization. Do not rebase, pull, push, or open a PR proactively;
+  the maintainer wants no current rebase or `main` integration while CUDA
+  behavior changes are ongoing.
 - Validation: bilingual book build passed, 67 listings tests passed (released
   0.10.4, not main evidence), crate-facing rustdoc passed, and `git diff --check`
   plus the out-of-scope guard passed. The initial package made no runtime/API,
@@ -176,11 +185,13 @@ README, FINDINGS, and ROADMAP before implementation.
   fences, listing anchors, and extension rows may be freely adapted or replaced.
   Raw inventory and E0-E4 remain internal, with no row cap or per-row
   parity/evidence requirement.
-- Historical pre-commit records below (2026-12-17 and 2026-12-18): the
-  uncommitted/dirty-worktree and earlier ahead/behind statements in these
-  entries describe the state before commit `64150070` and are superseded by the
-  commit entry at the end; their implementation, review, terminology, and
-  validation details remain historical input.
+- Historical records below (2026-12-17 and 2026-12-18): the
+  uncommitted/dirty-worktree, earlier ahead/behind, pending-G1, and in-progress
+  trust-repair statements in these entries are historical. The commit/state
+  statements are superseded by the `64150070` commit entry, formal G1 acceptance
+  is recorded in the later entry, and trust-repair completion is recorded in
+  the final entry; implementation, review, terminology, and validation details
+  remain historical input.
 - Comprehensive cheatsheet implementation (2026-12-17): 17 source-verified
   fragments from the approved 374-row outline were integrated into
   `book/docs/numpy-cheatsheet.mdx`; splitting bundled distinct functions
@@ -222,8 +233,8 @@ README, FINDINGS, and ROADMAP before implementation.
   committed at `1d054368`; the approved outline and design updates at
   `a724748c`; the 17 fragments and `REVIEW-ISSUES.md` at `c5350538`; the
   2026-12-17 completion status record at `f6d18642`. The 2026-12-18 status
-  updates, including this commit record, are uncommitted in the trajectory
-  worktree.
+  updates, including the commit, acceptance, and trust-repair completion
+  records, are uncommitted in the trajectory worktree.
   `REVIEW-ISSUES.md` is the pre-grouped-review integration snapshot; final
   outcomes are in the task README status log.
 - Separate triage: potential runtime/API defects and stale canonical rustdoc
@@ -310,3 +321,61 @@ README, FINDINGS, and ROADMAP before implementation.
   creation require separate explicit authorization. Formal G1 acceptance remains
   separately pending. Trajectory status edits, including this record, remain
   uncommitted.
+- Formal G1 accepted; trust repair and next-task pin (2026-12-18): the maintainer
+  said `Accept G1. You are going to do the trust repair.` The formal G1 gate is
+  CLOSED/ACCEPTED for the audited trust baseline through `bac97ba6` and
+  `7e88c4fc`, not the entire documentation campaign. At the time of this
+  record, RSTSR remains clean at `64150070` on `261217/docs-revamp`, pinned to
+  local baseline `bc55b5b4`, ahead 3 and behind 3 of `origin/main`; the
+  maintainer explicitly wants no current rebase or `main` integration because
+  CUDA behavior changes are ongoing, with future integration and affected doc
+  updates separate. A lightweight bounded canonical documentation trust repair
+  is now in progress, delegated to one implementation subagent with no heavy
+  review cycle; it is not complete, and its RSTSR changes are not authorized
+  for commit yet. After it, the next formal roadmap phase is G2 (IA skeleton);
+  required G6
+  advanced-indexing demos follow G2, while device-conversion, linalg, and
+  device-capability documentation waits for runtime integration as appropriate.
+  This supersedes the pending-G1 and maintainer-review/rebase statements above;
+  their implementation and validation history remains preserved. Trajectory
+  status edits, including this record, remain uncommitted.
+- Canonical documentation trust repair complete (2026-12-18): the lightweight
+  bounded repair is COMPLETE and uncommitted on pinned RSTSR HEAD `64150070`.
+  Exactly 9 modified files, 21 insertions and 19 deletions:
+  `rstsr/src/docs/cheatsheet.md`,
+  `rstsr-core/src/docs/api_specification.md`,
+  `rstsr/src/docs/cheatsheet_linalg.md`,
+  `rstsr-linalg-traits/src/blas_impl/eig.rs` and
+  `rstsr-linalg-traits/src/blas_impl/eigvals.rs`,
+  `rstsr-sci-traits/src/integrate/lebedev.rs`,
+  `rstsr-core/src/docs/array_api_standard.md`,
+  `rstsr/tests/cheatsheet_linalg.rs`, and `rstsr/tests/cheatsheet/parity.py`.
+  No book, zh-hans, runtime, API behavior, backend/CUDA claims, or symlink
+  changes. Fixes: invalid `dtype()`/`a==b` rows replaced with non-callable
+  honest `(none)` rows; `Error` struct and `Result<T>`; numeric
+  `f64::INFINITY` vector norm instead of `'inf'`; false NumPy/SciPy
+  real-spectrum claims removed/corrected; Lebedev call signature and `5810`;
+  TBLIS `tensordot_impl` link. Existing `matrix_power_rank_norm` test adds
+  infinity norm assertion and parity prints `vector_norm_inf=4.0`; no new ids.
+  Validation by the single implementation agent (lightweight workflow, no
+  independent review cycle): `git diff --check` clean;
+  `cargo test -p rstsr --test cheatsheet_linalg --features linalg` 13/13 passed
+  and the same test in release mode passed 13/13;
+  `python3 rstsr/tests/cheatsheet/parity.py` clean; `cargo doc --no-deps` for
+  `rstsr` with `linalg` clean with no warnings; `rstsr-core`,
+  `rstsr-linalg-traits`, `rstsr-sci-traits`, and `rstsr-openblas` docs succeeded
+  with only recorded pre-existing warnings unrelated to the edits; `rustfmt`
+  check passed; rendered HTML spot-checked. The main session inspected the full
+  9-file diff and accepted scope without another review cycle. No RSTSR commit
+  is authorized for this trust repair yet. The branch remains pinned at
+  `64150070` on `261217/docs-revamp`, with three commits on top of local
+  baseline `bc55b5b4` (`bac97ba6`, `7e88c4fc`, `64150070`), ahead 3 and behind 3
+  of `origin/main`; no rebase, pull, push, or PR occurred. Immediate next
+  action: maintainer review of the 9-file trust-repair diff and an explicit
+  commit instruction if desired; then G2 (IA skeleton) is the next formal
+  documentation package, with required G6 advanced-indexing demos following G2
+  and device-conversion, linalg, and device-capability documentation waiting for
+  runtime integration as appropriate. G1 remains formally CLOSED/ACCEPTED while
+  the overall documentation campaign stays open. This supersedes the in-progress
+  trust-repair statements above; implementation and validation history remains
+  preserved. Trajectory status edits, including this record, remain uncommitted.
