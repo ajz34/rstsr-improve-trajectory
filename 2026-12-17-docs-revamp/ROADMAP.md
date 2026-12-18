@@ -58,19 +58,32 @@ campaign, which remains open; implementation/validation history and those
 commits are preserved. See [G1-BASELINE.md](G1-BASELINE.md) §13 and §16.
 
 **Pinned next-task state (2026-12-18):** the lightweight bounded canonical
-documentation trust repair is COMPLETE and uncommitted on pinned RSTSR HEAD
-`64150070`: exactly 9 modified files, 21 insertions and 19 deletions, validated
-by the single implementation agent and accepted in scope by the main session
-after full-diff inspection. No RSTSR commit is authorized for it yet. Immediate
-next action is maintainer review of the 9-file trust-repair diff and an explicit
-commit instruction if desired; then G2 (IA skeleton) is the next formal
-documentation package. Required G6 advanced-indexing demos follow G2;
-device-conversion, linalg, and device-capability documentation waits for runtime
-integration as appropriate. The maintainer explicitly wants no current rebase or
+documentation trust repair is COMPLETE and COMMITTED as `39cecef0` (`docs:
+repair canonical reference claims`) after the maintainer said
+`Okay. You can commit that.` The commit contains exactly the reviewed 9 files,
+21 insertions and 19 deletions. RSTSR is clean on `261217/docs-revamp` at HEAD
+`39cecef0`, with four commits on top of pinned local baseline `bc55b5b4`
+(`bac97ba6`, `7e88c4fc`,
+`64150070`, `39cecef0`), now ahead 4 and behind 3 of `origin/main`; no rebase,
+pull, push, or PR occurred. The maintainer explicitly wants no current rebase or
 `main` integration because CUDA behavior changes are ongoing; future `main`
-integration and affected doc updates are separate.
+integration and affected doc updates are separate. The next formal
+documentation package remains G2 (IA skeleton), but no G2 implementation is
+authorized yet and G2 is not accepted or started. The maintainer is currently
+asking for clarification of the full G2 specification versus a minimal first
+implementation slice; immediate next action is to explain the full G2
+objective/scope and proposed bounded first slice for maintainer
+adjustment/approval. Required G6 advanced-indexing demos follow G2;
+device-conversion, linalg, and device-capability documentation waits for runtime
+integration as appropriate.
 
 ## G2 — Establish the information-architecture skeleton
+
+Status (2026-12-18): not accepted or started. The maintainer is asking for
+clarification of the full G2 specification versus a minimal first implementation
+slice; no G2 implementation is authorized yet. Immediate next action is to
+explain the full G2 objective/scope and proposed bounded first slice for
+maintainer adjustment/approval.
 
 Create the minimum useful structure:
 
@@ -156,11 +169,10 @@ handwritten mirrors. Redesign rather than scale if these conditions fail.
 ## G6 — Complete the book's concepts and task paths
 
 Sequencing note (2026-12-18): required G6 advanced-indexing demos follow G2,
-after the completed trust repair (uncommitted, pending maintainer review and
-commit instruction); device-conversion, linalg, and device-capability
-documentation waits for runtime integration as appropriate because CUDA behavior
-changes are ongoing. Future `main` integration and affected doc updates are
-separate.
+after the completed and committed trust repair (`39cecef0`); device-conversion,
+linalg, and device-capability documentation waits for runtime integration as
+appropriate because CUDA behavior changes are ongoing. Future `main` integration
+and affected doc updates are separate.
 
 After G2, and independently of full ledger coverage:
 
@@ -191,8 +203,8 @@ After G2, and independently of full ledger coverage:
   leave it to API docs. Use the adopted book-listing target and never invent
   output. Validate the listings and bilingual book build, with independent
   semantic review of shape/order/ownership and translation parity. This
-  required item follows G2, after the completed trust repair, rather than being
-  lost in the broader G6 backlog.
+  required item follows G2, after the completed and committed trust repair,
+  rather than being lost in the broader G6 backlog.
 - **Tensor and device conversion (maintainer-requested on 2026-12-17;
   required):** add a `Tensor and device conversion` subsection inside
   `book/docs/fundamentals/02-structure_and_ownership.mdx` and its zh-hans
@@ -284,16 +296,20 @@ Current state: the workstream is implementation-complete, validated, and
 committed as `64150070` (`book: rebuild NumPy cheatsheet quick reference`) in
 English and zh-hans, including seven targeted revisions and an ownership/DLPack
 terminology refinement applied on 2026-12-18. At the time of this record,
-RSTSR HEAD is at `64150070` on `261217/docs-revamp`, pinned to local baseline
-`bc55b5b4`, ahead 3 and behind 3 of `origin/main`, with the completed but
-uncommitted 9-file canonical trust repair (21 insertions and 19 deletions) on
-top; the maintainer explicitly wants no current rebase or `main` integration
-because CUDA behavior changes are ongoing, with future integration and affected
-doc updates separate. Formal G1 was accepted on 2026-12-18; no RSTSR commit is
-authorized for the trust repair yet. Immediate next action is maintainer review
-of the 9-file trust-repair diff and an explicit commit instruction if desired;
-then G2 is the next formal roadmap phase. Both inventory efforts are complete,
-with 1062 core export rows and 388 linalg rows indexed in
+RSTSR HEAD is at `39cecef0` (`docs: repair canonical reference claims`) on
+`261217/docs-revamp`, clean, with four commits on top of pinned local baseline
+`bc55b5b4` and ahead 4 and behind 3 of `origin/main`; the trust repair is
+committed as `39cecef0` (9 files, 21 insertions and 19 deletions). The maintainer
+explicitly wants no current rebase or `main` integration because CUDA behavior
+changes are ongoing, with future integration and affected doc updates separate.
+Formal G1 was accepted on 2026-12-18 and remains formally CLOSED/ACCEPTED; the
+overall documentation campaign stays open. The next formal roadmap phase is G2
+(IA skeleton), but no G2 implementation is authorized yet and G2 is not accepted
+or started. The maintainer is currently asking for clarification of the full G2
+specification versus a minimal first implementation slice; immediate next action
+is to explain the full G2 objective/scope and proposed bounded first slice for
+maintainer adjustment/approval. Both inventory efforts are complete, with 1062
+core export rows and 388 linalg rows indexed in
 [cheatsheet-inventory/README.md](cheatsheet-inventory/README.md), and the
 374-row grouped outline is in [CHEATSHEET-OUTLINE.md](CHEATSHEET-OUTLINE.md).
 The reviewed 14-row [CHEATSHEET-MOCK.md](CHEATSHEET-MOCK.md) remains a style
@@ -325,42 +341,46 @@ warnings or broken anchors; all 67 listing tests passed with the validated
 environment using released `rstsr` 0.10.4, not current main. No runtime/device
 tests were run and no runtime code changed.
 
-RSTSR state: branch `261217/docs-revamp` at HEAD `64150070` (`book: rebuild
-NumPy cheatsheet quick reference`), pinned to local baseline `bc55b5b4`, with
-three commits on top of it (`bac97ba6`, `7e88c4fc`, `64150070`) and ahead 3 and
-behind 3 of `origin/main`. The worktree carries the completed but uncommitted
-9-file canonical documentation trust repair (21 insertions and 19 deletions;
-see the [README status log](README.md) for file list, fixes, and validation).
-Commit `64150070` changes exactly the three reviewed files
+RSTSR state: branch `261217/docs-revamp` at HEAD `39cecef0` (`docs: repair
+canonical reference claims`), clean, pinned to local baseline `bc55b5b4`, with
+four commits on top of it (`bac97ba6`, `7e88c4fc`, `64150070`, `39cecef0`) and
+ahead 4 and behind 3 of `origin/main`. Commit `39cecef0` changes exactly the
+reviewed 9 trust-repair files (21 insertions and 19 deletions; see the [README
+status log](README.md) for file list, fixes, and validation) and was authorized
+by the maintainer with `Okay. You can commit that.` Commit `64150070` changes
+exactly the three reviewed files
 (`book/docs/numpy-cheatsheet.mdx`, its zh-hans counterpart, and the listing
 test), with 1794 insertions and 824 deletions, 1009 lines and about 75-76 KB per
 language; `git diff --check` passed. Initial commit `426ebd30` was immediately
 amended before any push solely to fix a body typo (`multilinear` -> `multiline`);
 `64150070addb0ab4723dec35672a1fcea85c6f1f` is authoritative. No rebase, pull,
-push, or PR occurred. No RSTSR commit is authorized for the trust repair yet.
-The maintainer explicitly wants no current rebase or `main` integration because
-CUDA behavior changes are ongoing; future `main` integration and affected doc
-updates are separate. Do not rebase, pull, push, or open a PR without explicit
-maintainer authorization.
+push, or PR occurred. The maintainer explicitly wants no current rebase or
+`main` integration because CUDA behavior changes are ongoing; future `main`
+integration and affected doc updates are separate. Do not rebase, pull, push, or
+open a PR without explicit maintainer authorization.
 
 Next action: G1 remains formally CLOSED/ACCEPTED for the audited trust baseline,
 while the overall documentation campaign stays open. The lightweight bounded
-canonical documentation trust repair is COMPLETE and uncommitted on pinned RSTSR
-HEAD `64150070` (9 modified files, 21 insertions and 19 deletions; validated by
-the single implementation agent and scope-accepted by the main session after
-full-diff inspection). No RSTSR commit is authorized for it yet. Immediate next
-action is maintainer review of the 9-file trust-repair diff and an explicit
-commit instruction if desired; then G2 (IA skeleton) is the next formal
-documentation package. Required G6 advanced-indexing demos follow G2, while
-device-conversion, linalg, and device-capability documentation waits for runtime
-integration as appropriate. Push to the `ajz34` fork and PR creation require
-separate explicit authorization. Potential runtime/API defects remain separate
-triage.
+canonical documentation trust repair is COMPLETE and COMMITTED as `39cecef0`
+(`docs: repair canonical reference claims`) on `261217/docs-revamp`, exactly the
+reviewed 9 files with 21 insertions and 19 deletions, validated and scope-accepted
+after full-diff inspection. RSTSR is clean at HEAD `39cecef0`, with four commits
+on top of pinned `bc55b5b4`, ahead 4 and behind 3 of `origin/main`; no rebase,
+pull, push, or PR occurred. The next formal documentation package remains G2 (IA
+skeleton), but no G2 implementation is authorized yet and G2 is not accepted or
+started. The maintainer is currently asking for clarification of the full G2
+specification versus a minimal first implementation slice; immediate next action
+is to explain the full G2 objective/scope and proposed bounded first slice for
+maintainer adjustment/approval. Required G6 advanced-indexing demos follow G2,
+while device-conversion, linalg, and device-capability documentation waits for
+runtime integration as appropriate. Push to the `ajz34` fork and PR creation
+require separate explicit authorization. Potential runtime/API defects remain
+separate triage.
 
 ## WP0: initial work package (historical)
 
 This completed planning step is retained for history. The current next-task
-state is the G1 acceptance, trust-repair review/commit step, and G2 sequence
+state is the G1 acceptance, committed trust repair, and G2 clarification/sequence
 above and in the README Immediate next action.
 
 Create `CHARTER.md` in this trajectory directory with:

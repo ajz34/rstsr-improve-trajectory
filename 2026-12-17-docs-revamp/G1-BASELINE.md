@@ -3,16 +3,19 @@
 Status: **G1 formal gate CLOSED/ACCEPTED by the maintainer on 2026-12-18: `Accept G1. You are going to do the trust repair.`
 Acceptance covers the audited trust baseline: initial package `bac97ba6` and K/metadata follow-up `7e88c4fc`
 (`book: complete cheatsheet and metadata trust repairs`). It does not cover the entire documentation campaign, which remains open.
-The lightweight bounded canonical documentation trust repair is now COMPLETE and uncommitted on pinned RSTSR HEAD `64150070`: exactly
-9 modified files, 21 insertions and 19 deletions, validated by the single implementation agent and accepted in scope by the main
-session after inspecting the full diff. No RSTSR commit is authorized for this trust repair yet. RSTSR HEAD remains at `64150070` on
-`261217/docs-revamp`, pinned to local baseline `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e`, ahead 3 and behind 3 of `origin/main`; no
-rebase, pull, push, or PR occurred. The maintainer explicitly wants no current rebase or `main` integration because CUDA behavior
-changes are ongoing; future `main` integration and affected doc updates are separate. Immediate next action is maintainer review of
-the 9-file trust-repair diff and an explicit commit instruction if desired; then G2 (IA skeleton) is the next formal documentation
-package. Required G6 advanced-indexing demos follow G2, while device-conversion/linalg/device-capability documentation waits for
-runtime integration as appropriate.** See §13 and §16 for the acceptance and trust-repair record; §14 and §15 preserve the
-implementation/validation history and commits `bac97ba6` and `7e88c4fc`.
+The lightweight bounded canonical documentation trust repair is COMPLETE and COMMITTED as `39cecef0` (`docs: repair canonical
+reference claims`) after the maintainer said `Okay. You can commit that.` The commit contains exactly the reviewed 9 files, 21
+insertions and 19 deletions, with validation recorded and scope accepted by the main session after inspecting the full diff. RSTSR is
+clean on `261217/docs-revamp` at HEAD `39cecef0`, with four commits on top of pinned local baseline
+`bc55b5b4e8efd75be1b99155d507ed85d8c31d7e` (`bac97ba6`, `7e88c4fc`, `64150070`, `39cecef0`), now ahead 4 and behind 3 of
+`origin/main`; no rebase, pull, push, or PR occurred. The maintainer explicitly wants no current rebase or `main` integration because
+CUDA behavior changes are ongoing; future `main` integration and affected doc updates are separate. G1 remains formally
+CLOSED/ACCEPTED while the overall documentation campaign stays open. The next formal documentation package remains G2 (IA skeleton),
+but no G2 implementation is authorized yet and G2 is not accepted or started. The maintainer is currently asking for clarification of
+the full G2 specification versus a minimal first implementation slice; immediate next action is to explain the full G2 objective/scope
+and proposed bounded first slice for maintainer adjustment/approval. Required G6 advanced-indexing demos follow G2, while
+device-conversion/linalg/device-capability documentation waits for runtime integration as appropriate.** See §13 and §16 for the
+acceptance and trust-repair record; §14 and §15 preserve the implementation/validation history and commits `bac97ba6` and `7e88c4fc`.
 
 Evidence base: three read-only API/linalg, book/README, and infrastructure/publication scout briefs, consolidated here with their
 material source citations and live-host evidence, plus the small verifications in §2.2. This report is self-contained and needs no
@@ -25,9 +28,9 @@ proposed actions and plans, explicit unknowns, and maintainer decisions. The dec
 - **Source.** The audit snapshot was `HEAD == origin/main == 3be5e4e095237fb44b789d3ed0d3520e3e025f1b` (PR #217, merged
   2026-12-17), clean; the audited book, README, policy, and CI paths were unchanged since the earlier `1034c73e` audit, so the scouts'
   file-level findings stand (§2). The accepted initial package is `bac97ba6`, cleanly rebased onto local baseline `bc55b5b4`; the
-  accepted K/metadata follow-up adds `7e88c4fc`. Formal G1 acceptance closed on 2026-12-18 (§13, §16). RSTSR HEAD is at `64150070` (the
-  separate cheatsheet rebuild), pinned to `bc55b5b4`, ahead 3 and behind 3 of `origin/main`, with the complete but uncommitted 9-file
-  canonical trust repair on top; no push or PR (§14 and §16).
+  accepted K/metadata follow-up adds `7e88c4fc`. Formal G1 acceptance closed on 2026-12-18 (§13, §16). RSTSR HEAD is now `39cecef0`
+  (`docs: repair canonical reference claims`; the separate cheatsheet rebuild is `64150070`), clean, pinned to `bc55b5b4`, with four
+  commits on top of it, ahead 4 and behind 3 of `origin/main`; no rebase, pull, push, or PR (§14 and §16).
 - **Trust (audit snapshot).** 31 of 37 inventoried claims were stale or unknown at audit time; decisions D1–D8 (§11.1) change
   dispositions, not that evidence count (§5). Load-bearing: README "Full support of Python array API standard" (C01); `v0.3.5`
   labels and `version = "0.3"` snippets, live on both hosts (C11); a cheatsheet "unimplemented" section contradicted by current
@@ -46,13 +49,16 @@ proposed actions and plans, explicit unknowns, and maintainer decisions. The dec
   reconstructible from git history alone (§6). D2 assumes future documents are AI-generated and removes `ai_generated` and
   `translated` rather than mapping them.
 - **Next.** Formal G1 is CLOSED/ACCEPTED for the audited trust baseline, while the overall documentation campaign stays open. The
-  lightweight bounded canonical documentation trust repair is COMPLETE and uncommitted: 9 modified files, 21 insertions and 19
-  deletions, validated by the single implementation agent with no independent review cycle, and scope-accepted by the main session
-  after full-diff inspection. No RSTSR commit is authorized for the trust repair yet. Immediate next action is maintainer review of the
-  9-file trust-repair diff and an explicit commit instruction if desired; then G2 (IA skeleton) is the next formal documentation
-  package. Required G6 advanced-indexing demos follow G2, while device-conversion, linalg, and device-capability documentation waits
-  for runtime integration as appropriate. The maintainer explicitly wants no current rebase or `main` integration because CUDA
-  behavior changes are ongoing; future `main` integration and affected doc updates are separate ([ROADMAP.md](ROADMAP.md)).
+  lightweight bounded canonical documentation trust repair is COMPLETE and COMMITTED as `39cecef0` (`docs: repair canonical reference
+  claims`): exactly the reviewed 9 files, 21 insertions and 19 deletions, with validation recorded and scope accepted by the main
+  session after full-diff inspection. RSTSR is clean at HEAD `39cecef0` on `261217/docs-revamp`, with four commits on top of pinned
+  local baseline `bc55b5b4`, ahead 4 and behind 3 of `origin/main`; no rebase, pull, push, or PR occurred. The next formal
+  documentation package remains G2 (IA skeleton), but no G2 implementation is authorized yet and G2 is not accepted or started. The
+  maintainer is currently asking for clarification of the full G2 specification versus a minimal first implementation slice;
+  immediate next action is to explain the full G2 objective/scope and proposed bounded first slice for maintainer adjustment/approval.
+  Required G6 advanced-indexing demos follow G2, while device-conversion, linalg, and device-capability documentation waits for
+  runtime integration as appropriate. The maintainer explicitly wants no current rebase or `main` integration because CUDA behavior
+  changes are ongoing; future `main` integration and affected doc updates are separate ([ROADMAP.md](ROADMAP.md)).
 
 ## 2. Baseline, method, and boundary
 
@@ -64,7 +70,7 @@ proposed actions and plans, explicit unknowns, and maintainer decisions. The dec
 | HEAD / `origin/main` | `3be5e4e095237fb44b789d3ed0d3520e3e025f1b` (PR #217 squash) | `git rev-parse HEAD origin/main` |
 | State at G1 acceptance (2026-12-18) | `64150070` on `261217/docs-revamp`, clean at acceptance, pinned to local baseline `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e`, ahead 3 and behind 3 of `origin/main`; no push or PR | commit and acceptance records (§13, §16; README status log) |
 | G1 formal acceptance | CLOSED/ACCEPTED on 2026-12-18: `Accept G1. You are going to do the trust repair.`; covers audited trust baseline (`bac97ba6`, `7e88c4fc`), not entire campaign | maintainer instruction (§13, §16) |
-| Trust repair after acceptance (2026-12-18) | Complete, uncommitted: 9 modified files, 21 insertions and 19 deletions on pinned `64150070`; validation passed; no RSTSR commit authorized yet | README status log; §16 |
+| Trust repair committed (2026-12-18) | `39cecef0` (`docs: repair canonical reference claims`) on `261217/docs-revamp`, clean, exactly the reviewed 9 files (21 insertions and 19 deletions); pinned to `bc55b5b4`, ahead 4 and behind 3 of `origin/main`; no rebase/pull/push/PR; validation passed | README status log; §16 |
 | Earlier audit base | `1034c73e618f697f800379491b0f395e35d7ddcf` (book/API scouts) | task [README.md](README.md) |
 | Movement `1034c73e..3be5e4e0` | 30 files: `crates-device/rstsr-cuda/**`, `crates-device/rstsr-hip/{support.md,tests/README.md}`, `rstsr-blas-traits/device_impl/matmul.rs` | `git diff --name-only` |
 | Path-scope guard | empty for `book`, `readme.md`, `rstsr/readme.md`, `.github`, `rstsr-agents` | same |
@@ -539,11 +545,12 @@ accepted trust-repair change(s), or an explicit audited-scope amendment.
   user pages carry `date: 2026-12-17` and `rstsr_version: "0.11.0-alpha.1"`, with no `ai_generated` or `translated` fields and no old
   `0.3.5` metadata. The bilingual book build and `git diff --check` passed. C16 (D5) and C37 (D7) need no repair row. The K, C26, and
   metadata requirements stated in §5.3, §11.1 D8, and §12 were satisfied before acceptance. This acceptance covers only the audited
-  trust baseline (`bac97ba6` and `7e88c4fc`), not the entire documentation campaign, which remains open. RSTSR HEAD remains at `64150070` on
-  `261217/docs-revamp`, pinned to local baseline `bc55b5b4`, ahead 3 and behind 3 of `origin/main`, plus the completed but uncommitted
-  9-file trust repair (21 insertions and 19 deletions); the maintainer explicitly wants no current rebase or `main` integration
-  because CUDA behavior changes are ongoing, and future `main` integration with affected doc updates is separate. See §16 for the
-  trust-repair and next-task state.
+  trust baseline (`bac97ba6` and `7e88c4fc`), not the entire documentation campaign, which remains open. RSTSR is clean at HEAD
+  `39cecef0` (`docs: repair canonical reference claims`) on `261217/docs-revamp`, pinned to local baseline `bc55b5b4`, with four
+  commits on top of it, ahead 4 and behind 3 of `origin/main`; the trust repair is committed as `39cecef0` (exactly the reviewed 9
+  files, 21 insertions and 19 deletions). No rebase, pull, push, or PR occurred. The maintainer explicitly wants no current rebase or
+  `main` integration because CUDA behavior changes are ongoing, and future `main` integration with affected doc updates is separate.
+  See §16 for the trust-repair and next-task state.
 
 ## 14. Initial implementation, validation, commit, and rebase record (2026-12-17)
 
@@ -635,17 +642,21 @@ CLOSED/ACCEPTED.
 - **Acceptance scope:** the audited trust baseline, including the initial package `bac97ba6` and the K/metadata follow-up
   `7e88c4fc`. It does not mark the entire documentation campaign complete or accepted. The implementation and validation history in
   §14 and §15 and both commits are preserved.
-- **Current RSTSR state:** HEAD `64150070addb0ab4723dec35672a1fcea85c6f1f` (`book: rebuild NumPy cheatsheet quick reference`) on
-  `261217/docs-revamp`, pinned to local baseline `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e`, ahead 3 and behind 3 of `origin/main`; the
-  completed but uncommitted canonical trust repair modifies exactly 9 files, 21 insertions and 19 deletions. No rebase, pull, push, or
-  PR occurred. The separate cheatsheet commit is recorded in the task README.
+- **Current RSTSR state:** HEAD `39cecef01a61916a3d120e21faedaade8985f74c` (`docs: repair canonical reference claims`) on
+  `261217/docs-revamp`, clean, pinned to local baseline `bc55b5b4e8efd75be1b99155d507ed85d8c31d7e`, with four commits on top of it
+  (`bac97ba6`, `7e88c4fc`, `64150070`, `39cecef0`), now ahead 4 and behind 3 of `origin/main`; no rebase, pull, push, or PR occurred.
+  The separate cheatsheet commit is `64150070` and is recorded in the task README.
 - **No current rebase or `main` integration:** the maintainer explicitly wants no current rebase or integration with `main` because
   CUDA behavior changes are ongoing. Future `main` integration and affected documentation updates are separate.
-- **Canonical documentation trust repair (COMPLETE, uncommitted; 2026-12-18):** a lightweight bounded repair delegated to one
-  implementation subagent with no heavy review cycle. Validation passed and the main session inspected the full 9-file diff and
-  accepted scope without another review cycle. The trust-repair file list, fixes, triad detail, and validation commands are recorded
-  in the README status log. No RSTSR commit is authorized for this trust repair yet.
-- **Immediate next action:** maintainer review of the 9-file trust-repair diff and an explicit commit instruction if desired; then G2
-  (IA skeleton) is the next formal documentation package. Required G6 advanced-indexing demos follow G2, while device-conversion,
-  linalg, and device-capability documentation waits for runtime integration as appropriate. G1 remains formally CLOSED/ACCEPTED
-  while the overall documentation campaign stays open.
+- **Canonical documentation trust repair (COMPLETE and COMMITTED; 2026-12-18):** maintainer authorization was
+  `Okay. You can commit that.` The repair is committed as `39cecef0` (`docs: repair canonical reference claims`), exactly the
+  reviewed 9 files with 21 insertions and 19 deletions, after a lightweight bounded repair delegated to one implementation
+  subagent with no heavy review cycle. Validation remains as recorded: 13/13 debug and release canonical linalg tests, parity
+  clean, targeted rustdoc and diff/format checks passed; the main session inspected the full 9-file diff and accepted scope without
+  another review cycle. The trust-repair file list, fixes, triad detail, and detailed validation commands are recorded in the README
+  status log.
+- **Immediate next action:** the maintainer is asking for clarification of the full G2 specification versus a minimal first
+  implementation slice. No G2 implementation is authorized yet, and G2 is not accepted or started. Explain the full G2
+  objective/scope and proposed bounded first slice for maintainer adjustment/approval. Required G6 advanced-indexing demos follow G2,
+  while device-conversion, linalg, and device-capability documentation waits for runtime integration as appropriate. G1 remains
+  formally CLOSED/ACCEPTED while the overall documentation campaign stays open.
