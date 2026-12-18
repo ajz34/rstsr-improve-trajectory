@@ -2,12 +2,14 @@
 
 Status: **implementation direction approved by the maintainer, 2026-12-17;
 comprehensive English and zh-hans implementation completed and validated on
-2026-12-17, with seven targeted revisions applied and validated on 2026-12-18;
-pending maintainer review and explicit commit authorization.**
-The three RSTSR worktree files are uncommitted. Completed core and linalg
-inventory artifacts are stored under `cheatsheet-inventory/`; the grouped
-outline, source drafts, and integration review notes are under
-`CHEATSHEET-OUTLINE.md` and `cheatsheet-drafts/`.
+2026-12-17, with seven targeted revisions and an ownership/DLPack terminology
+refinement applied and validated on 2026-12-18; committed as `64150070` (`book:
+rebuild NumPy cheatsheet quick reference`) on `261217/docs-revamp`, pending
+maintainer review and explicit rebase/integration authorization.**
+The RSTSR worktree is clean. Completed core and linalg inventory artifacts are
+stored under `cheatsheet-inventory/`; the grouped outline, source drafts, and
+integration review notes are under `CHEATSHEET-OUTLINE.md` and
+`cheatsheet-drafts/`.
 
 G1 implementation is complete, but formal G1 acceptance remains a separate pending gate.
 Approval or rejection of this brief must not be recorded as G1 acceptance.
@@ -204,9 +206,11 @@ Non-goals:
 
 ## 11. Implementation status and immediate next action
 
-The comprehensive bilingual implementation, including the seven targeted revisions requested on 2026-12-18,
-is complete and validated in the RSTSR worktree. It is pending maintainer review and explicit commit
-authorization.
+The comprehensive bilingual implementation, including the seven targeted revisions and the ownership/DLPack
+terminology refinement requested on 2026-12-18, is complete, validated, and committed as `64150070`
+(`book: rebuild NumPy cheatsheet quick reference`) on branch `261217/docs-revamp`. It is pending maintainer
+review and explicit authorization/instruction to rebase the three-commit branch onto the advanced
+`origin/main` (or otherwise integrate it).
 
 - Public pages: `book/docs/numpy-cheatsheet.mdx` and its zh-hans counterpart contain 455 operation rows in
   64 operation tables across 13 groups and 65 subgroups, with a top TOC of 13 explicit stable heading ids and
@@ -217,11 +221,13 @@ authorization.
   lines for independent multi-call cells (215 per file), slice method aliases and the `slice!` note,
   `array_index` mask alternatives with carrier and axis caveats, the per-device reshape-order note, expanded
   Einsum CUDA/HIP notes, four Builders list items with multiline Rust fences, and direct DLPack calls with
-  retained unsafe prose.
+  retained unsafe prose. The follow-up terminology refinement reworded the ownership status and DLPack note
+  to `unsafe` forced mutable access with unique-access requirements, avoiding inaccurate lifetime or
+  ownership-transfer framing.
 - Listings: `book/listings/features-default/tests/numpy_cheatsheet.rs` retains the three used anchors
   (`example_asarray_nested_flatten`, `example_reshape_order_f_01`, `example_print_set_max_print`) and drops
   the unused nested, second order-F, and direct-BLAS anchors. Test function bodies are retained. The listing
-  file is unchanged since the 67-test pass, so that result still applies.
+  file is part of commit `64150070`; all 67 listing tests passed with the validated environment.
 - Review pipeline: 17 source-verified fragments from the 374-row outline were integrated; splitting bundled
   functions produced 453 rows. Four fresh GLM-5.4 (`high`) grouped semantic reviews plus readability review
   found 13 must-fix items and optional findings. A DeepSeek-V4.1-Flash (`max`) delta pass applied them,
@@ -232,18 +238,21 @@ authorization.
   fresh GLM-5.4 (`high`) targeted review confirmed all revised call forms and found builder `.b` and
   mask-carrier clarifications plus optional HIP/einsum_from/DLPack/slice-annotation and zh-hans terminology
   fixes; a DeepSeek (`max`) delta pass applied all of them. Final English/zh-hans code parity is exact.
-- Validation: after the 2026-12-18 targeted revisions, `npm run build` in `book/` passed for English and
-  zh-hans with no broken-anchor warnings. The 2026-12-17 listing run passed all 67 tests under
+- Validation: the final post-terminology `npm run build` in `book/` passed for English and zh-hans with no
+  warnings or broken anchors. All 67 listing tests passed with the validated environment under
   `RUST_BACKTRACE=1 RUSTUP_TOOLCHAIN=stable RSTSR_DEV=1 cargo test -- --test-threads=1` (released `rstsr`
-  0.10.4, not current main); the listing file is unchanged, so no rerun was needed. No runtime or device
-  tests were run and no runtime code changed.
-- Worktree state: RSTSR branch `261217/docs-revamp` is at HEAD `7e88c4fc`, ahead 2 and behind 3 of
-  `origin/main` because origin advanced. Do not rebase or pull. Exactly three RSTSR files are dirty (the
-  two pages and the listing test); the diff is 1794 insertions and 824 deletions, 1009 lines and about
-  75-76 KB per language, with `git diff --check` passing. The package is uncommitted pending explicit
-  maintainer commit authorization for this new work package.
-- Remaining action: maintainer review and an explicit commit instruction; rebase or pull only if the
-  maintainer also requests it. Keep the no-push/no-PR policy. Formal G1 acceptance remains separately
-  pending. Potential runtime/API defects and stale canonical rustdoc claims noted in the inventory and
-  review notes remain separate triage; they were not fixed or asserted as runtime findings in this
-  docs-only workstream.
+  0.10.4, not current main). `git diff --check` passed. No runtime or device tests were run and no runtime
+  code changed.
+- Commit and worktree state: RSTSR branch `261217/docs-revamp` is at HEAD `64150070` (`book: rebuild NumPy
+  cheatsheet quick reference`), worktree clean, with three commits on top of the `bc55b5b4` baseline
+  (`bac97ba6`, `7e88c4fc`, `64150070`) and ahead 3 and behind 3 of `origin/main` because origin advanced.
+  Commit `64150070` changes exactly the three reviewed files (the two pages and the listing test), 1794
+  insertions and 824 deletions, 1009 lines and about 75-76 KB per language. Initial commit `426ebd30` was
+  immediately amended before any push solely to fix a body typo (`multilinear` -> `multiline`);
+  `64150070addb0ab4723dec35672a1fcea85c6f1f` is authoritative. No rebase, pull, push, or PR occurred.
+- Remaining action: maintainer review of commit `64150070`, then explicit authorization/instruction to
+  rebase the three-commit branch onto the advanced `origin/main` (or otherwise integrate it). Push to the
+  `ajz34` fork and PR creation require separate explicit authorization. Formal G1 acceptance remains
+  separately pending. Potential runtime/API defects and stale canonical rustdoc claims noted in the
+  inventory and review notes remain separate triage; they were not fixed or asserted as runtime findings
+  in this docs-only workstream.

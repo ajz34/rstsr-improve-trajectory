@@ -255,10 +255,14 @@ inventory work uses:
 - Treat the design scout's research as input to a separately reviewed plan. The
   K commit does not authorize redesign implementation.
 
-Current state: the workstream is implementation-complete and validated in
-English and zh-hans, including seven targeted revisions applied on 2026-12-18,
-pending maintainer review and explicit commit authorization. Both inventory
-efforts are complete, with 1062 core export rows and 388 linalg rows indexed in
+Current state: the workstream is implementation-complete, validated, and
+committed as `64150070` (`book: rebuild NumPy cheatsheet quick reference`) in
+English and zh-hans, including seven targeted revisions and an ownership/DLPack
+terminology refinement applied on 2026-12-18. RSTSR is clean on
+`261217/docs-revamp`; the work awaits maintainer review followed by explicit
+authorization/instruction to rebase the three-commit branch onto the advanced
+`origin/main` (or otherwise integrate it). Both inventory efforts are complete,
+with 1062 core export rows and 388 linalg rows indexed in
 [cheatsheet-inventory/README.md](cheatsheet-inventory/README.md), and the
 374-row grouped outline is in [CHEATSHEET-OUTLINE.md](CHEATSHEET-OUTLINE.md).
 The reviewed 14-row [CHEATSHEET-MOCK.md](CHEATSHEET-MOCK.md) remains a style
@@ -271,33 +275,43 @@ concise statuses with working line separators and distinct rows for distinct
 functions; useful verified `fromfunction`/`frombuffer` equivalents; and freedom
 to adapt or replace old content and listings.
 
-The final bilingual pages contain 455 operation rows in 64 operation tables
-across 13 groups and 65 subgroups, a top TOC with 13 explicit stable ids, three
-columns (`NumPy/SciPy | RSTSR | Status`), and only group/subgroup device notes.
-Grouped review and delta passes fixed 13 must-fix semantic items; the 2026-12-18
-targeted revisions added `<br/>` multi-call cells (215 per file), slice method
-aliases and the `slice!` note, mask `array_index` alternatives with carrier
-caveats, the per-device reshape-order note, expanded Einsum CUDA/HIP notes, four
-Builders list items with multiline Rust fences, and direct DLPack calls with
-retained unsafe prose. The pages are 1009 lines each, with seven total fences,
-13 heading anchors, 3 listing references, exact English/zh-hans code parity, no
-em or en dashes, and a clean `git diff --check`; see the
-[README status log](README.md) for review and validation detail. Bilingual
-`npm run build` passed with no broken-anchor warnings; the listing file is
-unchanged since the 67/67 listing-test pass using released `rstsr` 0.10.4, so no
-rerun was needed. No runtime/device tests were run and no runtime code changed.
+The final bilingual pages are committed in `64150070` and contain 455 operation
+rows in 64 operation tables across 13 groups and 65 subgroups, a top TOC with 13
+explicit stable ids, three columns (`NumPy/SciPy | RSTSR | Status`), and only
+group/subgroup device notes. Grouped review and delta passes fixed 13 must-fix
+semantic items; the 2026-12-18 targeted revisions added `<br/>` multi-call cells
+(215 per file), slice method aliases and the `slice!` note, mask `array_index`
+alternatives with carrier caveats, the per-device reshape-order note, expanded
+Einsum CUDA/HIP notes, four Builders list items with multiline Rust fences, and
+direct DLPack calls with retained unsafe prose. A follow-up terminology
+refinement reworded the ownership status and DLPack note to `unsafe` forced
+mutable access with unique-access requirements. The pages are 1009 lines each,
+with seven total fences, 13 heading anchors, 3 listing references, exact
+English/zh-hans code parity, no em or en dashes, and a clean `git diff --check`;
+see the [README status log](README.md) for review and validation detail. The
+final post-terminology `npm run build` passed for English and zh-hans with no
+warnings or broken anchors; all 67 listing tests passed with the validated
+environment using released `rstsr` 0.10.4, not current main. No runtime/device
+tests were run and no runtime code changed.
 
-RSTSR state: branch `261217/docs-revamp` at `7e88c4fc`, ahead 2 and behind 3 of
-`origin/main`. Exactly three files are modified by this work package
-(`book/docs/numpy-cheatsheet.mdx`, its zh-hans counterpart, and the listing
-test); the diff is 1794 insertions and 824 deletions, 1009 lines and about
-75-76 KB per language, and `git diff --check` passed. The package is uncommitted
-pending explicit maintainer authorization for this new work package. Do not
-rebase or pull; no push or PR.
+RSTSR state: branch `261217/docs-revamp` at HEAD `64150070` (`book: rebuild
+NumPy cheatsheet quick reference`), worktree clean, with three commits on top of
+the `bc55b5b4` baseline (`bac97ba6`, `7e88c4fc`, `64150070`) and ahead 3 and
+behind 3 of `origin/main`. Commit `64150070` changes exactly the three reviewed
+files (`book/docs/numpy-cheatsheet.mdx`, its zh-hans counterpart, and the listing
+test), with 1794 insertions and 824 deletions, 1009 lines and about 75-76 KB per
+language; `git diff --check` passed. Initial commit `426ebd30` was immediately
+amended before any push solely to fix a body typo (`multilinear` -> `multiline`);
+`64150070addb0ab4723dec35672a1fcea85c6f1f` is authoritative. No rebase, pull,
+push, or PR occurred. Do not rebase, pull, push, or open a PR without explicit
+maintainer authorization.
 
-Next action: maintainer review and an explicit commit/rebase instruction only if
-desired. Formal G1 acceptance remains separately pending, and potential
-runtime/API defects or stale canonical rustdoc claims remain separate triage.
+Next action: maintainer review of commit `64150070`, then explicit
+authorization/instruction to rebase the three-commit branch onto the advanced
+`origin/main` (or otherwise integrate it). Push to the `ajz34` fork and PR
+creation require separate explicit authorization. Formal G1 acceptance remains
+separately pending, and potential runtime/API defects or stale canonical rustdoc
+claims remain separate triage.
 
 ## WP0 — the only work package to start next
 

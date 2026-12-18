@@ -2,11 +2,14 @@
 
 Status: **G1 implementation is complete through initial commit `bac97ba6` and
 K/metadata commit `7e88c4fc`; formal G1 closure is pending maintainer
-acceptance. Separately, the comprehensive bilingual cheatsheet, including the
-seven targeted revisions applied on 2026-12-18, is implemented, reviewed, and
-validated (455 operation rows in 64 operation tables, 13 groups, 65 subgroups)
-in exactly three uncommitted RSTSR worktree files, pending maintainer review
-and explicit commit authorization**.
+acceptance. Separately, the comprehensive bilingual cheatsheet (455 operation
+rows in 64 operation tables, 13 groups, 65 subgroups), including the seven
+targeted revisions and the ownership/DLPack terminology refinement, is
+implemented, reviewed, validated, and committed as `64150070` (`book: rebuild
+NumPy cheatsheet quick reference`) on `261217/docs-revamp`. RSTSR is clean and
+the branch is ahead 3 and behind 3 of `origin/main`; next is maintainer review
+of `64150070`, then explicit rebase/integration authorization, with push and PR
+only if separately authorized**.
 
 Created: 2026-12-17.
 
@@ -29,19 +32,24 @@ and this task's findings are decision inputs.
 - Initial package: `bac97ba6` (`book: repair user documentation trust
   baseline`), rebased from the original commit `ecced772` with the same
   22-path diff.
-- Current HEAD: `7e88c4fc` (`book: complete cheatsheet and metadata trust
-  repairs`) on top of `bac97ba6`, containing the reviewed two-file K repair and
-  six-file metadata-only batch.
-- Uncommitted comprehensive-cheatsheet work package (including the 2026-12-18
-  targeted revisions): exactly three modified files
+- Current HEAD: `64150070` (`book: rebuild NumPy cheatsheet quick reference`) on
+  top of `7e88c4fc`. The maintainer authorized the commit with `Good. You can
+  git commit, and tell me on the next step.` Initial commit `426ebd30` was
+  immediately amended before any push solely to fix a body typo (`multilinear`
+  -> `multiline`); `64150070addb0ab4723dec35672a1fcea85c6f1f` is authoritative.
+- Cheatsheet commit `64150070`: exactly the three reviewed files
   (`book/docs/numpy-cheatsheet.mdx`, its zh-hans counterpart, and
-  `book/listings/features-default/tests/numpy_cheatsheet.rs`), with 1794
-  insertions and 824 deletions, 1009 lines and about 75-76 KB per language.
-  `git diff --check` passed. The package awaits maintainer review and explicit
-  commit authorization for this new work package; no runtime code changed.
-- Branch state on `261217/docs-revamp`: ahead 2 and behind 3 of `origin/main`
-  because `origin/main` advanced. Do not rebase or pull without explicit
-  maintainer instruction. No push or PR occurred.
+  `book/listings/features-default/tests/numpy_cheatsheet.rs`), 1794 insertions
+  and 824 deletions, 1009 lines and about 75-76 KB per language. Validation
+  remains: final EN+ZH `npm run build` clean with no warnings or broken anchors;
+  67/67 listing tests passed with the validated environment; `git diff --check`
+  passed. No runtime code changed.
+- Worktree and branch state on `261217/docs-revamp`: worktree is clean at
+  `64150070`; the branch has three commits on top of the `bc55b5b4` baseline
+  (`bac97ba6`, `7e88c4fc`, `64150070`) and reports ahead 3 and behind 3 of
+  `origin/main` because `origin/main` advanced. No rebase, pull, push, or PR
+  occurred. Do not rebase, pull, push, or open a PR without explicit maintainer
+  authorization.
 - Archived local stub (do not inspect): `261216/docs-revamp`, previously
   reviewed at `3db63496090091c176836ef975bc1e2845ac5f19`.
 
@@ -57,11 +65,12 @@ the branch itself is not a work source.
 - [G1-BASELINE.md](G1-BASELINE.md): self-contained source, claim, metadata,
   translation, CI/evidence, publication, and first-diff inventory audited at
   `3be5e4e0`, with implementation now committed as `bac97ba6` and `7e88c4fc` on
-  `bc55b5b4`; formal G1 acceptance is pending.
+  `bc55b5b4`, and the cheatsheet rebuild committed as `64150070`; formal G1
+  acceptance is pending.
 - [CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md): approved book/rustdoc split,
   comprehensive quick-reference organization, internal evidence aids,
-  maintainer decisions, staged gates, and completed implementation/validation
-  status for the separate cheatsheet redesign.
+  maintainer decisions, staged gates, and completed implementation, validation,
+  and commit status for the separate cheatsheet redesign.
 - [CHEATSHEET-OUTLINE.md](CHEATSHEET-OUTLINE.md): complete grouped 374-row
   implementation outline (65 subgroups), committed at `a724748c`; a historical
   implementation plan, not a public page.
@@ -105,16 +114,16 @@ the branch itself is not a work source.
    git rev-parse HEAD
    ```
 
-   Expected branch: `261217/docs-revamp`. Expected current HEAD: `7e88c4fc`,
-   ahead 2 and behind 3 of `origin/main` because origin advanced. The expected
-   modified paths are the three uncommitted comprehensive-cheatsheet files
-   (including the 2026-12-18 targeted revisions); any other dirty paths need
-   inspection. The initial pin remains
-   `1034c73e618f697f800379491b0f395e35d7ddcf`. If current state differs, inspect
-   the intervening session history rather than resetting or switching branches.
+   Expected branch: `261217/docs-revamp`. Expected current HEAD: `64150070`,
+   clean, ahead 3 and behind 3 of `origin/main` because origin advanced. The
+   cheatsheet commit changes the three reviewed files; the worktree is expected
+   clean, and any dirty paths or other HEADs need inspection. The initial pin
+   remains `1034c73e618f697f800379491b0f395e35d7ddcf`. If current state differs,
+   inspect the intervening session history rather than resetting or switching
+   branches.
 4. Fetch `origin main` only to record upstream movement and re-check affected
-   facts. Do not rebase, merge, or update the pin without an explicit maintainer
-   instruction.
+   facts. Do not rebase, pull, merge, or update the pin without an explicit
+   maintainer instruction.
 5. Start at the current **Immediate next action** below. Do not start with the
    capability harness, per-device pages, or an `llms.txt`.
 6. Load the current skills relevant to the actual work. In particular, use the
@@ -124,14 +133,14 @@ the branch itself is not a work source.
 
 ## Immediate next action
 
-The comprehensive cheatsheet package, including the 2026-12-18 targeted
-revisions, is implemented, reviewed, and validated in the RSTSR worktree but
-uncommitted. The immediate next action is maintainer review of that package and
-an explicit instruction on whether to commit it. If desired, the maintainer may
-also instruct a rebase or pull onto the advanced `origin/main`; do not rebase or
-pull proactively. Keep formal G1 acceptance separate: closure still requires
-maintainer acceptance of `bac97ba6` and `7e88c4fc`. Keep the no-push/no-PR
-policy. See
+Maintainer review of commit `64150070` (`book: rebuild NumPy cheatsheet quick
+reference`) is the immediate next step. After review, wait for explicit
+maintainer authorization or instruction to rebase the three-commit branch
+(`bac97ba6`, `7e88c4fc`, `64150070`) onto the advanced `origin/main` (or
+otherwise integrate it); do not rebase or pull proactively. Push to the `ajz34`
+fork and opening a PR require separate explicit authorization. No push or PR has
+occurred. Keep formal G1 acceptance separate: closure still requires maintainer
+acceptance of `bac97ba6` and `7e88c4fc`. See
 [CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md), the status log below,
 [G1-BASELINE.md](G1-BASELINE.md) §14–15, and [ROADMAP.md](ROADMAP.md).
 The maintainer-requested advanced-indexing demos and tensor/device conversion
@@ -516,6 +525,11 @@ follow-ups if prioritized; see [ROADMAP.md](ROADMAP.md) G6.
 
 ### 2026-12-17: Comprehensive cheatsheet implemented, reviewed, and validated
 
+> **Superseded for RSTSR state:** the uncommitted worktree state recorded in
+> this entry was later committed as `64150070`; see the 2026-12-18 commit entry
+> at the end of this log. The implementation, review, and validation history
+> remains valid.
+
 - Trajectory artifacts: inventories and Creation mock were committed at
   `1d054368`; the approved 374-row outline and design updates at `a724748c`;
   the 17 English fragments and internal integration notes at `c5350538`; this
@@ -582,6 +596,10 @@ follow-ups if prioritized; see [ROADMAP.md](ROADMAP.md) G6.
 
 ### 2026-12-18: Targeted cheatsheet revisions applied and validated
 
+> **Superseded for RSTSR state:** the uncommitted worktree state recorded in
+> this entry was later committed as `64150070`; see the commit entry below. The
+> revision details remain valid.
+
 - The maintainer requested seven targeted revisions to the cheatsheet; all seven
   were applied in English and zh-hans on top of the uncommitted comprehensive
   rewrite, in the same three dirty RSTSR files. This supersedes the 2026-12-17
@@ -638,6 +656,10 @@ follow-ups if prioritized; see [ROADMAP.md](ROADMAP.md) G6.
 
 ### 2026-12-18: Ownership and DLPack terminology refinement (addendum)
 
+> **Partially superseded:** the terminology and validation results below remain
+> current, but the uncommitted-worktree state in the last sentence was
+> superseded by commit `64150070`; see the commit entry below.
+
 - The maintainer rejected `逃生舱` as uncommon technical language. The final
   English ownership status is
   `conditional: unsafe forced mutable access; the caller must guarantee unique access`;
@@ -657,3 +679,29 @@ follow-ups if prioritized; see [ROADMAP.md](ROADMAP.md) G6.
   unchanged: ahead 2 and behind 3 of `origin/main`, the same three dirty files,
   and no commit, push, or PR; next action remains maintainer review and an
   explicit commit/rebase instruction if desired.
+
+### 2026-12-18: Cheatsheet committed as 64150070
+
+- The maintainer authorized the commit with `Good. You can git commit, and tell
+  me on the next step.` The exact three reviewed RSTSR files were committed on
+  branch `261217/docs-revamp`: `book/docs/numpy-cheatsheet.mdx`, its zh-hans
+  counterpart, and `book/listings/features-default/tests/numpy_cheatsheet.rs`.
+- Initial commit `426ebd30` was immediately amended before any push solely to
+  fix a body typo (`multilinear` -> `multiline`). The authoritative commit is
+  `64150070addb0ab4723dec35672a1fcea85c6f1f` (`book: rebuild NumPy cheatsheet
+  quick reference`), with 3 files changed, 1794 insertions, and 824 deletions.
+- RSTSR state: the worktree is clean at `64150070` on `261217/docs-revamp`. The
+  branch has three commits on top of the `bc55b5b4` baseline (`bac97ba6`,
+  `7e88c4fc`, `64150070`) and reports ahead 3 and behind 3 of `origin/main`.
+  No rebase, pull, push, or PR occurred. The earlier uncommitted-state entries
+  above are historical and superseded by `64150070`.
+- Validation remains: the final post-terminology `npm run build` in `book/`
+  passed for English and zh-hans with no warnings or broken anchors; all 67
+  listing tests passed with the validated environment; `git diff --check`
+  passed. No runtime or device tests were run and no runtime code changed.
+- Immediate next step: maintainer review of commit `64150070`, then explicit
+  authorization/instruction to rebase the three-commit branch onto the advanced
+  `origin/main` (or otherwise integrate it). Push to the `ajz34` fork and PR
+  creation remain separate actions requiring explicit authorization.
+- Trajectory status: these handoff updates remain uncommitted in the trajectory
+  worktree.

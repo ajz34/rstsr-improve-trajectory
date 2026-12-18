@@ -1,6 +1,6 @@
 ---
 name: docs-revamp-reset-2026-12-17
-description: Documentation-revamp task state; comprehensive cheatsheet and 2026-12-18 targeted revisions implemented and validated but uncommitted; routing override and next action.
+description: Documentation-revamp task state; comprehensive cheatsheet committed as 64150070, RSTSR clean ahead 3/behind 3, pending maintainer review and rebase/integration authorization; routing override and next action.
 metadata:
   type: project
 ---
@@ -21,23 +21,26 @@ README, FINDINGS, and ROADMAP before implementation.
   follow-up are committed as `bac97ba6` (`book: repair user documentation trust
   baseline`) and `7e88c4fc` (`book: complete cheatsheet and metadata trust
   repairs`). The comprehensive bilingual cheatsheet, including seven targeted
-  revisions applied on 2026-12-18, is implemented, reviewed, and validated in
-  the worktree but **uncommitted pending explicit maintainer commit
-  authorization**: exactly three dirty RSTSR files (English and zh-hans
-  `numpy-cheatsheet.mdx`, and
-  `book/listings/features-default/tests/numpy_cheatsheet.rs`), 1794 insertions
-  and 824 deletions, 1009 lines and about 75-76 KB per language, with
-  `git diff --check` passing. RSTSR branch `261217/docs-revamp` is at `7e88c4fc`,
-  ahead 2 and behind 3 of `origin/main` because origin advanced; do not rebase
-  or pull. No push or PR. The audit source baseline remains `3be5e4e0`; the
-  current rebase baseline is `bc55b5b4`. G1 implementation is complete, but
-  formal gate closure remains pending maintainer acceptance of the completed
-  work.
-- Next: maintainer review of the uncommitted comprehensive cheatsheet package
-  (including the 2026-12-18 targeted revisions) and an explicit instruction
-  whether to commit it (and whether to rebase or pull, only if desired). Keep
-  G1 formal acceptance separate. No push or PR. The package is
-  implementation-complete.
+  revisions and the ownership/DLPack terminology refinement applied on
+  2026-12-18, is **committed as `64150070`** (`book: rebuild NumPy cheatsheet
+  quick reference`) on `261217/docs-revamp`: exactly three files, 1794 insertions
+  and 824 deletions, 1009 lines and about 75-76 KB per language. Initial commit
+  `426ebd30` was immediately amended before any push solely to fix a body typo
+  (`multilinear` -> `multiline`); `64150070addb0ab4723dec35672a1fcea85c6f1f` is
+  authoritative. RSTSR worktree is clean; the branch has three commits on top of
+  the `bc55b5b4` baseline (`bac97ba6`, `7e88c4fc`, `64150070`) and reports ahead 3
+  and behind 3 of `origin/main` because origin advanced. No rebase, pull, push,
+  or PR. The maintainer authorized the commit with `Good. You can git commit,
+  and tell me on the next step.`; no further action is authorized yet. The
+  audit source baseline remains `3be5e4e0`; the current rebase baseline is
+  `bc55b5b4`. G1 implementation is complete, but formal gate closure remains
+  pending maintainer acceptance of the completed work.
+- Next: maintainer review of commit `64150070`, then explicit
+  authorization/instruction to rebase the three-commit branch onto the advanced
+  `origin/main` (or otherwise integrate it). Push to the `ajz34` fork and PR
+  creation require separate explicit authorization. Keep G1 formal acceptance
+  separate. Do not rebase, pull, push, or open a PR proactively. The cheatsheet
+  package is implementation-complete and committed.
 - Validation: bilingual book build passed, 67 listings tests passed (released
   0.10.4, not main evidence), crate-facing rustdoc passed, and `git diff --check`
   plus the out-of-scope guard passed. The initial package made no runtime/API,
@@ -173,6 +176,11 @@ README, FINDINGS, and ROADMAP before implementation.
   fences, listing anchors, and extension rows may be freely adapted or replaced.
   Raw inventory and E0-E4 remain internal, with no row cap or per-row
   parity/evidence requirement.
+- Historical pre-commit records below (2026-12-17 and 2026-12-18): the
+  uncommitted/dirty-worktree and earlier ahead/behind statements in these
+  entries describe the state before commit `64150070` and are superseded by the
+  commit entry at the end; their implementation, review, terminology, and
+  validation details remain historical input.
 - Comprehensive cheatsheet implementation (2026-12-17): 17 source-verified
   fragments from the approved 374-row outline were integrated into
   `book/docs/numpy-cheatsheet.mdx`; splitting bundled distinct functions
@@ -213,8 +221,9 @@ README, FINDINGS, and ROADMAP before implementation.
 - Trajectory artifacts: inventories, design brief, and Creation mock were
   committed at `1d054368`; the approved outline and design updates at
   `a724748c`; the 17 fragments and `REVIEW-ISSUES.md` at `c5350538`; the
-  2026-12-17 completion status record at `f6d18642`. The 2026-12-18
-  targeted-revision status updates are uncommitted in the trajectory worktree.
+  2026-12-17 completion status record at `f6d18642`. The 2026-12-18 status
+  updates, including this commit record, are uncommitted in the trajectory
+  worktree.
   `REVIEW-ISSUES.md` is the pre-grouped-review integration snapshot; final
   outcomes are in the task README status log.
 - Separate triage: potential runtime/API defects and stale canonical rustdoc
@@ -280,3 +289,24 @@ README, FINDINGS, and ROADMAP before implementation.
   zh-hans with no warnings or broken anchors. RSTSR state is unchanged (ahead 2,
   behind 3; same three dirty files; no commit/push/PR); next action remains
   maintainer review and an explicit commit/rebase instruction if desired.
+- Cheatsheet committed as `64150070` (2026-12-18): the maintainer authorized the
+  commit with `Good. You can git commit, and tell me on the next step.` The
+  exact three reviewed RSTSR files were committed on branch `261217/docs-revamp`.
+  Initial commit `426ebd30` was immediately amended before any push solely to fix
+  a body typo (`multilinear` -> `multiline`). Authoritative commit
+  `64150070addb0ab4723dec35672a1fcea85c6f1f` (`book: rebuild NumPy cheatsheet
+  quick reference`) changes exactly three files, with 1794 insertions and 824
+  deletions, 1009 lines and about 75-76 KB per language. RSTSR worktree is clean;
+  the branch has three commits on top of the `bc55b5b4` baseline (`bac97ba6`,
+  `7e88c4fc`, `64150070`) and reports ahead 3 and behind 3 of `origin/main`. No
+  rebase, pull, push, or PR. Validation remains: final post-terminology EN+ZH
+  `npm run build` clean with no warnings or broken anchors; 67/67 listing tests
+  passed with the validated environment; `git diff --check` passed. The earlier
+  uncommitted-state statements above are historical and superseded by
+  `64150070`.
+- Next after commit: maintainer review of `64150070`, then explicit
+  authorization/instruction to rebase the three-commit branch onto the advanced
+  `origin/main` (or otherwise integrate it); push to the `ajz34` fork and PR
+  creation require separate explicit authorization. Formal G1 acceptance remains
+  separately pending. Trajectory status edits, including this record, remain
+  uncommitted.
