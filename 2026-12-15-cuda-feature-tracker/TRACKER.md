@@ -1,6 +1,6 @@
 # CUDA device implementation tracker — snapshot 2026-12-15
 
-**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Original audit baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15. Current fixed point: `main @ d93970ee`, 2026-12-17, including the HIP backend and all feature PRs below. No `rstsr` file was modified by the original audit.
+**This is the living checklist for CUDA device parity with the BLAS device (`DeviceOpenBLAS`, not `DeviceFaer`).** Original audit baseline: `rstsr` `main @ a73ec1cd`, 2026-12-15. Current fixed point: `main @ d1682374`, 2026-12-18, including the HIP backend and all feature PRs below. No `rstsr` file was modified by the original audit.
 
 How to maintain:
 - Tick an item only when the implementation and its hardware/shared test are in the same change; update the References/notes.
@@ -15,7 +15,7 @@ How to maintain:
 | Trait names (OpenBLAS / CUDA / both / OpenBLAS-only / CUDA-only) | **272 / 231 / 188 / 59 / 15** at `1034c73e` |
 | Real feature gaps among 59 OpenBLAS-only | **22** = 9 core + 13 `rt::linalg` (not gaps: 26 driver + 2 CPU-only + 9 host-closure) |
 | `rt::linalg` entries implemented | **26** of 38 at `d93970ee`; `lstsq` is implemented under its explicit normal-range thin-GESVD contract. Remaining gaps: 7 non-Schur matrix functions and 5 indefinitely deferred Schur-dependent entries |
-| Tests at current fixed point | CUDA `--lib` **381**, `entry_develop` **473**, `entry_row_cuda` **459**, linalg **256**, doctests **27** passed; HIP hardware 371/385/459/14 on lib/develop/row/doc (395 with allocation trace). OpenBLAS row 586; CPU serial/Faer 754 each. Original audit: 307/299/206 on lib/develop/linalg ([EVIDENCE.md](EVIDENCE.md)) |
+| Tests at current fixed point | CUDA `--lib` **396**, `entry_develop` **486**, `entry_row_cuda` **487**, linalg **256**, doctests **27** passed; HIP hardware 386/398/487/14 on lib/develop/row/doc (409 with allocation trace). OpenBLAS row 587; CPU serial/Faer 755 each. Original audit: 307/299/206 on lib/develop/linalg ([EVIDENCE.md](EVIDENCE.md)) |
 | Correctness/behaviour items found | `C1` empty `vecdot` uninitialised; `C2` complex `vecdot` NVRTC/no conjugation; `C3` `index_put` duplicate-index divergence; `C4` vecdot bool/half policy; `C5` defensive NVRTC-invalid-C guards |
 | Shape/stride CUDA-only refusal classes | reduction block rule, arg C-order rule, vecdot planner, cross generic plan, cuTENSOR negative stride + limits, naive matmul batch rank >16 |
 | Dtype/form gaps | half arithmetic/transcend/reductions/scans, deferred `logaddexp` mixed/complex design, half tolerance, integer tensordot, i128/u128, linalg driver options |
@@ -70,6 +70,8 @@ F21/F22 merged in [RESTGroup/rstsr#218](https://github.com/RESTGroup/rstsr/pull/
 F17/F18 merged in [RESTGroup/rstsr#220](https://github.com/RESTGroup/rstsr/pull/220) (squash `6c737534`): dedicated CUDA/HIP take/put kernels, one fallible whole-buffer index readback, arbitrary injective layouts and deterministic last-wins. CPU take 0-vs-1 and strict put values shape were fixed without changing general/basic `assign`. AMD passed 365 lib/371 develop/459 row/380 alloc/14 doc; all 19 CI checks passed.
 
 F32 merged in [RESTGroup/rstsr#219](https://github.com/RESTGroup/rstsr/pull/219) (squash `d93970ee`): normal-range thin-GESVD `lstsq`, strict cutoff/rank/S guards, unscaled projection residuals, ownership/sync/no-rollback documentation and shared mutation-tested coverage. Final CUDA 381 lib/473 develop/256 linalg and AMD HIP 371 lib/385 develop/395 alloc/459 row/241 linalg/14 doc passed; all 19 exact-head CI checks passed. HIP's measured nonfinite-A info>0 path is pinned and documented.
+
+F25/F26 merged in [RESTGroup/rstsr#221](https://github.com/RESTGroup/rstsr/pull/221) (squash `d1682374`): stable 17-dtype sort/argsort, short bitonic + long merge-path, CPU pair/tie/special-bit semantics and direct complex behavior. CUDA 396 lib/486 develop/487 row/497 alloc and AMD HIP 386 lib/398 develop/409 alloc/487 row/241 linalg/14 doc passed; all 19 final CI checks passed.
 
 ---
 
@@ -146,10 +148,10 @@ F17/F18 are not implemented. Grilling fixed generic core whole-buffer index read
 
 | ID | Trait / feature | Route / blocker |
 |---|---|---|
-| [ ] | **F25** `OpSortAPI` | implementation active: stable pair bitonic/merge, special-bit and arbitrary-layout contract |
-| [ ] | **F26** `OpArgSortAPI` | same PR: stable original-logical-axis ties; direct complex nuance and public complex refusal |
-| [ ] | **F27** `OpSearchSortedAPI` | binary search on sorted input; can land independently |
-| [ ] | **F28** `OpUniqueAPI` | `unique_values`/`all`/`counts`/`inverse`; sort-dependent |
+| [x] | **F25** `OpSortAPI` | #221: stable pair bitonic/merge, special-bit and arbitrary-layout contract |
+| [x] | **F26** `OpArgSortAPI` | #221: stable original-logical-axis ties; direct complex nuance and public complex refusal |
+| [ ] | **F27** `OpSearchSortedAPI` | implementation active: comparator-reusing grid-stride binary search and sorter stream contract |
+| [ ] | **F28** `OpUniqueAPI` | device-only Seq-F phase active; shared rows/docs wait for F29 split |
 | [ ] | **F29** `OpIsinAPI` | `isin`; sort/search-dependent |
 | [ ] | **F40** `SchurAPI` | **deferred indefinitely** by maintainer direction (2026-12-16); no `gees`/`gehrd`/`trsyl` in cuSOLVER |
 | [ ] | **F41** `LogmAPI` | **deferred indefinitely**; blocked on Schur |
@@ -238,8 +240,8 @@ Full matrix and capability ladder: [findings/05-dtype-form-gaps.md](findings/05-
 
 ## Recommended order
 
-1. **Now:** F25/F26 implementation is active; F32/F17/F18/F21/F22 are merged. Integrate current main before F25 final hardware validation.
-2. **Next:** F27 searchsorted, F29 isin and F28 unique-family designs are resolved or in final design; implement in that dependency order with coordinated shared-test moves.
+1. **Now:** F27 searchsorted and F28 device-only phase are active from `d1682374`; F32/F17/F18/F21/F22/F25/F26 are merged.
+2. **Next:** merge F27, implement F29 isin and its set-test split, then finish F28 shared unique activation/review/hardware gates.
 3. **Later:** F33–F39; generalized eig; remaining S/T/D policy items. General/basic `assign` oversized broadcasting is a separate confirmed bug candidate. F40–F44/F46 remain deferred indefinitely.
 
 **Snapshot note:** 2026-12-15, `rstsr` `a73ec1cd`; regenerate data before reuse. See [README.md](README.md) for the overall answer and [EVIDENCE.md](EVIDENCE.md) for reproduction.
