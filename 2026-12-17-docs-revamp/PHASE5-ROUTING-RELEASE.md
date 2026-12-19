@@ -246,6 +246,16 @@ keeps it read-only and separately scoped rather than inventing network CI.
    maintainer-only.
 5. Recheck README/PyPI and ADR mirrors if the merge changed those inputs.
 
+### Publication outcome (2026-12-19)
+
+The branch was integrated by direct push to `main` at `207b3954`, rather than by
+a documentation PR. GitHub Pages deployed that commit. Canonical and Read the
+Docs `llms.txt` copies match the committed source byte-for-byte; Read the Docs
+still needs `.html` for the tested user pages. The full live-route sweep was
+transport-limited and is not claimed as passing. The resulting CI repair is PR
+#226, green with 19/19 checks and intentionally unmerged. See
+[CI-REPAIR-2026-12-19.md](CI-REPAIR-2026-12-19.md).
+
 ### After the corresponding crate release
 
 Let `V` be the actual released version; do not assume that it is still

@@ -6,8 +6,11 @@ contains the complete documentation branch through `4b63928c`, plus the README
 follow-up `207b3954`; local `261217/docs-revamp` and `origin/main` both resolve
 to `207b3954`, 31 commits above the `34914659` documentation pin. The push was
 observed at 2026-12-19 22:53 +08:00; no documentation-branch PR exists, so no
-empty duplicate PR will be opened. Main-branch CI and the bounded
-post-publication checks are active. Phase 4 is conditional and unstarted. The
+empty duplicate PR will be opened. The resulting CI repair is COMPLETE at
+[PR #226](https://github.com/RESTGroup/rstsr/pull/226): commits `3500c71b` and
+`7ea5e593`, 19/19 checks green, open and unmerged with auto-merge off. The
+bounded publication evidence and transport-limited live-route check are recorded
+in [CI-REPAIR-2026-12-19.md](CI-REPAIR-2026-12-19.md). Phase 4 is conditional and unstarted. The
 maintainer-requested API-policy maintenance follow-up is also COMPLETE and
 committed as `91cb48c8`. A separate lightweight ExpmAPI/PinvResult prelude
 follow-up is committed as `4b63928c`; see
@@ -44,9 +47,9 @@ and this task's findings are decision inputs.
   prelude commits through `4b63928c`. The maintainer-authored `207b3954`
   (`readme: we are not early stage any more now`) is the additional 31st commit.
   Neither the fork nor upstream has a `261217/docs-revamp` ref and the upstream
-  PR inventory has no PR for this branch. The resulting main CI has a Clippy
-  failure in core `doc_draft` tests; repairs will use a fresh branch and PR,
-  without automatic merge. Earlier no-push statements below are historical.
+  PR inventory has no PR for this branch. The resulting main Clippy failure and
+  the subsequently exposed host-dependent linalg assertions are repaired by PR
+  #226. Earlier no-push statements below are historical.
 
 - RSTSR work branch: `261217/docs-revamp`.
 - Current state after the separately authorized 2026-12-18 main update: local

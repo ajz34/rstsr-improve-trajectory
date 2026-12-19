@@ -33,7 +33,9 @@ doc_draft tests, formatting, CSV parsing, and strict linalg/facade rustdoc pass.
 This three-file follow-up is committed as `4b63928c`. Upstream `main` now
 contains the complete documentation branch plus maintainer README commit
 `207b3954`, 31 commits above the documentation pin; no documentation PR exists.
-Main CI has a core doc_draft Clippy failure under scoped repair. Remaining anomalies include KML
-eigvalsh, cheat-sheet parity gaps, and CI serial/parity questions. Full evidence
-is in `2026-12-17-docs-revamp/API-POLICY-MAINTENANCE.md`. Phase 5
-post-publication checks are now active.
+The main Clippy failure and host-dependent linalg assertions are resolved by PR
+#226 at `7ea5e593`, with 19/19 checks green and the PR intentionally unmerged.
+Remaining anomalies include KML eigvalsh, cheat-sheet parity gaps, and CI
+serial/parity questions. Full evidence is in
+`2026-12-17-docs-revamp/API-POLICY-MAINTENANCE.md` and
+`2026-12-17-docs-revamp/CI-REPAIR-2026-12-19.md`.

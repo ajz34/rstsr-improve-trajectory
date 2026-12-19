@@ -428,8 +428,11 @@ see [API-POLICY-MAINTENANCE.md](API-POLICY-MAINTENANCE.md).
 
 Upstream `main` now contains the full branch and the maintainer's README
 follow-up at `207b3954`, 31 commits above `34914659`. No documentation-branch PR
-exists or is needed after that direct integration. Main CI is being tracked; the
-initial Clippy failure in core `doc_draft` tests will be repaired through a fresh
-branch and PR without automatic merge. The bounded post-publication checks in
-[PHASE5-ROUTING-RELEASE.md](PHASE5-ROUTING-RELEASE.md) are now active. Phase 4
+exists or is needed after that direct integration. The CI repair is complete in
+[PR #226](https://github.com/RESTGroup/rstsr/pull/226), with 19/19 checks green
+and no automatic merge. Publication evidence and the transport-limited live-route
+sweep are recorded in [CI-REPAIR-2026-12-19.md](CI-REPAIR-2026-12-19.md).
+
+Next is maintainer review and an explicit merge decision for PR #226. Actual
+docs.rs/version checks remain gated on the corresponding crate release. Phase 4
 remains conditional; no release or publication-setting change is authorized.
