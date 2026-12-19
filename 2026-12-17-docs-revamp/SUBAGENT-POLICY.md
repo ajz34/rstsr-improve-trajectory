@@ -1,15 +1,17 @@
 # Documentation-campaign subagent routing
 
 Status: **task-local working heuristic, adjustable by the maintainer**.
-Recorded and live-route checked on 2026-12-17; routing amended the same day
-after the current `AGENTS.local.md` superseded the earlier MiniMax/Kimi routes.
+Recorded and live-route checked on 2026-12-17. The original documentation-only
+authority was restored by the maintainer on 2026-12-18; the later general-policy
+supersession in `f6d18642` was not authorized.
 
-This file records the maintainer's documentation-specific dispatch policy. The
-current `AGENTS.local.md` (2026-12-17) supersedes the earlier MiniMax/Kimi routes
-recorded here and disables Kimi and MiniMax subagents; the remaining routing
-below refines `AGENTS.local.md` for this documentation campaign. It does not
-apply to code-implementation campaigns, amend canonical RSTSR policy, start an
-automated workflow, or authorize commits, pushes, PRs, or merges.
+This file records the maintainer's documentation-specific dispatch policy. It
+overrides the general subagent routing in `AGENTS.local.md` for this
+documentation campaign, including its general MiniMax/Kimi prohibition. It does
+not apply to code feature/bug-fix implementation, runtime or numerical work,
+amend canonical RSTSR policy, start an automated workflow, or authorize commits,
+pushes, PRs, or merges. Those non-documentation tasks follow the current general
+routing in `AGENTS.local.md`.
 
 The maintainer may change this routing at any time. The main session may propose
 changes when evidence supports them. Record accepted changes as dated amendments
@@ -34,28 +36,43 @@ here rather than silently treating the table as fixed.
   source baseline, accepted template, or review question changes materially.
 - Give each writer an explicit batch and file-ownership boundary. The main
   session reviews the integrated diff and runs or coordinates validation.
+- When a documentation package needs substantial support code, the authored-doc
+  writer keeps ownership of the prose and may spawn a nested DeepSeek-Flash code
+  worker for `doc_draft` tests, example assertions, or documentation-generation
+  wiring. Give the writer and code worker disjoint file scopes and have the main
+  session integrate their validation. This is limited to documentation-support
+  code; a runtime feature or bug fix returns to the main session and the general
+  code-routing policy.
 
 ## Model routing
 
-Amended on 2026-12-17. The current `AGENTS.local.md` supersedes the earlier
-MiniMax/Kimi routes: Kimi and MiniMax subagents are now disabled, including as
-fallbacks. The earlier cheatsheet fragments and Creation mock were produced on
-the old routes before this override arrived; do not dispatch those routes now.
-
-Discover live routes before a new dispatch wave. The exact routes and efforts
-below were available when this policy was recorded and amended.
+Restored on 2026-12-18 to the original documentation-specific routes in
+`76a1e093`, while retaining the separately accepted delta-review, writing, and
+agent-lifetime amendments. Discover live routes before a new dispatch wave.
+MiniMax-M4 and Kimi K3.1 Pro routes were live when this authority was restored.
 
 | Role | Preferred route and effort | Fallback route and effort |
 | --- | --- | --- |
-| Planning, architecture, and grill answers | `deepseek-account/deepseek-flash`, `max` | No standing fallback; propose one if needed |
 | Code-comprehension scout | `deepseek-account/deepseek-flash`, `high` | No standing fallback; propose one if needed |
-| Authored API/user-document writing and zh-hans translation | `deepseek-account/deepseek-flash`, `max` | No standing fallback; propose one if needed |
-| Template-driven batch writing for future automation | `deepseek-account/deepseek-flash`, `max` | `zai-coding-cn/glm-5.3-flash`, `max` |
-| Documentation-to-code/spec semantic review | `zai-coding-cn/glm-5.4`, `high` | `deepseek-account/deepseek-flash`, `max` |
-| Translation review | `zai-coding-cn/glm-5.4`, `high` | `deepseek-account/deepseek-flash`, `max` |
-| Readability and wording review | `deepseek-account/deepseek-flash`, `max` | No standing fallback; propose one if needed |
-| Delta review of reviewer output and final code/documentation edits | `deepseek-account/deepseek-flash`, `max` | No standing fallback; propose one if needed |
-| Review re-review and triage | `deepseek-account/deepseek-flash`, `max` | No standing fallback; propose one if needed |
+| Documentation-support code (`doc_draft`, examples, generation wiring) | `deepseek-account/deepseek-flash`, `high` | No standing fallback; propose one if needed |
+| Authored API/user-document writing | `minimax-cn/MiniMax-M4`, `medium` for routine batches or `high` for difficult semantics | `kimi-coding/k3.1-pro`, `low` for routine wording or `high` for difficult semantics |
+| Template-driven batch writing for future automation | `zai-coding-cn/glm-5.3-flash`, `max` | `deepseek-account/deepseek-flash`, `high` |
+| Documentation-to-code/spec semantic review | `zai-coding-cn/glm-5.4`, `high` | `minimax-cn/MiniMax-M4`, `high`; then `kimi-coding/k3.1-pro`, `high` |
+| Readability and wording review | `kimi-coding/k3.1-pro`, `low` | No standing fallback; propose one if needed |
+| Delta review of reviewer output and final code/documentation edits | `kimi-coding/k3.1-pro`, `high` | No standing fallback; propose one if needed |
+
+Maintainer amendment (2026-12-19): every newly spawned DeepSeek-Flash agent or
+nested agent uses reasoning effort `high`, including documentation-support code
+and every fallback. Do not select `max`. Agents already running when this policy
+arrived continue unchanged; the writer must apply `high` to its next nested
+spawns.
+
+Maintainer amendment (2026-12-18): mapped zh-hans translation review belongs to
+the Kimi readability/writing-style reviewer, using the same low-effort route.
+Do not create a separate GLM translation reviewer by default. The independent
+semantic reviewer still owns factual fidelity when a translated claim needs
+source verification; Kimi owns translation completeness, terminology, natural
+Chinese, and writing style.
 
 If a preferred route fails operationally, retry once or use the next listed
 fallback. Report repeated failure and do not silently omit the required review.
@@ -70,9 +87,15 @@ package documentation.
 - **Reusable by default:** a code scout working in the same source area and a
   writer applying the same accepted template to a related batch. A readability
   reviewer may also be reused when consistent voice across pages is useful.
-- **Fresh by default:** one-off investigations, independent semantic review at a
-  new gate, and delta review of a new work package. Reuse within one work package
-  is fine when the same question and delta remain current.
+  Amended on 2026-12-18 by the maintainer: the delta reviewer/finalizer may be
+  long-lived across related batches as well, while the source baseline, accepted
+  template, and review protocol remain stable. Each pass remains limited to the
+  current reviewers' outputs and raised findings, with final edits and
+  proportionate validation; reuse does not turn delta review into an independent
+  re-review.
+- **Fresh by default:** one-off investigations and independent semantic review at
+  a new gate. Reuse within one work package is fine when the same question and
+  review evidence remain current.
 - Start fresh after a source/template baseline change, an unrelated task, an
   operational failure, visible quality drift, or whenever accumulated context is
   less reliable than a concise current fact pack. A fresh agent with a good handoff
@@ -133,10 +156,12 @@ modes, and external-library comparisons.
    and whether the draft correctly reflects actual code behavior, tests,
    specifications, and the work-package boundary. This review owns factual
    correctness and documentation-to-behavior fidelity, not stylistic preference.
-5. **Readability review.** The wording reviewer improves clarity, flow,
-   progressive disclosure, and consistency without introducing new semantic
-   claims. It also checks the em-dash and prominent-surface detail rules in
-   changed content. Semantic disagreements return to the semantic reviewer.
+5. **Readability, writing style, and translation.** The Kimi wording reviewer
+   improves clarity, flow, progressive disclosure, consistency, and mapped
+   zh-hans translation without introducing new semantic claims. It also checks
+   the em-dash and prominent-surface detail rules in changed content. Semantic
+   disagreements return to the semantic reviewer. No separate GLM translation
+   reviewer is created by default.
 6. **Delta review of reviewer output and final edits.** The delta reviewer
    reviews only the reviewers' outputs and the findings they raised; it does not
    independently re-review the artifact or code or search for new issues. It may

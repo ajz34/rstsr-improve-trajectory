@@ -13,6 +13,34 @@ Inputs: [README.md](README.md), [FINDINGS.md](FINDINGS.md), [SUBAGENT-POLICY.md]
 [grill outcome](../2026-12-16-doc-harness-research/GRILL-OUTCOME.md), [synthesis](../2026-12-16-doc-harness-research/SYNTHESIS.md),
 and [external-pattern review](../2026-12-16-doc-harness-research/REVIEW-EXTERNAL-PATTERNS.md).
 
+## 0.1 Direction amendment accepted on 2026-12-18
+
+The maintainer accepted the broader direction in
+[DOCUMENTATION-DIRECTION-MAIN.md](DOCUMENTATION-DIRECTION-MAIN.md) and authorized
+its jobs 1-3, without per-step commits and without starting the exemplar rework.
+This amendment supersedes every earlier requirement for a capability ledger,
+generated device projections, a public capability/audit page, capability JSON,
+or the one-fact ledger exercise:
+
+- the book teaches tasks and concepts; rustdoc owns the exact local contract;
+  device guides support choices; contributor/CI surfaces own execution evidence;
+- device availability and behavior-changing exceptions are concise, authored,
+  source-reviewed parts of an item docstring, not a generated status matrix;
+- an API page is self-contained for normal correct use, while argument/result
+  types and concept pages own advanced detail delegated to them;
+- generation requires a genuinely structured fact, a named consumer, repeated
+  surfaces or demonstrated drift, output simpler than its machinery, and a safer
+  one-fact update than authored editing. Validation before generation is the
+  default; no capability JSON or public audit page has a current consumer;
+- G4 becomes a direction reset: remove the rejected prototype, record the hard-
+  pause decision, and amend tracked API policy. The `eigh`/`eigvalsh` rework is
+  the next separate package and has not started.
+
+Accepted G1, G2, and G3 work remains intact. Current `eigh`/`eigvalsh` docs are
+accepted history, not a frozen template for later families. References elsewhere
+in this charter to the retired capability model are historical unless they are
+consistent with this amendment.
+
 ## 1. Objective
 
 Each surface answers one reader question and each fact has one editable home: the book teaches, orients,

@@ -1,33 +1,25 @@
 # RSTSR full documentation revamp
 
-Status: **Formal G1 gate is CLOSED/ACCEPTED by the maintainer on 2026-12-18
-(`Accept G1. You are going to do the trust repair.`), covering the audited
-trust baseline through initial commit `bac97ba6` and K/metadata commit
-`7e88c4fc`; this acceptance does not cover the entire documentation campaign,
-which remains open.
-Separately, the comprehensive bilingual cheatsheet (455 operation rows in 64
-operation tables, 13 groups, 65 subgroups), including the seven targeted
-revisions and the ownership/DLPack terminology refinement, is implemented,
-reviewed, validated, and committed as `64150070` (`book: rebuild NumPy
-cheatsheet quick reference`) on `261217/docs-revamp`. The lightweight bounded
-canonical documentation trust repair is COMPLETE and COMMITTED as `39cecef0`
-(`docs: repair canonical reference claims`) after the maintainer said
-`Okay. You can commit that.` The commit contains exactly the reviewed 9 files,
-21 insertions and 19 deletions. RSTSR is clean on `261217/docs-revamp` at HEAD
-`39cecef0`, with four commits on top of pinned local baseline `bc55b5b4`
-(`bac97ba6`, `7e88c4fc`, `64150070`, `39cecef0`), now ahead 4 and behind 3 of
-`origin/main`; no rebase, pull, push, or PR occurred. The maintainer explicitly
-wants no current rebase or `main` integration because CUDA behavior changes are
-ongoing, with future integration and affected doc updates separate. G1 remains
-formally CLOSED/ACCEPTED while the overall documentation campaign stays open.
-The next formal documentation package remains G2 (IA skeleton), but no G2
-implementation is authorized yet and G2 is not accepted or started. The
-maintainer is currently asking for clarification of the full G2 specification
-versus a minimal first implementation slice; immediate next action is to
-explain the full G2 objective/scope and proposed bounded first slice for
-maintainer adjustment/approval. Required G6 advanced-indexing demos follow G2,
-while device-conversion/linalg/device-capability documentation waits for runtime
-integration as appropriate**.
+Status: **Phases 1, 2, and 3 are COMPLETE. Phase 5 pre-publication work is
+COMPLETE at `abb55132`, `27a22ae5`, and `75c1dff1`. Upstream RSTSR `main` now
+contains the complete documentation branch through `4b63928c`, plus the README
+follow-up `207b3954`; local `261217/docs-revamp` and `origin/main` both resolve
+to `207b3954`, 31 commits above the `34914659` documentation pin. The push was
+observed at 2026-12-19 22:53 +08:00; no documentation-branch PR exists, so no
+empty duplicate PR will be opened. Main-branch CI and the bounded
+post-publication checks are active. Phase 4 is conditional and unstarted. The
+maintainer-requested API-policy maintenance follow-up is also COMPLETE and
+committed as `91cb48c8`. A separate lightweight ExpmAPI/PinvResult prelude
+follow-up is committed as `4b63928c`; see
+[API-POLICY-MAINTENANCE.md](API-POLICY-MAINTENANCE.md). The
+maintainer clarified future downstream consumers; `75c1dff1` adds the curated
+`llms.txt` with repository-relative source comments. No docs.rs symlink is
+needed. No release or publication-setting change occurred. The
+authoritative current plan
+is [ROADMAP.md](ROADMAP.md), and the Phase 5 evidence/checklist is
+[PHASE5-ROUTING-RELEASE.md](PHASE5-ROUTING-RELEASE.md). Older pinned states,
+next-action blocks, and the chronological log below are historical where they
+conflict with this current summary.**
 
 Created: 2026-12-17.
 
@@ -39,7 +31,44 @@ and this task's findings are decision inputs.
 
 ## Pinned implementation state
 
+- **Phase 5 snapshot and later follow-ups (2026-12-19):** Phase 5 pre-publication is complete and
+  committed as `abb55132` (book GPU evidence) and `27a22ae5` (core rustdoc
+  link), plus `75c1dff1` (future-facing llms routing). The later API-policy
+  maintenance package is committed as `91cb48c8`, and the separate lightweight
+  linalg prelude follow-up is committed as `4b63928c`, 30 commits above `34914659`.
+  All subsequent historical bullets retain their original dates and are not
+  current HEAD instructions.
+
+- **Main integration (2026-12-19):** an external push updated `origin/main`
+  directly from `34914659` to `207b3954`, including all 30 documentation and
+  prelude commits through `4b63928c`. The maintainer-authored `207b3954`
+  (`readme: we are not early stage any more now`) is the additional 31st commit.
+  Neither the fork nor upstream has a `261217/docs-revamp` ref and the upstream
+  PR inventory has no PR for this branch. The resulting main CI has a Clippy
+  failure in core `doc_draft` tests; repairs will use a fresh branch and PR,
+  without automatic merge. Earlier no-push statements below are historical.
+
 - RSTSR work branch: `261217/docs-revamp`.
+- Current state after the separately authorized 2026-12-18 main update: local
+  `main`, `origin/main`, and the new documentation pin are `34914659`. Local
+  `main` fast-forwarded `78c4c311..34914659`; the ten documentation commits were
+  rebased onto it; conflict resolutions are in `f7183466`. The two EN/ZH NumPy
+  cheatsheet corrections were then committed as `ea8329d9`. Current HEAD is
+  `ea8329d96d7bcf26953c357c5660498d37ea0424`, with eleven commits above the new
+  pin and a clean worktree. The bilingual book build, 67 listing tests,
+  core/facade doctests, facade cheat-sheet tests, rustdoc, formatting, and diff
+  checks pass. See `MAIN-UPDATE-2026-12-18.md`. Earlier pins and HEADs below are
+  historical fixed points, not current state.
+- Roadmap maintenance (2026-12-18): `ROADMAP.md` is now a clean forward-looking
+  plan with five phases: device guide, required book teaching gaps, selective
+  API-family expansion, conditional generation reassessment, and final routing/
+  release verification. The former detailed roadmap is preserved as
+  `ROADMAP-HISTORICAL-2026-12-18.md` and is not current authorization.
+- Automatic Phase 3 (2026-12-18): the maintainer authorized no-stop comprehensive
+  linalg + core API docstring work and automatic commits on this branch. Writers
+  are MiniMax-M4 and own nested DeepSeek scouts/doc-code generators. Main runs
+  independent review, validation, decision logging, and group commits. Overload
+  patterns O0-O5 are committed as `55147886`; L1 is active. No push or PR.
 - Pinned base and initial HEAD: `1034c73e618f697f800379491b0f395e35d7ddcf`.
 - That commit was `origin/main` when fetched on 2026-12-17.
 - Audit source baseline: `3be5e4e095237fb44b789d3ed0d3520e3e025f1b`, reached
@@ -71,14 +100,17 @@ and this task's findings are decision inputs.
   remains: final EN+ZH `npm run build` clean with no warnings or broken anchors;
   67/67 listing tests passed with the validated environment; `git diff --check`
   passed. No runtime code changed.
-- Worktree and branch state on `261217/docs-revamp`: the worktree is clean at
-  HEAD `39cecef0`; the branch has four commits on top of pinned local baseline
-  `bc55b5b4` (`bac97ba6`, `7e88c4fc`, `64150070`, `39cecef0`) and reports ahead
-  4 and behind 3 of `origin/main` because `origin/main` advanced. No rebase,
-  pull, push, or PR occurred. The maintainer explicitly wants no current rebase
-  or `main` integration because CUDA behavior changes are ongoing; future
-  `main` integration and affected doc updates are separate. Do not rebase, pull,
-  push, or open a PR without explicit maintainer authorization.
+- Historical pre-main-update state: HEAD was `a0002a4d`, with eight commits on
+  top of pinned local baseline `bc55b5b4`. G3a, G3b, G3c, and G2 were committed,
+  and the worktree was clean when G4 began.
+  The uncommitted G4 prototype was removed after exact path verification. RSTSR
+  returned to clean HEAD `a0002a4d` before the authorized policy edit. Jobs 1-3
+  are complete and committed as `6c9d958c`; the worktree was clean when task 4
+  began. Task 4 was accepted and committed as `919bf70e` before the rebase; its
+  current rebased hash is `b330cd72`. The branch has ten commits above the new
+  `34914659` pin and no behind count. The authorized main update is complete;
+  no push or PR occurred. Do not perform another rebase, pull, push, or PR
+  without explicit maintainer authorization.
 - Formal G1 acceptance (2026-12-18): maintainer instruction `Accept G1. You are
   going to do the trust repair.` The formal G1 gate is CLOSED/ACCEPTED for the
   audited trust baseline through `bac97ba6` and `7e88c4fc`; this is not
@@ -109,14 +141,40 @@ and this task's findings are decision inputs.
   and diff/format checks passed. Detailed commands remain in the status log
   below. The main session inspected the full 9-file diff and accepted scope
   without another review cycle.
-- Immediate next action (2026-12-18): the maintainer is asking for clarification
-  of the full G2 specification versus a minimal first implementation slice. No
-  G2 implementation is authorized yet, and G2 is not accepted or started. Explain
-  the full G2 objective/scope and the proposed bounded first slice for
-  maintainer adjustment/approval. Required G6 advanced-indexing demos follow G2,
-  while device-conversion, linalg, and device-capability documentation waits for
-  runtime integration as appropriate. G1 remains formally CLOSED/ACCEPTED while
-  the overall documentation campaign stays open.
+- G3a API-documentation regulation (2026-12-18): ACCEPTED and committed as
+  `64458bd8`. It extends `api-doc-conventions` to a bounded
+  user-facing linalg profile, separates navigation references from semantic
+  evidence pins, adds a 69-row checklist covering all 38 linalg families and
+  associated floors, and records the G3b exemplar gate. Semantic review found no
+  Critical/Major issue; all four minor semantic and six readability findings were
+  resolved by delta review. Main validation passed. See
+  [G3A-API-POLICY.md](G3A-API-POLICY.md).
+- G3b linalg exemplar (2026-12-18): `eigh`/`eigvalsh`, `EighResult`, `EighArgs`,
+  per-family `duplicate!` doc attachment, real Faer/OpenBLAS examples,
+  `doc_draft`/doctest CI, and the differences registry are implemented. GLM
+  semantic review found two Major device-behavior issues; those and all other
+  semantic/readability findings were fixed by Kimi delta. Main validation passed
+  16 `doc_draft`, 16 doctests, and 86 integration tests. The package is ACCEPTED
+  and committed as `e3827d62`. See [G3B-EIGH-EXEMPLAR.md](G3B-EIGH-EXEMPLAR.md).
+- G3c-initial core/facade polish (2026-12-18): implementation, independent
+  semantic/readability review, Kimi delta finalization, and final validation are
+  complete. The six-file diff synchronizes backend/builder/generalized-form
+  wording, states the Array API 2025.12 target and evidence owner, fixes
+  `PinvRtol`, removes four redundant-link warnings, and reduces the linalg
+  backend notes from 163 lines to a compact section. Removed detail is preserved
+  in trajectory staging. The package is ACCEPTED and committed as `ed90ff85`. See
+  [G3C-CORE-FACADE.md](G3C-CORE-FACADE.md).
+- G2 IA skeleton (2026-12-18): the 14-path bilingual package adds `/docs`,
+  `/docs/quickstart`, `/docs/reference`, API navigation, stable anchors, and one
+  asserted quickstart listing. Fundamentals keeps its route without the duplicate
+  welcome program. Independent semantic and translation reviews found no
+  Critical/Major issue; all raised findings were resolved by Kimi delta. Cleaned
+  EN/ZH builds, 67 listing tests, current-source facade doctest, and static route/
+  link/sidebar checks pass. The package is ACCEPTED and committed as `a0002a4d`.
+  See [G2-IA-SKELETON.md](G2-IA-SKELETON.md).
+- Historical next action (2026-12-18, superseded): Phase 3 was selected before
+  the user-guide phases. Its comprehensive linalg + core revamp has since been
+  completed; see `PHASE3-API-REVAMP.md`.
 - Archived local stub (do not inspect): `261216/docs-revamp`, previously
   reviewed at `3db63496090091c176836ef975bc1e2845ac5f19`.
 
@@ -127,6 +185,10 @@ the branch itself is not a work source.
 
 ## Documents
 
+- [API-POLICY-MAINTENANCE.md](API-POLICY-MAINTENANCE.md): completed and validated
+  post-revamp API policy audit, change-routing checklist, review disposition,
+  tracking-integrity repair, authorized policy commit, scoped prelude follow-up,
+  and remaining separately scoped anomalies.
 - [CHARTER.md](CHARTER.md): the reviewed WP0 / G0 charter, generally accepted by
   the maintainer with dynamic adjustments allowed.
 - [G1-BASELINE.md](G1-BASELINE.md): self-contained source, claim, metadata,
@@ -156,6 +218,33 @@ the branch itself is not a work source.
   salvage, and what to change.
 - [ROADMAP.md](ROADMAP.md): the staged program, acceptance gates, and the first
   work package.
+- [PHASE5-ROUTING-RELEASE.md](PHASE5-ROUTING-RELEASE.md): current routing
+  decision, complete offline release-candidate evidence, CUDA/HIP runtime runs,
+  review links, and the remaining post-publication checklist.
+- [PHASE5-LLMS-ROUTING.md](PHASE5-LLMS-ROUTING.md): maintainer's future-consumer
+  clarification, source-comment convention, docs.rs decision, and final curated
+  routing validation.
+- [G3A-API-POLICY.md](G3A-API-POLICY.md): current API-doc regulation, audit,
+  linalg profile rationale, 38-family inventory, review dispositions, validation,
+  and G3b boundary.
+- [G3B-EIGH-EXEMPLAR.md](G3B-EIGH-EXEMPLAR.md): final exemplar routes, every
+  semantic/readability disposition, test counts, rendered-link checks, and known
+  environment diagnostics.
+- [G3C-CORE-FACADE.md](G3C-CORE-FACADE.md): accepted core/facade package,
+  source evidence links, simplification decision, review routes, dispositions,
+  and final validation.
+- [G3C-CHEATSHEET-DETAILS.md](G3C-CHEATSHEET-DETAILS.md): temporary staging of
+  removed backend detail for later per-family doc batches, not public policy or
+  canonical documentation.
+- [G2-IA-SKELETON.md](G2-IA-SKELETON.md): bilingual IA package, source evidence,
+  integrated route/quickstart plan, independent reviews, delta dispositions, and
+  final validation.
+- [G3C-CORE-FACADE.md](G3C-CORE-FACADE.md): authorized core/facade package,
+  source evidence links, simplification decision, review routes, dispositions,
+  and final validation.
+- [G3C-CHEATSHEET-DETAILS.md](G3C-CHEATSHEET-DETAILS.md): temporary staging of
+  removed backend detail for later per-family doc batches, not public policy or
+  canonical documentation.
 - [SUBAGENT-POLICY.md](SUBAGENT-POLICY.md): adjustable documentation-specific
   model routing, batch-scoped agent reuse, review stages, and automation gates.
 - [Research synthesis](../2026-12-16-doc-harness-research/SYNTHESIS.md):
@@ -182,12 +271,10 @@ the branch itself is not a work source.
    git rev-parse HEAD
    ```
 
-   Expected branch: `261217/docs-revamp`. Expected current HEAD: `39cecef0`,
-   clean, pinned to local baseline `bc55b5b4`, with four commits on top of it,
-   ahead 4 and behind 3 of `origin/main` because origin advanced. The completed
-   canonical documentation trust repair is commit `39cecef0` (exactly the
-   reviewed 9 files, 21 insertions and 19 deletions). Any dirty paths or other
-   HEADs need inspection. The initial pin remains
+   Expected branch: `261217/docs-revamp`. Expected current HEAD: `75c1dff1`,
+   with 28 commits above the documentation pin `34914659` and a clean worktree.
+   Upstream ahead/behind counts may change and do not update the pin. Any dirty
+   paths or another HEAD need inspection. The historical initial pin was
    `1034c73e618f697f800379491b0f395e35d7ddcf`. If current state differs, inspect
    the intervening session history rather than resetting or switching branches.
 4. Fetch `origin main` only to record upstream movement and re-check affected
@@ -197,36 +284,22 @@ the branch itself is not a work source.
    integration and affected doc updates are separate.
 5. Start at the current **Immediate next action** below. Do not start with the
    capability harness, per-device pages, or an `llms.txt`.
-6. Load the current skills relevant to the actual work. In particular, use the
-   API-doc policy from the checked-out base, not the expanded policy on the old
-   review branch. The old `book-doc-conventions` skill is not current main
-   policy.
+6. Load the current skills relevant to the actual work. For linalg API work, use
+   the current working-tree `api-doc-conventions` skill and its
+   `references/linalg-traits.md` profile. The old `book-doc-conventions` skill is
+   not current policy.
 
 ## Immediate next action
 
-G1 remains formally CLOSED/ACCEPTED for the audited trust baseline, while the
-overall documentation campaign stays open. The lightweight bounded canonical
-documentation trust repair is COMPLETE and COMMITTED as `39cecef0` (`docs:
-repair canonical reference claims`) after the maintainer said
-`Okay. You can commit that.`; the commit contains exactly the reviewed 9 files,
-21 insertions and 19 deletions. RSTSR is clean at HEAD `39cecef0` on
-`261217/docs-revamp`,
-pinned to local baseline `bc55b5b4`, with four commits on top of it, ahead 4 and
-behind 3 of `origin/main`; no rebase, pull, push, or PR occurred. The maintainer
-explicitly wants no current rebase or `main` integration because CUDA behavior
-changes are ongoing, with future integration and affected doc updates separate.
-Do not rebase, pull, push, or open a PR without explicit maintainer
-authorization.
+Phases 1-3 and the Phase 5 pre-publication package are complete. Phase 4 remains
+conditional. No new implementation package is selected.
 
-Immediate next action: the maintainer is asking for clarification of the full G2
-specification versus a minimal first implementation slice. No G2 implementation
-is authorized yet, and G2 is not accepted or started. Explain the full G2
-objective/scope and the proposed bounded first slice for maintainer
-adjustment/approval. Required G6 advanced-indexing demos follow G2, while
-device-conversion, linalg, and device-capability documentation waits for runtime
-integration as appropriate. See [G1-BASELINE.md](G1-BASELINE.md) §13 and §16,
-[ROADMAP.md](ROADMAP.md), [CHEATSHEET-REDESIGN.md](CHEATSHEET-REDESIGN.md), and
-the status log below.
+Immediate next action: after the maintainer explicitly publishes/merges the
+branch and releases the corresponding crates, run only the bounded external
+synchronization, deployed-book, and exact-docs.rs checklist in
+[PHASE5-ROUTING-RELEASE.md](PHASE5-ROUTING-RELEASE.md). Do not push, open a PR,
+release, or alter publication settings without explicit authorization for that
+action.
 
 ## Working rules
 
@@ -261,14 +334,12 @@ the status log below.
 - Do not start an automated workflow, commit or push RSTSR, open a PR, or merge
   without the user's explicit authorization for that action.
 - Do not reference this trajectory repository from tracked RSTSR code or docs.
-- For this documentation campaign, use `SUBAGENT-POLICY.md` for documentation
-  roles, subject to the current `AGENTS.local.md` (2026-12-17), which supersedes
-  the earlier MiniMax/Kimi routes and disables Kimi and MiniMax subagents,
-  including fallback use. Route planning, writing, translation, and delta work
-  to `deepseek-account/deepseek-flash` at `max`; independent review to
-  `zai-coding-cn/glm-5.4` at `high`; re-review and triage to DeepSeek at `max`.
-  Earlier cheatsheet fragments and the Creation mock were produced on the old
-  routes before this override; do not dispatch those routes now. Prefer
+- For this documentation campaign, use `SUBAGENT-POLICY.md` instead of the
+  general code-implementation routing in `AGENTS.local.md`, including the general
+  MiniMax/Kimi prohibition. The maintainer restored this documentation-only
+  authority on 2026-12-18; the supersession recorded in `f6d18642` was not
+  authorized. Code feature/bug-fix, runtime, numerical, device, and performance
+  tasks still follow the current general `AGENTS.local.md` routing. Prefer
   batch-scoped reuse for useful scouts/writers and fresh reviewers when
   independence or context freshness matters; do not make every specialist
   permanent.
@@ -913,3 +984,140 @@ the status log below.
   runtime integration as appropriate.
 - Trajectory status: these handoff updates remain uncommitted in the trajectory
   worktree.
+
+### 2026-12-18: G3a API regulation reviewed and ready for maintainer acceptance
+
+- The maintainer authorized G3a and confirmed API work precedes G2. The sequence
+  is G3a -> G3b -> G3c-initial -> G2 -> G4 -> G5; later G3c linalg-family batches
+  are part of G5, and G6 follows G2.
+- Two reusable DeepSeek scouts audited core/facade and linalg. A DeepSeek writer
+  implemented the policy package. Fresh GLM-5.4 semantic review found no
+  Critical/Major issue and four minor findings; DeepSeek readability review found
+  six issues. The reusable DeepSeek delta/finalizer accepted and resolved all ten
+  findings. No further review cycle ran.
+- Tracked G3a changes extend `api-doc-conventions` to the bounded user-facing
+  linalg profile, update its router/index pointers and terminology, and add the
+  linalg coverage checklist. The checklist has 69 rows: all 38 generated families
+  plus module, developer-surface, result/argument, and builder floors. `eigh` and
+  `eigvalsh` are the only G3b family rows.
+- The reference policy separates navigation URLs from semantic evidence pins.
+  NumPy `/stable/` and Array API `/latest/` are navigation defaults for new or
+  touched docs. Existing versioned links are grandfathered. Core NumPy v2.5.2,
+  faer-py Array API 2025.12 and its separate NumPy 2.5.1 baseline remain owned by
+  their evidence files. SciPy remains globally unpinned and version-sensitive
+  claims name their actual source/version.
+- G3a changes no Rust source, public API docstring content, exports, manifest,
+  CI, book, facade content, or core tracker. Export anomalies `ExpmAPI` and
+  `PinvResult`, and the known-wrong `PinvRtol` order notice, are recorded for
+  separate later work rather than fixed here.
+- Validation: three baseline rustdoc builds passed with four recorded
+  pre-existing redundant-link warnings. Final CSV/source comparison passed for
+  all 38 families and 69 unique rows. `git diff --check` and the scoped
+  no-implementation-diff checks passed in both repositories. No cargo rerun was
+  needed for the policy-only final diff.
+- Current state: RSTSR HEAD remains `39cecef0`, with the reviewed G3a working-tree
+  diff uncommitted. No rebase, pull, push, PR, or commit occurred. G3a awaits
+  maintainer acceptance; G3b is not authorized. The task-local handoff,
+  `SUBAGENT-POLICY.md` amendment, and memory updates are uncommitted.
+
+### 2026-12-18: G3a committed; G3b exemplar ready for maintainer acceptance
+
+- The maintainer accepted G3a with `Okay. Git commit and proceed.` G3a is commit
+  `64458bd8` (`rstsr-agents (docs): regulate core and linalg API docs`), exactly
+  seven files with 467 insertions and 40 deletions. No push or PR occurred.
+- The maintainer restored the original documentation-specific routing authority
+  after discovering that the `f6d18642` general-policy supersession had not been
+  authorized. `SUBAGENT-POLICY.md` again overrides general routing for docs only;
+  `AGENTS.local.md` records the exception. Code features, bug fixes, runtime,
+  numerical, device, and performance tasks remain under general routing.
+- The initial DeepSeek G3b writer was stopped. Its exploratory probes were
+  preserved for inspection and replaced by MiniMax-M4's final `doc_draft` tests.
+  The final routes were MiniMax-M4 high writing, GLM-5.4 high semantic review,
+  Kimi K3.1 Pro low readability, and Kimi K3.1 Pro high delta/finalization.
+- G3b implements the two authored anchors, result/builder docs, per-family
+  `duplicate!` attachment, real Faer/OpenBLAS examples, doctest CI, and the
+  differences registry. The other 36 generated families receive no docs.
+- GLM found two Major issues: CUDA/HIP availability had been called BLAS-only,
+  and CUDA/HIP poison-and-continue failure behavior was missing. It also found
+  five Medium and five Low issues. Kimi readability found seven issues. Kimi
+  delta fixed all findings; none were rejected or deferred. No further review ran.
+- Main-session final validation: 16 `doc_draft` tests, 16 doctests, and 86
+  integration tests passed serially. Rustdoc, formatting, diff, scope, tracker,
+  and rendered-link checks passed. One unrelated pre-existing `pinv` rustdoc
+  warning remains. The known OpenBLAS library-path warning and intentional
+  DSYGVD invalid-argument diagnostic are recorded in `G3B-EIGH-EXEMPLAR.md`.
+- Current state: HEAD `64458bd8`; G3b is the reviewed uncommitted linalg-only
+  diff. No runtime/helper, facade/book, export, G4, rebase, pull, push, PR, or
+  G3b commit occurred. Next is maintainer acceptance of G3b; define and authorize
+  G3c-initial at that acceptance. G2 remains blocked.
+
+### 2026-12-18: G3b exemplar committed as e3827d62
+
+- The maintainer accepted G3b with `Good. You can commit.` The final package is
+  commit `e3827d62` (`rstsr-linalg-traits (docs): add eigh and eigvalsh
+  exemplars`), exactly ten files with 1738 insertions and 152 deletions. No push
+  or PR occurred, and the RSTSR worktree is clean.
+- The commit includes the maintainer's final small edits: explicit RowMajor
+  `[..., N, N]` and ColMajor `[N, N, ...]` shapes with corresponding outputs,
+  Array API 2025.12 accordance, and removal of the artificial refusal printouts.
+  Kimi's finalizer verified them with 16 `doc_draft` tests and 16 doctests.
+  The previously validated full integration result remains 86 tests passed.
+- Next is the proposed, not-yet-authorized G3c-initial core/facade package:
+  synchronize canonical builder/generalized-eigenproblem availability wording,
+  state the Array API 2025.12 conformance target and evidence owner, and repair
+  the known `PinvRtol` order notice plus recorded redundant rustdoc links. No
+  export/runtime changes, new linalg-family batch, G4 matrix, or G2 work is
+  authorized. Its complete proposed gate is in `ROADMAP.md`; G2 starts only
+  after G3c-initial is accepted.
+
+### 2026-12-19: Phase 5 pre-publication complete
+
+- The maintainer selected Phase 5 and reported the NVIDIA host available. The
+  deferred CUDA listings ran from an exact be7710d8 archive on `a-Revomech`:
+  11 stream/event + 8 shared compute-policy tests passed serially on stable
+  Rust 1.100.0, one RTX 5070 Laptop GPU, driver 595.112.07. The two-device
+  listing returned early on the one-GPU host. HIP reran at 11 + 10 passed on
+  MSI; all 21 displayed-output blocks matched. The English/zh-hans evidence
+  text records these limits and distinguishes backend-specific captures.
+- The routing gate was re-evaluated by a fresh DeepSeek-V4.1-Flash high scout.
+  Docusaurus could deploy a static llms.txt, but no real consumer was
+  demonstrated. The initial unintegrated MiniMax draft was removed and its
+  shared task deleted; no llms.txt, llms-full, capability generation, CI, or
+  publication configuration was added.
+- Offline release evidence includes 123 default book listings; 298 core
+  doc_draft tests in each of four configurations; 512 core doctests; full core
+  entries at 919 + 919; 402 linalg doc_draft + 70 integration + 108 doctests;
+  facade tests/doctest/parity; strict docs.rs-style rustdoc; linalg clippy;
+  formatting; README/PyPI and all 19 ADR mirrors; and zero-warning RTD and
+  GitHub Pages builds. Each book build resolved 23 English + 23 zh-hans user
+  routes.
+- GLM-5.4 semantic review found no blocker and two Minor wording/style items.
+  Kimi K3.1 Pro writing/translation review found no issue. A fresh Kimi high
+  delta finalizer applied only those two items; final rustdoc and both book
+  builds passed again.
+- The maintainer selected split commits. `abb55132` contains the four bilingual
+  GPU evidence pages; `27a22ae5` contains the core rustdoc-link repair. RSTSR is
+  clean on `261217/docs-revamp`, 27 commits above the `34914659` pin. No push,
+  PR, release, runtime/API change, or publication-setting change occurred.
+- Current next action: only the post-publication external synchronization,
+  deployed-book, and exact-docs.rs checks in `PHASE5-ROUTING-RELEASE.md` remain.
+  They require explicit maintainer-controlled publication first. Phase 4 stays
+  conditional and no new implementation package is selected.
+
+### 2026-12-19: Phase 5 future-facing llms follow-up committed
+
+- The maintainer named the downstream RUAA/REST ecosystems as potential
+  consumers and explicitly clarified that llms.txt is for future consumers. This
+  supersedes the initial no-current-consumer deferral recorded immediately above.
+- `75c1dff1` (`book (docs): add future-facing llms routing`) adds one 49-line
+  curated file with 25 entries and a repository-relative source comment on each.
+  Both deployment builds copy it unchanged and resolve all 13 curated canonical
+  book destinations. No docs.rs symlink is needed; docs.rs already provides
+  versioned rustdoc JSON.
+- At maintainer request this one-file follow-up used lightweight review: Kimi's
+  two writing findings were applied directly, with source/path/link validation.
+  The running GLM reviewer was stopped and later confirmed no blocker without
+  editing; no further review cycle ran.
+- Final RSTSR HEAD is `75c1dff1`, clean, 28 commits above `34914659`. No push,
+  PR, release, runtime/API change, or publication-setting change occurred. Only
+  the documented post-publication checks remain.

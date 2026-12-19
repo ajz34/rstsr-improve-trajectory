@@ -1,6 +1,6 @@
 ---
 name: docs-revamp-reset-2026-12-17
-description: Documentation-revamp task state; formal G1 accepted 2026-12-18, canonical documentation trust repair committed as 39cecef0, next G2 clarification (no G2 implementation authorized, G2 not accepted or started); RSTSR clean at 39cecef0 pinned to bc55b5b4, ahead 4/behind 3, no current rebase; routing override and next action.
+description: Documentation-revamp task state through G1 and the canonical trust repair; superseded for current work by docs-revamp-g3a-2026-12-18.md, which records reviewed uncommitted G3a, G3b next but unauthorized, G2 blocked, and reusable delta/finalizer routing.
 metadata:
   type: project
 ---
@@ -67,12 +67,14 @@ README, FINDINGS, and ROADMAP before implementation.
 - Reset presentation: function-first capability lookup, conceptual/delta-only
   device pages, concise API device facts, and audit detail outside API pages.
 - Documentation-specific subagent routing and batch-scoped agent reuse are
-  recorded in the task's `SUBAGENT-POLICY.md`. The current `AGENTS.local.md`
-  (2026-12-17) supersedes the earlier MiniMax/Kimi routes; Kimi and MiniMax
-  subagents are disabled, including as fallbacks. The amended policy routes
-  `deepseek-account/deepseek-flash` at `max` for planning, writing,
-  translation, and delta work and prior Kimi/MiniMax roles, `zai-coding-cn/glm-5.4`
-  at `high` for independent review, and DeepSeek `max` for re-review/triage.
+  recorded in the task's `SUBAGENT-POLICY.md`. On 2026-12-18 the maintainer
+  restored its original authority over general `AGENTS.local.md` routing,
+  including the MiniMax/Kimi prohibition; the supersession in `f6d18642` was not
+  authorized. MiniMax-M4 writes authored API/user docs, GLM-5.4 performs semantic
+  review, Kimi K3.1 Pro handles readability and delta/finalization, and DeepSeek
+  performs code scouting. This exception is documentation-only: code features,
+  bug fixes, runtime, numerical, device, and performance work use the current
+  general `AGENTS.local.md` routing.
 - Delta review is the finishing stage: the delta agent reviews only reviewer
   outputs and their raised findings, rejects false alarms, and applies final
   code/documentation edits. It does not independently re-review the artifact or
@@ -409,3 +411,11 @@ README, FINDINGS, and ROADMAP before implementation.
   trust-repair status and next-action statements above; scope, fixes, and
   validation history remains preserved. Trajectory status edits, including this
   record, remain uncommitted.
+- G3a current-state pointer (2026-12-18): the maintainer authorized API regulation
+  before G2 and later allowed the delta reviewer/finalizer to be reused across
+  related batches. G3a is implemented, independently reviewed, delta-finalized,
+  and main-validated in the uncommitted RSTSR working tree at HEAD `39cecef0`.
+  G3b is next after maintainer acceptance but is not authorized; G2 is blocked.
+  Read `docs-revamp-g3a-2026-12-18.md` and the task's `G3A-API-POLICY.md` for the
+  current package, validation, file manifest, and sequencing. This entry
+  supersedes the preceding G2-clarification next action.
