@@ -12,7 +12,7 @@ publish = false
 [features]
 default = ["hip"]
 hip = ["rstsr/hip"]
-cuda = ["rstsr/cuda"]
+cuda = ["rstsr/cuda-version-from-build-system"]
 
 [dependencies]
 rstsr = { path = "../../../rstsr/rstsr", default-features = false, features = ["std", "row_major"] }
