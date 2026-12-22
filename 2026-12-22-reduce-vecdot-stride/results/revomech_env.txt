@@ -1,0 +1,23 @@
+date: 2026-12-22T15:39:11+08:00
+label: revomech
+rstsr_path: /scratch/rstsr_pack/rstsr/rstsr
+rstsr_commit: d5968d026c8c62f3682fb4768b8e9e90443b9c9a
+rstsr_dirty_files: 23
+rstsr_diff_sha256: 48e0c85791b30ef5edb627ab5b1c98966d1adb70c8407a55af9360241e29e0a9
+backend: cuda
+torch_python: /home/a/miniconda3/envs/rest-torch/bin/python
+torch_device: cuda:0
+rust_device: 0
+host: a-Revomech
+kernel: 7.0.0-48-generic
+--- gpu ---
+NVIDIA GeForce RTX 5070 Laptop GPU, 8151 MiB, 595.112.07, 12.0
+--- torch ---
+torch 2.13.0+cu132 cuda 13.2 hip None count 1 name NVIDIA GeForce RTX 5070 Laptop GPU
+protocol: --time 0.02 --warmup 8 --repeat 3 --trials 2 (long; same as final)
+torch_run: 2026-12-22T15:39:11+08:00 (results/revomech_torch.csv, cuda:0, preflight 330-335 GB/s)
+rstsr_run: 2026-12-22T15:39+08:00 (results/revomech_rstsr.csv, device 0, preflight 337 GB/s)
+preflight: TORCH_PREFLIGHT_MIN=280 RUST_PREFLIGHT_MIN=280 (override of defaults 450/350; laptop HBM roofs ~335-370 GB/s)
+harness_note: same bench code as final (CUDA backend added in commits 8ab4bf11, df192b5b, 22dc4576); preflight buffers retained for the process; a roofs-only rerun without preflight reproduced the clone/add_alloc timings, so retention is not their cause. See notes/revomech.md.
+checksums: 274 compared (273 ok, 1 expected f32 accumulation-order diff sum_gapped_ax02, rel 2.02e-4), 0 rstsr refused, 2 no torch reference (argmax_gapped_ax02 f32/f64); see results/revomech_checksums.md (generated report prints the total as '274 ok, 1 mismatched')
+tests: not run on CUDA in this benchmark-only cross-host check; full-matrix checksums passed on the candidate tree (see notes/revomech.md)

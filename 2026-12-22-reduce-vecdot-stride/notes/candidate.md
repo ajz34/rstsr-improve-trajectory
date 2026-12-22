@@ -39,7 +39,7 @@ the new cases are listed below.)
   only the two `argmax_gapped_ax02` rows where *torch* refuses multi-dim argmax
   (rstsr ok). All 36 vecdot cases, 17 reduction layouts and 42 roofs run for
   both dtypes.
-- **Checksums:** 274/275 `(case, dtype)` pairs agree with torch; one
+- **Checksums:** 273 of 274 compared `(case, dtype)` pairs agree with torch; one
   explained f32-accumulation difference (`sum_gapped_ax02`, §5); 2 pairs have
   no torch reference (`argmax_gapped_ax02` f32/f64 — torch refuses multi-dim
   argmax); 0 refusals. Shapes and values are correct.
@@ -196,8 +196,9 @@ ratio):
 
 ## 4. Checksums
 
-`results/candidate_checksums.md`: **274 ok, 1 mismatched, 0 refused, 2 no
-torch reference**.
+`results/candidate_checksums.md`: **274 compared (273 ok, 1 mismatched), 0
+refused, 2 no torch reference** (generated report wording prints the total as
+"274 ok, 1 mismatched").
 
 - Mismatch: `sum_gapped_ax02` f32, rel diff `2.48e-4` vs torch. Exact f64
   sum of the shared f32 data gives checksum **17.1451**; candidate **17.0694**

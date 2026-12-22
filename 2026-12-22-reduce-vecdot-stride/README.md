@@ -8,7 +8,9 @@ effective bandwidth are considered?
 RSTSR base: `main @ d5968d02`; working branch `261222/reduce-vecdot-shape-stride`.
 Host: AMD Radeon RX 9070 (2 devices visible), ROCm 7.2 / DTK, local HIP device
 tests (`--test-threads=1`). PyTorch: `2.14.0+rocm7.2` from
-`~/miniconda3/envs/torch`.
+`~/miniconda3/envs/torch`. A cross-host check of the same matrix was run on
+`revomech` (NVIDIA RTX 5070 Laptop 8 GB, CUDA 13.4, torch `2.13.0+cu132`); see
+`notes/revomech.md` and `results/revomech_*`.
 
 ## Scope
 
@@ -74,10 +76,15 @@ and DRAM-bound (`2048x8192` f64 = 134 MB; `2048x8192` f32 = 67 MB).
   costs 3× on `tpi_spi`). See `notes/baseline.md` §2.4.
 - Keep individual runs bounded (a few seconds per case/row); scripts accept
   time/repeat/trial overrides.
-- Device policy: **physical GPU 1** for both harnesses (`cuda:1`, Rust
-  `--device 1`); GPU 0 was busy with research probes. Each harness runs a ~1 s
-  sustained copy/assign preflight and aborts if the roof is low. The Rust
-  harness retains the two 256 MiB preflight buffers for the process: releasing
+- Device policy: on the AMD host **physical GPU 1** for both harnesses
+  (`cuda:1`, Rust `--device 1`; GPU 0 was busy with research probes); on
+  revomech the single GPU is `cuda:0` / Rust `--device 0`. The Rust harness has
+  `hip` (default) and `cuda` backends (`--backend`, auto-detected); CUDA builds
+  use `rstsr/cuda-version-from-build-system`. Each harness runs a ~1 s
+  sustained copy/assign preflight and aborts if the roof is low (thresholds
+  are overridable: 280 GB/s was used on the laptop, whose HBM roofs are
+  ~335–370 GB/s). The Rust harness retains the two 256 MiB preflight buffers
+  for the process: releasing
   them immediately lets the pool reuse their blocks while late preflight writes
   can still land, which occasionally corrupts checksum readbacks (reproduced on
   baseline `d5968d02` too, 2/16 single-case runs). Timing rows are unaffected;
@@ -101,8 +108,10 @@ and DRAM-bound (`2048x8192` f64 = 134 MB; `2048x8192` f32 = 67 MB).
 | `scripts/compare_labels.py` | baseline-vs-candidate report (`results/candidate_vs_baseline.md`) |
 | `results/baseline_*` | baseline raw CSVs/checksums/tables/env/logs (`d5968d02` pinned worktree, GPU 1, preflight 569–587 GB/s) |
 | `results/candidate_*` | mid-session candidate snapshot (`main @ d5968d02` + 21 dirty files, diff sha256 `9dfc9fcd…`, preflight 558 GB/s); historical, superseded by `final_*` |
-| `results/final_*` | **final** long-protocol raw CSVs/checksums/tables/env/logs and checksum cross-check (`274 ok, 1 expected f32 order diff, 2 no torch ref`) |
-| `notes/final.md` | **final** implementation summary, tests, results, residuals, plan evaluation, harness note and reproduction |
+| `results/final_*` | **final** AMD/HIP long-protocol raw CSVs/checksums/tables/env/logs and checksum cross-check (274 compared, 273 ok, 1 expected f32 order diff, 2 no torch ref) |
+| `results/revomech_*` | cross-host long-protocol CUDA rows/checksums/tables/env/logs (RTX 5070 Laptop, same matrix/protocol; 274 compared, 273 ok, 1 expected f32 order diff, 2 no torch ref) |
+| `notes/final.md` | **final** AMD implementation summary, tests, results, residuals, plan evaluation, harness note and reproduction |
+| `notes/revomech.md` | **cross-host CUDA** report: sync state, host/harness, results, CUDA-specific residuals, roofs/allocator observations, reproduction |
 | `notes/baseline.md` | environment, protocol, roofs, baseline results, refusal inventory, kernel-level analysis, caveats, reproduction |
 | `notes/candidate.md` | historical mid-session candidate results and follow-ups (superseded by `notes/final.md`) |
 | `notes/reduction_probe.md` | kernel/LDS/vectorization prototype evidence (LDS=0, NaN-safe max, vec4 paths, geometry) |
@@ -176,9 +185,9 @@ kernels, NaN-safe max, argmax unroll and geometry retuning, and the HIP default
 stream was moved to a non-blocking raw stream (single-stream event tracking off;
 this also fixed the unique/foreign-stream and eigh `hipFreeAsync` failures).
 Tests: `rstsr-hip --lib` **432**, `entry_row_hip` **594**, `entry_develop`
-**436** passed (`--test-threads=1`). Checksums: **274 ok, 1 expected f32
-accumulation diff (`sum_gapped_ax02`), 0 refused**, 2 no-torch-ref
-(`argmax_gapped_ax02`); `results/final_checksums.md`. Geomean `rstsr/torch best`
+**436** passed (`--test-threads=1`). Checksums: **274 compared, 273 ok, 1
+expected f32 accumulation diff (`sum_gapped_ax02`), 0 refused**, 2
+no-torch-ref (`argmax_gapped_ax02`); `results/final_checksums.md`. Geomean `rstsr/torch best`
 (long protocol, GPU 1): vecdot **0.382 f64 / 0.501 f32** (all 36 cases/dtype beat
 the natural torch `mul+sum` composite; worst 0.84/0.93), reductions **0.618 f64 /
 0.591 f32** (median 0.974/0.850). Non-small reductions are ≤**1.11×** f64 and
@@ -191,9 +200,28 @@ dot is 1.02–1.06. HBM roofs are close to torch (f64 0.90–1.04×, f32
 0.94–1.07×); L3 roofs show the same small-op overhead (e.g. `l3_clone` 4 MiB 1.71×, `l3_add_alloc` 4 MiB 1.49×,
 `l3_add_inplace_32m` f64 1.51×). K-order plan evaluation and the general-vs-copy
 conclusion are in `notes/final.md` §4: the general K-order + offset-map path is
-already bandwidth-bound on DRAM layouts (89–95% read roof) and matches/beats
-torch on the previously hard layouts, so a copy workaround is not adopted.
-Details, residuals and reproduction: `notes/final.md`, `results/final_tables.md`.
+already bandwidth-bound on f64 DRAM layouts (89–95% read roof) and
+matches/beats torch on the previously hard layouts, so a copy workaround is
+not adopted. Details, residuals and reproduction: `notes/final.md`,
+`results/final_tables.md`.
+
+**Cross-host check (revomech, RTX 5070 Laptop, CUDA) in one paragraph.** The
+same uncommitted candidate tree (`diff sha256 48e0c857…`) and protocol were
+run on the CUDA host after syncing the trajectory repo. Checksums are
+identical: 274 compared, 273 ok, 1 expected `sum_gapped_ax02` f32 accumulation
+diff, 0 refused, 2 no torch ref; all 360 rows succeeded. Geomean `rstsr/torch
+best`: vecdot **0.436 f64 / 0.364 f32**; reductions **0.573 f64 / 0.644 f32**
+(median 0.853/0.989). CUDA-specific residuals: f64 `multi_perm_512x2048` loses
+1.50× (838 vs 558 µs; MSI 0.69×), `dram_ip_ip` ties torch at ~180 GB/s on its
+64 KiB-stride pattern (MSI RSTSR 0.53×), and `f_tpi_ti` still wins at 0.92×;
+reduction non-small worst is `max_bc_full` f64 1.58× (197 vs 125 µs; MSI 1.11×
+because torch CUDA reaches ~80% HBM roof where RSTSR stays near 50%) and
+`argmax_f2d_full` f32 1.25× (torch CUDA F-order argmax is 0.82 ms vs 7.6 ms on
+HIP). f32 dense reductions are DRAM-bound on the laptop (~360 GB/s) and
+approach 1.0×; large `clone`/`add_alloc` roofs at 512 MiB show RSTSR
+allocation/free overhead (1.23–1.27×; reproduced without preflight). Full
+details, reproduction and follow-ups: `notes/revomech.md`,
+`results/revomech_tables.md`.
 
 ## Reproduce
 
@@ -213,6 +241,14 @@ BENCH_TIME=0.02 BENCH_WARMUP=8 BENCH_REPEAT=3 BENCH_TRIALS=2 \
   --checksum results/final_torch.checksum.csv > results/final_torch.log 2>&1
 python3 scripts/analyze.py --prefix results/final --cases-dir cases \
   --title "final (long protocol)"
+# cross-host CUDA run (on revomech; single GPU = cuda:0 / --device 0)
+#   see notes/revomech.md §6 for the full env; on revomech run:
+#   BENCH_PYTHON=$HOME/miniconda3/envs/rest-torch/bin/python \
+#   TORCH_PREFLIGHT_MIN=280 RUST_PREFLIGHT_MIN=280 \
+#   RSTSR_BENCH_TARGET_DIR=/home/a/rstsr_pack/rstsr/target \
+#   scripts/run_all.sh --label revomech \
+#     --rstsr-path /home/a/rstsr_pack/rstsr/rstsr \
+#     --torch-device cuda:0 --rust-device 0 --backend cuda
 # baseline (torch ~3-4 min + Rust ~2-3 min, GPU 1)
 /home/a/miniconda3/envs/torch/bin/python bench_py/bench_torch.py --section all \
   --device cuda:1 --out results/baseline_torch.csv \

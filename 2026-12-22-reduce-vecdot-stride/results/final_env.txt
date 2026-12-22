@@ -11,7 +11,7 @@ protocol: --time 0.02 --warmup 8 --repeat 3 --trials 2 (long; same protocol for 
 torch_run: 2026-12-22T13:55:21+08:00 (results/final_torch.csv, GPU 1, no preflight)
 rstsr_run: 2026-12-22T14:38-14:44+08:00 (results/final_rstsr.csv, GPU 1, preflight assign 577 GB/s)
 harness_note: Rust preflight retains its two 256 MiB buffers for the process (std::mem::forget). Freeing them before measured sections can let late preflight writes hit reused pool blocks and corrupt checksum readbacks; reproduced on baseline d5968d02 (2/16 single max_bc_ax1 runs). Timing rows are measured before readback and unaffected. Details in notes/final.md section 2.
-checksums: 274 ok, 1 expected f32 accumulation-order diff (sum_gapped_ax02, rel 2.02e-4), 0 rstsr refused, 2 no torch reference (argmax_gapped_ax02 f32/f64); see results/final_checksums.md
+checksums: 274 compared (273 ok, 1 expected f32 accumulation-order diff sum_gapped_ax02, rel 2.02e-4), 0 rstsr refused, 2 no torch reference (argmax_gapped_ax02 f32/f64); see results/final_checksums.md (generated report prints the total as '274 ok, 1 mismatched')
 tests: rstsr-hip --lib 432 passed; entry_row_hip 594 passed; entry_develop 436 passed (all --test-threads=1, GPU 1)
 host: MSI
 kernel: 7.0.0-48-generic

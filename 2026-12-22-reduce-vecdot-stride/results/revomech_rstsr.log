@@ -1,0 +1,8 @@
+# rstsr path: /scratch/rstsr_pack/rstsr/rstsr
+# backend: cuda
+# target dir: /home/a/rstsr_pack/rstsr/target
+# cargo build --release --no-default-features --features cuda ...
+warning: `rstsr-bench` (bin "rstsr-bench") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 0.06s
+# rstsr-cuda device ordinal 0, dtype=[F64, F32]
+# preflight rstsr assign 256MiB/array: 337 GB/s (attempt 1)
