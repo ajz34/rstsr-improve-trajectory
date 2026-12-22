@@ -9,8 +9,13 @@ publish = false
 
 [workspace]
 
+[features]
+default = ["hip"]
+hip = ["rstsr/hip"]
+cuda = ["rstsr/cuda"]
+
 [dependencies]
-rstsr = { path = "../../../rstsr/rstsr", default-features = false, features = ["std", "row_major", "hip"] }
+rstsr = { path = "../../../rstsr/rstsr", default-features = false, features = ["std", "row_major"] }
 
 [profile.release]
 opt-level = 3

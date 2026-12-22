@@ -1,4 +1,4 @@
-//! RSTSR-HIP half of the vecdot / reduction / bandwidth-roof harness.
+//! RSTSR CUDA/HIP half of the vecdot / reduction / bandwidth-roof harness.
 //!
 //! The case matrices live in `cases/` at the task root and are shared with the
 //! PyTorch harness (`bench_py/`).  See `bench_py/common.py` for the layout
@@ -171,12 +171,12 @@ fn run() -> Result<(), String> {
         ),
     };
 
-    if !rt::hip::is_available() {
-        return Err("HIP is not available".to_string());
+    if !runner::is_available() {
+        return Err(format!("{} is not available", runner::BACKEND));
     }
     let mut dev = runner::Dev::new(cfg.device);
     dev.set_default_order(RowMajor);
-    eprintln!("# rstsr-hip device ordinal {} (gfx1201), dtype={:?}", cfg.device, cfg.dtypes);
+    eprintln!("# rstsr-{} device ordinal {}, dtype={:?}", runner::BACKEND, cfg.device, cfg.dtypes);
     if section != "roofs" {
         runner::preflight(&dev, cfg.preflight_min)?;
     }

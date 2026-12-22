@@ -9,7 +9,26 @@ use rstsr::prelude::*;
 
 use crate::spec::*;
 
+#[cfg(feature = "cuda")]
+pub type Dev = rt::cuda::DeviceCuda;
+#[cfg(not(feature = "cuda"))]
 pub type Dev = rt::hip::DeviceHip;
+
+#[cfg(feature = "cuda")]
+pub const BACKEND: &str = "cuda";
+#[cfg(not(feature = "cuda"))]
+pub const BACKEND: &str = "hip";
+
+pub fn is_available() -> bool {
+    #[cfg(feature = "cuda")]
+    {
+        rt::cuda::is_available()
+    }
+    #[cfg(not(feature = "cuda"))]
+    {
+        rt::hip::is_available()
+    }
+}
 
 pub const CSV_HEADER: &str =
     "trial,lib,case,op,dtype,shape/layout,impl,median_us,min_us,ideal_bytes,actual_bytes,err";
