@@ -1,5 +1,11 @@
 # Candidate benchmark — generalized reduction/vecdot planner vs PyTorch
 
+> **Historical mid-session snapshot (superseded).** This file records the
+> first generalized-planner build (`diff sha256 9dfc9fcd…`, 21 dirty files).
+> The vecdot regressions and reduction gaps listed below were fixed later in
+> the same working tree; use [`notes/final.md`](final.md) and
+> `results/final_*` for the final numbers, residuals and plan evaluation.
+
 Measured 2026-12-22 on the same host/device (RX 9070, GPU 1, ROCm 7.2, torch
 `2.14.0+rocm7.2`) against the lead's candidate working tree
 `/home/a/rstsr_pack/rstsr/rstsr` (`main @ d5968d02` + 21 modified/untracked

@@ -76,7 +76,12 @@ and DRAM-bound (`2048x8192` f64 = 134 MB; `2048x8192` f32 = 67 MB).
   time/repeat/trial overrides.
 - Device policy: **physical GPU 1** for both harnesses (`cuda:1`, Rust
   `--device 1`); GPU 0 was busy with research probes. Each harness runs a ~1 s
-  sustained copy/assign preflight and aborts if the roof is low.
+  sustained copy/assign preflight and aborts if the roof is low. The Rust
+  harness retains the two 256 MiB preflight buffers for the process: releasing
+  them immediately lets the pool reuse their blocks while late preflight writes
+  can still land, which occasionally corrupts checksum readbacks (reproduced on
+  baseline `d5968d02` too, 2/16 single-case runs). Timing rows are unaffected;
+  see `notes/final.md` §2.
 - Byte accounting: `ideal_bytes` = unique base bytes + output; torch vecdot
   adds the materialized product (`+2·prod`), `count_nonzero` adds its 18 B/elem
   temp traffic; `%roof` compares against measured `read_sum` roofs (HBM 256 MiB
@@ -95,9 +100,12 @@ and DRAM-bound (`2048x8192` f64 = 134 MB; `2048x8192` f32 = 67 MB).
 | `scripts/analyze.py` | medians, ratios, ideal/actual GB/s, `%roof`, checksum cross-check, markdown tables |
 | `scripts/compare_labels.py` | baseline-vs-candidate report (`results/candidate_vs_baseline.md`) |
 | `results/baseline_*` | baseline raw CSVs/checksums/tables/env/logs (`d5968d02` pinned worktree, GPU 1, preflight 569–587 GB/s) |
-| `results/candidate_*` | candidate raw CSVs/checksums/tables/env/logs (`main @ d5968d02` + 21 dirty files, diff sha256 `9dfc9fcd…`, preflight 558 GB/s) |
+| `results/candidate_*` | mid-session candidate snapshot (`main @ d5968d02` + 21 dirty files, diff sha256 `9dfc9fcd…`, preflight 558 GB/s); historical, superseded by `final_*` |
+| `results/final_*` | **final** long-protocol raw CSVs/checksums/tables/env/logs and checksum cross-check (`274 ok, 1 expected f32 order diff, 2 no torch ref`) |
+| `notes/final.md` | **final** implementation summary, tests, results, residuals, plan evaluation, harness note and reproduction |
 | `notes/baseline.md` | environment, protocol, roofs, baseline results, refusal inventory, kernel-level analysis, caveats, reproduction |
-| `notes/candidate.md` | candidate results, regressions, checksum explanation, verdict and follow-ups |
+| `notes/candidate.md` | historical mid-session candidate results and follow-ups (superseded by `notes/final.md`) |
+| `notes/reduction_probe.md` | kernel/LDS/vectorization prototype evidence (LDS=0, NaN-safe max, vec4 paths, geometry) |
 | `notes/design.md`, `notes/research.md` | planner design and geometry/source research (research agent) |
 
 `results/candidate_v1.*` is an earlier candidate run by the lead on GPU 0; its
@@ -151,7 +159,7 @@ on the new layouts (f64): `tpi_spi_tsi` 1,833 → 344 µs (0.19× torch),
 (0.42×), `dram_ip_ip` 898 → 477 µs (0.53×, 90% roof), `multi2` 712 → 90 µs
 (0.39×), `dot1d_dram` 19.7 ms → 472 µs (44.8× → 1.07× torch), `argmax_f2d_full`
 17.3 ms → 1.09 ms (0.06×; torch's path copies F-order data at ~12 GB/s).
-Regressions to address before merging: small/L3 fast-path cases (`pi_pi`,
+Regressions in this mid-session snapshot (all fixed later; see the final paragraph): small/L3 fast-path cases (`pi_pi`,
 `f_pi_pi`, `ip_ip`, `f_ip_ip`, `step2_keep`) are 1.4–1.8× slower than baseline
 (e.g. `pi_pi_512x2048` f64 30.6 → 55.1 µs; probe confirms kernel-level, host
 floor unchanged), `dram_pi_pi` 91.5% → 81% roof, f32 general layouts 2–3.5×
@@ -162,11 +170,49 @@ torch (`sum_gapped` 290 µs, `bc_full` 138 µs), `bc_ax1` remains 2.4×, and
 small/full reductions keep the baseline gaps (`small_full` 84.4 vs 39.2 µs). Full numbers, per-case tables and
 follow-ups: `notes/candidate.md`, `results/candidate_vs_baseline.md`.
 
+**Final state (current working tree) in one paragraph.** All 68 refusals stay
+fixed; the candidate's vecdot regressions are gone after the LDS=0 map/vectorized
+kernels, NaN-safe max, argmax unroll and geometry retuning, and the HIP default
+stream was moved to a non-blocking raw stream (single-stream event tracking off;
+this also fixed the unique/foreign-stream and eigh `hipFreeAsync` failures).
+Tests: `rstsr-hip --lib` **432**, `entry_row_hip` **594**, `entry_develop`
+**436** passed (`--test-threads=1`). Checksums: **274 ok, 1 expected f32
+accumulation diff (`sum_gapped_ax02`), 0 refused**, 2 no-torch-ref
+(`argmax_gapped_ax02`); `results/final_checksums.md`. Geomean `rstsr/torch best`
+(long protocol, GPU 1): vecdot **0.382 f64 / 0.501 f32** (all 36 cases/dtype beat
+the natural torch `mul+sum` composite; worst 0.84/0.93), reductions **0.618 f64 /
+0.591 f32** (median 0.974/0.850). Non-small reductions are ≤**1.11×** f64 and
+≤**1.19×** f32 torch (worst: `max_bc_full`/`argmax_step2_ax1` 1.11 f64,
+`argmax_f2d_ax1` 1.19 f32); all >1.20 rows are `small_*` (1.26–1.62×),
+allocation/launch/sync bound. Remaining >1.05 vecdot rows are the 1-D extras
+where torch dispatches hipBLAS `dot`: `dot1d_1048576` 1.08 f64 / 1.76 f32,
+`dot1d_step2_1048576` 1.27/1.53 (RSTSR still beats `mul+sum` there); DRAM 1-D
+dot is 1.02–1.06. HBM roofs are close to torch (f64 0.90–1.04×, f32
+0.94–1.07×); L3 roofs show the same small-op overhead (e.g. `l3_clone` 4 MiB 1.71×, `l3_add_alloc` 4 MiB 1.49×,
+`l3_add_inplace_32m` f64 1.51×). K-order plan evaluation and the general-vs-copy
+conclusion are in `notes/final.md` §4: the general K-order + offset-map path is
+already bandwidth-bound on DRAM layouts (89–95% read roof) and matches/beats
+torch on the previously hard layouts, so a copy workaround is not adopted.
+Details, residuals and reproduction: `notes/final.md`, `results/final_tables.md`.
+
 ## Reproduce
 
 ```bash
 cd 2026-12-22-reduce-vecdot-stride
 export LD_LIBRARY_PATH=/opt/rocm/lib
+# final (long protocol, GPU 1; torch reference already recorded at 13:55)
+BENCH_TIME=0.02 BENCH_WARMUP=8 BENCH_REPEAT=3 BENCH_TRIALS=2 \
+  scripts/run_rust_bench.sh --rstsr-path /home/a/rstsr_pack/rstsr/rstsr \
+  --target-dir /tmp/reduce-vecdot-bench-target-candidate-lead \
+  --section all --device 1 \
+  --out results/final_rstsr.csv --checksum results/final_rstsr.checksum.csv \
+  > results/final_rstsr.log 2>&1
+BENCH_TIME=0.02 BENCH_WARMUP=8 BENCH_REPEAT=3 BENCH_TRIALS=2 \
+  /home/a/miniconda3/envs/torch/bin/python bench_py/bench_torch.py --section all \
+  --device cuda:1 --out results/final_torch.csv \
+  --checksum results/final_torch.checksum.csv > results/final_torch.log 2>&1
+python3 scripts/analyze.py --prefix results/final --cases-dir cases \
+  --title "final (long protocol)"
 # baseline (torch ~3-4 min + Rust ~2-3 min, GPU 1)
 /home/a/miniconda3/envs/torch/bin/python bench_py/bench_torch.py --section all \
   --device cuda:1 --out results/baseline_torch.csv \
@@ -184,15 +230,21 @@ python3 scripts/compare_labels.py
 
 ## Conclusion
 
-The measurement infrastructure, roofs, baseline inventory and candidate
-comparison are complete. The baseline's refusals are broad (21/36 vecdot, 13/17
-reduction layouts) and its supported fast path is already at HBM roof for dense
-unit-stride vecdot; its real deficits are small/L3 and strided/broadcast
-geometry, 1-D/multi-axis slow paths, scalar-load reductions and D2H sync. The
-candidate removes every refusal and is a large net win on the general layouts,
-but it regresses the previously-supported small/L3 vecdot fast path (and f32
-general layouts) and needs the follow-ups in `notes/candidate.md` §5 before
-integration; reductions were not improved beyond the newly supported layouts.
-The candidate tree was the lead's in-progress branch at measurement time
-(commit + diff sha256 recorded in `results/candidate_env.txt`); all numbers are
-reproducible with the commands above on GPU 1.
+The working tree removes every planner refusal (all 68 baseline refusals and
+all candidate follow-ups), keeps the shared core tests enabled on CUDA/HIP, and
+beats or matches torch on the required matrix: vecdot geomean 0.38× (f64) /
+0.50× (f32) vs the best torch reference (and 0.37×/0.47× vs torch's natural
+`mul+sum` composite), reductions 0.62×/0.59× with non-small cases within 1.11×
+(f64) / 1.19× (f32) of torch and dense DRAM layouts at 89–95% of the measured
+read roof. The remaining gaps are understood and documented: small/L3
+allocation/launch/sync overhead (`small_*` 1.26–1.62×; L3 roofs 1.2–1.7×),
+stepped/argmax-f32 non-small residuals (≤1.19×), and the 1-D vecdot extras
+where torch uses hipBLAS `dot` (up to 1.76× f32, still ahead of `mul+sum`). The
+K-order fast path plus offset-map general arm is the right design; a
+copy/contiguous workaround would add traffic and was not adopted. The HIP
+default stream must stay the non-blocking raw stream with single-stream event
+tracking disabled; reverting to the legacy null stream reintroduces the stream
+ordering tests' failures and the eigh `hipFreeAsync` SIGSEGV. The `rstsr`
+changes are deliberately uncommitted on `261222/reduce-vecdot-shape-stride`
+(diff sha256 `48e0c857…`); all numbers above are reproducible with the commands
+in this README and `notes/final.md`.

@@ -1,5 +1,11 @@
 # Research notes — reduction / vecdot geometry on RX 9070
 
+> Outcome note (added after implementation): the ranked candidates in §0/§4.3
+> and §3.4 were implemented and measured on the current working tree; see
+> [`notes/final.md`](final.md) and [`notes/reduction_probe.md`](reduction_probe.md)
+> for what landed, the final ratios, and the remaining small/stepped/1-D
+> residuals. This file remains the source research and rationale.
+
 Scope: answer the geometry and source-model questions in `README.md` and `notes/design.md`.
 Snapshot: `rstsr` working tree at `main @ d5968d02` + the lead's in-progress branch
 (`261222/reduce-vecdot-shape-stride`) around 12:39 2026-12-22. Line numbers in

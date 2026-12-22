@@ -112,6 +112,13 @@ pub fn preflight(dev: &Dev, min_gbps: f64) -> Result<f64, String> {
         last = gbps;
         eprintln!("# preflight rstsr assign 256MiB/array: {gbps:.0} GB/s (attempt {})", attempt + 1);
         if gbps >= min_gbps {
+            // Keep the 2x256 MiB preflight buffers allocated for the process. Releasing
+            // them before the measured sections lets the pool hand their blocks out
+            // while late preflight writes can still land, corrupting checksum readbacks
+            // (reproduced on baseline d5968d02 too). The memory is small relative to
+            // device capacity and the timing rows are unaffected.
+            std::mem::forget(x);
+            std::mem::forget(y);
             return Ok(gbps);
         }
         std::thread::sleep(std::time::Duration::from_secs(3));
