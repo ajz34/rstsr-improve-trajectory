@@ -1,0 +1,277 @@
+case,op,dtype,impl,out_shape,checksum,scale,status
+pi_pi_512x2048,vecdot,f64,rstsr,512,5.242730265942232e5,5.242730265942232e5,
+ip_ip_512x2048,vecdot,f64,rstsr,512,5.242674588272786e5,5.242674588272786e5,
+pi_ip_512x2048,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:603: Error::UnImplemented : hip reduce: no unit-stride run on either the contracted or the output axis (steps 1/512 in; 2048/1 out)'); backtrace: None }
+tpi_pi_ti_512x2048,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 2048]; strides [1048576; 1])'); backtrace: None }
+tpi_pi_tp_512x2048,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:585: Error::UnImplemented : hip reduce: output part of b is not a row-major run in shape order (shape [6; 512]; strides [0; 2048])'); backtrace: None }
+tpi_spi_tsi_512x2048,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 6; 2048]; strides [1048576; 0; 1])'); backtrace: None }
+pi_pi_2048x512,vecdot,f64,rstsr,2048,5.240166510837482e5,5.240166510837482e5,
+ip_ip_2048x512,vecdot,f64,rstsr,2048,5.240177035642279e5,5.240177035642279e5,
+pi_ip_2048x512,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:603: Error::UnImplemented : hip reduce: no unit-stride run on either the contracted or the output axis (steps 1/2048 in; 512/1 out)'); backtrace: None }
+tpi_pi_ti_2048x512,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 512]; strides [1048576; 1])'); backtrace: None }
+tpi_pi_tp_2048x512,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:585: Error::UnImplemented : hip reduce: output part of b is not a row-major run in shape order (shape [6; 2048]; strides [0; 512])'); backtrace: None }
+tpi_spi_tsi_2048x512,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 6; 512]; strides [1048576; 0; 1])'); backtrace: None }
+pi_pi_1024x1024,vecdot,f64,rstsr,1024,5.241303646673129e5,5.241303646673129e5,
+ip_ip_1024x1024,vecdot,f64,rstsr,1024,5.241298320345972e5,5.241298320345972e5,
+pi_ip_1024x1024,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:603: Error::UnImplemented : hip reduce: no unit-stride run on either the contracted or the output axis (steps 1/1024 in; 1024/1 out)'); backtrace: None }
+tpi_pi_ti_1024x1024,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 1024]; strides [1048576; 1])'); backtrace: None }
+tpi_pi_tp_1024x1024,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:585: Error::UnImplemented : hip reduce: output part of b is not a row-major run in shape order (shape [6; 1024]; strides [0; 1024])'); backtrace: None }
+tpi_spi_tsi_1024x1024,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 6; 1024]; strides [1048576; 0; 1])'); backtrace: None }
+dram_pi_pi_2048x8192,vecdot,f64,rstsr,2048,8.384262315516795e6,8.384262315516795e6,
+dram_ip_ip_2048x8192,vecdot,f64,rstsr,2048,8.384259685263025e6,8.384259685263025e6,
+dram_tpi_pi_ti_2048x4096,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 4096]; strides [8388608; 1])'); backtrace: None }
+bc_a_1024x4x1024,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [1024; 4]; strides [1024; 0])'); backtrace: None }
+bc_b_1024x4x1024,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:585: Error::UnImplemented : hip reduce: output part of b is not a row-major run in shape order (shape [1024; 4]; strides [1024; 0])'); backtrace: None }
+step2_contract_2048x4096,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:603: Error::UnImplemented : hip reduce: no unit-stride run on either the contracted or the output axis (steps 2/2 in; 8192/8192 out)'); backtrace: None }
+step2_keep_1024x2048,vecdot,f64,rstsr,1024,1.048261181113058e6,1.048261181113058e6,
+f_pi_pi_1024x1024,vecdot,f64,rstsr,1024,5.241298320345972e5,5.241298320345972e5,
+f_ip_ip_2048x512,vecdot,f64,rstsr,512,5.242730265942232e5,5.242730265942232e5,
+perm_a_tpi_ti_1024x1024,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:585: Error::UnImplemented : hip reduce: output part of b is not a row-major run in shape order (shape [6; 1024]; strides [0; 1])'); backtrace: None }
+perm_a_tpi_tp_512x2048,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 512]; strides [1048576; 1])'); backtrace: None }
+f_tpi_ti_512x2048,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 2048]; strides [1; 3072])'); backtrace: None }
+multi2_512x2048,vecdot,f64,rstsr,6,4.258482003237515e5,1.272769812650580e6,
+multi_gap_512x2048,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:532: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [512; 2048]; strides [12288; 1])'); backtrace: None }
+multi_perm_512x2048,vecdot,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:563: Error::UnImplemented : hip reduce: the two operands enumerate the contracted axes in different memory orders ([1; 0] vs [0; 1]); the kernel pairs elements by position; so their contracted blocks must agree — bring one operand to the other's order (`to_contig`)'); backtrace: None }
+dot1d_1048576,vecdot,f64,rstsr,(),3.495259455331878e5,3.495259455331878e5,
+dot1d_step2_1048576,vecdot,f64,rstsr,(),3.495260927859105e5,3.495260927859105e5,
+dot1d_dram_16777216,vecdot,f64,rstsr,(),5.592405930656584e6,5.592405930656584e6,
+pi_pi_512x2048,vecdot,f32,rstsr,512,5.242730265125121e5,5.242730265125121e5,
+ip_ip_512x2048,vecdot,f32,rstsr,512,5.242674579027709e5,5.242674579027709e5,
+pi_ip_512x2048,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:603: Error::UnImplemented : hip reduce: no unit-stride run on either the contracted or the output axis (steps 1/512 in; 2048/1 out)'); backtrace: None }
+tpi_pi_ti_512x2048,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 2048]; strides [1048576; 1])'); backtrace: None }
+tpi_pi_tp_512x2048,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:585: Error::UnImplemented : hip reduce: output part of b is not a row-major run in shape order (shape [6; 512]; strides [0; 2048])'); backtrace: None }
+tpi_spi_tsi_512x2048,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 6; 2048]; strides [1048576; 0; 1])'); backtrace: None }
+pi_pi_2048x512,vecdot,f32,rstsr,2048,5.240166520035869e5,5.240166520035869e5,
+ip_ip_2048x512,vecdot,f32,rstsr,2048,5.240177035759732e5,5.240177035759732e5,
+pi_ip_2048x512,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:603: Error::UnImplemented : hip reduce: no unit-stride run on either the contracted or the output axis (steps 1/2048 in; 512/1 out)'); backtrace: None }
+tpi_pi_ti_2048x512,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 512]; strides [1048576; 1])'); backtrace: None }
+tpi_pi_tp_2048x512,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:585: Error::UnImplemented : hip reduce: output part of b is not a row-major run in shape order (shape [6; 2048]; strides [0; 512])'); backtrace: None }
+tpi_spi_tsi_2048x512,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 6; 512]; strides [1048576; 0; 1])'); backtrace: None }
+pi_pi_1024x1024,vecdot,f32,rstsr,1024,5.241303654852911e5,5.241303654852911e5,
+ip_ip_1024x1024,vecdot,f32,rstsr,1024,5.241298326103820e5,5.241298326103820e5,
+pi_ip_1024x1024,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:603: Error::UnImplemented : hip reduce: no unit-stride run on either the contracted or the output axis (steps 1/1024 in; 1024/1 out)'); backtrace: None }
+tpi_pi_ti_1024x1024,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 1024]; strides [1048576; 1])'); backtrace: None }
+tpi_pi_tp_1024x1024,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:585: Error::UnImplemented : hip reduce: output part of b is not a row-major run in shape order (shape [6; 1024]; strides [0; 1024])'); backtrace: None }
+tpi_spi_tsi_1024x1024,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 6; 1024]; strides [1048576; 0; 1])'); backtrace: None }
+dram_pi_pi_2048x8192,vecdot,f32,rstsr,2048,8.384262309056408e6,8.384262309056408e6,
+dram_ip_ip_2048x8192,vecdot,f32,rstsr,2048,8.384259681411376e6,8.384259681411376e6,
+dram_tpi_pi_ti_2048x4096,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 4096]; strides [8388608; 1])'); backtrace: None }
+bc_a_1024x4x1024,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [1024; 4]; strides [1024; 0])'); backtrace: None }
+bc_b_1024x4x1024,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:585: Error::UnImplemented : hip reduce: output part of b is not a row-major run in shape order (shape [1024; 4]; strides [1024; 0])'); backtrace: None }
+step2_contract_2048x4096,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:603: Error::UnImplemented : hip reduce: no unit-stride run on either the contracted or the output axis (steps 2/2 in; 8192/8192 out)'); backtrace: None }
+step2_keep_1024x2048,vecdot,f32,rstsr,1024,1.048261180599120e6,1.048261180599120e6,
+f_pi_pi_1024x1024,vecdot,f32,rstsr,1024,5.241298326103820e5,5.241298326103820e5,
+f_ip_ip_2048x512,vecdot,f32,rstsr,512,5.242730265125121e5,5.242730265125121e5,
+perm_a_tpi_ti_1024x1024,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:585: Error::UnImplemented : hip reduce: output part of b is not a row-major run in shape order (shape [6; 1024]; strides [0; 1])'); backtrace: None }
+perm_a_tpi_tp_512x2048,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 512]; strides [1048576; 1])'); backtrace: None }
+f_tpi_ti_512x2048,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:577: Error::UnImplemented : hip reduce: output part is not a row-major run in shape order (shape [6; 2048]; strides [1; 3072])'); backtrace: None }
+multi2_512x2048,vecdot,f32,rstsr,6,4.258481973706665e5,1.272769772754333e6,
+multi_gap_512x2048,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:532: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [512; 2048]; strides [12288; 1])'); backtrace: None }
+multi_perm_512x2048,vecdot,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:563: Error::UnImplemented : hip reduce: the two operands enumerate the contracted axes in different memory orders ([1; 0] vs [0; 1]); the kernel pairs elements by position; so their contracted blocks must agree — bring one operand to the other's order (`to_contig`)'); backtrace: None }
+dot1d_1048576,vecdot,f32,rstsr,(),3.495258750000000e5,3.495258750000000e5,
+dot1d_step2_1048576,vecdot,f32,rstsr,(),3.495260625000000e5,3.495260625000000e5,
+dot1d_dram_16777216,vecdot,f32,rstsr,(),5.592370500000000e6,5.592370500000000e6,
+sum_c2d_ax1,sum,f64,rstsr,2048,-1.866034602574073e0,3.882370002827435e3,
+mean_c2d_ax1,mean,f64,rstsr,2048,-2.277874270720305e-4,4.739221194857708e-1,
+var_c2d_ax1,var,f64,rstsr,2048,1.023469408557354e3,1.023469408557354e3,
+argmax_c2d_ax1,argmax,f64,rstsr,2048,1.570975694699999e7,1.570975694699999e7,
+max_c2d_ax1,max,f64,rstsr,2048,3.069907151711548e3,3.069907151711548e3,
+count_nonzero_c2d_ax1,count_nonzero,f64,rstsr,2048,2.515278233600000e7,2.515278233600000e7,
+sum_c2d_ax0,sum,f64,rstsr,8192,7.548931470085648e0,1.653131007373557e4,
+mean_c2d_ax0,mean,f64,rstsr,8192,3.686001694377758e-3,8.071928746941197e0,
+var_c2d_ax0,var,f64,rstsr,8192,4.094557144136622e3,4.094557144136622e3,
+argmax_c2d_ax0,argmax,f64,rstsr,8192,1.323725508299997e7,1.323725508299997e7,
+max_c2d_ax0,max,f64,rstsr,8192,1.227737727042611e4,1.227737727042611e4,
+count_nonzero_c2d_ax0,count_nonzero,f64,rstsr,8192,2.515700940800000e7,2.515700940800000e7,
+sum_c2d_full,sum,f64,rstsr,(),5.012218849733472e-1,5.012218849733472e-1,
+mean_c2d_full,mean,f64,rstsr,(),2.987515240748806e-8,2.987515240748806e-8,
+var_c2d_full,var,f64,rstsr,(),3.333333689365722e-1,3.333333689365722e-1,
+argmax_c2d_full,argmax,f64,rstsr,(),2.192305000000000e6,2.192305000000000e6,
+max_c2d_full,max,f64,rstsr,(),9.999999236315489e-1,9.999999236315489e-1,
+count_nonzero_c2d_full,count_nonzero,f64,rstsr,(),1.677721600000000e7,1.677721600000000e7,
+sum_f2d_ax1,sum,f64,rstsr,2048,1.088163722211588e1,5.726449753028531e3,
+mean_f2d_ax1,mean,f64,rstsr,2048,1.328324856215317e-3,6.990295108677406e-1,
+var_f2d_ax1,var,f64,rstsr,2048,1.023468965979121e3,1.023468965979121e3,
+argmax_f2d_ax1,argmax,f64,rstsr,2048,1.229186856000000e7,1.229186856000000e7,
+max_f2d_ax1,max,f64,rstsr,2048,3.070014212150770e3,3.070014212150770e3,
+count_nonzero_f2d_ax1,count_nonzero,f64,rstsr,2048,2.515278233600000e7,2.515278233600000e7,
+sum_f2d_ax0,sum,f64,rstsr,8192,-5.180530584873663e0,1.400493017908622e4,
+mean_f2d_ax0,mean,f64,rstsr,8192,-2.529555949645343e-3,6.838344814006945e0,
+var_f2d_ax0,var,f64,rstsr,8192,4.094560210094698e3,4.094560210094698e3,
+argmax_f2d_ax0,argmax,f64,rstsr,8192,9.907943888999986e6,9.907943888999986e6,
+max_f2d_ax0,max,f64,rstsr,8192,1.227613541482831e4,1.227613541482831e4,
+count_nonzero_f2d_ax0,count_nonzero,f64,rstsr,8192,2.515700940800000e7,2.515700940800000e7,
+sum_f2d_full,sum,f64,rstsr,(),5.012218849733472e-1,5.012218849733472e-1,
+mean_f2d_full,mean,f64,rstsr,(),2.987515240748806e-8,2.987515240748806e-8,
+var_f2d_full,var,f64,rstsr,(),3.333333689365722e-1,3.333333689365722e-1,
+argmax_f2d_full,argmax,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_arg.rs:372: Error::UnImplemented : hip argmax: the contracted axes are not contiguous in C-order (shape [2048; 8192]; stride [1; 2048]); so the element enumeration order is not the order the returned index is raveled in; call `to_contig` on the operand first'); backtrace: None }
+max_f2d_full,max,f64,rstsr,(),9.999999236315489e-1,9.999999236315489e-1,
+count_nonzero_f2d_full,count_nonzero,f64,rstsr,(),1.677721600000000e7,1.677721600000000e7,
+sum_c3d_mid,sum,f64,rstsr,16x8192,-1.587749833323387e1,2.372147025239157e5,
+mean_c3d_mid,mean,f64,rstsr,16x8192,-1.240429557283896e-1,1.853239863468091e3,
+var_c3d_mid,var,f64,rstsr,16x8192,6.548785930256880e4,6.548785930256880e4,
+argmax_c3d_mid,argmax,f64,rstsr,16x8192,6.378128453999967e6,6.378128453999967e6,
+max_c3d_mid,max,f64,rstsr,16x8192,1.935345030051799e5,1.935345030051799e5,
+count_nonzero_c3d_mid,count_nonzero,f64,rstsr,16x8192,2.515732684799999e7,2.515732684799999e7,
+sum_perm3d_ax1,sum,f64,rstsr,16x128,-1.866034602574073e0,3.882370002827435e3,
+mean_perm3d_ax1,mean,f64,rstsr,16x128,-2.277874270720305e-4,4.739221194857708e-1,
+var_perm3d_ax1,var,f64,rstsr,16x128,1.023469408557354e3,1.023469408557354e3,
+argmax_perm3d_ax1,argmax,f64,rstsr,16x128,1.570975694699999e7,1.570975694699999e7,
+max_perm3d_ax1,max,f64,rstsr,16x128,3.069907151711548e3,3.069907151711548e3,
+count_nonzero_perm3d_ax1,count_nonzero,f64,rstsr,16x128,2.515278233600000e7,2.515278233600000e7,
+sum_gapped_ax02,sum,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [16; 8192]; strides [1048576; 1])'); backtrace: None }
+mean_gapped_ax02,mean,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [16; 8192]; strides [1048576; 1])'); backtrace: None }
+var_gapped_ax02,var,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [16; 8192]; strides [1048576; 1])'); backtrace: None }
+argmax_gapped_ax02,argmax,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [16; 8192]; strides [1048576; 1])'); backtrace: None }
+max_gapped_ax02,max,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [16; 8192]; strides [1048576; 1])'); backtrace: None }
+count_nonzero_gapped_ax02,count_nonzero,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [16; 8192]; strides [1048576; 1])'); backtrace: None }
+sum_step2_ax1,sum,f64,rstsr,2048,-2.294076944442836e1,4.737501132872312e3,
+mean_step2_ax1,mean,f64,rstsr,2048,-5.600773790143642e-3,1.156616487517654e0,
+var_step2_ax1,var,f64,rstsr,2048,1.023468890987482e3,1.023468890987482e3,
+argmax_step2_ax1,argmax,f64,rstsr,2048,4.916838055999991e6,4.916838055999991e6,
+max_step2_ax1,max,f64,rstsr,2048,3.069364201165808e3,3.069364201165808e3,
+count_nonzero_step2_ax1,count_nonzero,f64,rstsr,2048,1.257639116800000e7,1.257639116800000e7,
+sum_step2_keep,sum,f64,rstsr,1024,1.009370379954578e1,1.921264505134678e3,
+mean_step2_keep,mean,f64,rstsr,1024,1.232141577092991e-3,2.345293585369480e-1,
+var_step2_keep,var,f64,rstsr,1024,5.118452228326097e2,5.118452228326097e2,
+argmax_step2_keep,argmax,f64,rstsr,1024,7.857351653999992e6,7.857351653999992e6,
+max_step2_keep,max,f64,rstsr,1024,1.535285517500103e3,1.535285517500103e3,
+count_nonzero_step2_keep,count_nonzero,f64,rstsr,1024,1.257911091200000e7,1.257911091200000e7,
+sum_bc_ax1,sum,f64,rstsr,2048x1024,4.788636621117254e0,6.289362498719022e6,
+mean_bc_ax1,mean,f64,rstsr,2048x1024,1.197159155279313e0,1.572340624679755e6,
+var_bc_ax1,var,f64,rstsr,2048x1024,-6.743776639547818e-13,3.593551368020343e-11,
+argmax_bc_ax1,argmax,f64,rstsr,2048x1024,0.000000000000000e0,0.000000000000000e0,
+max_bc_ax1,max,f64,rstsr,2048x1024,1.197159155279313e0,1.572340624679755e6,
+count_nonzero_bc_ax1,count_nonzero,f64,rstsr,2048x1024,1.257871494400000e7,1.257871494400000e7,
+sum_bc_full,sum,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [2048; 4; 1024]; strides [1024; 0; 1])'); backtrace: None }
+mean_bc_full,mean,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [2048; 4; 1024]; strides [1024; 0; 1])'); backtrace: None }
+var_bc_full,var,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [2048; 4; 1024]; strides [1024; 0; 1])'); backtrace: None }
+argmax_bc_full,argmax,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [2048; 4; 1024]; strides [1024; 0; 1])'); backtrace: None }
+max_bc_full,max,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [2048; 4; 1024]; strides [1024; 0; 1])'); backtrace: None }
+count_nonzero_bc_full,count_nonzero,f64,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [2048; 4; 1024]; strides [1024; 0; 1])'); backtrace: None }
+sum_d1_full,sum,f64,rstsr,(),5.012218849733472e-1,5.012218849733472e-1,
+mean_d1_full,mean,f64,rstsr,(),2.987515240748806e-8,2.987515240748806e-8,
+var_d1_full,var,f64,rstsr,(),3.333333689365722e-1,3.333333689365722e-1,
+argmax_d1_full,argmax,f64,rstsr,(),2.192305000000000e6,2.192305000000000e6,
+max_d1_full,max,f64,rstsr,(),9.999999236315489e-1,9.999999236315489e-1,
+count_nonzero_d1_full,count_nonzero,f64,rstsr,(),1.677721600000000e7,1.677721600000000e7,
+sum_small_ax1,sum,f64,rstsr,1024,-1.261129253956022e1,1.582427713166268e3,
+mean_small_ax1,mean,f64,rstsr,1024,-1.231571537066427e-2,1.545339563638934e0,
+var_small_ax1,var,f64,rstsr,1024,5.118436728001179e2,5.118436728001179e2,
+argmax_small_ax1,argmax,f64,rstsr,1024,9.297825729999980e5,9.297825729999980e5,
+max_small_ax1,max,f64,rstsr,1024,1.533755739085087e3,1.533755739085087e3,
+count_nonzero_small_ax1,count_nonzero,f64,rstsr,1024,1.572388864000000e6,1.572388864000000e6,
+sum_small_ax0,sum,f64,rstsr,1024,-2.394698237453320e1,2.982364525380141e3,
+mean_small_ax0,mean,f64,rstsr,1024,-2.338572497513007e-2,2.912465356816544e0,
+var_small_ax0,var,f64,rstsr,1024,5.118372507003434e2,5.118372507003434e2,
+argmax_small_ax0,argmax,f64,rstsr,1024,3.443621030000000e5,3.443621030000000e5,
+max_small_ax0,max,f64,rstsr,1024,1.531416587420367e3,1.531416587420367e3,
+count_nonzero_small_ax0,count_nonzero,f64,rstsr,1024,1.572388864000000e6,1.572388864000000e6,
+sum_small_full,sum,f64,rstsr,(),-6.345714859664440e0,6.345714859664440e0,
+mean_small_full,mean,f64,rstsr,(),-6.051745280899468e-6,6.051745280899468e-6,
+var_small_full,var,f64,rstsr,(),3.333339171359873e-1,3.333339171359873e-1,
+argmax_small_full,argmax,f64,rstsr,(),7.157430000000000e5,7.157430000000000e5,
+max_small_full,max,f64,rstsr,(),9.999990621581674e-1,9.999990621581674e-1,
+count_nonzero_small_full,count_nonzero,f64,rstsr,(),1.048576000000000e6,1.048576000000000e6,
+sum_c2d_ax1,sum,f32,rstsr,2048,-1.889011027187104e0,3.882370226433130e3,
+mean_c2d_ax1,mean,f32,rstsr,2048,-2.305921664046757e-4,4.739221467813879e-1,
+var_c2d_ax1,var,f32,rstsr,2048,1.023469411603184e3,1.023469411603184e3,
+argmax_c2d_ax1,argmax,f32,rstsr,2048,1.570975694699999e7,1.570975694699999e7,
+max_c2d_ax1,max,f32,rstsr,2048,3.069907151856364e3,3.069907151856364e3,
+count_nonzero_c2d_ax1,count_nonzero,f32,rstsr,2048,2.515278233600000e7,2.515278233600000e7,
+sum_c2d_ax0,sum,f32,rstsr,8192,7.478375802099980e0,1.653130994178981e4,
+mean_c2d_ax0,mean,f32,rstsr,8192,3.651550684619131e-3,8.071928682514557e0,
+var_c2d_ax0,var,f32,rstsr,8192,4.094557150726760e3,4.094557150726760e3,
+argmax_c2d_ax0,argmax,f32,rstsr,8192,1.323725508299997e7,1.323725508299997e7,
+max_c2d_ax0,max,f32,rstsr,8192,1.227737727028353e4,1.227737727028353e4,
+count_nonzero_c2d_ax0,count_nonzero,f32,rstsr,8192,2.515700940800000e7,2.515700940800000e7,
+sum_c2d_full,sum,f32,rstsr,(),5.085029602050781e-1,5.085029602050781e-1,
+mean_c2d_full,mean,f32,rstsr,(),3.030913831025828e-8,3.030913831025828e-8,
+var_c2d_full,var,f32,rstsr,(),3.333333730697632e-1,3.333333730697632e-1,
+argmax_c2d_full,argmax,f32,rstsr,(),2.192305000000000e6,2.192305000000000e6,
+max_c2d_full,max,f32,rstsr,(),9.999999403953552e-1,9.999999403953552e-1,
+count_nonzero_c2d_full,count_nonzero,f32,rstsr,(),1.677721600000000e7,1.677721600000000e7,
+sum_f2d_ax1,sum,f32,rstsr,2048,1.087984000957012e1,5.726449645653703e3,
+mean_f2d_ax1,mean,f32,rstsr,2048,1.328105469918228e-3,6.990294977604617e-1,
+var_f2d_ax1,var,f32,rstsr,2048,1.023468969774157e3,1.023468969774157e3,
+argmax_f2d_ax1,argmax,f32,rstsr,2048,1.229186856000000e7,1.229186856000000e7,
+max_f2d_ax1,max,f32,rstsr,2048,3.070014211892729e3,3.070014211892729e3,
+count_nonzero_f2d_ax1,count_nonzero,f32,rstsr,2048,2.515278233600000e7,2.515278233600000e7,
+sum_f2d_ax0,sum,f32,rstsr,8192,-5.198595057576915e0,1.400493020223294e4,
+mean_f2d_ax0,mean,f32,rstsr,8192,-2.538376492957478e-3,6.838344825309052e0,
+var_f2d_ax0,var,f32,rstsr,8192,4.094560212004071e3,4.094560212004071e3,
+argmax_f2d_ax0,argmax,f32,rstsr,8192,9.907943888999986e6,9.907943888999986e6,
+max_f2d_ax0,max,f32,rstsr,8192,1.227613541406492e4,1.227613541406492e4,
+count_nonzero_f2d_ax0,count_nonzero,f32,rstsr,8192,2.515700940800000e7,2.515700940800000e7,
+sum_f2d_full,sum,f32,rstsr,(),5.085029602050781e-1,5.085029602050781e-1,
+mean_f2d_full,mean,f32,rstsr,(),3.030913831025828e-8,3.030913831025828e-8,
+var_f2d_full,var,f32,rstsr,(),3.333333730697632e-1,3.333333730697632e-1,
+argmax_f2d_full,argmax,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_arg.rs:372: Error::UnImplemented : hip argmax: the contracted axes are not contiguous in C-order (shape [2048; 8192]; stride [1; 2048]); so the element enumeration order is not the order the returned index is raveled in; call `to_contig` on the operand first'); backtrace: None }
+max_f2d_full,max,f32,rstsr,(),9.999999403953552e-1,9.999999403953552e-1,
+count_nonzero_f2d_full,count_nonzero,f32,rstsr,(),1.677721600000000e7,1.677721600000000e7,
+sum_c3d_mid,sum,f32,rstsr,16x8192,-1.594810813051588e1,2.372146996105848e5,
+mean_c3d_mid,mean,f32,rstsr,16x8192,-1.245945947696553e-1,1.853239840707693e3,
+var_c3d_mid,var,f32,rstsr,16x8192,6.548785930439865e4,6.548785930439865e4,
+argmax_c3d_mid,argmax,f32,rstsr,16x8192,6.378128453999967e6,6.378128453999967e6,
+max_c3d_mid,max,f32,rstsr,16x8192,1.935345030049321e5,1.935345030049321e5,
+count_nonzero_c3d_mid,count_nonzero,f32,rstsr,16x8192,2.515732684799999e7,2.515732684799999e7,
+sum_perm3d_ax1,sum,f32,rstsr,16x128,-1.889011027187104e0,3.882370226433130e3,
+mean_perm3d_ax1,mean,f32,rstsr,16x128,-2.305921664046757e-4,4.739221467813879e-1,
+var_perm3d_ax1,var,f32,rstsr,16x128,1.023469411603184e3,1.023469411603184e3,
+argmax_perm3d_ax1,argmax,f32,rstsr,16x128,1.570975694699999e7,1.570975694699999e7,
+max_perm3d_ax1,max,f32,rstsr,16x128,3.069907151856364e3,3.069907151856364e3,
+count_nonzero_perm3d_ax1,count_nonzero,f32,rstsr,16x128,2.515278233600000e7,2.515278233600000e7,
+sum_gapped_ax02,sum,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [16; 8192]; strides [1048576; 1])'); backtrace: None }
+mean_gapped_ax02,mean,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [16; 8192]; strides [1048576; 1])'); backtrace: None }
+var_gapped_ax02,var,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [16; 8192]; strides [1048576; 1])'); backtrace: None }
+argmax_gapped_ax02,argmax,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [16; 8192]; strides [1048576; 1])'); backtrace: None }
+max_gapped_ax02,max,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [16; 8192]; strides [1048576; 1])'); backtrace: None }
+count_nonzero_gapped_ax02,count_nonzero,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [16; 8192]; strides [1048576; 1])'); backtrace: None }
+sum_step2_ax1,sum,f32,rstsr,2048,-2.294934360748533e1,4.737501232941452e3,
+mean_step2_ax1,mean,f32,rstsr,2048,-5.602867091671223e-3,1.156616511948597e0,
+var_step2_ax1,var,f32,rstsr,2048,1.023468892854125e3,1.023468892854125e3,
+argmax_step2_ax1,argmax,f32,rstsr,2048,4.916838055999991e6,4.916838055999991e6,
+max_step2_ax1,max,f32,rstsr,2048,3.069364200766329e3,3.069364200766329e3,
+count_nonzero_step2_ax1,count_nonzero,f32,rstsr,2048,1.257639116800000e7,1.257639116800000e7,
+sum_step2_keep,sum,f32,rstsr,1024,1.008467957657576e1,1.921264415880860e3,
+mean_step2_keep,mean,f32,rstsr,1024,1.231039987374971e-3,2.345293476417066e-1,
+var_step2_keep,var,f32,rstsr,1024,5.118452236038155e2,5.118452236038155e2,
+argmax_step2_keep,argmax,f32,rstsr,1024,7.857351653999992e6,7.857351653999992e6,
+max_step2_keep,max,f32,rstsr,1024,1.535285517509698e3,1.535285517509698e3,
+count_nonzero_step2_keep,count_nonzero,f32,rstsr,1024,1.257911091200000e7,1.257911091200000e7,
+sum_bc_ax1,sum,f32,rstsr,2048x1024,4.788639480880195e0,6.289362498735999e6,
+mean_bc_ax1,mean,f32,rstsr,2048x1024,1.197159870220049e0,1.572340624684000e6,
+var_bc_ax1,var,f32,rstsr,2048x1024,1.652368622576450e-5,2.122654081803586e-2,
+argmax_bc_ax1,argmax,f32,rstsr,2048x1024,0.000000000000000e0,0.000000000000000e0,
+max_bc_ax1,max,f32,rstsr,2048x1024,1.197159870220049e0,1.572340624684000e6,
+count_nonzero_bc_ax1,count_nonzero,f32,rstsr,2048x1024,1.257871494400000e7,1.257871494400000e7,
+sum_bc_full,sum,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [2048; 4; 1024]; strides [1024; 0; 1])'); backtrace: None }
+mean_bc_full,mean,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [2048; 4; 1024]; strides [1024; 0; 1])'); backtrace: None }
+var_bc_full,var,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [2048; 4; 1024]; strides [1024; 0; 1])'); backtrace: None }
+argmax_bc_full,argmax,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [2048; 4; 1024]; strides [1024; 0; 1])'); backtrace: None }
+max_bc_full,max,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [2048; 4; 1024]; strides [1024; 0; 1])'); backtrace: None }
+count_nonzero_bc_full,count_nonzero,f32,rstsr,(),0.000000000000000e0,0.000000000000000e0,Error { inner: UnImplemented('/tmp/rstsr-baseline-d5968d02/crates-device/rstsr-hip/src/kernels/reduce_plan.rs:356: Error::UnImplemented : hip reduce: contracted part is not one contiguous block (shape [2048; 4; 1024]; strides [1024; 0; 1])'); backtrace: None }
+sum_d1_full,sum,f32,rstsr,(),5.085029602050781e-1,5.085029602050781e-1,
+mean_d1_full,mean,f32,rstsr,(),3.030913831025828e-8,3.030913831025828e-8,
+var_d1_full,var,f32,rstsr,(),3.333333730697632e-1,3.333333730697632e-1,
+argmax_d1_full,argmax,f32,rstsr,(),2.192305000000000e6,2.192305000000000e6,
+max_d1_full,max,f32,rstsr,(),9.999999403953552e-1,9.999999403953552e-1,
+count_nonzero_d1_full,count_nonzero,f32,rstsr,(),1.677721600000000e7,1.677721600000000e7,
+sum_small_ax1,sum,f32,rstsr,1024,-1.261129038414360e1,1.582427769259722e3,
+mean_small_ax1,mean,f32,rstsr,1024,-1.231571326576524e-2,1.545339618417697e0,
+var_small_ax1,var,f32,rstsr,1024,5.118436746587458e2,5.118436746587458e2,
+argmax_small_ax1,argmax,f32,rstsr,1024,9.297825729999980e5,9.297825729999980e5,
+max_small_ax1,max,f32,rstsr,1024,1.533755739199399e3,1.533755739199399e3,
+count_nonzero_small_ax1,count_nonzero,f32,rstsr,1024,1.572388864000000e6,1.572388864000000e6,
+sum_small_ax0,sum,f32,rstsr,1024,-2.394705419680474e1,2.982364547883060e3,
+mean_small_ax0,mean,f32,rstsr,1024,-2.338579511406713e-2,2.912465378792051e0,
+var_small_ax0,var,f32,rstsr,1024,5.118372518791851e2,5.118372518791851e2,
+argmax_small_ax0,argmax,f32,rstsr,1024,3.443621030000000e5,3.443621030000000e5,
+max_small_ax0,max,f32,rstsr,1024,1.531416586758850e3,1.531416586758850e3,
+count_nonzero_small_ax0,count_nonzero,f32,rstsr,1024,1.572388864000000e6,1.572388864000000e6,
+sum_small_full,sum,f32,rstsr,(),-6.345703125000000e0,6.345703125000000e0,
+mean_small_full,mean,f32,rstsr,(),-6.051734089851379e-6,6.051734089851379e-6,
+var_small_full,var,f32,rstsr,(),3.333339095115662e-1,3.333339095115662e-1,
+argmax_small_full,argmax,f32,rstsr,(),7.157430000000000e5,7.157430000000000e5,
+max_small_full,max,f32,rstsr,(),9.999990463256836e-1,9.999990463256836e-1,
+count_nonzero_small_full,count_nonzero,f32,rstsr,(),1.048576000000000e6,1.048576000000000e6,

@@ -1,0 +1,23 @@
+date: 2026-12-22T14:38:xx+08:00 (RSTSR rerun; torch reference 13:55:21 same GPU1 session)
+label: final
+rstsr_path: /home/a/rstsr_pack/rstsr/rstsr
+rstsr_commit: d5968d026c8c62f3682fb4768b8e9e90443b9c9a
+rstsr_branch: 261222/reduce-vecdot-shape-stride (uncommitted)
+rstsr_dirty_files: 23 (22 modified tracked + 1 untracked core i128 test, GPU-excluded)
+rstsr_diff_sha256: 48e0c85791b30ef5edb627ab5b1c98966d1adb70c8407a55af9360241e29e0a9
+torch_device: cuda:1
+rust_device: 1
+protocol: --time 0.02 --warmup 8 --repeat 3 --trials 2 (long; same protocol for both harnesses)
+torch_run: 2026-12-22T13:55:21+08:00 (results/final_torch.csv, GPU 1, no preflight)
+rstsr_run: 2026-12-22T14:38-14:44+08:00 (results/final_rstsr.csv, GPU 1, preflight assign 577 GB/s)
+harness_note: Rust preflight retains its two 256 MiB buffers for the process (std::mem::forget). Freeing them before measured sections can let late preflight writes hit reused pool blocks and corrupt checksum readbacks; reproduced on baseline d5968d02 (2/16 single max_bc_ax1 runs). Timing rows are measured before readback and unaffected. Details in notes/final.md section 2.
+checksums: 274 ok, 1 expected f32 accumulation-order diff (sum_gapped_ax02, rel 2.02e-4), 0 rstsr refused, 2 no torch reference (argmax_gapped_ax02 f32/f64); see results/final_checksums.md
+tests: rstsr-hip --lib 432 passed; entry_row_hip 594 passed; entry_develop 436 passed (all --test-threads=1, GPU 1)
+host: MSI
+kernel: 7.0.0-48-generic
+GPU[0]		: Card Series: 		AMD Radeon RX 9070
+GPU[0]		: GFX Version: 		gfx1201
+GPU[1]		: Card Series: 		AMD Radeon RX 9070
+GPU[1]		: GFX Version: 		gfx1201
+--- torch ---
+torch 2.14.0+rocm7.2 hip 7.2.53211 count 2 name AMD Radeon RX 9070

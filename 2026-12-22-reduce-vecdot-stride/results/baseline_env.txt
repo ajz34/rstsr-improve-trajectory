@@ -1,0 +1,17 @@
+date: 2026-12-22 (torch matrix ~12:45-12:50 CST, vecdot section rerun 12:50; Rust matrix finished 12:49:41 CST)
+label: baseline
+rstsr_path: /tmp/rstsr-baseline-d5968d02/rstsr   # git worktree of rstsr @ d5968d026c8c62f3682fb4768b8e9e90443b9c9a (clean, pinned base)
+rstsr_commit: d5968d026c8c62f3682fb4768b8e9e90443b9c9a
+torch: 2.14.0+rocm7.2 (HIP 7.2.53211), env /home/a/miniconda3/envs/torch/bin/python
+rust: rustc/cargo 1.100.1 (stable-x86_64-unknown-linux-gnu), release profile (opt-level 3, lto off)
+rocm: /opt/rocm (ROCm 7.2 / DTK), LD_LIBRARY_PATH=/opt/rocm/lib
+host: MSI, Linux 7.0.0-48-generic
+gpu: 2x AMD Radeon RX 9070 (gfx1201, Navi 48, 16 GB GDDR6, 256-bit, 20 Gbps -> 640 GB/s theoretical; 28 WGP / 56 CU, wave32; L2 8 MiB, L3 ~64 MiB)
+device_policy: physical GPU 1 for both harnesses (torch cuda:1, Rust --device 1); GPU 0 was in use by research probes.
+clocks: idle capture showed mclk 96 MHz / sclk ~957-1146 MHz; clocks are not pinned. Each harness runs a ~1 s sustained preflight and aborts if the roof is low.
+preflight: torch copy 256 MiB/array 587 GB/s (attempt 1); rstsr assign 256 MiB/array 569 GB/s (attempt 1)
+torch matrix: results/baseline_torch.log (preflight 587 GB/s), row timings 3 trials x 2 batches
+  note: vecdot section was rerun once (results/baseline_torch_vecdot.{csv,checksum.csv,log}) after
+  correcting the torch.linalg.vecdot reference to call dim= directly on the aligned views (no movedim);
+  non-vecdot rows and the reduction checksum rows were kept from the first pass.
+rstsr matrix: results/baseline_rstsr.log (preflight 569 GB/s), 1080 rows, 68 refused (case,dtype) pairs

@@ -1,0 +1,3 @@
+# rstsr-hip device ordinal 0 (gfx1201), dtype=[F64, F32]
+# preflight rstsr assign 256MiB/array: 570 GB/s (attempt 1)
+EXIT:0

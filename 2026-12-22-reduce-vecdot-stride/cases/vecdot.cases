@@ -1,0 +1,57 @@
+# Vecdot case matrix shared by bench/ (Rust) and bench_py/ (PyTorch).
+# Fields (pipe-separated):
+#   id | expr | a_shape | a_layout | b_shape | b_layout | a_axes | b_axes
+#
+# Shapes are comma-separated logical shapes. Layout recipes:
+#   C          row-major dense
+#   F          column-major dense (reverse-axis view of a C base of reversed shape)
+#   perm:P     logical = C_base.permute_dims(P); base shape is derived
+#   expand:ax  base has dim ax = 1; logical = base broadcast to shape (stride-0 axis)
+#   step:ax    base has dim ax = 2*shape[ax]; logical = base sliced [::2] on ax
+# Axes are non-negative contracted axis indices per operand; the output shape is the
+# broadcast of the free axes aligned from the right (RowMajor). Sizes are chosen so
+# that t = s = 6 for the tpi/spi cases.
+#
+# --- required cases: (p,i) in (512,2048), (2048,512), (1024,1024) ---
+pi_pi_512x2048 | pi,pi->p | 512,2048 | C | 512,2048 | C | 1 | 1
+ip_ip_512x2048 | ip,ip->p | 2048,512 | C | 2048,512 | C | 0 | 0
+pi_ip_512x2048 | pi,ip->p | 512,2048 | C | 2048,512 | C | 1 | 0
+tpi_pi_ti_512x2048 | tpi,pi->ti | 6,512,2048 | C | 512,2048 | C | 1 | 0
+tpi_pi_tp_512x2048 | tpi,pi->tp | 6,512,2048 | C | 512,2048 | C | 2 | 1
+tpi_spi_tsi_512x2048 | tpi,spi->tsi | 6,6,512,2048 | expand:1 | 6,6,512,2048 | expand:0 | 2 | 2
+pi_pi_2048x512 | pi,pi->p | 2048,512 | C | 2048,512 | C | 1 | 1
+ip_ip_2048x512 | ip,ip->p | 512,2048 | C | 512,2048 | C | 0 | 0
+pi_ip_2048x512 | pi,ip->p | 2048,512 | C | 512,2048 | C | 1 | 0
+tpi_pi_ti_2048x512 | tpi,pi->ti | 6,2048,512 | C | 2048,512 | C | 1 | 0
+tpi_pi_tp_2048x512 | tpi,pi->tp | 6,2048,512 | C | 2048,512 | C | 2 | 1
+tpi_spi_tsi_2048x512 | tpi,spi->tsi | 6,6,2048,512 | expand:1 | 6,6,2048,512 | expand:0 | 2 | 2
+pi_pi_1024x1024 | pi,pi->p | 1024,1024 | C | 1024,1024 | C | 1 | 1
+ip_ip_1024x1024 | ip,ip->p | 1024,1024 | C | 1024,1024 | C | 0 | 0
+pi_ip_1024x1024 | pi,ip->p | 1024,1024 | C | 1024,1024 | C | 1 | 0
+tpi_pi_ti_1024x1024 | tpi,pi->ti | 6,1024,1024 | C | 1024,1024 | C | 1 | 0
+tpi_pi_tp_1024x1024 | tpi,pi->tp | 6,1024,1024 | C | 1024,1024 | C | 2 | 1
+tpi_spi_tsi_1024x1024 | tpi,spi->tsi | 6,6,1024,1024 | expand:1 | 6,6,1024,1024 | expand:0 | 2 | 2
+# --- DRAM-bound ---
+dram_pi_pi_2048x8192 | pi,pi->p | 2048,8192 | C | 2048,8192 | C | 1 | 1
+dram_ip_ip_2048x8192 | ip,ip->p | 8192,2048 | C | 8192,2048 | C | 0 | 0
+dram_tpi_pi_ti_2048x4096 | tpi,pi->ti | 6,2048,4096 | C | 2048,4096 | C | 1 | 0
+# --- stride-0 broadcast operands ---
+bc_a_1024x4x1024 | psi,psi->ps (a s=1 base) | 1024,4,1024 | expand:1 | 1024,4,1024 | C | 2 | 2
+bc_b_1024x4x1024 | psi,psi->ps (b s=1 base) | 1024,4,1024 | C | 1024,4,1024 | expand:1 | 2 | 2
+# --- step-2 slices ---
+step2_contract_2048x4096 | pi,pi->p (step2 i) | 2048,4096 | step:1 | 2048,4096 | step:1 | 1 | 1
+step2_keep_1024x2048 | pi,pi->p (step2 p) | 1024,2048 | step:0 | 1024,2048 | step:0 | 1 | 1
+# --- F-order and permuted views ---
+f_pi_pi_1024x1024 | pi,pi->p (F) | 1024,1024 | F | 1024,1024 | F | 1 | 1
+f_ip_ip_2048x512 | ip,ip->p (F) | 2048,512 | F | 2048,512 | F | 0 | 0
+perm_a_tpi_ti_1024x1024 | tpi,pi->ti (a perm 1,0,2) | 6,1024,1024 | perm:1,0,2 | 1024,1024 | C | 1 | 0
+perm_a_tpi_tp_512x2048 | tpi,pi->tp (a perm 0,2,1) | 6,512,2048 | perm:0,2,1 | 512,2048 | C | 2 | 1
+f_tpi_ti_512x2048 | tpi,pi->ti (F) | 6,512,2048 | F | 512,2048 | F | 1 | 0
+# --- multi-axis contractions ---
+multi2_512x2048 | tpi,pi->t | 6,512,2048 | C | 512,2048 | C | 1,2 | 0,1
+multi_gap_512x2048 | pti,pi->t (gapped p,i) | 512,6,2048 | C | 512,2048 | C | 0,2 | 0,1
+multi_perm_512x2048 | tpi,tip->t (permuted pairs) | 6,512,2048 | C | 6,2048,512 | C | 1,2 | 2,1
+# --- 1-D dot / full reduction ---
+dot1d_1048576 | i,i-> | 1048576 | C | 1048576 | C | 0 | 0
+dot1d_step2_1048576 | i,i-> (step2) | 1048576 | step:0 | 1048576 | step:0 | 0 | 0
+dot1d_dram_16777216 | i,i-> | 16777216 | C | 16777216 | C | 0 | 0
