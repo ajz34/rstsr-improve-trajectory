@@ -226,7 +226,7 @@ identical: 274 compared, 273 ok, 1 expected `sum_gapped_ax02` f32 accumulation
 diff, 0 refused, 2 no torch ref; all 360 rows succeeded. Geomean `rstsr/torch
 best`: vecdot **0.436 f64 / 0.364 f32**; reductions **0.573 f64 / 0.644 f32**
 (median 0.853/0.989). CUDA-specific residuals: f64 `multi_perm_512x2048` loses
-1.50× (838 vs 558 µs; MSI 0.69×), `dram_ip_ip` ties torch at ~180 GB/s on its
+1.50× (838 vs 558 µs; MSI 0.70×), `dram_ip_ip` ties torch at ~180 GB/s on its
 64 KiB-stride pattern (MSI RSTSR 0.53×), and `f_tpi_ti` still wins at 0.92×;
 reduction non-small worst is `max_bc_full` f64 1.58× (197 vs 125 µs; MSI 1.11×
 because torch CUDA reaches ~80% HBM roof where RSTSR stays near 50%) and

@@ -98,7 +98,8 @@ is excluded from the compared ratio counts.
   f32 **0.345** (worst 1.07).
 - The only vecdot row above 1.20 is `multi_perm_512x2048` f64: **838 µs
   (1.50× torch 558 µs)**, reproduced at 880–918 µs in a targeted rerun; on
-  MSI the same case was 190 µs (0.69×). This is a general multi-axis
+  MSI the same case was 321 µs (0.70×; the f32 case was 190 µs / 0.69×). This
+  is a general multi-axis
   contraction (`a=(6,512,2048) C`, `b=(6,2048,512) C`); the same case f32 is
   219 µs (0.75×) and was not an outlier.
 - Three more f64 rows are above 1.05: `dram_ip_ip_2048x8192` **1494 µs vs
