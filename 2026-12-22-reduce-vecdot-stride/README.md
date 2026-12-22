@@ -80,8 +80,9 @@ and DRAM-bound (`2048x8192` f64 = 134 MB; `2048x8192` f32 = 67 MB).
 - Device policy: on the AMD host **physical GPU 1** for both harnesses
   (`cuda:1`, Rust `--device 1`; GPU 0 was busy with research probes); on
   revomech the single GPU is `cuda:0` / Rust `--device 0`. The Rust harness has
-  `hip` (default) and `cuda` backends (`--backend`, auto-detected); CUDA builds
-  use `rstsr/cuda-version-from-build-system`. Each harness runs a ~1 s
+  `hip` (default) and `cuda` backends (`--backend`; auto-detection prefers
+  CUDA when `nvidia-smi`/`/usr/local/cuda` is present, since revomech also has
+  a stray `/opt/rocm` tree); CUDA builds use `rstsr/cuda-version-from-build-system`. Each harness runs a ~1 s
   sustained copy/assign preflight and aborts if the roof is low (thresholds
   are overridable: 280 GB/s was used on the laptop, whose HBM roofs are
   ~335–370 GB/s). The Rust harness retains the two 256 MiB preflight buffers

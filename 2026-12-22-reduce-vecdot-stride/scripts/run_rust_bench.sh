@@ -11,7 +11,8 @@
 # --target-dir   cargo target dir (default: /tmp/reduce-vecdot-bench-target-<label>)
 # --label        target-dir label: baseline | candidate (default: inferred from path)
 # --backend      backend to build the bench against: hip | cuda (default:
-#                $RSTSR_BENCH_BACKEND, else hip when /opt/rocm/lib exists, else cuda)
+#                $RSTSR_BENCH_BACKEND, else cuda when nvidia-smi or
+#                /usr/local/cuda exists, else hip)
 # Any other argument is forwarded to the bench binary (e.g. --section all --out ...).
 # bench/Cargo.toml is regenerated from bench/Cargo.toml.in for the duration of the
 # build and restored to the live-checkout default on exit.
@@ -42,10 +43,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$BACKEND" ]]; then
-    if [[ -d /opt/rocm/lib ]]; then
-        BACKEND="hip"
-    elif command -v nvidia-smi >/dev/null 2>&1 || [[ -d /usr/local/cuda ]]; then
+    # Prefer CUDA when nvidia-smi/CUDA is present: revomech also has a stray
+    # /opt/rocm tree, and choosing hip there fails at link time.
+    if command -v nvidia-smi >/dev/null 2>&1 || [[ -d /usr/local/cuda ]]; then
         BACKEND="cuda"
+    elif [[ -d /opt/rocm/lib ]]; then
+        BACKEND="hip"
     else
         BACKEND="hip"
     fi

@@ -50,7 +50,9 @@ pushed to a GitHub remote).
   bench Cargo features `hip` (default) / `cuda` selecting the rstsr backend
   (with `rstsr/cuda-version-from-build-system` for cudarc), backend-neutral
   `Dev`/`BACKEND`/`is_available()`, `--backend hip|cuda` and auto-detection in
-  `run_rust_bench.sh`, CUDA `PATH`/`LD_LIBRARY_PATH`/`CUDA_HOME` setup, and
+  `run_rust_bench.sh`/`run_all.sh` (CUDA wins when `nvidia-smi`/`/usr/local/cuda`
+  exists, because revomech also carries a stray `/opt/rocm` tree), CUDA
+  `PATH`/`LD_LIBRARY_PATH`/`CUDA_HOME` setup, and
   backend-aware env/GPU recording and preflight-min overrides in `run_all.sh`.
   The benchmark logic and case matrices are unchanged. A later commit adds
   `--checksum-only` to both harnesses and `scripts/quick_check.py`, which runs

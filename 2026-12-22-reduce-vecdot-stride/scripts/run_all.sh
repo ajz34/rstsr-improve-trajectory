@@ -7,7 +7,9 @@
 #       [--torch-device cuda:1] [--rust-device 1] [--backend hip|cuda] \
 #       [--skip-torch] [--skip-rust] [--skip-analyze]
 #
-# Backend defaults to $RSTSR_BENCH_BACKEND, else hip on a ROCm host, else cuda.
+# Backend defaults to $RSTSR_BENCH_BACKEND, else cuda when nvidia-smi or
+# /usr/local/cuda is present, else hip (revomech has a stray /opt/rocm tree
+# next to its CUDA install, so CUDA must win there).
 # Optional env: BENCH_PYTHON (torch python), BENCH_PREFLIGHT_MIN /
 # TORCH_PREFLIGHT_MIN and RUST_PREFLIGHT_MIN (passed through when set).
 #
@@ -57,10 +59,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$BACKEND" ]]; then
-    if [[ -d /opt/rocm/lib ]]; then
-        BACKEND="hip"
-    elif command -v nvidia-smi >/dev/null 2>&1 || [[ -d /usr/local/cuda ]]; then
+    # A machine can have a stray ROCm tree next to a working CUDA install
+    # (revomech does); prefer CUDA when nvidia-smi/CUDA is present.
+    if command -v nvidia-smi >/dev/null 2>&1 || [[ -d /usr/local/cuda ]]; then
         BACKEND="cuda"
+    elif [[ -d /opt/rocm/lib ]]; then
+        BACKEND="hip"
     else
         BACKEND="hip"
     fi

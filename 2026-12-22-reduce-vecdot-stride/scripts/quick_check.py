@@ -208,10 +208,10 @@ def compare(
 
 
 def detect_backend() -> str:
-    if Path("/opt/rocm/lib").is_dir():
-        return "hip"
     if shutil.which("nvidia-smi") or Path("/usr/local/cuda").is_dir():
         return "cuda"
+    if Path("/opt/rocm/lib").is_dir():
+        return "hip"
     return "hip"
 
 
