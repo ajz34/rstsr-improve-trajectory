@@ -1,0 +1,7 @@
+# rstsr path: /home/a/rstsr_pack/rstsr/rstsr
+# target dir: /tmp/reduce-vecdot-bench-target-candidate
+# cargo build --release ...
+warning: `rstsr-bench` (bin "rstsr-bench") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 17.81s
+# rstsr-hip device ordinal 1 (gfx1201), dtype=[F64, F32]
+# preflight rstsr assign 256MiB/array: 558 GB/s (attempt 1)

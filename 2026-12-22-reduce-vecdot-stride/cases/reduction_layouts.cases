@@ -1,0 +1,22 @@
+# Reduction layout matrix shared by bench/ (Rust) and bench_py/ (PyTorch).
+# Fields (pipe-separated):
+#   id | shape | layout | axes
+# Layout recipes are those of vecdot.cases (C, F, perm:P, expand:ax, step:ax).
+# axes: `all` or comma-separated non-negative axes.
+c2d_ax1 | 2048,8192 | C | 1
+c2d_ax0 | 2048,8192 | C | 0
+c2d_full | 2048,8192 | C | all
+f2d_ax1 | 2048,8192 | F | 1
+f2d_ax0 | 2048,8192 | F | 0
+f2d_full | 2048,8192 | F | all
+c3d_mid | 16,128,8192 | C | 1
+perm3d_ax1 | 16,8192,128 | perm:0,2,1 | 1
+gapped_ax02 | 16,128,8192 | C | 0,2
+step2_ax1 | 2048,4096 | step:1 | 1
+step2_keep | 1024,8192 | step:0 | 1
+bc_ax1 | 2048,4,1024 | expand:1 | 1
+bc_full | 2048,4,1024 | expand:1 | all
+d1_full | 16777216 | C | all
+small_ax1 | 1024,1024 | C | 1
+small_ax0 | 1024,1024 | C | 0
+small_full | 1024,1024 | C | all

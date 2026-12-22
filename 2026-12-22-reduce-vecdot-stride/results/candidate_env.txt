@@ -1,0 +1,28 @@
+date: 2026-12-22T12:51:41+08:00
+label: candidate
+rstsr_path: /home/a/rstsr_pack/rstsr/rstsr
+rstsr_commit: d5968d026c8c62f3682fb4768b8e9e90443b9c9a
+rstsr_dirty_files: 21
+rstsr_diff_sha256: 9dfc9fcdce5cf6e0624b31360043c04063163b5cd6216b892998a68c2cdc6653
+torch_device: cuda:1
+rust_device: 1
+host: MSI
+kernel: 7.0.0-48-generic
+--- gpu ---
+GPU[0]		: Card Series: 		AMD Radeon RX 9070
+GPU[0]		: GFX Version: 		gfx1201
+GPU[1]		: Card Series: 		AMD Radeon RX 9070
+GPU[1]		: GFX Version: 		gfx1201
+GPU[0]		: mclk clock level: 0: (96Mhz)
+GPU[0]		: sclk clock level: 1: (1002Mhz)
+GPU[1]		: mclk clock level: 0: (96Mhz)
+GPU[1]		: sclk clock level: 1: (957Mhz)
+
+============================ ROCm System Management Interface ============================
+===================================== KFD Processes ======================================
+No KFD PIDs currently running
+==========================================================================================
+================================== End of ROCm SMI Log ===================================
+--- torch ---
+torch 2.14.0+rocm7.2 hip 7.2.53211 count 2 name AMD Radeon RX 9070
+torch reference reused from results/baseline_torch.csv

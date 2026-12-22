@@ -1,0 +1,14 @@
+---
+name: reduce-vecdot-bench-2026-12-22
+description: RX 9070 GDDR6 roofs, GPU1 benchmark policy, PyTorch reference pitfalls (vecdot dim=, 1-D vdot, F-order argmax copy) and the 2026-12-22 reduce/vecdot baseline-vs-candidate numbers
+metadata:
+  type: project
+---
+
+Measured 2026-12-22 in `2026-12-22-reduce-vecdot-stride/` (harnesses `bench/`, `bench_py/`, notes `notes/baseline.md`, `notes/candidate.md`, `results/`):
+
+- **Roofs are GDDR6, not HBM.** RX 9070 (Navi 48, 640 GB/s theoretical): sustained clean-GPU1 HBM roofs (128/256/512 MiB per array) copy 598/585/514 GB/s, add_inplace 604/507/555, read_sum 615/626/631, fill 632/636/631; L3 (≤64 MiB) read_sum 32 MiB 1,097 GB/s, copy 1,481, fill 1,721, add_inplace 1,827. The earlier "1.18–1.23 TB/s roof" was a 2× artifact (f32 default torch buffers charged at 8 B/elem) — do not reuse it.
+- **Device policy.** Benchmark on physical GPU 1 (`torch --device cuda:1`, Rust `--device 1`); GPU 0 is often busy with other probes. Both harnesses run a ~1 s preflight and abort if the roof is low (torch 450/rust 350 GB/s default). Clocks are unpinned; idle mclk 96 MHz, run preflight 569–587 GB/s.
+- **Torch vecdot reference pitfalls.** Call `torch.linalg.vecdot(a_v, b_v, dim=cpos)` directly on aligned views — `movedim` to contract-last makes `tpi_spi` 3× slower (1,833 vs 611 µs f64). 1-D same-shape contiguous vecdot dispatches to `aten::vdot` → hipBLAS `dot` (no product materialization: 440 vs 903 µs mul+sum at 16.7M f64); 2-D+ is composite mul+sum. `torch.argmax` refuses multiple dims. F-order full `argmax` first copies transposed data at ~12 GB/s on this ROCm build (11.2 ms for 134 MB, 17.3 ms total) — huge slow path a fused kernel avoids (candidate 1.09 ms).
+- **Baseline `d5968d02` facts.** 21/36 vecdot cases refused and 13/17 reduction layouts refused (`gapped_ax02`, `bc_full`, `argmax_f2d_full`); `dram_pi,pi` runs at 91.5% of read roof (573 GB/s ideal, 0.53× torch); `ip,ip` loses to `lanes=1`; 1-D dot is grid-starved (1 block/output, 14–24 GB/s, 30–45× slower than torch); reductions read 460–475 GB/s due to scalar loads (torch vectorizes), `var`/`count_nonzero` beat torch 2.5–5×; full-reduction `*_all_f` D2H sync costs ~58 µs vs torch `.item()` ~12–16 µs; tiny-op host/launch floor is ~12–20 µs.
+- **Candidate (generalized planner).** 0 refusals, 274/275 checksums ok; vecdot f64 geomean vs torch 2.20 → 0.90 (20/36 faster); wins `tpi_spi` 1,833→344 µs, `tpi_pi_ti_512` 218→72.5, `dram_tpi_pi_ti` 2,949→1,230, `dram_ip_ip` 898→477, `multi2` 712→90, `dot1d_dram` 19.7 ms→472 µs. Regressions: small/L3 fast-path vecdot (`pi_pi_512` 30.6→55.1 µs f64, both dtypes), `dram_pi_pi` 91.5%→81% roof, f32 general layouts 2–3.5× behind torch (scalar 4-byte loads), `tpi_pi_ti` 1024² (238 µs) vs 512×2048 (72.5 µs) for equal traffic; reductions unchanged beyond new layouts. Raw CSV + tables + reproduction in the task dir; `results/candidate_v1.*` is the lead's GPU-0 run and agrees within noise.

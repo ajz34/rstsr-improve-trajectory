@@ -1,0 +1,19 @@
+# Template used by scripts/run_rust_bench.sh; ../../../rstsr/rstsr is replaced with the
+# rstsr checkout to measure (the committed Cargo.toml points at the live
+# checkout ../../../rstsr/rstsr relative to bench/).
+[package]
+name = "rstsr-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+rstsr = { path = "../../../rstsr/rstsr", default-features = false, features = ["std", "row_major", "hip"] }
+
+[profile.release]
+opt-level = 3
+debug = false
+lto = false
+codegen-units = 16

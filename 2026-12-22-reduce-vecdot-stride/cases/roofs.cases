@@ -1,0 +1,52 @@
+# Bandwidth-roof matrix shared by bench/ (Rust) and bench_py/ (PyTorch).
+# Fields (pipe-separated): id | op | size_mb | residency
+# size_mb is the size of one array in MiB; element count = size_mb*1024*1024/itemsize.
+# ops:
+#   copy_inplace  out.copy_(in) / out.assign(&in)          2N bytes
+#   clone         in.clone()                               2N bytes
+#   add_inplace   out = in + in2 (torch.add(out=) / +=)    3N bytes
+#   add_alloc     in + in2                                 3N bytes
+#   fill          out.fill_(v)                             1N bytes
+#   read_sum      2-D (1024, N/1024) reduce axis 1         1N + 1024 outputs
+hbm_copy_inplace_128m | copy_inplace | 128 | hbm
+hbm_copy_inplace_256m | copy_inplace | 256 | hbm
+hbm_copy_inplace_512m | copy_inplace | 512 | hbm
+hbm_clone_128m | clone | 128 | hbm
+hbm_clone_256m | clone | 256 | hbm
+hbm_clone_512m | clone | 512 | hbm
+hbm_add_inplace_128m | add_inplace | 128 | hbm
+hbm_add_inplace_256m | add_inplace | 256 | hbm
+hbm_add_inplace_512m | add_inplace | 512 | hbm
+hbm_add_alloc_128m | add_alloc | 128 | hbm
+hbm_add_alloc_256m | add_alloc | 256 | hbm
+hbm_add_alloc_512m | add_alloc | 512 | hbm
+hbm_fill_128m | fill | 128 | hbm
+hbm_fill_256m | fill | 256 | hbm
+hbm_fill_512m | fill | 512 | hbm
+hbm_read_sum_128m | read_sum | 128 | hbm
+hbm_read_sum_256m | read_sum | 256 | hbm
+hbm_read_sum_512m | read_sum | 512 | hbm
+l3_copy_inplace_4m | copy_inplace | 4 | l3
+l3_copy_inplace_8m | copy_inplace | 8 | l3
+l3_copy_inplace_16m | copy_inplace | 16 | l3
+l3_copy_inplace_32m | copy_inplace | 32 | l3
+l3_clone_4m | clone | 4 | l3
+l3_clone_8m | clone | 8 | l3
+l3_clone_16m | clone | 16 | l3
+l3_clone_32m | clone | 32 | l3
+l3_add_inplace_4m | add_inplace | 4 | l3
+l3_add_inplace_8m | add_inplace | 8 | l3
+l3_add_inplace_16m | add_inplace | 16 | l3
+l3_add_inplace_32m | add_inplace | 32 | l3
+l3_add_alloc_4m | add_alloc | 4 | l3
+l3_add_alloc_8m | add_alloc | 8 | l3
+l3_add_alloc_16m | add_alloc | 16 | l3
+l3_add_alloc_32m | add_alloc | 32 | l3
+l3_fill_4m | fill | 4 | l3
+l3_fill_8m | fill | 8 | l3
+l3_fill_16m | fill | 16 | l3
+l3_fill_32m | fill | 32 | l3
+l3_read_sum_4m | read_sum | 4 | l3
+l3_read_sum_8m | read_sum | 8 | l3
+l3_read_sum_16m | read_sum | 16 | l3
+l3_read_sum_32m | read_sum | 32 | l3

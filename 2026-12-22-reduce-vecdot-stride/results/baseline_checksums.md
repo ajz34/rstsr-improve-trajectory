@@ -1,0 +1,6 @@
+# Checksum cross-check
+
+Deterministic shared data (`bench_py/common.py::data_values` == `bench/src/spec.rs::data_f64`); weighted checksums `sum(v*w)`, `scale=sum(|v|*w)`. Tolerance on `|s_t - s_r| / max(scale)`: `1e-12` for integer-valued ops (`argmax`, `count_nonzero`; weighted sums are f64-rounded), `1e-4` for f32 float outputs, `1e-9` for f64; full `sum` checksums are compared against `n * 1e-6` (f32) / `n * 1e-12` (f64) to allow for accumulation over n cancelling terms.
+
+compared: 208 ok, 0 mismatched; rstsr refused: 68; no torch reference: 0
+

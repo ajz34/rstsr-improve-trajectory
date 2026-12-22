@@ -1,0 +1,6 @@
+sum
+mean
+var
+argmax
+max
+count_nonzero
