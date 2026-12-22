@@ -61,6 +61,9 @@ elif [[ -d /usr/local/cuda/lib64 ]]; then
     : "${CUDA_HOME:=/usr/local/cuda}"
     : "${CUDA_PATH:=/usr/local/cuda}"
     export CUDA_HOME CUDA_PATH
+    if [[ -d /usr/local/cuda/bin ]]; then
+        export PATH="/usr/local/cuda/bin:$PATH"
+    fi
 else
     EXTRA_LD=""
 fi

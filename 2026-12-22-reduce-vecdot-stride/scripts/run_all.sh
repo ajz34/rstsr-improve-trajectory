@@ -84,6 +84,12 @@ if [[ "$BACKEND" == "hip" ]]; then
     TORCH_LD="/opt/rocm/lib"
 elif [[ -d /usr/local/cuda/lib64 ]]; then
     TORCH_LD="/usr/local/cuda/lib64"
+    : "${CUDA_HOME:=/usr/local/cuda}"
+    : "${CUDA_PATH:=/usr/local/cuda}"
+    export CUDA_HOME CUDA_PATH
+    if [[ -d /usr/local/cuda/bin ]]; then
+        export PATH="/usr/local/cuda/bin:$PATH"
+    fi
 else
     TORCH_LD=""
 fi
