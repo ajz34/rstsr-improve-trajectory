@@ -367,6 +367,7 @@ class Cfg:
     device: str = "cuda:0"
     cases_dir: str = "cases"
     filter: str = ""
+    checksum_only: bool = False
 
     @classmethod
     def from_args(cls, args):
@@ -388,6 +389,7 @@ class Cfg:
             device=pick("device", "TORCH_DEVICE", "cuda:0", str),
             cases_dir=pick("cases_dir", "BENCH_CASES_DIR", "cases", str),
             filter=pick("cases", "BENCH_CASES", "", str),
+            checksum_only=bool(getattr(args, "checksum_only", False)),
         )
 
 

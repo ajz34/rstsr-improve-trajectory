@@ -5,7 +5,8 @@ PyTorch/CuPy handle those layouts, and what is the cost of a general path on the
 AMD host (`DeviceHip`, RX 9070) compared with PyTorch (ROCm) when both time and
 effective bandwidth are considered?
 
-RSTSR base: `main @ d5968d02`; working branch `261222/reduce-vecdot-shape-stride`.
+RSTSR base: `main @ d5968d02`; candidate branch `261222/reduce-vecdot-shape-stride`
+(committed as `e9accf5` on both hosts; not pushed to a GitHub remote).
 Host: AMD Radeon RX 9070 (2 devices visible), ROCm 7.2 / DTK, local HIP device
 tests (`--test-threads=1`). PyTorch: `2.14.0+rocm7.2` from
 `~/miniconda3/envs/torch`. A cross-host check of the same matrix was run on
@@ -89,6 +90,13 @@ and DRAM-bound (`2048x8192` f64 = 134 MB; `2048x8192` f32 = 67 MB).
   can still land, which occasionally corrupts checksum readbacks (reproduced on
   baseline `d5968d02` too, 2/16 single-case runs). Timing rows are unaffected;
   see `notes/final.md` §2.
+- Quick value check: `scripts/quick_check.py` runs both harnesses with
+  `--checksum-only` (no preflight, no timing; ~11 s on the MSI HIP host) and
+  compares every RSTSR checksum against its PyTorch reference with the same
+  tolerances as `scripts/analyze.py`. It accepts the two documented
+  exceptions below by default (`--strict` makes them failures) and exits
+  non-zero on any unexpected mismatch, refusal, missing row or shape mismatch.
+  `--from-prefix results/revomech` checks recorded CSVs without a GPU run.
 - Byte accounting: `ideal_bytes` = unique base bytes + output; torch vecdot
   adds the materialized product (`+2·prod`), `count_nonzero` adds its 18 B/elem
   temp traffic; `%roof` compares against measured `read_sum` roofs (HBM 256 MiB
@@ -99,12 +107,13 @@ and DRAM-bound (`2048x8192` f64 = 134 MB; `2048x8192` f32 = 67 MB).
 
 | path | what |
 | --- | --- |
-| `bench/` | Rust harness (`rstsr-bench`): same cases/data/protocol as the torch harness; CLI sections `vecdot`, `reduction`, `roofs`, `all` |
-| `bench_py/` | PyTorch harness (`bench_torch.py`, `common.py`) |
+| `bench/` | Rust harness (`rstsr-bench`): same cases/data/protocol as the torch harness; CLI sections `vecdot`, `reduction`, `roofs`, `all`; `--checksum-only` for fast value checks |
+| `bench_py/` | PyTorch harness (`bench_torch.py`, `common.py`); `--checksum-only` for fast value checks |
 | `cases/` | 36 vecdot cases, 17 reduction layouts × 6 ops, 42 roof cases |
 | `scripts/run_rust_bench.sh` | build + run the Rust matrix against any rstsr checkout (`--rstsr-path`, `--label`, private target dir) |
 | `scripts/run_all.sh` | torch → Rust → analysis for a label; `--skip-torch` reuses the baseline torch reference |
 | `scripts/analyze.py` | medians, ratios, ideal/actual GB/s, `%roof`, checksum cross-check, markdown tables |
+| `scripts/quick_check.py` | quick correctness-only RSTSR-vs-PyTorch checksum check (live or `--from-prefix`; `--strict` optional) |
 | `scripts/compare_labels.py` | baseline-vs-candidate report (`results/candidate_vs_baseline.md`) |
 | `results/baseline_*` | baseline raw CSVs/checksums/tables/env/logs (`d5968d02` pinned worktree, GPU 1, preflight 569–587 GB/s) |
 | `results/candidate_*` | mid-session candidate snapshot (`main @ d5968d02` + 21 dirty files, diff sha256 `9dfc9fcd…`, preflight 558 GB/s); historical, superseded by `final_*` |
@@ -179,7 +188,7 @@ torch (`sum_gapped` 290 µs, `bc_full` 138 µs), `bc_ax1` remains 2.4×, and
 small/full reductions keep the baseline gaps (`small_full` 84.4 vs 39.2 µs). Full numbers, per-case tables and
 follow-ups: `notes/candidate.md`, `results/candidate_vs_baseline.md`.
 
-**Final state (current working tree) in one paragraph.** All 68 refusals stay
+**Final state (candidate commit `e9accf5`) in one paragraph.** All 68 refusals stay
 fixed; the candidate's vecdot regressions are gone after the LDS=0 map/vectorized
 kernels, NaN-safe max, argmax unroll and geometry retuning, and the HIP default
 stream was moved to a non-blocking raw stream (single-stream event tracking off;
@@ -203,11 +212,15 @@ conclusion are in `notes/final.md` §4: the general K-order + offset-map path is
 already bandwidth-bound on f64 DRAM layouts (89–95% read roof) and
 matches/beats torch on the previously hard layouts, so a copy workaround is
 not adopted. Details, residuals and reproduction: `notes/final.md`,
-`results/final_tables.md`.
+`results/final_tables.md`. Quick correctness re-check on the committed
+candidate: `scripts/quick_check.py` (live) or `--from-prefix results/final`;
+both report 273 matched, 1 known `sum_gapped_ax02` f32 exception and 2 known
+no-torch-ref rows.
 
 **Cross-host check (revomech, RTX 5070 Laptop, CUDA) in one paragraph.** The
-same uncommitted candidate tree (`diff sha256 48e0c857…`) and protocol were
-run on the CUDA host after syncing the trajectory repo. Checksums are
+same candidate tree (now commit `e9accf5`; benchmarked as uncommitted diff
+`sha256 48e0c857…`) and protocol were run on the CUDA host after syncing the
+trajectory repo. Checksums are
 identical: 274 compared, 273 ok, 1 expected `sum_gapped_ax02` f32 accumulation
 diff, 0 refused, 2 no torch ref; all 360 rows succeeded. Geomean `rstsr/torch
 best`: vecdot **0.436 f64 / 0.364 f32**; reductions **0.573 f64 / 0.644 f32**
@@ -241,6 +254,13 @@ BENCH_TIME=0.02 BENCH_WARMUP=8 BENCH_REPEAT=3 BENCH_TRIALS=2 \
   --checksum results/final_torch.checksum.csv > results/final_torch.log 2>&1
 python3 scripts/analyze.py --prefix results/final --cases-dir cases \
   --title "final (long protocol)"
+# quick correctness-only check (no timing; live against PyTorch)
+RSTSR_BENCH_TARGET_DIR=/tmp/reduce-vecdot-bench-target-candidate-lead \
+  scripts/quick_check.py
+python3 scripts/quick_check.py --from-prefix results/final
+# on revomech:
+#   RSTSR_BENCH_TARGET_DIR=/home/a/rstsr_pack/rstsr/target \
+#     scripts/quick_check.py --torch-device cuda:0 --rust-device 0
 # cross-host CUDA run (on revomech; single GPU = cuda:0 / --device 0)
 #   see notes/revomech.md §6 for the full env; on revomech run:
 #   BENCH_PYTHON=$HOME/miniconda3/envs/rest-torch/bin/python \
@@ -266,8 +286,8 @@ python3 scripts/compare_labels.py
 
 ## Conclusion
 
-The working tree removes every planner refusal (all 68 baseline refusals and
-all candidate follow-ups), keeps the shared core tests enabled on CUDA/HIP, and
+The candidate branch removes every planner refusal (all 68 baseline refusals
+and all candidate follow-ups), keeps the shared core tests enabled on CUDA/HIP, and
 beats or matches torch on the required matrix: vecdot geomean 0.38× (f64) /
 0.50× (f32) vs the best torch reference (and 0.37×/0.47× vs torch's natural
 `mul+sum` composite), reductions 0.62×/0.59× with non-small cases within 1.11×
@@ -281,6 +301,9 @@ copy/contiguous workaround would add traffic and was not adopted. The HIP
 default stream must stay the non-blocking raw stream with single-stream event
 tracking disabled; reverting to the legacy null stream reintroduces the stream
 ordering tests' failures and the eigh `hipFreeAsync` SIGSEGV. The `rstsr`
-changes are deliberately uncommitted on `261222/reduce-vecdot-shape-stride`
-(diff sha256 `48e0c857…`); all numbers above are reproducible with the commands
-in this README and `notes/final.md`.
+changes are committed as `e9accf5` on `261222/reduce-vecdot-shape-stride` on
+both hosts (the benchmarked tree was the uncommitted diff `sha256 48e0c857…`
+plus the new i128 test file; the commit tree is identical; not pushed). All
+numbers above are reproducible with the commands in this README,
+`notes/final.md` and `notes/revomech.md`; `scripts/quick_check.py` re-verifies
+values against PyTorch quickly.

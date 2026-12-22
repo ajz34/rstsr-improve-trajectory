@@ -19,5 +19,6 @@ torch_run: 2026-12-22T15:39:11+08:00 (results/revomech_torch.csv, cuda:0, prefli
 rstsr_run: 2026-12-22T15:39+08:00 (results/revomech_rstsr.csv, device 0, preflight 337 GB/s)
 preflight: TORCH_PREFLIGHT_MIN=280 RUST_PREFLIGHT_MIN=280 (override of defaults 450/350; laptop HBM roofs ~335-370 GB/s)
 harness_note: same bench code as final (CUDA backend added in commits 8ab4bf11, df192b5b, 22dc4576); preflight buffers retained for the process; a roofs-only rerun without preflight reproduced the clone/add_alloc timings, so retention is not their cause. See notes/revomech.md.
+rstsr_candidate_commit: e9accf5587958f584e6c3b873f7baf7321bea804 (committed after the benchmark on both hosts, branch 261222/reduce-vecdot-shape-stride; benchmarked tree = uncommitted diff 48e0c857... + untracked i128 test; commit tree identical; not pushed)
 checksums: 274 compared (273 ok, 1 expected f32 accumulation-order diff sum_gapped_ax02, rel 2.02e-4), 0 rstsr refused, 2 no torch reference (argmax_gapped_ax02 f32/f64); see results/revomech_checksums.md (generated report prints the total as '274 ok, 1 mismatched')
 tests: not run on CUDA in this benchmark-only cross-host check; full-matrix checksums passed on the candidate tree (see notes/revomech.md)

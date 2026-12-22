@@ -12,6 +12,9 @@
 //!         [--dtype f64,f32] [--time 0.01] [--repeat 3] [--trials 3] \
 //!         [--warmup 4] [--filter a,b] [--device 1] [--preflight-min 350]
 //!
+//! `--checksum-only` skips preflight and timing and writes only the checksum
+//! rows for vecdot/reduction (used by `scripts/quick_check.py`).
+//!
 //! Environment overrides (CLI flags win): BENCH_TIME, BENCH_REPEAT,
 //! BENCH_TRIALS, BENCH_WARMUP, BENCH_MAX_ITER, BENCH_DTYPE, BENCH_CASES,
 //! BENCH_CASES_DIR, BENCH_DEVICE, BENCH_PREFLIGHT_MIN.
@@ -30,7 +33,7 @@ fn usage() {
         "usage: bench --section vecdot|reduction|roofs|all [--out PATH] [--checksum PATH]\n\
          \x20            [--cases-dir DIR] [--dtype f64,f32] [--time SEC] [--repeat N]\n\
          \x20            [--trials N] [--warmup N] [--filter a,b] [--device ORDINAL]\n\
-         \x20            [--preflight-min GBPS]"
+         \x20            [--preflight-min GBPS] [--checksum-only]"
     );
 }
 
@@ -47,6 +50,7 @@ struct Raw {
     filter: Option<String>,
     device: Option<String>,
     preflight_min: Option<String>,
+    checksum_only: bool,
 }
 
 fn pick(cli: Option<String>, env: &str, default: &str) -> String {
@@ -84,6 +88,7 @@ fn run() -> Result<(), String> {
         filter: None,
         device: None,
         preflight_min: None,
+        checksum_only: false,
     };
     let mut i = 0;
     while i < argv.len() {
@@ -113,6 +118,7 @@ fn run() -> Result<(), String> {
             "--filter" => raw.filter = Some(take("--filter")),
             "--device" => raw.device = Some(take("--device")),
             "--preflight-min" => raw.preflight_min = Some(take("--preflight-min")),
+            "--checksum-only" => raw.checksum_only = true,
             other if other.starts_with("--") => {
                 eprintln!("unknown flag {other}");
                 usage();
@@ -134,6 +140,14 @@ fn run() -> Result<(), String> {
     if !matches!(section.as_str(), "vecdot" | "reduction" | "roofs" | "all") {
         eprintln!("bad section {section}");
         usage();
+        exit(2);
+    }
+    if raw.checksum_only && raw.checksum.is_none() {
+        eprintln!("--checksum-only requires --checksum PATH");
+        exit(2);
+    }
+    if raw.checksum_only && section == "roofs" {
+        eprintln!("--checksum-only does not apply to the roofs section");
         exit(2);
     }
     let out = raw.out.unwrap_or_else(|| "-".to_string());
@@ -169,6 +183,7 @@ fn run() -> Result<(), String> {
             &pick(raw.preflight_min, "BENCH_PREFLIGHT_MIN", "350"),
             "--preflight-min",
         ),
+        checksum_only: raw.checksum_only,
     };
 
     if !runner::is_available() {
@@ -177,7 +192,7 @@ fn run() -> Result<(), String> {
     let mut dev = runner::Dev::new(cfg.device);
     dev.set_default_order(RowMajor);
     eprintln!("# rstsr-{} device ordinal {}, dtype={:?}", runner::BACKEND, cfg.device, cfg.dtypes);
-    if section != "roofs" {
+    if section != "roofs" && !cfg.checksum_only {
         runner::preflight(&dev, cfg.preflight_min)?;
     }
 
@@ -212,7 +227,7 @@ fn run() -> Result<(), String> {
             }
         }
     }
-    if section == "roofs" || section == "all" {
+    if (section == "roofs" || section == "all") && !cfg.checksum_only {
         let cases = spec::parse_roofs(&cfg.cases_dir.join("roofs.cases"))?;
         for dt in &cfg.dtypes {
             match dt {

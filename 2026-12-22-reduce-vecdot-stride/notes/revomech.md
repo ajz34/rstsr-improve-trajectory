@@ -15,15 +15,20 @@ The two trajectory checkouts had diverged: MSI `main` carried the
 single `.claude/memory/MEMORY.md` conflict as a union (origin docs entries,
 then revomech CUDA entries), and pushing `36605f2f` to `origin`; MSI
 fast-forwarded. The CUDA harness support commits (`8ab4bf11`, `df192b5b`,
-`22dc4576`) followed on the same line. Both machines and `origin` are in sync
-at the final commit; see `README.md` / `results/revomech_env.txt`.
+`22dc4576`) followed on the same line, then the revomech results commit
+`cf79962b`; the quick-check script and `--checksum-only` harness support were
+committed afterward and synced through `origin`. Both machines and `origin`
+are clean at the final commit; see `README.md` / `results/revomech_env.txt`.
 
-`rstsr` was **not committed**: revomech's clean `main` was fast-forwarded
-(`34914659` → `d5968d02`, an ancestor update), then the MSI candidate diff was
-applied with `git apply` plus the untracked `test_unraveled_arg_i128.rs`. The
-resulting tree has the same 23 dirty files and the same
-`git diff | sha256sum = 48e0c85791b30ef5edb627ab5b1c98966d1adb70c8407a55af9360241e29e0a9`
-as the MSI candidate. No RSTSR commit was made on either machine.
+At benchmark time `rstsr` was **not committed**: revomech's clean `main` was
+fast-forwarded (`34914659` → `d5968d02`, an ancestor update), then the MSI
+candidate diff was applied with `git apply` plus the untracked
+`test_unraveled_arg_i128.rs`. The resulting tree had the same 23 dirty files
+and the same `git diff | sha256sum =
+48e0c85791b30ef5edb627ab5b1c98966d1adb70c8407a55af9360241e29e0a9` as the MSI
+candidate. After the benchmark the candidate was committed as **`e9accf5`** on
+both machines on branch `261222/reduce-vecdot-shape-stride` (same tree; not
+pushed to a GitHub remote).
 
 ## 2. Host and harness
 
@@ -47,7 +52,11 @@ as the MSI candidate. No RSTSR commit was made on either machine.
   `Dev`/`BACKEND`/`is_available()`, `--backend hip|cuda` and auto-detection in
   `run_rust_bench.sh`, CUDA `PATH`/`LD_LIBRARY_PATH`/`CUDA_HOME` setup, and
   backend-aware env/GPU recording and preflight-min overrides in `run_all.sh`.
-  The benchmark logic and case matrices are unchanged.
+  The benchmark logic and case matrices are unchanged. A later commit adds
+  `--checksum-only` to both harnesses and `scripts/quick_check.py`, which runs
+  both harnesses checksum-only (~11 s on MSI HIP) and compares all rows with
+  the `analyze.py` tolerances; on revomech it reports 273 matched, 1 known
+  `sum_gapped_ax02` f32 exception and 2 known no-torch-ref rows (exit 0).
 - Preflight buffers are retained for the process on both hosts (see
   `notes/final.md` §2). A roofs-only rerun without preflight reproduced the
   same `clone`/`add_alloc` timings, so the retention is not the cause of those
@@ -183,6 +192,11 @@ BENCH_TIME=0.02 BENCH_WARMUP=8 BENCH_REPEAT=3 BENCH_TRIALS=2 \
   scripts/run_all.sh --label revomech \
     --rstsr-path /home/a/rstsr_pack/rstsr/rstsr \
     --torch-device cuda:0 --rust-device 0 --backend cuda
+
+# quick correctness-only re-check (no timing)
+RSTSR_BENCH_TARGET_DIR=/home/a/rstsr_pack/rstsr/target \
+  scripts/quick_check.py --torch-device cuda:0 --rust-device 0
+python3 scripts/quick_check.py --from-prefix results/revomech
 ```
 
 `run_all.sh` runs `scripts/analyze.py --prefix results/revomech --title revomech`
@@ -198,4 +212,5 @@ revomech").
 | `results/revomech_tables.md`, `revomech_summary.csv`, `revomech_comparison.csv` | tables, aggregates, comparisons |
 | `results/revomech_checksums.md` | checksum cross-check |
 | `results/revomech_env.txt` | host, GPU, torch/CUDA, RSTSR tree state, protocol |
+| `scripts/quick_check.py` | quick checksum-only RSTSR-vs-PyTorch check (live or `--from-prefix`) |
 | `notes/final.md`, `notes/revomech.md` | AMD final report and this cross-host report |

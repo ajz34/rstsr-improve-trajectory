@@ -10,6 +10,10 @@ Usage:
         --out results/foo.csv [--checksum results/foo.checksum.csv]
         [--cases-dir cases] [--dtype f64,f32] [--time 0.01] [--repeat 3]
         [--trials 3] [--warmup 4] [--filter a,b] [--device cuda:0]
+        [--checksum-only]
+
+``--checksum-only`` skips preflight and timing and writes only the checksum
+rows for vecdot/reduction (used by ``scripts/quick_check.py``).
 
 Environment overrides (CLI flags win): BENCH_TIME, BENCH_REPEAT,
 BENCH_TRIALS, BENCH_WARMUP, BENCH_DTYPE, BENCH_CASES, BENCH_CASES_DIR,
@@ -310,7 +314,7 @@ def run_vecdot(cfg, w: Writer, ck_writer: Optional[Writer]) -> None:
             impls.append(("torch_mul_sum", lambda a=a, b=b: torch_mul_sum(a, b, case)))
 
             verify_err = ""
-            if len(case.a_axes) == 1:
+            if len(case.a_axes) == 1 and not cfg.checksum_only:
                 try:
                     rv = torch_linalg_vecdot(a, b, case)
                     rm = torch_mul_sum(a, b, case)
@@ -323,13 +327,14 @@ def run_vecdot(cfg, w: Writer, ck_writer: Optional[Writer]) -> None:
                 except Exception as exc:  # noqa: BLE001
                     verify_err = f"verify: {type(exc).__name__}: {exc}"
 
-            for trial in range(cfg.trials):
-                for impl, f in impls:
-                    med, mn, err = run_measure(f, sync, cfg, verify_err)
-                    w.row(
-                        trial, "torch", case.id, "vecdot", dtype, case.shape_layout(), impl,
-                        med, mn, case.ideal_bytes(itemsize), case.actual_bytes(itemsize, "torch"), err,
-                    )
+            if not cfg.checksum_only:
+                for trial in range(cfg.trials):
+                    for impl, f in impls:
+                        med, mn, err = run_measure(f, sync, cfg, verify_err)
+                        w.row(
+                            trial, "torch", case.id, "vecdot", dtype, case.shape_layout(), impl,
+                            med, mn, case.ideal_bytes(itemsize), case.actual_bytes(itemsize, "torch"), err,
+                        )
 
             if ck_writer is not None:
                 for impl, f in impls:
@@ -380,16 +385,17 @@ def run_reduction(cfg, w: Writer, ck_writer: Optional[Writer]) -> None:
                 expect_shape = reduce_out_shape(layout)
 
                 # torch (tensor-returning); full reductions additionally get a sync-to-scalar row
-                variants = [("torch", lambda a=a, op=op, ax=layout.axes: torch_reduce(a, op, ax, False))]
-                if layout.is_full:
-                    variants.append(
-                        ("torch_item", lambda a=a, op=op, ax=layout.axes: torch_reduce(a, op, ax, True))
-                    )
+                if not cfg.checksum_only:
+                    variants = [("torch", lambda a=a, op=op, ax=layout.axes: torch_reduce(a, op, ax, False))]
+                    if layout.is_full:
+                        variants.append(
+                            ("torch_item", lambda a=a, op=op, ax=layout.axes: torch_reduce(a, op, ax, True))
+                        )
 
-                for trial in range(cfg.trials):
-                    for impl, f in variants:
-                        med, mn, err = run_measure(f, sync, cfg)
-                        w.row(trial, "torch", cid, op, dtype, layout.shape_layout(), impl, med, mn, ideal, actual, err)
+                    for trial in range(cfg.trials):
+                        for impl, f in variants:
+                            med, mn, err = run_measure(f, sync, cfg)
+                            w.row(trial, "torch", cid, op, dtype, layout.shape_layout(), impl, med, mn, ideal, actual, err)
 
                 if ck_writer is not None:
                     try:
@@ -487,12 +493,15 @@ def main() -> None:
     ap.add_argument("--filter", dest="cases", default=None)
     ap.add_argument("--device", default=None)
     ap.add_argument("--preflight-min", type=float, default=None, help="min copy GB/s before measuring (default 450; roofs: skip)")
+    ap.add_argument("--checksum-only", action="store_true", help="write checksums only; skip preflight and timing (vecdot/reduction)")
     args = ap.parse_args()
 
     cfg = C.Cfg.from_args(args)
     if not cfg.device.startswith("cuda"):
         cfg.device = "cuda:0"
-    if args.section != "roofs":
+    if cfg.checksum_only and args.section == "roofs":
+        raise SystemExit("--checksum-only does not apply to the roofs section")
+    if args.section != "roofs" and not cfg.checksum_only:
         min_gbps = args.preflight_min if args.preflight_min is not None else float(os.environ.get("BENCH_PREFLIGHT_MIN", "450"))
         preflight_roof(cfg.device, min_gbps)
 
@@ -503,7 +512,7 @@ def main() -> None:
             run_vecdot(cfg, w, ck)
         if args.section in ("reduction", "all"):
             run_reduction(cfg, w, ck)
-        if args.section in ("roofs", "all"):
+        if args.section in ("roofs", "all") and not cfg.checksum_only:
             run_roofs(cfg, w)
     finally:
         w.close()

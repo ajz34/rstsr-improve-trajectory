@@ -45,6 +45,7 @@ pub struct Cfg {
     pub cases_dir: PathBuf,
     pub filter: String,
     pub preflight_min: f64,
+    pub checksum_only: bool,
 }
 
 impl Cfg {
@@ -60,6 +61,7 @@ impl Cfg {
             cases_dir: PathBuf::from("cases"),
             filter: String::new(),
             preflight_min: 0.0,
+            checksum_only: false,
         }
     }
 }
@@ -388,25 +390,27 @@ macro_rules! dtype_mod {
                         Err(e) => base_err = err_str(e),
                     }
 
-                    for trial in 0..cfg.trials {
-                        let (med, mn, err) = if base_err.is_empty() {
-                            let mut f = || -> Result<(), String> {
-                                let r = rt::vecdot_f(&a, &b, (axes_a.clone(), axes_b.clone()))
-                                    .map_err(err_str)?;
-                                std::hint::black_box(&r);
-                                Ok(())
+                    if !cfg.checksum_only {
+                        for trial in 0..cfg.trials {
+                            let (med, mn, err) = if base_err.is_empty() {
+                                let mut f = || -> Result<(), String> {
+                                    let r = rt::vecdot_f(&a, &b, (axes_a.clone(), axes_b.clone()))
+                                        .map_err(err_str)?;
+                                    std::hint::black_box(&r);
+                                    Ok(())
+                                };
+                                match measure(dev, cfg, &mut f) {
+                                    Ok((m, n)) => (Some(m), Some(n), String::new()),
+                                    Err(e) => (None, None, e),
+                                }
+                            } else {
+                                (None, None, base_err.clone())
                             };
-                            match measure(dev, cfg, &mut f) {
-                                Ok((m, n)) => (Some(m), Some(n), String::new()),
-                                Err(e) => (None, None, e),
-                            }
-                        } else {
-                            (None, None, base_err.clone())
-                        };
-                        w.row(
-                            trial, "rstsr", &case.id, "vecdot", $dtype, &sl, "rstsr", med, mn, ideal,
-                            ideal, &err,
-                        )?;
+                            w.row(
+                                trial, "rstsr", &case.id, "vecdot", $dtype, &sl, "rstsr", med,
+                                mn, ideal, ideal, &err,
+                            )?;
+                        }
                     }
 
                     if let Some(ckw) = ck.as_mut() {
@@ -590,20 +594,22 @@ macro_rules! dtype_mod {
                             base_err = e;
                         }
 
-                        for trial in 0..cfg.trials {
-                            let (med, mn, err) = if base_err.is_empty() {
-                                let mut f = || reduce_timed(op, &a, &axes);
-                                match measure(dev, cfg, &mut f) {
-                                    Ok((m, n)) => (Some(m), Some(n), String::new()),
-                                    Err(e) => (None, None, e),
-                                }
-                            } else {
-                                (None, None, base_err.clone())
-                            };
-                            w.row(
-                                trial, "rstsr", &cid, op, $dtype, &sl, "rstsr", med, mn, ideal,
-                                ideal, &err,
-                            )?;
+                        if !cfg.checksum_only {
+                            for trial in 0..cfg.trials {
+                                let (med, mn, err) = if base_err.is_empty() {
+                                    let mut f = || reduce_timed(op, &a, &axes);
+                                    match measure(dev, cfg, &mut f) {
+                                        Ok((m, n)) => (Some(m), Some(n), String::new()),
+                                        Err(e) => (None, None, e),
+                                    }
+                                } else {
+                                    (None, None, base_err.clone())
+                                };
+                                w.row(
+                                    trial, "rstsr", &cid, op, $dtype, &sl, "rstsr", med, mn,
+                                    ideal, ideal, &err,
+                                )?;
+                            }
                         }
 
                         if let Some(ckw) = ck.as_mut() {

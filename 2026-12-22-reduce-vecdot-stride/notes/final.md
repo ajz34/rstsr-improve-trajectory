@@ -1,17 +1,20 @@
 # Final state — generalized reduction/vecdot on CUDA/HIP (RX 9070)
 
-Final report for the working tree measured in `results/final_*`. It supersedes
-the mid-session snapshot in [`notes/candidate.md`](candidate.md): the vecdot
-regressions and the reduction gaps listed there were addressed later in the
-same working tree (vectorized unary/argmax paths, LDS=0 maps, NaN-safe max,
-arg-unroll, geometry retuning, stream fix); the final tables below are the ones
-to use.
+Final report for the candidate tree measured in `results/final_*`. It
+supersedes the mid-session snapshot in [`notes/candidate.md`](candidate.md):
+the vecdot regressions and the reduction gaps listed there were addressed later
+in the same candidate tree (vectorized unary/argmax paths, LDS=0 maps, NaN-safe
+max, arg-unroll, geometry retuning, stream fix); the final tables below are the
+ones to use.
 
 - Cross-host check on `revomech` (RTX 5070 Laptop, CUDA): [`notes/revomech.md`](revomech.md) and `results/revomech_*`.
 - Base: `main @ d5968d026c8c62f3682fb4768b8e9e90443b9c9a`
-- Working branch: `261222/reduce-vecdot-shape-stride` (uncommitted; 22 modified
-  tracked files + 1 untracked GPU-excluded i128 test file; `git diff | sha256sum
-  = 48e0c85791b30ef5edb627ab5b1c98966d1adb70c8407a55af9360241e29e0a9`)
+- Candidate branch: `261222/reduce-vecdot-shape-stride`, committed as
+  `e9accf5587958f584e6c3b873f7baf7321bea804` on both hosts (not pushed). The
+  benchmarked tree was uncommitted: 22 modified tracked files + the
+  GPU-excluded i128 test file, `git diff | sha256sum =
+  48e0c85791b30ef5edb627ab5b1c98966d1adb70c8407a55af9360241e29e0a9`; the commit
+  tree is identical to that tree.
 - Host: MSI, AMD Radeon RX 9070 (gfx1201, 28 CU, 16 GB) ×2; measurements on
   **GPU 1**; ROCm 7.2 / HIP 7.2, kernel 7.0.0-48-generic; torch
   `2.14.0+rocm7.2`; Rust nightly from `rust-toolchain.toml`.
@@ -84,6 +87,14 @@ Tests (`--test-threads=1`, GPU 1, final tree):
   multi-axis argmax; RSTSR checksums are stable and match the f64/f32 pattern.
 - Both `bc_ax1` and all previously corrupted rows now match torch/RSTSR
   references across repeated runs.
+- **Quick re-check:** `scripts/quick_check.py` runs the two harnesses with
+  `--checksum-only` (no preflight or timing; ~11 s on the MSI HIP host) and
+  compares all 276 expected rows with the same tolerance logic as
+  `scripts/analyze.py`. On this committed tree it reports **273 matched, 1
+  known `sum_gapped_ax02` f32 accumulation exception, 2 known no-torch-ref
+  rows, 0 unexpected**, exit 0; `--strict` treats the documented exceptions as
+  failures, and `--from-prefix results/final` checks the recorded CSVs
+  without a GPU run. The same script is used on revomech (`notes/revomech.md`).
 
 Harness note (pre-existing, not caused by this change): the baseline tree
 `d5968d02` also showed occasional stale checksum readbacks after preflight
@@ -249,6 +260,11 @@ BENCH_TIME=0.02 BENCH_WARMUP=8 BENCH_REPEAT=3 BENCH_TRIALS=2 \
 python3 scripts/analyze.py --prefix results/final --cases-dir cases \
   --title "final (long protocol)"
 
+# quick correctness-only check against PyTorch (no timing)
+RSTSR_BENCH_TARGET_DIR=/tmp/reduce-vecdot-bench-target-candidate-lead \
+  scripts/quick_check.py
+python3 scripts/quick_check.py --from-prefix results/final
+
 cd /home/a/rstsr_pack/rstsr && \
   HIP_VISIBLE_DEVICES=1 CARGO_TARGET_DIR=/tmp/reduce-vecdot-bench-target-candidate-lead \
   LD_LIBRARY_PATH=/opt/rocm/lib cargo test -p rstsr-hip --lib -- --test-threads=1
@@ -265,6 +281,7 @@ cd /home/a/rstsr_pack/rstsr && \
 | `results/final_summary.csv`, `final_comparison.csv` | per-row aggregates and comparisons |
 | `results/final_checksums.md` | checksum cross-check (274 compared, 273 ok, 1 expected f32 order diff, 2 no torch ref) |
 | `results/final_env.txt` | environment, tree state, protocol and harness notes |
+| `scripts/quick_check.py` | quick checksum-only RSTSR-vs-PyTorch check (live or `--from-prefix`) |
 | `notes/reduction_probe.md` | kernel/LDS/vectorization prototype evidence |
 | `notes/baseline.md` | baseline inventory, byte models, roof method |
 | `notes/research.md` | torch/CuPy/RSTSR reduction model and plan analysis |
